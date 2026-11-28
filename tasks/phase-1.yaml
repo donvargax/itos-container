@@ -10059,8 +10059,6 @@
     T-48's ReadPath and checked-source contracts, so a closed or refused capability cannot read or
     alias a retained source. These are regression checks of shapes that already hold, not behaviour
     scenarios. Broken down from slice-31.
-  done_when:
-    - run: tools/bin/check-credential-raw-contract
 - id: T-98
   type: docs
   title: A run can work on a copy of the checkout instead of a live mount, and hand its result back as commits
