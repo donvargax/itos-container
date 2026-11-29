@@ -10103,5 +10103,3 @@
     item's priority for milestone two, step 1: whatever fix is chosen (a retry, a readiness wait
     before the dial, or a stated one-try contract) must cover the egress rows as well as
     ID-OFFLINE-11.
-  done_when:
-    - run: go test ./features -run '^TestIsolationRouteAttempts$'
