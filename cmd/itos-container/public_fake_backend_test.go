@@ -62,6 +62,11 @@ func publicMemoryFixtureAt(t *testing.T, root string) publicMemory {
 	if root != "" {
 		ready.Checkout.Root = root
 	}
+	return publicMemoryWithReadiness(t, ready)
+}
+
+func publicMemoryWithReadiness(t *testing.T, ready rp.Result) publicMemory {
+	t.Helper()
 	// Memory ports model Linux paths even when this test runs on another OS.
 	c := canonical.JSON{}.Candidate(ready, "1000", "1000")
 	frozen := ap.Frozen{Project: c.Project, Generation: "1", Fingerprint: c.Fingerprint, Settings: c.Canonical}

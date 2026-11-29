@@ -336,7 +336,7 @@ func TestCredentialUnprojectableMountRelevance(t *testing.T) {
 func TestCredentialStackingMountRelevance(t *testing.T) {
 	for _, tc := range []struct {
 		point, filesystem string
-		refused           bool
+		warns             bool
 	}{
 		{"/", "overlay", true},
 		{"/checkout", "overlay", true},
@@ -391,13 +391,11 @@ func TestCredentialStackingMountRelevance(t *testing.T) {
 				n.MountID, n.Device = 2, 64
 				f.Nodes[tc.point] = n
 			}
-			var want []port.CredentialIssue
-			if tc.refused {
-				want = []port.CredentialIssue{{Rule: "credential.filesystem", Index: 0}}
+			var paths []string
+			if tc.warns {
+				paths = []string{tc.point}
 			}
-			if got := credentialInspect(c, grants); !reflect.DeepEqual(got.Issues, want) {
-				t.Fatalf("issues %#v, want %#v", got.Issues, want)
-			}
+			checkFilesystemWarnings(t, credentialInspect(c, grants), nil, tc.filesystem, paths...)
 		})
 	}
 }
@@ -431,13 +429,11 @@ func TestCredentialExportSubdirectoryMountedOverSource(t *testing.T) {
 					rows = append(rows, port.CredentialMount{ID: 4, Device: 2, Root: "/", Point: cover.Path, Filesystem: "ext4"})
 				}
 				f.Parser = func([]byte) ([]port.CredentialMount, bool) { return rows, true }
-				var want []port.CredentialIssue
+				var paths []string
 				if filesystem != "ext4" {
-					want = []port.CredentialIssue{{Rule: "credential.filesystem", Index: 0}}
+					paths = []string{"/", "/vault"}
 				}
-				if got := credentialInspect(c, grants); !reflect.DeepEqual(got.Issues, want) {
-					t.Fatalf("issues %#v, want %#v", got.Issues, want)
-				}
+				checkFilesystemWarnings(t, credentialInspect(c, grants), nil, filesystem, paths...)
 				if f.Calls["state enumeration"] != 0 || f.Calls["state metadata"] != 0 {
 					t.Fatalf("visited state records: %v", f.Calls)
 				}
@@ -486,22 +482,31 @@ func TestCredentialSecondMountOnItsOwnDevice(t *testing.T) {
 					{ID: 3, Device: 51, Root: "/", Point: "/vault", Filesystem: filesystem},
 				}
 				f.Parser = func([]byte) ([]port.CredentialMount, bool) { return rows, true }
-				var want []port.CredentialIssue
-				switch {
-				case shared:
-					// A known identity keeps its precedence over the filesystem refusal.
-					want = []port.CredentialIssue{{Rule: "credential.location", Index: 0}}
-				case filesystem != "ext4":
-					want = []port.CredentialIssue{{Rule: "credential.filesystem", Index: 0}}
+				var paths []string
+				if filesystem != "ext4" {
+					paths = []string{"/", "/vault"}
 				}
-				if got := credentialInspect(c, grants); !reflect.DeepEqual(got.Issues, want) {
-					t.Fatalf("issues %#v, want %#v", got.Issues, want)
+				var issues []port.CredentialIssue
+				if shared {
+					issues = credentialIssue("credential.location")
 				}
+				checkFilesystemWarnings(t, credentialInspect(c, grants), issues, filesystem, paths...)
 				if f.Calls["state enumeration"] != 0 || f.Calls["state metadata"] != 0 {
 					t.Fatalf("visited state records: %v", f.Calls)
 				}
 			})
 		}
+	}
+}
+
+func checkFilesystemWarnings(t *testing.T, got port.CredentialResult, issues []port.CredentialIssue, filesystem string, paths ...string) {
+	t.Helper()
+	want := port.CredentialWarnings{Used: len(paths)}
+	for i, path := range paths {
+		want.Entries[i] = port.CredentialWarning{Rule: "credential.filesystem", Path: path, Filesystem: filesystem}
+	}
+	if !reflect.DeepEqual(got.Issues, issues) || got.Warnings != want {
+		t.Errorf("got %#v, want issues %#v and warnings %#v", got, issues, want)
 	}
 }
 

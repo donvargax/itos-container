@@ -48,6 +48,7 @@ type credentialNode struct {
 }
 
 func (w *world) credentialObservationSteps(sc *godog.ScenarioContext) {
+	w.credentialWarningObservationSteps(sc)
 	w.credentialCoveredCheckoutSteps(sc)
 	sc.Step(`^a credential observation fixture for "([^"]*)" with "([^"]*)"$`, w.credentialObservationFixture)
 	sc.Step(`^the credential observation host is "([^"]*)" with architecture "([^"]*)"$`, func(hostOS, architecture string) {
