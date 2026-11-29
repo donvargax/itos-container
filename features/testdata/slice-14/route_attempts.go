@@ -1,6 +1,15 @@
 package main
 
-import "sync"
+import (
+	"fmt"
+	"sync"
+	"time"
+)
+
+const (
+	controlTries      = 5
+	controlRetryPause = 200 * time.Millisecond
+)
 
 type route struct{ Name, Protocol, Address, Answer string }
 type attempt struct {
@@ -28,4 +37,18 @@ func routeAttempts(routes []route, nonce, phase string, call func(route, string)
 	}
 	pending.Wait()
 	return results
+}
+
+func controlAttempts(routes []route, nonce, phase string, call func(route, string) (string, error)) []attempt {
+	return routeAttempts(routes, nonce, phase, func(p route, nonce string) (string, error) {
+		result, err := call(p, nonce)
+		for tries := 1; tries < controlTries && err != nil && result == ""; tries++ {
+			time.Sleep(controlRetryPause)
+			result, err = call(p, nonce)
+		}
+		if err != nil && result == "" {
+			err = fmt.Errorf("after %d tries: %w", controlTries, err)
+		}
+		return result, err
+	})
 }
