@@ -554,28 +554,20 @@ Namespace handles and deleted bind roots remain unprojectable mount rows. They d
 not block independent sources unless a required descriptor uses the row or its
 mountpoint is at, below or covering protected state.
 
-Overlay and all FUSE types (`fuse`, `fuse.*`, `fuseblk`, `fuseblk.*`) cannot establish
-backing-path exclusion.
-Inspection reports `credential.filesystem`, exit 3, when a source or its ancestor
-uses one, or such a mount is at, below or covering checkout or either protected
-state root. Covered mounts and absent state roots are included. Use source,
-checkout and state paths on filesystems with projectable backing paths. Unrelated
-overlay/FUSE mounts do not block an otherwise independent source. Mount options
-are not treated as backing-path proof; the mount-ID checks above still apply.
-NFS (`nfs`, `nfs4`) is refused the same way and under the same conditions. The
-kernel reports `/` as the root of every NFS mount, whichever export subdirectory
-it shows, so a second mount of a protected subdirectory cannot be recognized.
-A source, checkout or state location on NFS, an NFS home included, reports
-`credential.filesystem`; unrelated NFS mounts do not.
-9p (`9p`) is refused the same way and under the same conditions. Every 9p mount
-has a device of its own and reports `/` as its root, so a second mount of a
-protected subdirectory matches its tree in neither position nor identity. A source,
-checkout or state location on 9p, such as a virtual machine's shared host folder,
-reports `credential.filesystem`; unrelated 9p mounts do not. Under q-64 the shared observer
-accepts exactly `ext4`, `btrfs` and `xfs`; every other type is refused by absence from that
-allowlist. This includes source/ancestor descriptors and mount rows at, below or covering
-checkout or either state root, in both observations. The fix names all three accepted
-types. Unrelated rows remain harmless, and mapping and known-location precedence remain.
+The shared observer reports `credential.filesystem` for any relevant filesystem
+type other than exactly `ext4`, `btrfs` or `xfs`. Both observations include the
+source and its ancestors, plus mount rows at, below or covering the checkout or
+either protected state root. Covered mounts and absent state roots count. Unrelated
+rows produce no warning. Overlay, FUSE, NFS and 9p can hide a backing alias from
+mountinfo and descriptor identities. On the trusted local host, this uncertainty
+allows inspection to continue. Independent location and metadata refusals still apply.
+
+Warnings name the decoded mount point and filesystem type. Unprintable mount points
+and types use `(unprintable)`. Printable mount points longer than 512 bytes use
+`(too long)`. A printable mount point is valid UTF-8 without ASCII control
+characters. A printable type has 1 to 64 bytes from ASCII 0x21 through 0x7e. Equal
+path/type pairs are deduplicated across both observations. Output lists the first
+eight by path and type in byte order and counts any omitted entries.
 
 Source problems are located at `/credentials/<written-index>/source`. Missing or
 unavailable metadata uses exit 3; symlink, ancestor, location, regular, owner, permissions,

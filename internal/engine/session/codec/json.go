@@ -17,7 +17,13 @@ type JSON struct {
 	Parser   manifest.Parser
 }
 
-func (JSON) Encode(r port.Record) []byte { data, _ := json.Marshal(r); return data }
+func (JSON) Encode(r port.Record) []byte {
+	data, _ := json.Marshal(struct {
+		port.Record
+		credentialWarningFields
+	}{r, warningFields(r.CredentialWarnings)})
+	return data
+}
 func (j JSON) Decode(data []byte) (port.Record, port.Outcome) {
 	bad := func() (port.Record, port.Outcome) { return port.Record{}, port.Invalid }
 	if len(data) == 0 || len(data) > 65536 {
@@ -47,9 +53,13 @@ func (j JSON) Decode(data []byte) (port.Record, port.Outcome) {
 			}
 		}
 	}
+	warningCount, valid := checkCredentialWarningFields(value.Fields)
+	if !valid {
+		return bad()
+	}
 	switch value.Fields["schema"].Text {
 	case "1":
-		if len(value.Fields) != 14+homeFields {
+		if len(value.Fields) != 14+homeFields+warningCount {
 			return bad()
 		}
 	case "2", "3", "4":
@@ -73,7 +83,7 @@ func (j JSON) Decode(data []byte) (port.Record, port.Outcome) {
 				}
 			}
 		}
-		if len(value.Fields) != count+homeFields || a.Kind != manifest.Object || len(a.Fields) != 7 {
+		if len(value.Fields) != count+homeFields+warningCount || a.Kind != manifest.Object || len(a.Fields) != 7 {
 			return bad()
 		}
 		for _, k := range []string{"session", "name", "source", "device", "inode", "created", "stage"} {
@@ -87,6 +97,13 @@ func (j JSON) Decode(data []byte) (port.Record, port.Outcome) {
 	var record port.Record
 	if json.Unmarshal(data, &record) != nil {
 		return bad()
+	}
+	if warningCount != 0 {
+		warnings, ok := decodeCredentialWarnings(data)
+		if !ok {
+			return bad()
+		}
+		record.CredentialWarnings = warnings
 	}
 	if !port.HexID(record.Project) || !port.HexID(record.NameToken()) {
 		return bad()

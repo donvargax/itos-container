@@ -4,6 +4,7 @@ package command
 import (
 	"github.com/donvargax/itos-container/internal/cli"
 	approval "github.com/donvargax/itos-container/internal/engine/approval/port"
+	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 	"github.com/donvargax/itos-container/internal/slices/approve/domain"
 	"github.com/donvargax/itos-container/internal/slices/approve/port"
 )
@@ -17,8 +18,14 @@ type CLI struct {
 }
 
 // Run delegates consent and presentation through their ports.
-func (c CLI) Run(_ *cli.UI) int {
-	return c.Presentation.Print(domain.Approve(c.Service, c.Presentation, c.Fingerprint, c.JSON), c.JSON)
+func (c CLI) Run(ui *cli.UI) int {
+	view := domain.Approve(c.Service, c.Presentation, c.Fingerprint, c.JSON)
+	code := c.Presentation.Print(view, c.JSON)
+	warnings := view.Inspection.Credentials.FilesystemWarnings()
+	for _, line := range readiness.CredentialWarningLines(warnings.Values(), warnings.Omitted, "is not checked") {
+		ui.Line(line)
+	}
+	return code
 }
 
 // Help states both the human flow and its deliberate host-agent limitation.

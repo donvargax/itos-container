@@ -97,6 +97,10 @@ func (s Store) newIntent(ctx context.Context, durable approval.Durable, token, s
 	t := &intent{store: s, ctx: budget.Lifetime(ctx), candidate: candidate, binding: binding, name: token + ".json", fresh: true}
 	t.record = binding.Intent(token)
 	t.record.Stage = stage
+	t.record.CredentialWarnings = durable.CredentialWarnings
+	if !t.record.ValidCredentials(binding) {
+		return nil, port.Invalid
+	}
 	success := false
 	defer func() {
 		if !success {
@@ -249,6 +253,7 @@ func (t *intent) validateRecord() port.Outcome {
 	expected.Stage, expected.ContainerID = t.record.Stage, t.record.ContainerID
 	expected.Schema, expected.Anchor, expected.Egress, expected.Credentials = t.record.Schema, t.record.Anchor, t.record.Egress, t.record.Credentials
 	expected.Home = t.record.Home
+	expected.CredentialWarnings = t.record.CredentialWarnings
 	if t.record != expected || !t.record.ValidHome(b) || !t.record.ValidAnchor(b) || !t.record.ValidEgress(b) || !t.record.ValidCredentials(b) {
 		return port.Invalid
 	}

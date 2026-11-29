@@ -47,8 +47,7 @@ type CredentialMount struct {
 	ID          int
 	Device      uint64
 	Root, Point string
-	// Filesystem is mountinfo's type, needed to refuse stacking/pass-through
-	// views whose backing paths cannot be derived from Root and Point.
+	// Filesystem is mountinfo's type, used to warn about uncertain backing paths.
 	Filesystem string
 	// Unprojectable retains a valid mount row whose root is not a filesystem
 	// path (for example nsfs or a deleted bind). It supplies no coordinate.
@@ -107,7 +106,17 @@ type CredentialIssue struct {
 	Subject string
 }
 
-type CredentialResult struct{ Issues []CredentialIssue }
+type CredentialResult struct {
+	Issues   []CredentialIssue
+	Warnings CredentialWarnings
+}
+
+func (r *CredentialResult) FilesystemWarnings() CredentialWarnings {
+	if r == nil {
+		return CredentialWarnings{}
+	}
+	return r.Warnings
+}
 
 // CredentialReadPaths names a retained metadata descriptor for the copying
 // adapter. It opens no data and never returns an original policy pathname.

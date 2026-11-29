@@ -12,11 +12,11 @@ import (
 	"github.com/donvargax/itos-container/internal/slices/doctor/port/porttest"
 )
 
-func TestCredentialDiagnosticEnvelope(t *testing.T) {
-	for _, rule := range []string{"missing", "unavailable", "mount_id", "filesystem", "symlink", "ancestor", "location", "regular", "owner", "permissions", "links", "size", "duplicate"} {
+func TestCredentialRefusalEnvelopeRetiresFilesystemRule(t *testing.T) {
+	for _, rule := range []string{"missing", "unavailable", "mount_id", "symlink", "ancestor", "location", "regular", "owner", "permissions", "links", "size", "duplicate"} {
 		p := credentialProblem(readiness.CredentialIssue{Rule: "credential." + rule, Index: 1})
 		want := 1
-		if rule == "missing" || rule == "unavailable" || rule == "mount_id" || rule == "filesystem" {
+		if rule == "missing" || rule == "unavailable" || rule == "mount_id" {
 			want = 3
 		}
 		if p.Rule != "credential."+rule || p.Exit != want || p.File != "itos-container.yaml" || p.Path == nil || *p.Path != "/credentials/1/source" || p.Message == "" || p.Fix == "" {
@@ -31,12 +31,12 @@ func TestCredentialDiagnosticEnvelope(t *testing.T) {
 	if p := credentialProblem(readiness.CredentialIssue{Rule: "state.location", Index: -1}); p.Path != nil && *p.Path != "" {
 		t.Fatalf("boundary refusal located at a source: %#v", p)
 	}
-	// One rule refuses every filesystem whose mount rows cannot place a file.
-	message := credentialProblem(readiness.CredentialIssue{Rule: "credential.filesystem"}).Message
-	for _, kind := range []string{"Overlay", "FUSE", "NFS", "9p"} {
-		if !strings.Contains(message, kind) {
-			t.Fatalf("filesystem refusal does not name %s: %q", kind, message)
-		}
+	// A filesystem finding belongs to the warning channel. If one reaches
+	// the refusal formatter, treat it as an unexpected inspection failure.
+	filesystem := credentialProblem(readiness.CredentialIssue{Rule: "credential.filesystem", Index: 0})
+	unknown := credentialProblem(readiness.CredentialIssue{Rule: "unknown", Index: 0})
+	if filesystem.Exit != unknown.Exit || filesystem.Message != unknown.Message || filesystem.Fix != unknown.Fix {
+		t.Fatalf("credential.filesystem still has a dedicated refusal: %#v", filesystem)
 	}
 	for rule, exit := range map[string]int{"state.location": 2, "state.path": 1, "state.unsafe": 1, "state.unavailable": 3, "checkout.unavailable": 3, "checkout.root": 2, "checkout.path": 1, "checkout.changed": 1, "host.unsupported": 1, "unknown": 70} {
 		p := credentialProblem(readiness.CredentialIssue{Rule: rule, Index: -1})

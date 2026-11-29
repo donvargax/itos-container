@@ -127,10 +127,13 @@ Credential approval binds sorted kinds, literal sources and fixed targets, never
 contents or their hashes. Adding, removing or repointing a grant requires fresh consent;
 valid content rotation at the same path does not. Metadata is checked before and after
 engine inspection and after consent, including remembered grants. The policy root's
-pinned device and inode must match the independent source walk's checkout node. The
-shared filesystem rule accepts only ext4, btrfs and xfs; all other types, including NFS
-and 9p, refuse. Root and selected-state text above 4095 bytes refuses before source
-observation with a diagnostic naming that boundary and limit.
+pinned device and inode must match the independent source walk's checkout node. Doctor and approve
+warn when a relevant filesystem type falls outside ext4, btrfs and xfs. Overlay, FUSE,
+NFS, 9p and other filesystems can hide aliases from mountinfo and descriptor identities.
+The project accepts that risk on the trusted local host. An independently detected
+prohibited location or unsafe source still refuses. Run records warnings for status.
+Root and selected-state text above 4095 bytes refuses before source observation with
+a diagnostic naming that boundary and limit.
 
 The credential review and help describe prospective exposure. Each listed file will be
 readable by the worker; approval does not restrict token provider permissions. Delivery

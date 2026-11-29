@@ -75,6 +75,7 @@ func (s *Store) open(ctx context.Context, ref string, fresh bool) (*memoryIntent
 	expected.Stage, expected.ContainerID = r.Stage, r.ContainerID
 	expected.Schema, expected.Anchor, expected.Egress, expected.Credentials = r.Schema, r.Anchor, r.Egress, r.Credentials
 	expected.Home = r.Home
+	expected.CredentialWarnings = r.CredentialWarnings
 	if expected != r || !r.ValidHome(b) || !r.ValidAnchor(b) || !r.ValidEgress(b) || !r.ValidCredentials(b) {
 		return nil, port.Invalid
 	}
@@ -119,6 +120,10 @@ func (s *Store) newIntent(ctx context.Context, d approval.Durable, token, stage 
 	}
 	r := b.Intent(token)
 	r.Stage = stage
+	r.CredentialWarnings = d.CredentialWarnings
+	if !r.ValidCredentials(b) {
+		return nil, port.Invalid
+	}
 	if s.UnsafeSnapshot {
 		return nil, port.Unsafe
 	}

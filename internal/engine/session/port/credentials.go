@@ -2,9 +2,11 @@ package port
 
 import (
 	"context"
-	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 	"strconv"
 	"strings"
+
+	approval "github.com/donvargax/itos-container/internal/engine/approval/port"
+	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 )
 
 const (
@@ -107,6 +109,9 @@ type CredentialStager interface {
 }
 
 func (r Record) ValidCredentials(b Binding) bool {
+	if !r.CredentialWarnings.Valid() || r.CredentialWarnings.Used > 0 && b.Credentials == ([2]approval.CredentialGrant{}) {
+		return false
+	}
 	if r.Schema != 4 {
 		return r.Credentials == (CredentialStaging{}) && (b.StagingKinds == (CredentialKinds{}) || r.Stage == "reserved" || r.Stage == "cancelled")
 	}

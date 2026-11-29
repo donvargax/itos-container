@@ -108,7 +108,7 @@ func (c Credentials) Inspect(grants []policy.Credential) port.CredentialResult {
 	observations := make([][2]credentialProjection, len(grants))
 	for i, source := range sources {
 		if source.rule == "" {
-			observations[i][0] = s.project(source, firstBoundary, statePaths, tables[0])
+			observations[i][0] = s.project(source, firstBoundary, tables[0])
 		}
 	}
 	identities := map[[2]uint64]bool{}
@@ -140,15 +140,13 @@ func (c Credentials) Inspect(grants []policy.Credential) port.CredentialResult {
 	for i, source := range sources {
 		rule := source.rule
 		if rule == "" {
-			observations[i][1] = s.project(source, lastBoundary, statePaths, tables[1])
+			observations[i][1] = s.project(source, lastBoundary, tables[1])
 			first, last := observations[i][0], observations[i][1]
 			switch {
 			case sourceMatches(source, checkout, states, identities) || first.ok && first.match || last.ok && last.match:
 				rule = "credential.location"
 			case first.failure == "credential.mount_id" || last.failure == "credential.mount_id":
 				rule = "credential.mount_id"
-			case first.failure == "credential.filesystem" || last.failure == "credential.filesystem":
-				rule = "credential.filesystem"
 			case !scanOK || !first.ok || !last.ok || !sameProjection(first, last) || s.expired():
 				rule = "credential.unavailable"
 			default:
@@ -175,6 +173,7 @@ func (c Credentials) Inspect(grants []policy.Credential) port.CredentialResult {
 			result.Issues = append(result.Issues, port.CredentialIssue{Rule: rule, Index: i})
 		}
 	}
+	result.Warnings = credentialWarnings(tables, [2]credentialProjection{firstBoundary, lastBoundary}, statePaths, sources)
 	return result
 }
 

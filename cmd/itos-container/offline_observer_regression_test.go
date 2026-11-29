@@ -70,6 +70,39 @@ func TestOfflineObserverMissingDrainIsBounded(t *testing.T) {
 	})
 }
 
+func TestOfflineObserverRecordsDrainDuringImmediateCleanup(t *testing.T) {
+	o, attachment := offlineObserverAttachment(t, sp.ExecutionFailed)
+	o.record.Stage = "owned"
+	o.ops.events = []sessionContractEvent{{Operation: "atomic publication"}}
+	before := len(o.events)
+
+	drained := make(chan sp.Outcome, 1)
+	go func() { drained <- attachment.Drain(context.Background()) }()
+	o.event(offlineEvent{Operation: "SIGKILL", ID: "owned-worker"})
+	if failure := <-drained; failure != sp.ExecutionFailed {
+		t.Fatalf("drain failure = %q", failure)
+	}
+
+	events := o.events[before:]
+	if len(events) != 2 || events[0].Operation == events[1].Operation {
+		t.Fatal("want one drain observation and one kill observation")
+	}
+	for _, event := range events {
+		switch event.Operation {
+		case "drain":
+			if event.Failure != string(sp.ExecutionFailed) || event.Record.Stage != "" || len(event.Writes) != 0 {
+				t.Errorf("drain must record its own failure without sampling teardown state: %+v", event)
+			}
+		case "SIGKILL":
+			if event.ID != "owned-worker" || event.Record.Stage != "owned" || len(event.Writes) != 1 {
+				t.Errorf("kill lost its ownership observation: %+v", event)
+			}
+		default:
+			t.Errorf("unexpected operation %q", event.Operation)
+		}
+	}
+}
+
 func offlineObserverAttachment(t *testing.T, failure sp.Outcome) (*offlineObserver, sp.Attachment) {
 	t.Helper()
 	binding, _, engine := fake.Fixture()

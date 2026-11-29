@@ -209,16 +209,41 @@ func TestCredentialIncompleteTableIgnoresItsRows(t *testing.T) {
 	}
 }
 
-func TestCredentialFilesystemRefusalInEitherObservation(t *testing.T) {
+func TestCredentialFilesystemWarningInEitherObservation(t *testing.T) {
 	merged := port.CredentialMount{ID: 2, Device: 64, Root: "/", Point: "/checkout/child", Filesystem: "overlay"}
 	plain := merged
 	plain.Filesystem = "ext4"
 	for name, rows := range map[string][2]port.CredentialMount{"first": {merged, plain}, "final": {plain, merged}} {
 		f, c, grants := credentialDomainFixture()
 		credentialTables(f, []port.CredentialMount{credentialRootRow, rows[0]}, []port.CredentialMount{credentialRootRow, rows[1]})
-		if got := credentialInspect(c, grants); !reflect.DeepEqual(got.Issues, credentialIssue("credential.filesystem")) {
-			t.Fatalf("overlay only in the %s table: %#v", name, got.Issues)
+		checkFilesystemWarnings(t, credentialInspect(c, grants), nil, "overlay", merged.Point)
+		if t.Failed() {
+			t.Logf("overlay only in the %s table", name)
 		}
+	}
+}
+
+func TestCredentialFilesystemWarningRequiresProjectedBoundaries(t *testing.T) {
+	broken := []port.CredentialMount{credentialRootRow, {
+		ID: 2, Device: 64, Root: "mnt:[1]", Point: "/state/private/namespace", Filesystem: "nsfs", Unprojectable: true,
+	}}
+	valid := []port.CredentialMount{credentialRootRow, {
+		ID: 3, Device: 65, Root: "/", Point: "/checkout/child", Filesystem: "overlay",
+	}}
+	for _, tc := range []struct {
+		name         string
+		first, final []port.CredentialMount
+		paths        []string
+	}{
+		{name: "neither succeeds", first: broken, final: broken},
+		{name: "only first succeeds", first: valid, final: broken, paths: []string{"/checkout/child"}},
+		{name: "only final succeeds", first: broken, final: valid, paths: []string{"/checkout/child"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, c, grants := credentialDomainFixture()
+			credentialTables(f, tc.first, tc.final)
+			checkFilesystemWarnings(t, credentialInspect(c, grants), credentialIssue("credential.unavailable"), "overlay", tc.paths...)
+		})
 	}
 }
 

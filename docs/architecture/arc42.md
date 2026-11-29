@@ -1071,34 +1071,22 @@ Non-path mount roots (namespace handles and deleted bind sources) remain in the
 table as unprojectable. Unrelated rows are harmless; a source/boundary descriptor
 using one, or one at, below or covering protected state, makes exclusion unavailable.
 
-The coordinator's 2026-11-10 04:42 UTC amendment refuses `overlay` and all FUSE
-types (`fuse`, `fuse.*`, `fuseblk`, `fuseblk.*`) with `credential.filesystem` (exit 3).
-Their backing files can appear in a merged checkout/state view under different device identities, and mountinfo does
-not map those aliases. Refuse source/ancestor descriptors on these types and rows
-at, below or covering checkout or either state root, including hidden covering rows
-and absent state. Check both observations; unrelated rows do not refuse an independent
-source. Do not infer backing coordinates from mount options. The statx mount-ID
-rule remains unchanged, and known location matches keep precedence. Synthetic
-checkout/state and shared fake/disk fixtures prove the refusal before downstream
-credential admission; native mounts remain CI-only evidence.
-The same refusal covers `nfs` and `nfs4` (decision 0027, amended after the review of
-`8e5088e`): the kernel prints `/` as the root of every NFS mount row, so a protected
-export subdirectory mounted a second time projects beside its tree. A home, checkout
-or state location on NFS is refused rather than judged from that row.
-It covers `9p` as well (decision 0027, amended after the local review of `2ac05a4`):
-every 9p mount has a device of its own and prints `/` as its root, so neither a
-coordinate nor an identity places a second mount of a protected subdirectory in its
-tree. Slice-30 replaces the earlier list of named refusals with the settled allowlist.
-The person's q-64 decision of 2026-11-15, confirmed by the coordinator on
-2026-11-16 00:10 UTC and recorded in decision 0027, settles its replacement:
-accept exactly `ext4`, `btrfs` and `xfs`, and refuse every other type with
-`credential.filesystem`, exit 3. NFS and 9p remain refused outright. Apply the
-allowlist under the same source/ancestor and checkout/state mount conditions,
-in both observations, preserving mapping and known-location precedence and
-allowing unrelated rows. Its fix names the three accepted filesystems. This
-applies to the shared observer, including credentials-only; ordinary doctor and
-approve now consume it in slice-30. Synthetic shared fake/disk and admission scenarios
-prove the acceptance/refusal logic; these are not native bind-mount support claims.
+[Decision 0041](../decisions/0041-record-credential-filesystem-type-as-a-warning-on-the-trusted-local-host.md)
+selects `credential.filesystem` warnings on the trusted local host. Both mount
+observations check the exact types of source and ancestor descriptors and all
+rows at, below or covering the checkout or either protected state root, including
+covered rows and absent state roots. Every relevant type outside `ext4`, `btrfs`
+and `xfs` warns. Overlay, FUSE, NFS and 9p can hide a backing alias. Inspection
+continues with the available coordinates and descriptor identities. Independent
+location and metadata refusals still apply.
+
+The shared readiness observer shapes each warning from the decoded mount point and
+type. Unprintable paths and types use `(unprintable)`. Printable paths over 512 bytes
+use `(too long)`. A type must have 1 to 64 printable non-space ASCII bytes. The
+observer deduplicates pairs across both tables and retains the first eight by path
+and type in byte order, with an omitted count. Approval binds the settings.
+Run carries fresh warnings as execution evidence into the session intent, and
+status projects them from the validated record.
 
 Two complete mount-table observations bracket inspection; descriptor pathname walks,
 pins, mappings and final source metadata are rechecked. Each table is bounded to

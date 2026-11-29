@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -15,6 +17,9 @@ import (
 	ap "github.com/donvargax/itos-container/internal/engine/approval/port"
 	aptest "github.com/donvargax/itos-container/internal/engine/approval/port/porttest"
 	manifestjson "github.com/donvargax/itos-container/internal/engine/manifest/jsonc"
+	mp "github.com/donvargax/itos-container/internal/engine/manifest/port"
+	"github.com/donvargax/itos-container/internal/engine/manifest/reference"
+	policy "github.com/donvargax/itos-container/internal/engine/policy/port"
 	readinessdisk "github.com/donvargax/itos-container/internal/engine/readiness/disk"
 	rp "github.com/donvargax/itos-container/internal/engine/readiness/port"
 	sc "github.com/donvargax/itos-container/internal/engine/session/codec"
@@ -24,6 +29,11 @@ import (
 )
 
 func sessionStoreFixture(t *testing.T) (sd.Store, ap.Durable, disk.Storage) {
+	t.Helper()
+	return sessionStoreFixtureWithCredentials(t, nil)
+}
+
+func sessionStoreFixtureWithCredentials(t *testing.T, grants []policy.Credential) (sd.Store, ap.Durable, disk.Storage) {
 	t.Helper()
 	if runtime.GOOS != "linux" || os.Geteuid() == 0 {
 		t.Skip("native non-root protected-storage fixture")
@@ -59,6 +69,10 @@ func sessionStoreFixture(t *testing.T) (sd.Store, ap.Durable, disk.Storage) {
 	uid, gid := strconv.Itoa(os.Geteuid()), strconv.Itoa(os.Getegid())
 	ready := aptest.Ready()
 	ready.Checkout = &identity
+	if len(grants) > 0 {
+		ready.Policy.Policy.Version = 3
+		ready.Policy.Policy.Credentials = grants
+	}
 	candidate := canonical.JSON{}.Candidate(ready, uid, gid)
 	record := ap.Record{Candidate: candidate, Generation: "1"}
 	state := filepath.Join(dir, "state")
@@ -81,6 +95,187 @@ func TestSessionStoreContracts(t *testing.T) {
 	t.Run("memory", func(t *testing.T) {
 		st.StoreContract(t, func() (sp.Store, ap.Durable) { b, store, _ := st.Fixture(); return store, ap.Durable{Frozen: b.Frozen} })
 	})
+}
+
+type sessionWarningEntry struct {
+	Rule       string `json:"rule"`
+	Path       string `json:"path"`
+	Filesystem string `json:"filesystem"`
+}
+
+// Set up the input on both the red and green trees. On red, the test reaches
+// the same published-byte assertion even when the warning field is absent.
+func setSessionWarnings(target any, entries []sessionWarningEntry, omitted int) {
+	list := reflect.ValueOf(target).Elem().FieldByName("CredentialWarnings")
+	if !list.IsValid() {
+		return
+	}
+	list.FieldByName("Used").SetInt(int64(len(entries)))
+	list.FieldByName("Omitted").SetInt(int64(omitted))
+	for i, entry := range entries {
+		value := list.FieldByName("Entries").Index(i)
+		value.FieldByName("Rule").SetString(entry.Rule)
+		value.FieldByName("Path").SetString(entry.Path)
+		value.FieldByName("Filesystem").SetString(entry.Filesystem)
+	}
+}
+
+func TestSessionStoreCredentialWarningPublication(t *testing.T) {
+	diskStore, plain, storage := sessionStoreFixtureWithCredentials(t, []policy.Credential{
+		{Kind: "claude-token", Source: "/vault/claude-a"},
+	})
+	project := plain.Frozen.Project
+	state := filepath.Join(storage.Store.StateHome, "itos-container")
+	snapshotRef := "snapshots/" + project + "/1.json"
+	snapshot, err := os.ReadFile(filepath.Join(state, filepath.FromSlash(snapshotRef)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	uid, gid := diskStore.Host.Identity()
+	memory := &st.Store{
+		Codec: diskStore.Codec, Snapshots: map[string][]byte{snapshotRef: snapshot},
+		UID: uid, GID: gid, Root: diskStore.Input.Root,
+	}
+	warned := plain
+	const expected = `[{"rule":"credential.filesystem","path":"/vault","filesystem":"fuse.sshfs"}]`
+	var entries []sessionWarningEntry
+	if err := json.Unmarshal([]byte(expected), &entries); err != nil {
+		t.Fatal(err)
+	}
+	setSessionWarnings(&warned, entries, 0)
+	for _, test := range []struct {
+		name  string
+		store sp.Store
+		read  func(string) ([]byte, error)
+	}{
+		{"disk", diskStore, func(token string) ([]byte, error) {
+			return os.ReadFile(filepath.Join(state, "intents", project, token+".json"))
+		}},
+		{"memory", memory, func(token string) ([]byte, error) {
+			return memory.Records[sp.Reference(project, token)], nil
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			for i, publication := range []struct {
+				name    string
+				publish func(context.Context, ap.Durable, string) (sp.Intent, sp.Outcome)
+				durable ap.Durable
+				want    []sessionWarningEntry
+			}{
+				{"new with warning", test.store.New, warned, entries},
+				{"prepare with warning", test.store.Prepare, warned, entries},
+				{"new without warnings", test.store.New, plain, nil},
+				{"prepare without warnings", test.store.Prepare, plain, nil},
+			} {
+				t.Run(publication.name, func(t *testing.T) {
+					token := strings.Repeat(strconv.Itoa(i+1), 64)
+					intent, failure := publication.publish(t.Context(), publication.durable, token)
+					if failure != "" {
+						t.Fatalf("publication refused: %s", failure)
+					}
+					intent.Close()
+					data, err := test.read(token)
+					if err != nil {
+						t.Fatal(err)
+					}
+					assertSessionWarningMembers(t, data, publication.want)
+					ref := sp.Reference(project, token)
+					for _, reopen := range []struct {
+						name string
+						open func(context.Context, string) (sp.Intent, sp.Outcome)
+					}{{"Open", test.store.Open}, {"OpenCleanup", test.store.OpenCleanup}} {
+						intent, failure := reopen.open(t.Context(), ref)
+						if failure != "" {
+							t.Fatalf("%s refused: %s", reopen.name, failure)
+						}
+						record := intent.Record()
+						intent.Close()
+						want := record
+						if list := reflect.ValueOf(&want).Elem().FieldByName("CredentialWarnings"); list.IsValid() {
+							list.SetZero()
+						}
+						setSessionWarnings(&want, publication.want, 0)
+						if record != want {
+							t.Errorf("%s returned a different warning list or omitted count", reopen.name)
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
+func assertSessionWarningMembers(t *testing.T, data []byte, want []sessionWarningEntry) {
+	t.Helper()
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(data, &object); err != nil || object == nil {
+		t.Fatalf("publication did not write one JSON object: %v", err)
+	}
+	raw, present := object["credential_warnings"]
+	if present != (len(want) > 0) {
+		t.Fatalf("published credential_warnings present = %v, want %v", present, len(want) > 0)
+	}
+	if present {
+		var got, expected any
+		literal, err := json.Marshal(want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(literal, &expected); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(raw, &got); err != nil || !reflect.DeepEqual(got, expected) {
+			t.Fatalf("published credential_warnings = %s, want %s", raw, literal)
+		}
+	}
+	if _, present := object["credential_warnings_omitted"]; present {
+		t.Fatal("publication included an omitted count for a complete warning list")
+	}
+}
+
+func TestSessionCodecCredentialWarningSize(t *testing.T) {
+	b, _, _ := st.Fixture()
+	record := st.CredentialIntent(sp.CredentialKinds{Claude: true, GitHub: true})
+	record.Egress = st.EgressRecords(st.EgressBinding(b))[7].Egress
+	record.Endpoint = "unix:///" + strings.Repeat("&", 107)
+	record.ImageReference = "worker.test/" + strings.Repeat("a", 243) + ":" + strings.Repeat("b", 128) + "@sha256:" + strings.Repeat("c", 64)
+	if !(reference.References{}).Valid(record.ImageReference) {
+		t.Fatal("long image reference is invalid")
+	}
+	id := strings.Repeat("a", 64)
+	record.Home = sp.HomeReference{Scope: id, ID: id, Name: "itos-container-home-" + id, Created: "2026-11-26T12:00:00.123456789Z"}
+	record.Anchor.Source = "/proc/4294967295/fd/4294967295"
+	record.Anchor.Created = record.Home.Created
+	record.Anchor.Device = "18446744073709551615"
+	record.Anchor.Inode = record.Anchor.Device
+	record.Credentials.Device = record.Anchor.Device
+	record.Credentials.Inode = record.Anchor.Inode
+	record.Credentials.Stage = "owned"
+	for i := range record.Credentials.Files {
+		record.Credentials.Files[i] = record.Credentials.Device + ":" + record.Credentials.Inode
+	}
+	entries := make([]sessionWarningEntry, 8)
+	for i := range entries {
+		entries[i] = sessionWarningEntry{
+			Rule: "credential.filesystem", Path: "/" + strings.Repeat("<", 510) + fmt.Sprint(i+1), Filesystem: strings.Repeat("<", 64),
+		}
+	}
+	setSessionWarnings(&record, entries, 32760)
+	codec := sc.JSON{Approval: canonical.JSON{}, Parser: manifestjson.Parser{}}
+	data := codec.Encode(record)
+	if len(data) > mp.MaxBytes {
+		t.Fatalf("maximal intent is %d bytes", len(data))
+	}
+	var wire struct {
+		Warnings []sessionWarningEntry `json:"credential_warnings"`
+		Omitted  int                   `json:"credential_warnings_omitted"`
+	}
+	if err := json.Unmarshal(data, &wire); err != nil || !reflect.DeepEqual(wire.Warnings, entries) || wire.Omitted != 32760 {
+		t.Fatalf("maximal intent did not encode all warning evidence: %v", err)
+	}
+	if got, failure := codec.Decode(data); failure != "" || got != record {
+		t.Fatalf("maximal intent failed to round-trip: %s", failure)
+	}
 }
 
 type sessionOwnerInfo struct {
