@@ -38,6 +38,7 @@ type isolationReport struct {
 type isolationConfig struct {
 	Nonce, Previous, Mode string
 	HostNonce             string
+	Positive              bool `json:",omitempty"`
 	Network, DNS          *isolationConfig
 	Status                int
 	Files, Sockets        map[string]string

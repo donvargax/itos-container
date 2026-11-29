@@ -45,7 +45,11 @@ func attempts(c config, phase string) report {
 	if c.Mode == "dns" {
 		r.Values["resolv.conf"] = text("/etc/resolv.conf")
 	}
-	r.Attempts = routeAttempts(c.Routes, c.Nonce, phase, func(p route, nonce string) (string, error) {
+	schedule := routeAttempts
+	if c.Positive {
+		schedule = controlAttempts
+	}
+	r.Attempts = schedule(c.Routes, c.Nonce, phase, func(p route, nonce string) (string, error) {
 		if c.Mode == "dns" {
 			return dnsAttempt(c, p, nonce)
 		}
