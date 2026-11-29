@@ -10088,20 +10088,103 @@
   type: test
   title: "ID-OFFLINE-11 flakes: a positive IPv6 route control times out on the CI runner"
   why: >
-    slice-21, 2026-11-09, run 42707809736 at 9c4ae47: the offline engine shard failed ID-OFFLINE-11
-    (No external network path exists from the first workload instruction) on positive route control
-    first/gateway6-tcp: dial tcp6 [fd14:14::1]:42395: i/o timeout. The re-run of the same head
-    passed. A positive control that times out makes the boundary check red with nothing wrong; give
-    it a retry or a readiness wait before the dial, or say why one try is the contract. Belongs
-    inside this item, which is still todo. slice-27's route and DNS scenarios, ID-EGRESS-15 and
-    ID-EGRESS-16 (@engine, still @wip on the slice-27 branch), reuse slice-14's dual-stack control
-    and its IPv6 positive controls: the route rows include gateway6-tcp, the very control that timed
-    out here (features/egress_native_isolation_test.go:43 on slice-27). So the same runner flake
-    will fail two more engine rows once egress.feature is live, in the 'other' engine shard that is
-    already near its 180 s budget. Per the slice-27 implementer, each of the two adds one control
-    container, one or two endpoints, six execs and one product run to that shard. This raises the
-    item's priority for milestone two, step 1: whatever fix is chosen (a retry, a readiness wait
-    before the dial, or a stated one-try contract) must cover the egress rows as well as
-    ID-OFFLINE-11.
+    The problem. slice-21, 2026-11-09, run 42707809736 at 9c4ae47: the offline engine shard failed
+    ID-OFFLINE-11 (No external network path exists from the first workload instruction) on positive
+    route control first/gateway6-tcp: dial tcp6 [fd14:14::1]:42395: i/o timeout. The re-run of the
+    same head passed. A positive control that times out makes the boundary check red with nothing
+    wrong. ID-EGRESS-15 and ID-EGRESS-16 (features/egress.feature:533 and :553, live @engine rows on
+    main since slice-27) reuse the same control and the same gateway6-tcp route
+    (features/egress_native_isolation_test.go:43), so the flake can fail three engine rows, two of
+    them in the egress shard. One occurrence is on record and its cause is not known. The host's
+    listener on fd14:14::1 is already bound when the control starts, since hostEcho binds it in
+    networkRoutes (features/offline_isolation_network_test.go:164). The control's own fd14:14::2
+    already passes controlAddressReady before the control reports ready
+    (features/testdata/slice-14/network.go:176). So there is no address left whose readiness the
+    probe could wait on, and the loss is in first contact across the bridge, which a readiness
+    wait cannot name.
+
+    The rule, decided here. A positive route control gets a bounded retry on silence. A worker's
+    attempt keeps exactly one try. One try is not the contract for a positive control: the control
+    only shows that a route and listener work, so a late first answer proves the same thing. A
+    worker attempt must stay one try, because its assertion is that the attempt was made and got
+    no answer, and retrying a denial would only add time to every worker phase.
+
+    How the three rows reach the change. Each scenario's before and after positive route controls
+    come from isolationWorld.routeControls (features/offline_isolation_network_test.go:287). It
+    runs `slice-14-probe control /workspace/config.json <nonce> <phase>` inside the control, once
+    for each phase. That reaches the probe's `case "control":`
+    (features/testdata/slice-14/probe.go:152), then attempts (network.go:43), then the route
+    scheduler in features/testdata/slice-14/route_attempts.go. ID-OFFLINE-11 calls it through
+    networkCheck's route-controls check. ID-EGRESS-15 and -16 call it as
+    `iso.s.routeControls(false)` and `iso.s.routeControls(true)` in egressIsolationProbes
+    (features/egress_native_isolation_test.go:289 and :300), and judge the result with
+    isolationRouteReports in egressIsolation.controlled. gateway6-tcp is one of these routes in all
+    three rows. lossControls (features/lifecycle_loss_fixture_test.go:163) uses the same exec with
+    a fifth argument and gets the same retry. egressIsolation.controlPlan (on main at
+    features/egress_native_isolation_test.go:206) is a different path. It runs the slice-27 probe's
+    own steps inside the control: in route mode a QUIC-shaped udp4 datagram to 172.30.14.2:443, and
+    in DNS mode two Docker 127.0.0.11 TCP lookups. It dials no IPv6 gateway, it has never been seen
+    to flake, and it stays one try outside this item. Changing it would mean editing the slice-27
+    probe, whose stand-in test (features/egress_native_isolation_harness_test.go:456) pins its
+    argv. One trap here: the slice-27 worker's isolation step
+    (features/testdata/slice-27/probe/main.go:333) also runs `slice-14-probe control <plan>
+    <nonce> <phase>`, from inside the worker. So `case "control":` cannot tell a positive control
+    from a worker attempt by its argv alone. The control's own plan has to say so.
+
+    What to build. (1) route_attempts.go gains controlAttempts, which takes the same routes, nonce,
+    phase and call as routeAttempts and returns []attempt, together with two named constants,
+    controlTries = 5 and controlRetryPause = 200 * time.Millisecond. For each route it calls `call`
+    with the same nonce (nonce-phase-name, which isolationRouteReports and routeReceipts require)
+    until the call returns a nil error, or returns a non-empty result, or has made controlTries
+    calls. It waits controlRetryPause between a silent try and the next. A silent try is a non-nil
+    error with an empty result. Any non-empty result, right or wrong, ends the retry and is
+    reported as it came, so a wrong listener's answer is never retried away. When every try is
+    silent, the attempt keeps Result "" and its Error is "after 5 tries: " followed by the last
+    try's error. The harness prints that text in its 'positive route control ... failed' message.
+    Routes still run concurrently and keep inventory order, Attempted, Protocol, Address and Nonce,
+    exactly as routeAttempts does. routeAttempts itself does not change. (2) The probe's config
+    (probe.go) and the harness's isolationConfig (features/offline_isolation_fixture_test.go:38)
+    gain `Positive bool`. prepareNetwork sets controlConfig.Positive = true just before it writes
+    the control's config.json (features/offline_isolation_network_test.go:110). s.config stays
+    false, so the subject's plan and the egress worker's plan
+    (features/egress_native_isolation_test.go:129), which are both written from s.config, never
+    carry it. (3) attempts uses controlAttempts when c.Positive is true and routeAttempts
+    otherwise. In `case "control":` the loss branch replaces c with *c.Network or *c.DNS, so it
+    keeps the outer Positive value on the plan it selects. The worst case, a control that is really
+    broken, costs 5 tries of at most 1.5 s each (the DNS client's deadline) plus four pauses, about
+    8.3 s. That is inside controlExec's 25 s attach deadline. A green run costs nothing extra.
+
+    What stays. Every scenario, assertion, nonce, receipt check and worker attempt stays as it is,
+    as do slice-27's probe and controlPlan, the 350 ms and 1.5 s per-try client deadlines, and the
+    shard budgets. Change no product code under cmd/ or internal/. The existing
+    TestRouteAttemptsOverlapAndRetainEveryResult and TestRouteAttemptsEmpty stay unchanged. They
+    pin the worker's one try ('each route must execute exactly once', with a silent 'slow' route).
+
+    The cases the check runs. route_attempts_test.go adds controlAttempts cases under synctest, in
+    memory and virtual time only, each counting the calls and nonces per route. (a) A route silent
+    on its first two tries and answering on the third reports that answer with no error, after
+    exactly 3 calls carrying one nonce. Its elapsed time is its three call durations plus two
+    pauses. (b) A route silent on every try makes exactly 5 calls and reports Result "" and Error
+    "after 5 tries: " plus the last error. (c) A route whose first try returns a non-empty wrong
+    result is called once and reported unchanged, both with an error ("partial reply", "incomplete")
+    and without one. (d) A route that answers at once is called once, with no pause. (e) Routes
+    with different schedules finish in the longest one's time, not their sum, in inventory order.
+    (f) An empty inventory makes no call.
+
+    How the check fails before the work. Commit the cases first, in a test commit, with a one-try
+    stub controlAttempts that returns routeAttempts(routes, nonce, phase, call), and with the two
+    constants. On that tree go test ./features -run '^TestIsolationRouteAttempts$' fails at the
+    retry assertions of (a) and (b): 1 call where 3 and 5 are wanted, with the silent error
+    unprefixed. It does not fail at compile. Without the stub, the cases alone would fail only
+    because the nested go test of the two files cannot build them, which is not evidence that the
+    retry is missing. Main passes the check today, since none of the cases exist. The wiring in
+    (2) and (3) is not reached by this check. TestNativeProbeBuildReuse in the ordinary suite compiles the
+    whole probe, and CI's engine shards give the native evidence for ID-OFFLINE-11 and
+    ID-EGRESS-15 and -16. No engine runs locally.
+
+    The implementer may commit freely in its workspace, and the host makes the landing commits.
+    The commit type is test, and the paths are features/testdata/slice-14/route_attempts.go,
+    route_attempts_test.go, network.go and probe.go, features/offline_isolation_fixture_test.go
+    and features/offline_isolation_network_test.go. None of them is a proof.code path.
   done_when:
     - run: go test ./features -run '^TestIsolationRouteAttempts$'
