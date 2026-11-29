@@ -2,6 +2,7 @@ package codec
 
 import (
 	"bytes"
+	"strconv"
 	"testing"
 
 	manifest "github.com/donvargax/itos-container/internal/engine/manifest/port/porttest"
@@ -9,6 +10,25 @@ import (
 	"github.com/donvargax/itos-container/internal/engine/session/port"
 	session "github.com/donvargax/itos-container/internal/engine/session/port/porttest"
 )
+
+func TestCredentialWarningDecodeAcceptsOneOmittedWarning(t *testing.T) {
+	record := session.CredentialIntent(port.CredentialKinds{Claude: true})
+	warnings := &record.CredentialWarnings
+	warnings.Used = len(warnings.Entries)
+	warnings.Omitted = 1
+	for i := range warnings.Entries {
+		warnings.Entries[i] = readiness.CredentialWarning{
+			Rule: readiness.FilesystemWarningRule, Path: "/mount/" + strconv.Itoa(i), Filesystem: "overlay",
+		}
+	}
+	parser := &manifest.Parser{}
+	codec := JSON{Parser: parser}
+	data := codec.Encode(record)
+	parser.Value = credentialValue(t, data)
+	if got, outcome := codec.Decode(data); outcome != "" || got != record {
+		t.Fatalf("record with one omitted warning failed to round trip with outcome %q", outcome)
+	}
+}
 
 func TestCredentialWarningDecodeRejectsInvalidUTF8(t *testing.T) {
 	record := session.CredentialIntent(port.CredentialKinds{Claude: true})
