@@ -107,6 +107,7 @@ func (s *isolationWorld) prepareNetwork() error {
 			controlConfig.DNS = &dns
 		}
 	}
+	controlConfig.Positive = true
 	if err = os.WriteFile(filepath.Join(s.controlDir, "config.json"), approvalJSON(controlConfig), 0600); err != nil {
 		return err
 	}
