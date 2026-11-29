@@ -10171,20 +10171,37 @@
     with different schedules finish in the longest one's time, not their sum, in inventory order.
     (f) An empty inventory makes no call.
 
-    How the check fails before the work. Commit the cases first, in a test commit, with a one-try
-    stub controlAttempts that returns routeAttempts(routes, nonce, phase, call), and with the two
-    constants. On that tree go test ./features -run '^TestIsolationRouteAttempts$' fails at the
+    The check's cache key. TestIsolationRouteAttempts (features/offline_isolation_attempts_test.go)
+    only runs a nested `go test -count=1` of the two testdata files. Those files are not part of
+    the features test binary, and Go's test cache does not see what the child reads. So with the
+    check as written, a change to route_attempts.go or route_attempts_test.go alone still gives
+    `ok (cached)` from main's result, from the shared build cache or from the GOCACHE that CI
+    restores. That was checked on main: after appending a line to route_attempts.go, the check
+    printed `(cached)`. The rule: before it starts the child, TestIsolationRouteAttempts reads both
+    files with os.ReadFile, by the same relative paths it passes to the child, and fails the test
+    if either read fails. Go's test cache records files the test process opens, so each file's
+    change now invalidates the cached result. With that edit applied by hand, the first run
+    executed, the second printed `(cached)`, and an appended line in either file made the next run
+    execute again. The edit goes in the test commit below. It keeps the check as one command
+    without -count=1, which docs/decisions/STANDING.md:59 makes the default.
+
+    How the check fails before the work. Commit the cases first, in a test commit, together with
+    the cache-key reads above, a one-try stub controlAttempts that returns routeAttempts(routes,
+    nonce, phase, call), and the two constants. On that tree go test ./features -run
+    '^TestIsolationRouteAttempts$' runs fresh, whatever the cache holds, and fails at the
     retry assertions of (a) and (b): 1 call where 3 and 5 are wanted, with the silent error
     unprefixed. It does not fail at compile. Without the stub, the cases alone would fail only
     because the nested go test of the two files cannot build them, which is not evidence that the
-    retry is missing. Main passes the check today, since none of the cases exist. The wiring in
+    retry is missing. Main passes the check today, since none of the cases exist. The fix commit
+    then changes route_attempts.go, which the reads key, so its passing run is fresh too. The wiring in
     (2) and (3) is not reached by this check. TestNativeProbeBuildReuse in the ordinary suite compiles the
     whole probe, and CI's engine shards give the native evidence for ID-OFFLINE-11 and
     ID-EGRESS-15 and -16. No engine runs locally.
 
     The implementer may commit freely in its workspace, and the host makes the landing commits.
     The commit type is test, and the paths are features/testdata/slice-14/route_attempts.go,
-    route_attempts_test.go, network.go and probe.go, features/offline_isolation_fixture_test.go
-    and features/offline_isolation_network_test.go. None of them is a proof.code path.
+    route_attempts_test.go, network.go and probe.go, features/offline_isolation_attempts_test.go
+    (for the cache-key reads), features/offline_isolation_fixture_test.go and
+    features/offline_isolation_network_test.go. None of them is a proof.code path.
   done_when:
     - run: go test ./features -run '^TestIsolationRouteAttempts$'
