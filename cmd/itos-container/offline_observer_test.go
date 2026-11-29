@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"slices"
+	"sync"
 	"testing"
 
 	ap "github.com/donvargax/itos-container/internal/engine/approval/port"
@@ -38,6 +39,7 @@ type offlineObserver struct {
 	space             *fake.Workspace
 	record            sp.Record
 	binding           sp.Binding
+	eventsMu          sync.Mutex
 	events            []offlineEvent
 	checks            int
 	exited            bool
@@ -53,6 +55,12 @@ func (o *offlineObserver) event(e offlineEvent) {
 	if o.memory != nil {
 		e.Writes = (&sessionMemoryOutput{Store: o.memory.Store}).events()
 	}
+	o.appendEvent(e)
+}
+
+func (o *offlineObserver) appendEvent(e offlineEvent) {
+	o.eventsMu.Lock()
+	defer o.eventsMu.Unlock()
 	o.events = append(o.events, e)
 }
 
@@ -274,7 +282,9 @@ type offlineAttachment struct {
 
 func (a offlineAttachment) Drain(ctx context.Context) sp.Outcome {
 	f := a.Attachment.Drain(ctx)
-	a.o.event(offlineEvent{Operation: "drain", Failure: string(f)})
+	// Immediate teardown can update protected state while the stream drains.
+	// The drain observation needs only its own result.
+	a.o.appendEvent(offlineEvent{Operation: "drain", Failure: string(f)})
 	close(a.o.drained)
 	return f
 }
