@@ -120,6 +120,16 @@ func (s Service) InspectReadiness(result readiness.Result) port.View {
 // lock. No lock or writable state exists while a person is reading the review.
 func (s Service) Approve(review port.View) port.View {
 	fresh := s.Inspect()
+	// A publication refusal retains the reviewed settings and the latest
+	// observation's warnings.
+	if fresh.Inspection.Credentials != nil {
+		var credentials readiness.CredentialResult
+		if review.Inspection.Credentials != nil {
+			credentials = *review.Inspection.Credentials
+		}
+		credentials.Warnings = fresh.Inspection.Credentials.Warnings
+		review.Inspection.Credentials = &credentials
+	}
 	if fresh.Candidate.Canonical != review.Candidate.Canonical || fresh.Socket != review.Socket || !fresh.Inspection.Ready {
 		review.Failure = "approve.changed"
 		review.Candidate = port.Candidate{}

@@ -92,6 +92,26 @@ the exclusion-list implementation at slice-29 was not allowlist evidence. Slice-
 implements the allowlist with shared synthetic contracts and admission scenarios;
 that evidence supplies no native bind-mount or credential-delivery support claim.
 
+Amended by the person, **2026-11-26**, in [decision 0041](0041-record-credential-filesystem-type-as-a-warning-on-the-trusted-local-host.md)
+and built by slice-61. The 2026-11-24 rule calls for a security refusal to stop a
+real outsider. The local machine, its repositories and its accounts are trusted,
+a filesystem type describes the person's own layout, and the approved workload
+already receives the credential. A type outside ext4, btrfs and xfs now gives a
+warning. This supersedes the refusal in the 2026-11-10 04:42 UTC amendment, the
+amendments after reviews of `8e5088e` and `2ac05a4`, and q-64. The
+[Credential source location](../architecture/arc42.md#credential-source-location)
+section of arc42 now describes the warning.
+
+In both mount observations the shared observer detects every other filesystem
+type on source and ancestor descriptors and on rows at, below or covering the
+checkout or either protected state root. Covered rows and absent state are
+included. Each `credential.filesystem` warning names the mount point and type.
+Inspection continues, so an alias hidden by the filesystem may be accepted with
+its warning. Independent source and boundary refusals still apply. Doctor and
+approve print the warnings, approval binds none, and run records them in the
+session intent for status. The [slice-61 scenarios](../../features/credentials-approval.feature)
+give the exact shape.
+
 Amended after the local review of `1ee1e7a`: the path bound was 4096 bytes, and no
 real path of that length can be inspected. Linux counts the terminator in
 `PATH_MAX`, so the kernel names an open descriptor in at most 4095 bytes, and
@@ -289,18 +309,8 @@ prove, not a claim of an atomic kernel snapshot:
    a held source/ancestor or boundary mapped to it refuses as unavailable. A row
    at, below or covering either protected state path also refuses, including
    hidden covering mounts. Never discard the row or invent a coordinate for it.
-   Retain each row's filesystem type. A source or source-ancestor descriptor on
-   `overlay` or any FUSE type (`fuse`, `fuse.*`, `fuseblk`, `fuseblk.*`) refuses with `credential.filesystem`. So does
-   any such row at, below or covering the checkout or either state root, including
-   hidden covering mounts and initially absent state roots. Apply this to both
-   complete observations; either refusal prevents success. Unrelated rows are
-   harmless. The same refusal, under the same conditions, covers `nfs` and `nfs4`,
-   matched exactly: their rows print `/` as the root of every mount, so a row
-   does not say which export subdirectory it shows. `nfsd`, the server's own
-   control filesystem, is not an NFS mount. It covers `9p` too, matched exactly:
-   every 9p mount has a device of its own and prints `/` as its root, so neither
-   a coordinate nor a pinned identity places a second mount of a protected
-   subdirectory in its tree. Do not interpret mount options as
+   Retain each row's filesystem type for the warning described in the
+   2026-11-26 amendment. Do not interpret mount options as
    backing-path evidence: neither overlay's lowerdir/upperdir strings nor a FUSE,
    NFS or 9p source supplies this contract's pinned coordinate proof. Known
    identity/location matches retain precedence. This extends checkout exclusion
@@ -446,8 +456,8 @@ adapter. Alias rows apply to **both** protected trees; other rows name their sco
 
 | Observation fixture | Required result |
 | --- | --- |
-| ext4, btrfs or xfs source/ancestor and relevant checkout/state rows | Accepted when all other source checks succeed; slice-30's settled allowlist. |
-| Any other filesystem type on source/ancestor or at, below or covering checkout or either state root, in either observation | `credential.filesystem`, exit 3, with a fix naming ext4, btrfs and xfs; unrelated rows remain harmless. Required by slice-30, superseding the named refusal list. |
+| ext4, btrfs or xfs source/ancestor and relevant checkout/state rows | Accepted without a filesystem warning when all other source checks succeed. |
+| Any other filesystem type on source/ancestor or at, below or covering checkout or either state root, in either observation | `credential.filesystem` warning with the mount point and type. Unrelated rows remain harmless. |
 | Protected root bound outside | Location refusal by shared root identity. |
 | Protected descendant directory bound outside | Location refusal although source ancestry contains neither protected root. |
 | Single protected file bound outside | Location refusal with one link and no matching protected root ancestor. |

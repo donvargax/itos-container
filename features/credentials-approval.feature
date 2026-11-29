@@ -89,19 +89,7 @@ Feature: Review and remember credential grants without delivering them
   # credentials-only keeps its no-grant no-scan result, and file-only scopes still
   # do not inspect host boundaries. Public run's version-3
   # delivery gate stays first; carry these checks into run when its gate lifts.
-  # The filesystem choice is settled by q-64 (the person, 2026-11-15), confirmed
-  # by the coordinator on 2026-11-16 00:10 UTC. Replace the shared observer's named
-  # refusal list with an allowlist: accept exactly ext4, btrfs and xfs; every other
-  # filesystem type refuses with credential.filesystem, exit 3. NFS (nfs, nfs4)
-  # and 9p remain refused outright. Apply this in both mount observations to source
-  # and ancestor descriptors and rows at, below or covering checkout or either
-  # protected state root, including covered rows and absent state. Unrelated rows
-  # do not refuse an independent source; retain mapping and known-location
-  # precedence. The diagnostic's fix names ext4, btrfs and xfs. This shared rule
-  # also applies to credentials-only; file-only modes still do not inspect sources.
-  # The filesystem decision is no longer an implementation prerequisite to ask.
-  # Slice-61 supersedes this filesystem paragraph at its feat commit; until then
-  # it describes main. See the slice-61 block after ID-CREDAPPROVAL-29.
+  # Filesystem observations and warnings follow the slice-61 block below.
   #
   # Run keeps slice-29's early policy.version gate for ALL version 3 requests in
   # this increment, even without credentials. Preserve any slice-27 version-2 gate
@@ -254,7 +242,7 @@ Feature: Review and remember credential grants without delivering them
   # case starts from independent missing-approval state, so a successful control
   # cannot supply authority or publication to a later refusal.
   # All unvaried relevant mount rows use ext4. Extend the slice-29 raw-observation
-  # fixtures, whose default tmpfs is now refused; never relabel native tmpfs as
+  # fixtures, whose default tmpfs now warns; never relabel native tmpfs as
   # ext4 evidence, skip an unsupported filesystem or add a production override.
   # Native positive CLI fixtures need a named filesystem; test-only observation
   # assemblies establish the logic on other hosts, not native filesystem support.
@@ -654,43 +642,6 @@ Feature: Review and remember credential grants without delivering them
       | doctor --credentials-only --json | claude  | effective root | doctor.checkout.root    |
       | doctor --credentials-only --json | claude  | selected state | approval.state.location |
 
-  # Live until slice-61's feat commit deletes it; ID-CREDAPPROVAL-31 to 35 replace it.
-  # q-64 is settled, not a prompt to examine and extend another refusal list.
-  # For each invocation replace just the relevant row's filesystem field; keep
-  # descriptors, mount IDs, coordinates, ownership and source bytes unchanged.
-  # Both mount observations are complete. "first" and "final" change only that
-  # table, so a single disallowed observation must suffice; no mapping change is
-  # an alternative reason to refuse. Covered and absent-state rows remain relevant.
-  # Each case has ext4, btrfs and xfs positive controls and the named refusal.
-  # Shared fake/disk contracts cross all placements with both observations and
-  # add unrelated disallowed rows (accepted) plus mapping/location precedence.
-  @slice-30 @ID-CREDAPPROVAL-29
-  Scenario Outline: Credential admission accepts only the three named filesystems
-    Given a credential admission observation fixture requesting "claude" with independent matching policy and source-checkout pins
-    When the admission contract runs "<command>" with ext4 btrfs xfs then "<filesystem>" at "<placement>" in the "<observation>" mount observation
-    Then only ext4 btrfs and xfs succeed and the other filesystem reports "credential.filesystem" at "/credentials/0/source" with exit 3
-    And the filesystem refusal fix names ext4 btrfs and xfs for source checkout and state paths
-    And each accepted control reports exactly the independently calculated grants
-    And the filesystem refusal retains the requested grants without a usable approval candidate
-    And the filesystem refusal publishes neither approval nor frozen input and reads no source data
-    And the filesystem refusal precedes engine access and consent without enumerating state records
-
-    Examples:
-      | command                          | filesystem | placement                    | observation |
-      | doctor --json                    | cifs       | source                       | first       |
-      | terminal approve with yes        | smb3       | source ancestor              | final       |
-      | doctor --json                    | ceph       | checkout root                | first       |
-      | terminal approve with yes        | virtiofs   | checkout descendant          | final       |
-      | doctor --json                    | ecryptfs   | covered checkout row         | first       |
-      | terminal approve with yes        | zfs        | selected state root          | final       |
-      | doctor --json                    | tmpfs      | fixed account state root     | first       |
-      | terminal approve with yes        | ext3       | absent selected state root   | final       |
-      | doctor --credentials-only --json | unlistedfs | covered fixed state row      | first       |
-      | doctor --credentials-only --json | EXT4       | source                       | final       |
-      | terminal approve with yes        | nfs        | source                       | first       |
-      | doctor --json                    | nfs4       | selected state descendant    | final       |
-      | terminal approve with yes        | 9p         | fixed state descendant       | first       |
-
   # ======================================================================
   # Slice-61: credential.filesystem is a warning in doctor and run status.
   #
@@ -709,14 +660,10 @@ Feature: Review and remember credential grants without delivering them
   # standing line, including STANDING.md:123-125 on credentials passed in
   # per command, stays in force.
   #
-  # Which text governs. Until slice-61's feat commit, ID-CREDAPPROVAL-29 and
-  # this file's header paragraph on filesystems describe main and stay live.
-  # This block governs the implementation, and the feat commit makes the
-  # supersessions listed below. These scenarios do not change and keep
-  # passing byte for byte, because none of them reaches a detected row (rule
-  # 1): ID-CREDAPPROVAL-01 to 28 and 30, and every ID-CREDENTIALS scenario
-  # not listed below. Apart from ID-CREDENTIALS-46, every row they use is
-  # ext4.
+  # ID-CREDAPPROVAL-31 to 35 replace the prior filesystem refusal scenarios.
+  # NFS (nfs and nfs4) and 9p warn like every other type outside the three.
+  # ID-CREDAPPROVAL-01 to 28 and 30 and the retained ID-CREDENTIALS
+  # scenarios keep their assertions.
   #   ID-CREDENTIALS-46 stays unchanged and gives no warning in either half.
   #   Its first half's nsfs row at "/run/namespaces/unrelated" is not
   #   relevant. Its second half's nsfs row at "/state/private/namespace" is
@@ -724,13 +671,9 @@ Feature: Review and remember credential grants without delivering them
   #   projection fail, so the observation detects nothing (rule 1) and the
   #   source still refuses with credential.unavailable and no
   #   credential_warnings member.
-  #   ID-CREDAPPROVAL-30 is slice-30's scenario, already live on main, with
-  #   defined steps (credentials_observation_steps_test.go). host.unsupported
-  #   still returns before any pin, walk or mount table, so it carries no
-  #   warning. It has no @local-engine-fixture tag on purpose: it is a
-  #   raw-observation contract with no CLI or engine fixture.
-  # After slice-61 it is no longer true that "nfs, nfs4 and 9p remain refused
-  # outright": they warn like every other type outside the three.
+  #   ID-CREDAPPROVAL-30 remains a raw-observation contract without an engine
+  #   fixture. host.unsupported still returns before any pin, walk or mount
+  #   table, so it carries no warning.
   #
   # Rule 1, detection is unchanged. A row is relevant exactly as today, in
   # both mount observations of one source observation, in either of two ways.
@@ -1113,7 +1056,7 @@ Feature: Review and remember credential grants without delivering them
   # reads. JSON objects are compared after removing the two warning members.
   # Its standard error is the control's plus rule 4's lines, placed as rule 4
   # says. This replaces ID-CREDAPPROVAL-29's matrix row for row, with plain rows added.
-  @wip @slice-61 @ID-CREDAPPROVAL-31
+  @slice-61 @ID-CREDAPPROVAL-31
   Scenario Outline: A credential filesystem outside ext4, btrfs and xfs warns and inspection continues
     Given a credential admission observation fixture requesting "claude" with independent matching policy and source-checkout pins
     When the admission contract runs "<command>" with ext4 btrfs xfs then "<filesystem>" at "<placement>" in the "<observation>" mount observation
@@ -1188,7 +1131,7 @@ Feature: Review and remember credential grants without delivering them
   #    component of 101 "a": 513 bytes.
   # A cell lists the expected warnings as "P on F", joined by "; ", in order.
   # {512-byte point} in a cell stands for the path defined above.
-  @wip @slice-61 @ID-CREDAPPROVAL-32
+  @slice-61 @ID-CREDAPPROVAL-32
   Scenario Outline: Credential filesystem warnings are deduplicated, sorted, capped and printable
     Given a credential admission observation fixture requesting "claude" with independent matching policy and source-checkout pins
     When the admission contract runs "<command>" with the all-ext4 control then with filesystem layout "<layout>"
@@ -1219,7 +1162,7 @@ Feature: Review and remember credential grants without delivering them
   # Before the work, the permissions, links and owner rows refuse with
   # credential.filesystem and fail the first Then. The location rows already
   # report credential.location and fail at the warning assertion.
-  @wip @slice-61 @ID-CREDAPPROVAL-33
+  @slice-61 @ID-CREDAPPROVAL-33
   Scenario Outline: An independent source refusal still applies beside a filesystem warning
     Given a credential admission observation fixture requesting "claude" with independent matching policy and source-checkout pins
     When the admission contract runs "<command>" with "overlay" at "source ancestor" in the "first" mount observation and claude-a "<defect>"
@@ -1243,7 +1186,7 @@ Feature: Review and remember credential grants without delivering them
   # accepted risk). The source is /checkout-sources/token, and the fixture's
   # "/" row is ext4. If a layout instead meets another refusal, stop and
   # report it; do not change the fixture.
-  @wip @slice-61 @ID-CREDAPPROVAL-34 @linux
+  @slice-61 @ID-CREDAPPROVAL-34 @linux
   Scenario Outline: Stacking filesystems that hide a source alias are accepted with a warning
     Given a credential observation fixture for "protected state" with "distinct outside file"
     And credential observation exposes the source through "<filesystem>" at "<point>"
@@ -1265,7 +1208,7 @@ Feature: Review and remember credential grants without delivering them
   # mount at /checkout-sources is the source's ancestor row. The source's
   # second-mount coordinate and identity never fall inside a protected tree.
   # Stop and report if another refusal occurs.
-  @wip @slice-61 @ID-CREDAPPROVAL-35 @linux
+  @slice-61 @ID-CREDAPPROVAL-35 @linux
   Scenario Outline: NFS and 9p exports that hide a source alias are accepted with warnings
     Given a credential observation fixture for "protected state" with "distinct outside file"
     And the credential source is a second "<filesystem>" mount of "<subdirectory>" from the export mounted at "<point>"
@@ -1390,7 +1333,7 @@ Feature: Review and remember credential grants without delivering them
   # becomes ready only after Engine.Open, so each successful run opens the
   # fake engine once; the last Then compares the assembly's engine.Opens for
   # the varied run with the ext4 run's.
-  @wip @slice-61 @ID-CREDAPPROVAL-36
+  @slice-61 @ID-CREDAPPROVAL-36
   Scenario Outline: Run's preflight carries filesystem warnings into the session intent record it publishes
     Given a credential admission observation fixture requesting "claude" with independent matching policy and source-checkout pins
     When the admission contract runs the real local preflight for the approved claude grant with ext4 then "<filesystem>" at "<placement>" in the "<observation>" mount observation and publishes each first session intent
@@ -1455,7 +1398,7 @@ Feature: Review and remember credential grants without delivering them
   #    is exactly 65536 bytes, which is the largest record Decode accepts.
   # Before the work the decoder refuses the extra members, so status reports
   # recovery.invalid-state and the first Then fails.
-  @wip @slice-61 @ID-CREDAPPROVAL-37 @local-engine-fixture
+  @slice-61 @ID-CREDAPPROVAL-37 @local-engine-fixture
   Scenario Outline: Status shows the filesystem warnings a credential session recorded
     Given an independently seeded stopped credential session on "<network>" with both frozen grants
     And the seeded intent record also carries the credential warnings "<warnings>" with omitted count <omitted>
@@ -1491,7 +1434,7 @@ Feature: Review and remember credential grants without delivering them
   #    the final "}" to exactly 65537 bytes. Each member is valid, so only
   #    the size can make this second status refuse.
   # Before the work the first status already refuses and the first Then fails.
-  @wip @slice-61 @ID-CREDAPPROVAL-38 @local-engine-fixture
+  @slice-61 @ID-CREDAPPROVAL-38 @local-engine-fixture
   Scenario Outline: A malformed recorded filesystem warning makes the session record invalid
     Given an independently seeded stopped credential session on "offline" with both frozen grants
     And the seeded intent record also carries the credential warnings "/vault on fuse.sshfs" with omitted count 0
@@ -1537,7 +1480,7 @@ Feature: Review and remember credential grants without delivering them
     And it exits with code 0
 
   # Slice-61 rule 8. The phrase stays on one help line, so wrapping cannot split it.
-  @wip @slice-61 @ID-CREDAPPROVAL-39
+  @slice-61 @ID-CREDAPPROVAL-39
   Scenario: Doctor help says other credential filesystems warn rather than refuse
     When itos-container runs with "doctor --help"
     Then it exits with code 0

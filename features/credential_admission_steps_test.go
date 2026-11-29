@@ -123,55 +123,6 @@ func (w *world) credentialAdmissionSteps(sc *godog.ScenarioContext) {
 		return nil
 	})
 	sc.Step(`^each accepted control reports exactly the independently calculated grants$`, func() error { return w.credentialAdmissionControls(3) })
-
-	sc.Step(`^only ext4 btrfs and xfs succeed and the other filesystem reports "credential.filesystem" at "/credentials/0/source" with exit 3$`, func() error {
-		if err := w.credentialAdmissionControls(3); err != nil {
-			return err
-		}
-		return w.credentialAdmissionRefusal("credential.filesystem", 3)
-	})
-
-	sc.Step(`^the filesystem refusal fix names ext4 btrfs and xfs for source checkout and state paths$`, func() error {
-		r := w.credentialApproval.admission.results[3]
-		fix := credentialAdmissionProblemText(r, "credential.filesystem")["fix"]
-		for _, name := range []string{"ext4", "btrfs", "xfs", "source", "checkout", "state"} {
-			if !strings.Contains(strings.ToLower(fix), name) {
-				return fmt.Errorf("filesystem fix omits %s", name)
-			}
-		}
-		return nil
-	})
-
-	sc.Step(`^the filesystem refusal retains the requested grants without a usable approval candidate$`, func() error {
-		f := w.credentialApproval.admission
-		r := f.results[3]
-		var obj map[string]any
-		if err := json.Unmarshal([]byte(r["Stdout"].(string)), &obj); err == nil {
-			if !reflect.DeepEqual(obj["credentials"], f.wants[3]["credentials"]) {
-				return fmt.Errorf("filesystem refusal dropped requested grants")
-			}
-			return nil
-		}
-		for _, raw := range f.wants[3]["credentials"].([]any) {
-			g := object(raw)
-			if !strings.Contains(r["Stdout"].(string), g["source"].(string)) {
-				return fmt.Errorf("plain refusal dropped requested source")
-			}
-		}
-		return nil
-	})
-
-	sc.Step(`^the filesystem refusal publishes neither approval nor frozen input and reads no source data$`, w.credentialAdmissionNoPublication)
-
-	sc.Step(`^the filesystem refusal precedes engine access and consent without enumerating state records$`, func() error {
-		c := object(w.credentialApproval.admission.results[3]["Calls"])
-		for _, name := range []string{"engine opens", "prompts", "state enumeration", "state metadata"} {
-			if n, _ := c[name].(float64); n != 0 {
-				return fmt.Errorf("filesystem refusal performed %s", name)
-			}
-		}
-		return nil
-	})
 }
 
 func (w *world) credentialAdmissionRun(command, component, checkpoint, boundary, filesystem string, length int) error {

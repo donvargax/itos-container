@@ -123,6 +123,8 @@ func present(u *cli.UI, result port.Result, withJSON bool, approvalReport *appro
 			slices.SortFunc(requested, func(a, b credentialGrant) int { return strings.Compare(a.Kind, b.Kind) })
 		}
 	}
+	warnings := result.Credentials.FilesystemWarnings()
+	printCredentialWarnings(u, warnings)
 	for _, p := range approvalProblems {
 		problems = append(problems, p)
 		code = max(code, p.Exit)
@@ -141,7 +143,8 @@ func present(u *cli.UI, result port.Result, withJSON bool, approvalReport *appro
 			Inspection  inspectionReport  `json:"inspection"`
 			Manifest    *manifestReport   `json:"manifest,omitempty"`
 			Credentials []credentialGrant `json:"credentials,omitempty"`
-		}{approvalReport, 1, scope, inspection.Ready && code == 0, problems, inspection, manifest, requested})
+			credentialWarningReport
+		}{approvalReport, 1, scope, inspection.Ready && code == 0, problems, inspection, manifest, requested, warningReport(warnings)})
 	} else {
 		if inspection.Ready {
 			_, _ = fmt.Fprintln(u.Stdout, "inspection ready")

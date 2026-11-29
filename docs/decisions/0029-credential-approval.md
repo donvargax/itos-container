@@ -4,7 +4,10 @@ Slice-30, 2026-11-16. Implements
 [credentials-approval.feature](../../features/credentials-approval.feature) after
 slice-26 and slice-29. q-52 supplies terminal consent; q-64 supplies the exact ext4,
 btrfs and xfs allowlist, including outright NFS and 9p refusal. These are settled
-choices, not new questions. No dependency is added.
+choices, not new questions. No dependency is added. The person's
+[decision 0041](0041-record-credential-filesystem-type-as-a-warning-on-the-trusted-local-host.md)
+(2026-11-26), built by slice-61, makes that allowlist's refusal a
+`credential.filesystem` warning. See decision 0027's amendment of that date.
 
 ## Approved authority
 
@@ -68,11 +71,12 @@ and delegates observation through the readiness port. Shared credential and
 state diagnostics live in readiness ports so all consumers preserve written
 source indices, rules, exits and fixes. File-only scopes do not inspect sources.
 
-The source observer accepts only ext4, btrfs and xfs in both mount observations,
-under decision 0027's source/ancestor and checkout/state relevance conditions.
-Unrelated rows stay harmless; missing mapping and known location precedence stay
-in force. Synthetic observations exercise the complete matrix; they do not
-relabel a native unsupported filesystem or establish native bind-mount support.
+The source observer detects every type other than ext4, btrfs and xfs in both
+mount observations under decision 0027's source/ancestor and checkout/state
+relevance conditions. Since slice-61, it reports each as a
+`credential.filesystem` warning. Unrelated rows stay harmless. Missing mapping
+and known location precedence stay in force. Synthetic observations exercise the
+matrix with raw observations. Native bind-mount support requires native evidence.
 
 Recovery's existing codec projects credential grants only after validating the
 protected frozen snapshot. Binding values retain two independently owned grant
