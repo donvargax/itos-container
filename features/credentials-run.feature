@@ -198,8 +198,17 @@ Feature: Deliver the approved Claude token to one owned run
   # state, only for a valid version 3 whose credentials list names github-token,
   # alone or beside claude-token. A version 3 with no credentials member, or
   # whose one grant is claude-token, passes the gate. Invalid version 3 still
-  # reports its own policy problems first. The home.harness gate and every
-  # version 1 and 2 path are unchanged.
+  # reports its own policy problems first. Every version 1 and 2 path is
+  # unchanged. The readiness Inspector keeps AllowVersion3 for doctor and
+  # approve and gains a second field, set by approvalServices for run alone,
+  # that admits such a version 3 past the version gate and turns on the root
+  # length check and both source observations exactly as AllowVersion3 does.
+  # Setting AllowVersion3 for run is wrong: it would also open the
+  # home.harness gate, which stays keyed on AllowVersion3 alone and still
+  # applies to run. So a version 3 that passes the version gate and sets
+  # home.harness now reports policy.home_harness at /home/harness, exit 2, as
+  # version 1 and 2 do, while one naming github-token still reports
+  # policy.version first.
   #
   # Rule 2, inspection and located refusals. Past the gate run inspects exactly
   # as doctor does through the shared inspector (readiness domain
@@ -233,11 +242,37 @@ Feature: Deliver the approved Claude token to one owned run
   # inspection requests. Run's JSON refusal (run.json-unsupported) is unchanged,
   # so every run row is plain.
   #
-  # Rule 3, the checked inode. After the second source observation and before
-  # the snapshot is published, run captures each approved source by a full walk
-  # (session disk CheckedSources.Revalidate over readiness disk
-  # CredentialFiles) and keeps those descriptors open until staging returns. The
-  # identity compared is readiness port CredentialNode: device, inode, link
+  # Rule 3, the checked inode. After the second source observation, once the
+  # matching view is frozen and before the snapshot is published, run captures
+  # each approved source by a full walk (session disk CheckedSources.Revalidate
+  # over the CredentialFS readiness observed through) and keeps those
+  # descriptors open until staging returns. The capture seam, all new:
+  # - session port CredentialCapture, Capture(ctx, []approval.CredentialGrant)
+  #   (CredentialSources, Outcome).
+  # - session disk SourceCapture{FS, Input}: it converts the grants to
+  #   CheckedSources.Grants, builds CheckedSources over FS with the input its
+  #   Input function completes, and calls Revalidate once, which is that
+  #   instance's first capture. It returns Revalidate's outcome, or
+  #   credential-unavailable when Input cannot complete the input.
+  # - session domain Runner gains a Capture field and a pointer-receiver
+  #   Admit(ctx, grants) Outcome. With no claude-token grant it leaves Sources
+  #   nil and returns "", so no-grant runs still pass
+  #   session/domain/credentials.go's empty-kinds check. With one, it sets
+  #   Sources to the captured instance, or returns credential-refused when
+  #   Capture is nil.
+  # - run port Admission, Admit(ctx, []approval.CredentialGrant)
+  #   session.Outcome. Run domain gains PreflightAdmitted(ctx, approval,
+  #   admission, snapshots): PreflightContext with one step between Freeze and
+  #   Publish. When admission is not nil it passes the view's effective policy
+  #   credentials as {kind, source}; a nonempty outcome returns a capture
+  #   refusal carrying it, which run's Classify presents as rule 6's
+  #   run.credential-refused or run.credential-unavailable, and no snapshot is
+  #   published. PreflightContext(ctx, a, s) is PreflightAdmitted with no
+  #   admission and is otherwise unchanged. Run's command passes its Runner as
+  #   the admission when the Runner implements Admission, which is why main.go
+  #   assigns &runner. Descriptors captured before a later refusal are
+  #   released when the process exits.
+  # The identity compared is readiness port CredentialNode: device, inode, link
   # count, owner UID, mode and size; mtime and ctime are not compared. Staging
   # walks the approved path again and refuses with run.credential-refused
   # (rule 6) when either the new walk fails or its node, or the retained
@@ -379,14 +414,47 @@ Feature: Deliver the approved Claude token to one owned run
   # - "the run delivery contract" extends TestCredentialAdmissionProcess's
   #   "preflight" route (the one ID-CREDAPPROVAL-36 uses, with the admission
   #   observation fixture's raw ext4 observation of /vault/claude-a) with a
-  #   "run" route. That route builds run with the same cmd assembly production
-  #   uses, substituting only these: readiness's CredentialFS is the raw fake,
-  #   wrapped to give /proc/self/fd/<n> read paths for retained handles; the
-  #   session store, registry and engine are session porttest's memory Store
-  #   (real session codec), Registry and RunEngine; the credential stager is
-  #   session porttest's CredentialStager holding the source's bytes under its
-  #   checked read path. Run's domain, session domain Runner, CheckedSources
-  #   and run's classifier and presentation are production code. A fault is the
+  #   "run" route. The route uses only functions and fields the base tree
+  #   has, so the red step commit compiles. In this order it:
+  #   1. calls approvalServices("run", ...) and takes its
+  #      inspection.Readiness. It replaces the Inspector's Checkout (the pin
+  #      fake), Policy (yaml Source over the policy fake), Files (the
+  #      manifest fake), Engine (the readiness engine fake) and Sources
+  #      (readiness source Credentials whose FS is the raw fake, wrapped so
+  #      ReadPath gives /proc/self/fd/<n> for a retained handle, with the pin
+  #      fake as Checkout, the account fake as Account and the preflight
+  #      route's CredentialInput), and the Readiness's Input (the preflight
+  #      route's), and stores the Readiness back in the service.
+  #      AllowVersion3, rule 1's run field, Names, Parser, References,
+  #      Digests, Executables and ProxyImage stay as production set them.
+  #   2. calls sessionServices(service) while service.Store is still the
+  #      production approvaldisk.Store it type-asserts (construction opens
+  #      nothing). The Runner's Capture, StagingEntropy and Entropy stay as
+  #      production set them, so Capture walks step 1's FS.
+  #   3. replaces the Runner's Store (session porttest's memory Store with the
+  #      real session codec), Registry (session porttest Registry), Engine
+  #      (session porttest RunEngine), Workspace (session porttest
+  #      Workspace), Refusals (session porttest RefusalLog), Homes (nil; the
+  #      fixture requests no home) and Credentials (session porttest
+  #      CredentialStager holding the source's bytes under its checked read
+  #      path).
+  #   4. replaces service.Store with approval porttest's Store holding the
+  #      seeded matching record and service.Host with the preflight route's
+  #      Host fake. It then builds run's CLI as main.go's run case does:
+  #      Approval is approval domain Preflight{Service, Local: step 1's
+  #      Readiness, Canonical}, Snapshots is approval porttest Snapshots,
+  #      Runner is &runner, Context is background and argv is
+  #      "-- fixture-workload". The UI's Classify is run's Classify. Then it
+  #      calls Run.
+  #   So production supplies the gate value, inspection, preflight, the
+  #   capture, the Runner's domain, CheckedSources, and run's classifier and
+  #   presentation. On the base tree the same route stops at policy.version,
+  #   exit 2. The route repeats the fixture's mount-table pair once per walk a
+  #   run can make (two readiness observations, the capture and the stager's
+  #   re-walk) for every run in the request, so no row runs out of tables. In
+  #   CREDRUN-15's protected-location run, the varied mount row keeps its
+  #   placement: "source" moves with the source to its new path below the
+  #   state, and "selected state root" stays at /state. A fault is the
   #   stager's Fault field: "read" for a denied source open, "short read",
   #   a new "size change" (refused after a full read, before any staged file),
   #   "non-tmpfs" and "short write". A bind defect is an After hook on the
@@ -397,16 +465,27 @@ Feature: Deliver the approved Claude token to one owned run
   #   writable bind, the claude mount's Source set to the source path, or its
   #   Target set to /run/itos-container/credentials/other. "The fault was
   #   applied" for these rows means the hook ran and the stored entry differed
-  #   from the requested mount when VerifyRun read it. Each
-  #   row first runs the unchanged contract as its control. The contract and its
-  #   fakes perform no host I/O beyond the probe's own input and output files.
+  #   from the requested mount when VerifyRun read it. The hook edits
+  #   Resources without RunEngine's unexported lock. That is safe because
+  #   nothing else touches Resources during verify and the route runs one run
+  #   at a time. Each row first runs the unchanged contract as its control.
+  #   Apart from its input and output files and the assembly's own
+  #   working-directory and executable lookups, the route touches no host
+  #   file, socket or engine.
   #
-  # Architecture. Run stays a thin slice. Only cmd assembles session disk
-  # CheckedSources over readiness disk CredentialFiles, session disk
-  # Credentials{OS: runtime.GOOS} and session entropy Random's StagingToken into
-  # session domain Runner (Sources, Credentials, StagingEntropy), and gives
-  # Recovery the same stager. No slice imports another, no domain or port gains
-  # an import, and no dependency is added.
+  # Architecture. Run stays a thin slice. Only cmd assembles. sessionServices
+  # reads service.Readiness when it is called and sets the Runner's Capture to
+  # session disk SourceCapture over the readiness inspector's own Sources value
+  # (readiness source Credentials). Its FS is that value's FS, the same
+  # CredentialFS instance readiness observes through. Its Input completes that
+  # value's CredentialInput exactly as its Inspect does: policy pin from its
+  # Checkout, AccountInput from its Account. That uses a method readiness
+  # source gains and that Inspect itself then uses. sessionServices also sets
+  # Credentials to session disk Credentials{OS: runtime.GOOS} and
+  # StagingEntropy to session entropy Random, and gives Recovery the same
+  # stager. Sources is never assembled: only Admit sets it, per run, for a
+  # frozen claude-token grant, so version 1, version 2 and no-grant runs keep
+  # a nil Sources. No slice imports another, and no dependency is added.
   #
   # Supersession in the feat commit, explained in its body:
   # - credentials-policy.feature ID-CREDENTIALS-13 becomes "valid version 3
@@ -425,9 +504,18 @@ Feature: Deliver the approved Claude token to one owned run
   #   github-token, not for every version 3. The disclosure step definitions in
   #   credential_approval_native_test.go (lines 119, 126 and 128 today) pass
   #   that condition as credentialApprovalDisclosure's warning flag instead of
-  #   true, and that file's header line "Approval review/status then says:"
-  #   gains "when the request names a GitHub token". Approve help's prospective
-  #   limits paragraph is unchanged here.
+  #   true. With the flag false, credentialApprovalDisclosure
+  #   (credential_approval_native_helpers_test.go) also fails when that line
+  #   appears anywhere in the text. credentials-approval.feature's header line
+  #   "Approval review/status then says:" (line 149 today) gains "when the
+  #   request names a GitHub token". Approve help's prospective limits
+  #   paragraph is unchanged here.
+  # - harness-home.feature's run-order comment "(a version 3 file reports
+  #   policy.version at /version, exit 2, with or without the harness)" (lines
+  #   822-823 today) becomes "(a version 3 file naming github-token reports
+  #   policy.version at /version, exit 2, with or without the harness; any
+  #   other valid version 3 with the harness reaches the Codex gate)", as
+  #   rule 1 states.
   # - This file's "Today run refuses version 3 ..." sentence above moves to the
   #   past tense, as true before slice-62.
   #
