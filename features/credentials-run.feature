@@ -355,9 +355,15 @@ Feature: Deliver the approved Claude token to one owned run
   #   API holds run's first image inspection, which readiness makes after the
   #   first source observation and before the second, while the fixture applies
   #   its change, then releases it. The post-snapshot barrier holds the first
-  #   Engine API request run sends after its protected snapshot exists, and
-  #   checks then that the snapshot exists and that no
-  #   /dev/shm/itos-container-* entry exists. A run that exits before reaching
+  #   Engine API request run sends after its protected snapshot exists, checks
+  #   then that the snapshot exists, and records the names of the
+  #   /dev/shm/itos-container-* entries present at that moment. After the run,
+  #   the Then reads the staging directory named in this run's own session
+  #   intent (its schema-4 credentials directory, recorded at stage "intent"
+  #   before any staging) and requires that name was absent from the recorded
+  #   listing. Entries of other rows or other runs on the host never decide
+  #   the row; an intent with no credentials directory fails it. A run that
+  #   exits before reaching
   #   its pause or barrier is kept by the When as an observed early refusal, so
   #   the first Then that needs the barrier fails, never the When.
   # - Source edits: "rewrite in place keeping its length" opens the file once
@@ -384,9 +390,14 @@ Feature: Deliver the approved Claude token to one owned run
   #   stager's Fault field: "read" for a denied source open, "short read",
   #   a new "size change" (refused after a full read, before any staged file),
   #   "non-tmpfs" and "short write". A bind defect is an After hook on the
-  #   RunEngine's "create" event that edits the created resource: CredentialExact
-  #   false for a writable bind, the claude mount's Source set to the source
-  #   path, or its Target set to /run/itos-container/credentials/other. Each
+  #   RunEngine's "verify" event, which fires after CreateRun has stored the
+  #   created resource and before VerifyRun reads it
+  #   (internal/engine/session/port/porttest/run.go); the hook edits that
+  #   worker's entry in RunEngine.Resources: CredentialExact false for a
+  #   writable bind, the claude mount's Source set to the source path, or its
+  #   Target set to /run/itos-container/credentials/other. "The fault was
+  #   applied" for these rows means the hook ran and the stored entry differed
+  #   from the requested mount when VerifyRun read it. Each
   #   row first runs the unchanged contract as its control. The contract and its
   #   fakes perform no host I/O beyond the probe's own input and output files.
   #
@@ -545,7 +556,7 @@ Feature: Deliver the approved Claude token to one owned run
     And a seeded matching approval at generation "6"
     And the local Claude run detectors have independent positive controls
     When the product runs the local Claude workload with exit 0 while the fixture applies "<edit>" at run's post-snapshot barrier
-    Then the run reached its post-snapshot barrier before any staging directory existed and the fixture applied its edit there
+    Then the run reached its post-snapshot barrier before the staging directory its own intent names existed and the fixture applied its edit there
     And the held run's result is "<result>"
     And a worker was started only when the result stages a copy, and every owned resource and staging directory was removed
     And the run's snapshot holds the originally approved claude-token grant and the active approval bytes and generation are unchanged
