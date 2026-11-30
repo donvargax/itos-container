@@ -2928,7 +2928,7 @@ items:
   - id: slice-62
     title: run admits an approved version-3 Claude request, rechecks sources after engine inspection, and stages the checked inode as the read-only token file or starts nothing
     phase: 1
-    owner: null
+    owner: donvargax
     status: todo
     depends_on: [T-95, T-97, slice-61]
     kind: slice
