@@ -247,24 +247,32 @@ Feature: Deliver the approved Claude token to one owned run
   # each approved source by a full walk (session disk CheckedSources.Revalidate
   # over the CredentialFS readiness observed through) and keeps those
   # descriptors open until staging returns. The capture seam, all new:
-  # - session port CredentialCapture, Capture(ctx, []approval.CredentialGrant)
-  #   (CredentialSources, Outcome).
+  # - session port CredentialCapture, Capture(ctx, []approval.CredentialGrant,
+  #   device, inode string) (CredentialSources, Outcome). Device and inode are
+  #   the policy pin's root identity, which the caller supplies.
   # - session disk SourceCapture{FS, Input}: it converts the grants to
   #   CheckedSources.Grants, builds CheckedSources over FS with the input its
-  #   Input function completes, and calls Revalidate once, which is that
-  #   instance's first capture. It returns Revalidate's outcome, or
-  #   credential-unavailable when Input cannot complete the input.
+  #   Input function completes from the given device and inode, and calls
+  #   Revalidate once, which is that instance's first capture. It returns
+  #   Revalidate's outcome, or credential-unavailable when Input cannot
+  #   complete the input, including when device or inode is empty.
   # - session domain Runner gains a Capture field and a pointer-receiver
-  #   Admit(ctx, grants) Outcome. With no claude-token grant it leaves Sources
-  #   nil and returns "", so no-grant runs still pass
+  #   Admit(ctx, grants, device, inode) Outcome. With no claude-token grant it
+  #   leaves Sources nil and returns "", so no-grant runs still pass
   #   session/domain/credentials.go's empty-kinds check. With one, it sets
   #   Sources to the captured instance, or returns credential-refused when
   #   Capture is nil.
-  # - run port Admission, Admit(ctx, []approval.CredentialGrant)
-  #   session.Outcome. Run domain gains PreflightAdmitted(ctx, approval,
+  # - run port Admission, Admit(ctx, []approval.CredentialGrant, device, inode
+  #   string) session.Outcome. Run domain gains PreflightAdmitted(ctx, approval,
   #   admission, snapshots): PreflightContext with one step between Freeze and
   #   Publish. When admission is not nil it passes the view's effective policy
-  #   credentials as {kind, source}; a nonempty outcome returns a capture
+  #   credentials as {kind, source}, plus the Device and Inode of the view's
+  #   Inspection.Checkout (empty when that is nil). That is the root identity
+  #   Checkout.Inspect returned from the pin's own root stat, the same one
+  #   PinnedIdentity gave readiness's two observations, so readiness and the
+  #   capture prove one identity. The pin itself is closed by then
+  #   (InspectBeforeEngine defers Checkout.Close), so nothing asks it again. A
+  #   nonempty outcome returns a capture
   #   refusal carrying it, which run's Classify presents as rule 6's
   #   run.credential-refused or run.credential-unavailable, and no snapshot is
   #   published. PreflightContext(ctx, a, s) is PreflightAdmitted with no
@@ -284,7 +292,17 @@ Feature: Deliver the approved Claude token to one owned run
   # manifest or active approval again; the frozen selection alone decides what
   # is delivered.
   #
-  # Rule 4, delivery is T-48's built seam, only now reachable. The session
+  # Rule 4, delivery is T-48's built seam, only now reachable. Its kinds come
+  # from the frozen record, and no other code sets them: session codec's
+  # binding() (internal/engine/session/codec/json.go), which Frozen and
+  # Snapshot both use, sets Binding.StagingKinds.Claude when the frozen
+  # settings' credentials hold a claude-token grant, and StagingKinds.GitHub
+  # for a github-token grant, which run never reaches past rule 1. So the
+  # prepared intent, the registered session and recovery's
+  # Record.ValidCredentials all see the same kinds, and those kinds equal the
+  # captured CheckedSources' Kinds(). Every no-grant, version 1 and version 2
+  # binding keeps empty kinds. No session record that exists before this slice
+  # holds a credential grant, because run refused every version 3. The session
   # intent first records schema 4 credentials {directory
   # "/dev/shm/itos-container-<32 lowercase hex>", stage "intent", kinds claude}.
   # The disk stager makes that directory 0700 for the host UID and publishes its
@@ -449,9 +467,13 @@ Feature: Deliver the approved Claude token to one owned run
   #   So production supplies the gate value, inspection, preflight, the
   #   capture, the Runner's domain, CheckedSources, and run's classifier and
   #   presentation. On the base tree the same route stops at policy.version,
-  #   exit 2. The route repeats the fixture's mount-table pair once per walk a
-  #   run can make (two readiness observations, the capture and the stager's
-  #   re-walk) for every run in the request, so no row runs out of tables. In
+  #   exit 2. One request is one run: the process assembles steps 1 to 4 once
+  #   and calls Run once. A row's control and its varied or faulted run are two
+  #   processes, each with its own input and output files and freshly
+  #   assembled services, so no Runner, and no Sources an earlier Admit set,
+  #   carries over. The route repeats the fixture's mount-table pair once per
+  #   walk its run can make (two readiness observations, the capture and the
+  #   stager's re-walk), so no run runs out of tables. In
   #   CREDRUN-15's protected-location run, the varied mount row keeps its
   #   placement: "source" moves with the source to its new path below the
   #   state, and "selected state root" stays at /state. A fault is the
@@ -478,9 +500,12 @@ Feature: Deliver the approved Claude token to one owned run
   # session disk SourceCapture over the readiness inspector's own Sources value
   # (readiness source Credentials). Its FS is that value's FS, the same
   # CredentialFS instance readiness observes through. Its Input completes that
-  # value's CredentialInput exactly as its Inspect does: policy pin from its
-  # Checkout, AccountInput from its Account. That uses a method readiness
-  # source gains and that Inspect itself then uses. sessionServices also sets
+  # value's CredentialInput from the device and inode Admit passes, as
+  # PolicyDevice and PolicyInode, then AccountInput from its Account. It never
+  # calls a fresh PinnedIdentity, because the pin is closed by then. It does
+  # this through a method readiness source gains, taking device and inode,
+  # which Inspect itself then calls with PinnedIdentity's result, so the two
+  # complete the input the same way. sessionServices also sets
   # Credentials to session disk Credentials{OS: runtime.GOOS} and
   # StagingEntropy to session entropy Random, and gives Recovery the same
   # stager. Sources is never assembled: only Admit sets it, per run, for a
@@ -506,7 +531,10 @@ Feature: Deliver the approved Claude token to one owned run
   #   that condition as credentialApprovalDisclosure's warning flag instead of
   #   true. With the flag false, credentialApprovalDisclosure
   #   (credential_approval_native_helpers_test.go) also fails when that line
-  #   appears anywhere in the text. credentials-approval.feature's header line
+  #   appears anywhere in the text. credentialApprovalDescribe's no-grant
+  #   branch (credential_approval_native_helpers_test.go) fails the same way
+  #   when that line appears, so a no-grant version-3 approve that still prints
+  #   it fails. credentials-approval.feature's header line
   #   "Approval review/status then says:" (line 149 today) gains "when the
   #   request names a GitHub token". Approve help's prospective limits
   #   paragraph is unchanged here.
