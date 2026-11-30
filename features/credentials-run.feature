@@ -301,9 +301,14 @@ Feature: Deliver the approved Claude token to one owned run
   # prepared intent, the registered session and recovery's
   # Record.ValidCredentials all see the same kinds, and those kinds equal the
   # captured CheckedSources' Kinds(). Every no-grant, version 1 and version 2
-  # binding keeps empty kinds. No session record that exists before this slice
-  # holds a credential grant, because run refused every version 3. The session
-  # intent first records schema 4 credentials {directory
+  # binding keeps empty kinds. Record.ValidCredentials is unchanged: a schema
+  # 1 to 3 record beside nonempty kinds stays valid only at stage "reserved"
+  # or "cancelled", the stages a grant-bearing run reaches before its schema-4
+  # staging intent. No production run wrote a grant-bearing record before
+  # this slice, because run refused every version 3, but landed test fixtures
+  # pair a grant-bearing snapshot with a schema 1 or 2 record at stage
+  # "intent" or "absent"; those now decode as Invalid and are re-seeded as the
+  # supersession list below states. The session intent first records schema 4 credentials {directory
   # "/dev/shm/itos-container-<32 lowercase hex>", stage "intent", kinds claude}.
   # The disk stager makes that directory 0700 for the host UID and publishes its
   # identity (stage "owned"), creates claude-token there with O_EXCL as 0400 for
@@ -544,6 +549,47 @@ Feature: Deliver the approved Claude token to one owned run
   #   policy.version at /version, exit 2, with or without the harness; any
   #   other valid version 3 with the harness reaches the Codex gate)", as
   #   rule 1 states.
+  # - Rule 4's kinds make every landed fixture that pairs a claude-token or
+  #   github-token snapshot with a schema 1 to 3 intent past "reserved",
+  #   decoded through the real session codec, Invalid. Each is re-seeded as a
+  #   record the product itself writes, and no scenario text, Then or
+  #   ValidCredentials changes. A schema-4 re-seed is not used: it needs an
+  #   anchor, and status would then observe staging and the anchor volume,
+  #   which these rows never exercised.
+  #   - The Given "an independently seeded stopped credential session on N
+  #     with both frozen grants" (credentialApprovalSession, used by
+  #     ID-CREDAPPROVAL-21, 22, 37 and 38): after recoverySeed writes its
+  #     stopped record and the snapshot is replaced, it rewrites the seeded
+  #     intent's stage to "cancelled" and container_id to "", with schema and
+  #     every other member unchanged, then captures (recoveryCapture). The
+  #     recovery record stays "stopped". That is a grant-bearing run cancelled
+  #     before create, which ValidCredentials accepts. Status proves worker
+  #     absence from the validated no-create record and still reports the
+  #     session's fingerprint, frozen grants and warnings, with cleanup
+  #     complete and no engine call; no row asserts an engine call.
+  #     ID-CREDAPPROVAL-22's second status still refuses at the snapshot
+  #     decode, its own reason.
+  #   - TestCredentialWarningsThroughStatus (cmd/itos-container/
+  #     credential_warning_status_test.go) seeds its intent the same way:
+  #     stage "cancelled", empty container ID.
+  #   - ID-CREDAPPROVAL-36's credentialWarningIntent (cmd/itos-container/
+  #     credential_warning_contract_test.go) publishes with Store.Prepare
+  #     instead of Store.New, as run's registered path does. Its next valid
+  #     save is the prepared record at stage "cancelled" with no container
+  #     ID. Each refused save is that cancelled record with only its warnings
+  #     added, changed or dropped, so the warnings alone make it refused.
+  #     credentials-approval.feature's comment on that route ("Store.New",
+  #     "intent to owned, with a full container ID") is reworded to match.
+  #   - TestSessionStoreCredentialWarningPublication's "new with warning" and
+  #     "new without warnings" cases (cmd/itos-container/session_store_test.go)
+  #     now expect New to return Invalid and leave no bytes at that reference,
+  #     because a schema-1 "intent" record cannot carry claude kinds. The two
+  #     Prepare cases still prove both stores copy the list, since New and
+  #     Prepare share newIntent. credentials-approval.feature's comment on
+  #     that test ("four publications", "New and Prepare") is reworded to
+  #     match.
+  #   Any further fixture of this shape that fails on the feat commit is
+  #   re-seeded the same way and named in the commit body.
   # - This file's "Today run refuses version 3 ..." sentence above moves to the
   #   past tense, as true before slice-62.
   #
