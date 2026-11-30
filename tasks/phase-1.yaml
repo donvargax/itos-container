@@ -10043,8 +10043,11 @@
     beside their topic blocks in the same egress-shard file, with their step definitions committed
     red first and @wip kept, so the recovery slice has real red evidence to turn green. Broken down
     from slice-31.
+    The red_scenarios dispatch of main's CI workflow must select ID-CREDRUN-11 and -12 only in
+    the egress shard. For each, the fixture and doctor control Then must pass before the first
+    behaviour Then fails.
   done_when:
-    - run: go test ./features -run '^TestEngineShards$' passes. A red_scenarios dispatch of main's actual CI workflow shows ID-CREDRUN-11 and -12 selected only in the egress shard, each failing at its first behaviour Then after the fixture and doctor control Then passes
+    - run: go test ./features -run '^TestEngineShards$'
 - id: T-97
   type: test
   title: A shared raw CredentialFS contract runs unchanged against the I/O-free fake and the disk adapter
