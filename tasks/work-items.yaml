@@ -2991,3 +2991,10 @@ items:
       approval. It turns CREDRUN-11 and -12 green in CI and owns the local CREDRUN-14, which fails
       today at its first status Then because status has no credential staging line. Broken down from
       slice-31.
+  - id: T-100
+    title: Report changed-code mutation findings without failing the item
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: task

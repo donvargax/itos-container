@@ -10106,3 +10106,16 @@
     item's priority for milestone two, step 1: whatever fix is chosen (a retry, a readiness wait
     before the dial, or a stated one-try contract) must cover the egress rows as well as
     ID-OFFLINE-11.
+- id: T-100
+  type: ci
+  title: Report changed-code mutation findings without failing the item
+  why: >
+    Decision of 2026-11-30. Keep sampling ten sites with the judged base and seed and measuring
+    changed-line coverage. Print survivor locations and uncovered findings in the CI job log or
+    summary for later review, and let items pass with those findings. Use the native report-only
+    option in a released itos-cc, update its verified pins and migration note as needed, and align
+    the project instructions with the decision. Use the existing proof entry point without a
+    wrapper. Ordinary test failures still fail CI. Provide the normal pull request and a CI run that
+    actually emits the report, including the outcome when a finding is present.
+  done_when:
+    - run: itos config check
