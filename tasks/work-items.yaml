@@ -2998,3 +2998,6 @@ items:
     status: todo
     depends_on: []
     kind: task
+    deferred: >
+      Await the released version of itos-cc with native mutation reporting that succeeds on findings
+      and fails on baseline or execution errors.
