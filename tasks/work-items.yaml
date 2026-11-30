@@ -3,7 +3,6 @@ phases:
   1: null
 queue:
   - slice-40
-  - slice-61
   - T-76
   - slice-48
   - slice-49
