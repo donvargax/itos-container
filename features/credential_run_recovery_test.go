@@ -170,7 +170,11 @@ func (f *credentialRunFixture) readAndExitCredentialWorker(ctx context.Context, 
 		if ending.Expired && (ending.StagedAbsentAtArrival || f.recovery.absentAt.Before(ending.Forwarded)) {
 			return errors.New("lost-start read missed the ending hold")
 		}
-		return nil
+		// A hold the controller cancelled early is neither released nor expired:
+		// the worker may still be running, so the independent exec still runs.
+		if ending.Released || ending.Expired {
+			return nil
+		}
 	}
 	state, err := f.credentialWorkerState(ctx, worker)
 	if err != nil {
