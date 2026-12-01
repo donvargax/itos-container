@@ -3001,3 +3001,20 @@ items:
     deferred: >
       Await the released version of itos-cc with native mutation reporting that succeeds on findings
       and fails on baseline or execution errors.
+  - id: p1-claude-first-harness
+    title: Run headless Claude Code with one approved setup-token
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: [T-48, slice-61]
+    kind: idea
+    why: >
+      Deliver one approved Claude setup-token at the normal input that the pinned Claude Code image
+      actually reads headless. Use a read-only staged file or a per-command environment input; keep
+      the token out of the checkout, container configuration and docker inspect, run records, status
+      and logs. Reuse T-48 staging and the slice-61 filesystem warning. Restrict workload traffic to
+      the approved Anthropic host allowlist. One delivery slice, about ten scenarios at most. Each
+      added case names a capability the hostile workload would otherwise have. Trust host-side
+      sources as specified in the charter. Use a fake credential and endpoint in CI. Supply a ready
+      smoke command for the person to run with the real harness and record the result. Surviving
+      mutants are reported under the decision of 2026-11-30.
