@@ -2854,7 +2854,7 @@ items:
     title: CREDRUN-11 and -12 join credentials-run.feature @wip with native recorder and controller-kill step definitions, red in CI
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: [T-95, T-84]
     kind: task
   - id: T-97
