@@ -2,6 +2,8 @@
 phases:
   1: null
 queue:
+  - slice-65
+  - slice-66
   - slice-40
   - slice-28
   - slice-36
