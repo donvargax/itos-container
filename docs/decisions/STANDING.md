@@ -9,6 +9,15 @@ coordinator made. A change to a line is the person's, and it replaces the line.
 
 ## The person's calls
 
+- Measure first, lock down later. Threat models start from a cheap baseline: one container
+  per project, running as non-root with all capabilities dropped, no path back to the
+  person's own network, open outbound internet, and GitHub tokens scoped to one repository
+  with an expiry. The baseline is an upper bound, not a floor: fewer guards are fine, and
+  guards already built stay for now. A heavier guard, such as an approved-names egress list,
+  a credential broker, gVisor or Landlock, comes only after measurements show the baseline
+  falls short, and only with a threat model the person approved that names the attack it
+  stops. No security work starts without that approval. 2026-12-01.
+  `tasks/work-items.yaml:1602`
 - Local sandboxes share the host's own harness login files, refreshed in place. Separate
   logins, API keys and credential brokering are for remote sandboxes only; invent no threat
   model for the local case. 2026-11-20. `docs/charter.md:143`
