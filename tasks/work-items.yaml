@@ -2942,3 +2942,10 @@ items:
     status: doing
     depends_on: []
     kind: task
+  - id: T-103
+    title: Keep orchestration guidance within its byte cap
+    phase: 1
+    owner: donvargax
+    status: doing
+    depends_on: []
+    kind: task
