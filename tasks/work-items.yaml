@@ -3,13 +3,6 @@ phases:
   1: null
 queue:
   - slice-40
-  - T-76
-  - slice-48
-  - slice-49
-  - slice-50
-  - slice-51
-  - slice-52
-  - slice-53
   - slice-28
   - slice-36
 items:
@@ -2477,100 +2470,51 @@ items:
     title: Decision 0032 settles lock binding, credential-set aliases, version-4 home and delivery forms, the session record and metadata fixtures
     phase: 1
     owner: null
-    status: todo
+    status: dropped
     depends_on: [slice-30, T-48]
     kind: task
   - id: slice-48
     title: Policy version 4 accepts one closed Codex entry, with or without harness home, and older versions keep their meaning
     phase: 1
     owner: null
-    status: todo
+    status: dropped
     depends_on: [T-76]
     kind: slice
-    why: >
-      Was codex-share-policy.
-      This is the policy stage: renumbered ID-CODEXAUTH-01 and 02. The strict parser accepts `{kind:
-      codex-auth, source, lock}` with its closed fields, and with the landed `home` field as the
-      contracts task settles. Version 3 is still refused exactly as before, and other field defects
-      give located diagnostics. Nothing is delivered at this stage. Broken down from slice-32.
   - id: slice-49
     title: Doctor inspects the Codex directory and lock by metadata only, refusing unsafe entries, protected-tree crossings and aliases inside the credential set
     phase: 1
     owner: null
-    status: todo
+    status: dropped
     depends_on: [slice-48]
     kind: slice
-    why: >
-      Was codex-share-inspection.
-      This is the inspection stage: renumbered ID-CODEXAUTH-03 to 05. It adds the alias rule from
-      round 1: a lock or token that names the auth inode or the directory is refused with a located
-      diagnostic, and an independent-source control passes. The rule extends the existing
-      duplicate-inode check in internal/engine/readiness/domain/credentials.go. Local rows use
-      `@linux` tags and test-only raw-observation assembly, so they reach their assertion and not
-      host.unsupported or credential.filesystem. Broken down from slice-32.
   - id: slice-50
     title: Terminal approval binds the Codex directory and lock identities, shows the shared-write exposure, and help discloses the limits
     phase: 1
     owner: null
-    status: todo
+    status: dropped
     depends_on: [slice-49]
     kind: slice
-    why: >
-      Was codex-share-approval.
-      This is the approval stage: renumbered ID-CODEXAUTH-06 to 10 and 14. Review and publication
-      use the settled canonical entry, including Codex with home. Fingerprint and redirected routes
-      are refused. A safe auth.json replacement keeps the grant. A different directory or lock gives
-      the single `/credentials` difference. Consent cannot publish a substituted directory.
-      Approve's help carries the disclosures. Broken down from slice-32.
   - id: slice-51
     title: Status reads a frozen Codex grant and its last completed source check from the session record without touching current sources
     phase: 1
     owner: null
-    status: todo
+    status: dropped
     depends_on: [slice-50]
     kind: slice
-    why: >
-      Was codex-share-session-record.
-      This is the session-record stage: renumbered ID-CODEXAUTH-13. The decoder gains the Codex
-      record form from the contracts task, kept separate from schema-4 token staging. Status shows
-      the frozen grant, the anchor binding and the last completed check, after current sources are
-      removed, in text and JSON. It reads no source and changes no protected record. Run and stop
-      later write this record, so it lands before them. Broken down from slice-32.
   - id: slice-52
     title: Run rechecks the sources, binds the approved directory and lock through mount acquisition, and refuses deliveries that have not landed
     phase: 1
     owner: null
-    status: todo
+    status: dropped
     depends_on: [slice-51]
     kind: slice
-    why: >
-      Was codex-share-run-delivery.
-      This is the run stage: renumbered ID-CODEXAUTH-11, 12, 16, 17 and 15 without its final-check
-      clause. Run repeats the inspection and alias rule before create. Each injected late fault
-      gives its source or mount diagnostic, with proof the fault was applied and an unchanged
-      control that reaches start. A CI-only test substitutes the lock at the mount-acquisition
-      boundary. Requests for deliveries that have not landed, such as Codex plus tokens, are refused
-      early. ID-CODEXAUTH-15 asserts two-way atomic replacement, the inode change, preserved
-      directory identity, and exit zero after owned cleanup with auth and lock preserved. Lock
-      contention is covered, and the boundary probe first shows the host UID can read the sentinels.
-      Native rows run only in CI. Broken down from slice-32.
   - id: slice-53
     title: After worker removal, run and stop record a final Codex source check that survives uncertainty and repeated stop
     phase: 1
     owner: null
-    status: todo
+    status: dropped
     depends_on: [slice-52]
     kind: slice
-    why: >
-      Was codex-share-final-check.
-      This is the teardown stage: renumbered ID-CODEXAUTH-18 to 20, plus ID-CODEXAUTH-15's 'with a
-      safe source check' clause, which the person assigned here. After owned removal on foreground
-      exit, cancellation and recovery stop, run and stop check the sources before releasing the
-      anchor. They publish a completed safe, unsafe or unavailable check, kept distinct from a check
-      still pending after interrupted cleanup. A fresh stop resumes unfinished work against the same
-      full ID and keeps a completed warning without checking the sources again. A lost start
-      acknowledgement never repeats start and never deletes or repairs a source. Broken down from
-      slice-32.
   - id: T-77
     title: credentials-run.feature joins the egress engine shard whole, before slice-31 lands
     phase: 1
@@ -2929,68 +2873,23 @@ items:
     title: run admits an approved version-3 Claude request, rechecks sources after engine inspection, and stages the checked inode as the read-only token file or starts nothing
     phase: 1
     owner: donvargax
-    status: todo
+    status: dropped
     depends_on: [T-95, T-97, slice-61]
     kind: slice
-    why: >
-      Was claude-run-admission-delivery.
-      This slice lifts run's version-3 gate (cmd/itos-container/main.go:337) for no-grant and
-      claude-token requests only. Lifting it turns on at once readiness's located source refusals
-      before and after engine inspection (internal/engine/readiness/domain/inspect.go:67 and :103)
-      and T-48's staging and inspected-bind checks. So this slice owns every local scenario that
-      turns green then: CREDRUN-01, -02, -03, -04, -05, -06 and -07. Each is red on its base because
-      run refuses version 3 with policy.version exit 2. CREDRUN-04 fails at its source-problem Then.
-      CREDRUN-06 fails at its rule-and-exit Then: a denied open, a short read or a size change after
-      a full read must give run.credential-refused; a non-tmpfs staging root or a short write must
-      give run.credential-unavailable; a writable bind, one naming the source or one with another
-      target must give run.isolation-unverified; and none of these may start the workload.
-      CREDRUN-03 is edited in place under decision 0041. Its tmpfs and nfs4 rows move to an outline
-      beside it with an ID minted by `itos tests next-id`, in which the Claude run proceeds with
-      slice-61's recorded credential.filesystem warning, while the rows for an independently
-      observed location still refuse. Delivery reuses T-48's seam: a copy from the retained
-      descriptor, private tmpfs staging, and one read-only bind at
-      /run/itos-container/credentials/claude-token. Requests that include GitHub keep the
-      policy.version exit-2 gate. The slice changes neither run help nor status output, so
-      CREDRUN-13 and CREDRUN-14 stay red for their owners. In its feat commit it replaces
-      CREDENTIALS-13's blanket version-3 run rows and CREDAPPROVAL-17's Claude row, and removes the
-      blanket version-3 run warning for supported requests. Its author writes the local step
-      definitions red first. Its local evidence reuses the first task's detectors and edit bracket.
-      Broken down from slice-31.
   - id: slice-63
     title: Native runs give only the approved workload the read-only staged Claude file, rotation reaches only later runs, and help and docs disclose the limits
     phase: 1
     owner: null
-    status: todo
+    status: dropped
     depends_on: [slice-62, T-95, slice-27, T-84]
     kind: slice
-    why: >
-      Was claude-run-native-delivery.
-      This slice turns the first task's red native rows green in CI. CREDRUN-08 covers the offline
-      rows plus the allowlist row through slice-27's proxy, with a nonempty ordinary refusal.
-      CREDRUN-09 covers rotation reaching only the next run, under decision 0035. CREDRUN-10 covers
-      no access from another project or from a later no-grant run. It also owns CREDRUN-13's run
-      help, which stays red on the admission slice's tree. In the same feat commit it brings the
-      CLI, CONFIG, security and arc42 status docs up to date, and revises AC-36's row in
-      docs/plans/container-pilot.md and ADR 0025's question-6 prose to q-56's wording, without
-      claiming the redaction that p1-platform-log-redaction owns. Broken down from slice-31.
   - id: slice-64
     title: Lost start acknowledgement and controller loss recover staged credentials from original authority, and status shows credential staging
     phase: 1
     owner: null
-    status: todo
+    status: dropped
     depends_on: [slice-63, T-96]
     kind: slice
-    why: >
-      Was claude-run-staging-recovery.
-      This slice owns the credential_staging projection in status JSON (present, absent or unknown,
-      from T-48's observation) and the session-labeled 'credential staging: <value>' plain line,
-      which is omitted for no-grant sessions. It also owns the recovery rules that use them.
-      Unlinking the staged file never proves the workload did not run. Start is never retried.
-      Cleanup is complete only when both the worker and the staging are absent. Recovery never
-      deletes a substituted inode. Stop and status reread no source, current policy or active
-      approval. It turns CREDRUN-11 and -12 green in CI and owns the local CREDRUN-14, which fails
-      today at its first status Then because status has no credential staging line. Broken down from
-      slice-31.
   - id: T-100
     title: Report changed-code mutation findings without failing the item
     phase: 1
