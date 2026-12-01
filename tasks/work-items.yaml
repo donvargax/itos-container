@@ -2924,6 +2924,7 @@ items:
     deferred: >
       Await the person's approval of the written local harness threat model before specification or
       implementation.
+    refs: [docs/charter.md]
   - id: slice-66
     title: Run Codex with the approved host login at CODEX_HOME
     phase: 1
