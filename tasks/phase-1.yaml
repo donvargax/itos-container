@@ -10233,3 +10233,17 @@
     p2-native-mount-evidence-credential-inspection.
   done_when:
     - run: go test ./internal/engine/readiness/disk -run '^TestCredentialNamespace(Alias|Crossing)'
+- id: T-106
+  type: test
+  title: Overlong mount roots and readlink path-length bounds through credential inspection in the namespace tier
+  why: >
+    The 4096-byte row passed the disk contract only because its fixture replaced readlink, while a
+    real kernel refuses that length (8f081a7). The implementer also saw mountinfo print roots longer
+    than PATH_MAX in a private namespace. These rows use the harness to build a bind mount whose
+    root is longer than PATH_MAX and source paths just under, at and over the adapter's readlink
+    bound. They then assert that the real adapter's Mounts, ReadPath and ParseCredentialMountID give
+    the outcomes that credential_path_bound_test.go and credential_readpath_test.go state
+    synthetically. A disagreement is committed red and repaired in its own fix commit; no bound or
+    assertion is loosened. Broken down from p2-native-mount-evidence-credential-inspection.
+  done_when:
+    - run: go test ./internal/engine/readiness/disk -run '^TestCredentialNamespace(LongMountRoot|PathBound)'
