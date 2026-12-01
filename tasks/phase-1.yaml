@@ -10195,3 +10195,55 @@
     docs/ORCHESTRATING.md is 6245 bytes, over its 6144-byte cap, and this makes CI fail for
     unrelated pull requests. Trim redundant wording while preserving the documented policy facts;
     keep the file at or below the configured cap.
+- id: T-104
+  type: test
+  title: A test harness in internal/engine/readiness/disk re-runs the test binary in a private user and mount namespace, with a positive control that fails instead of skipping under CI
+  why: >
+    Every alias, stacking and filesystem row of slice-29 is simulated through observation seams. A
+    simulated readlink once hid a 4096-byte path that a real kernel refuses (fixed in 8f081a7). This
+    task builds the base for real-kernel evidence. A helper re-runs the package's own test binary
+    with one -test.run selector, using SysProcAttr Cloneflags CLONE_NEWUSER|CLONE_NEWNS, a single-ID
+    UID and GID map and a private mount propagation, so no unshare binary, root or Docker is needed.
+    The helper makes its bind mounts under a private t.TempDir and runs the real CredentialFiles
+    adapter there. Its child creates nothing it cannot remove, so no temporary directory leaks the
+    way p2-kernel-helper-leaves-no-feature-temp-dir describes. The positive control makes one bind
+    mount and asserts that the adapter's Mounts sees it with the expected mount ID, read through
+    statx. If the namespace cannot be created, the control skips locally but fails when the CI
+    environment variable is set, so the existing Tests (ubuntu-latest) job measures whether the
+    hosted runner allows unprivileged user namespaces. If that job shows a refusal, stop and bring
+    it to the person as a new fact; do not add a workflow job. Start files: credentials.go,
+    credential_calls_linux.go, credential_mounts.go and credential_contract_test.go. Fake: none,
+    because this tier runs the real adapter. This is a test task with no product change. Broken down
+    from p2-native-mount-evidence-credential-inspection.
+  done_when:
+    - run: go test ./internal/engine/readiness/disk -run '^TestCredentialNamespace(Harness|PositiveControl)'
+- id: T-105
+  type: test
+  title: Real bind aliases of checkout and protected-state descendants, and file and directory mount crossings, through credential inspection in the namespace tier
+  why: >
+    Slice-29's source-exclusion claim, which slice-30 reuses and the harness slices rely on, has so
+    far been shown only through simulated mountinfo and statx. These rows use the harness to make
+    real bind aliases of a checkout descendant and a protected-state descendant at a credential
+    source path. They also make a file bind-mounted over a credential source and a directory mount
+    crossed while walking the path. Each row runs the real adapter and asserts the same outcome the
+    slice-29 synthetic row asserts for that layout. The intent is to mirror the existing rows in
+    credential_contract_test.go, not to invent new refusals. A layout where the real kernel
+    disagrees with the synthetic row is committed red and repaired in a separate fix commit, never
+    weakened. The filesystem-type warning from decision 0041 is out of scope. Broken down from
+    p2-native-mount-evidence-credential-inspection.
+  done_when:
+    - run: go test ./internal/engine/readiness/disk -run '^TestCredentialNamespace(Alias|Crossing)'
+- id: T-106
+  type: test
+  title: Overlong mount roots and readlink path-length bounds through credential inspection in the namespace tier
+  why: >
+    The 4096-byte row passed the disk contract only because its fixture replaced readlink, while a
+    real kernel refuses that length (8f081a7). The implementer also saw mountinfo print roots longer
+    than PATH_MAX in a private namespace. These rows use the harness to build a bind mount whose
+    root is longer than PATH_MAX and source paths just under, at and over the adapter's readlink
+    bound. They then assert that the real adapter's Mounts, ReadPath and ParseCredentialMountID give
+    the outcomes that credential_path_bound_test.go and credential_readpath_test.go state
+    synthetically. A disagreement is committed red and repaired in its own fix commit; no bound or
+    assertion is loosened. Broken down from p2-native-mount-evidence-credential-inspection.
+  done_when:
+    - run: go test ./internal/engine/readiness/disk -run '^TestCredentialNamespace(LongMountRoot|PathBound)'

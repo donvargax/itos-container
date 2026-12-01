@@ -1851,24 +1851,9 @@ items:
     title: A CI-only tier runs credential source inspection against real bind mounts made in a private user and mount namespace
     phase: 1
     owner: null
-    status: todo
+    status: dropped
     depends_on: []
     kind: idea
-    why: >
-      Decisions 0025 and 0027 call native bind-mount proof "downstream CI work", and no item owns
-      it. Every alias, stacking and filesystem row of slice-29 is simulated through observation
-      seams. That gap already let one defect through: the 4096-byte row passed the disk contract
-      only because its fixture replaced readlink, while a real kernel refuses that length (fixed in
-      8f081a7). A private namespace (unshare -Urm) makes real mounts without root or Docker; the
-      implementer confirmed with it that mountinfo prints roots longer than PATH_MAX, and the
-      reviewer used it for 23 layouts. A CI tier built this way would run the disk adapter against
-      real bind aliases of checkout and protected-state descendants, file and directory mount
-      crossings, and an overlong mount root, for slice-29's rows and slice-30's reuse of the same
-      observation. It does not block charter step 2, because decision 0025 requires only synthetic
-      evidence before admission; it is the runtime evidence behind the source-exclusion claim that
-      slice-31 to slice-33 rely on. Not checked: whether the hosted ubuntu-latest runner permits
-      unprivileged user namespaces (Ubuntu 24.04 restricts them through AppArmor by default); the
-      runner has sudo if it does not.
   - id: slice-34
     title: Run provides an isolated, writable harness home
     phase: 1
@@ -2976,3 +2961,24 @@ items:
       further runs that fail this row here before deciding whether to change the fixture, the
       rendezvous or the product.
     refs: [features/checkout-overlap.feature]
+  - id: T-104
+    title: A test harness in internal/engine/readiness/disk re-runs the test binary in a private user and mount namespace, with a positive control that fails instead of skipping under CI
+    phase: 1
+    owner: donvargax
+    status: doing
+    depends_on: []
+    kind: task
+  - id: T-105
+    title: Real bind aliases of checkout and protected-state descendants, and file and directory mount crossings, through credential inspection in the namespace tier
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [T-104]
+    kind: task
+  - id: T-106
+    title: Overlong mount roots and readlink path-length bounds through credential inspection in the namespace tier
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [T-104]
+    kind: task
