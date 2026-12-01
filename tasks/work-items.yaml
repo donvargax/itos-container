@@ -2983,24 +2983,13 @@ items:
     status: todo
     depends_on: []
     kind: task
-  - id: credential-namespace-alias-crossing-rows
+  - id: T-105
     title: Real bind aliases of checkout and protected-state descendants, and file and directory mount crossings, through credential inspection in the namespace tier
     phase: 1
     owner: null
     status: todo
     depends_on: [T-104]
-    kind: idea
-    why: >
-      Slice-29's source-exclusion claim, which slice-30 reuses and the harness slices rely on, has
-      so far been shown only through simulated mountinfo and statx. These rows use the harness to
-      make real bind aliases of a checkout descendant and a protected-state descendant at a
-      credential source path. They also make a file bind-mounted over a credential source and a
-      directory mount crossed while walking the path. Each row runs the real adapter and asserts the
-      same outcome the slice-29 synthetic row asserts for that layout. The intent is to mirror the
-      existing rows in credential_contract_test.go, not to invent new refusals. A layout where the
-      real kernel disagrees with the synthetic row is committed red and repaired in a separate fix
-      commit, never weakened. The filesystem-type warning from decision 0041 is out of scope. Broken
-      down from p2-native-mount-evidence-credential-inspection.
+    kind: task
   - id: credential-namespace-path-length-rows
     title: Overlong mount roots and readlink path-length bounds through credential inspection in the namespace tier
     phase: 1
