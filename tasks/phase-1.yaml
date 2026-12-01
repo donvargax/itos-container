@@ -10201,22 +10201,140 @@
   why: >
     Every alias, stacking and filesystem row of slice-29 is simulated through observation seams. A
     simulated readlink once hid a 4096-byte path that a real kernel refuses (fixed in 8f081a7). This
-    task builds the base for real-kernel evidence. A helper re-runs the package's own test binary
-    with one -test.run selector, using SysProcAttr Cloneflags CLONE_NEWUSER|CLONE_NEWNS, a single-ID
-    UID and GID map and a private mount propagation, so no unshare binary, root or Docker is needed.
-    The helper makes its bind mounts under a private t.TempDir and runs the real CredentialFiles
-    adapter there. Its child creates nothing it cannot remove, so no temporary directory leaks the
-    way p2-kernel-helper-leaves-no-feature-temp-dir describes. The positive control makes one bind
-    mount and asserts that the adapter's Mounts sees it with the expected mount ID, read through
-    statx. If the namespace cannot be created, the control skips locally but fails when the CI
-    environment variable is set, so the existing Tests (ubuntu-latest) job measures whether the
-    hosted runner allows unprivileged user namespaces. If that job shows a refusal, stop and bring
-    it to the person as a new fact; do not add a workflow job. Start files: credentials.go,
-    credential_calls_linux.go, credential_mounts.go and credential_contract_test.go. Fake: none,
-    because this tier runs the real adapter. This is a test task with no product change. Broken down
-    from p2-native-mount-evidence-credential-inspection.
+    task builds the base for real-kernel evidence that T-105 and T-106 then use. A helper re-runs the
+    package's own test binary with one -test.run selector, using SysProcAttr Cloneflags
+    CLONE_NEWUSER|CLONE_NEWNS, a single-ID UID and GID map and a private mount propagation, so no
+    unshare binary, root or Docker is needed. The helper makes its bind mounts under a private
+    t.TempDir and runs the real CredentialFiles adapter there. Its child creates nothing it cannot
+    remove, so no temporary directory leaks the way p2-kernel-helper-leaves-no-feature-temp-dir
+    describes. The positive control makes one bind mount and asserts that the adapter's Mounts sees
+    it with the expected mount ID, read through statx. If the namespace cannot be set up, the
+    control skips locally but fails when the CI environment variable is set, so the existing Tests
+    (ubuntu-latest) job measures whether the hosted runner allows unprivileged user namespaces. If
+    that job shows a refusal, stop and bring it to the person as a new fact; do not add a workflow
+    job. Start files: credentials.go, credential_calls_linux.go, credential_mounts.go,
+    credential_contract_test.go and ../port/credentials.go. Fake: none, because this tier runs the
+    real adapter. Test command: the first done_when check. This is a test task with no product
+    change, no new dependency and no workflow edit. Broken down from
+    p2-native-mount-evidence-credential-inspection.
+
+    The adapter the tier calls (as on main at d5064c2, unchanged by this task). CredentialFiles is
+    the disk adapter in credentials.go. Its zero value, &CredentialFiles{}, uses the real calls:
+    os.Lstat, openat with O_PATH|O_NOFOLLOW|O_CLOEXEC, statx with STATX_MNT_ID,
+    /proc/self/fdinfo, readlink of /proc/self/fd/N and /proc/self/mountinfo. Its doc comment asks
+    for a fresh instance per observation, so each phase below makes its own. The types are in
+    internal/engine/readiness/port/credentials.go. Open(parent port.CredentialHandle, name string)
+    returns (port.CredentialHandle, port.CredentialNode, port.CredentialRead). A parent of 0 means
+    no parent handle: name is then resolved from the working directory (AT_FDCWD), so an absolute
+    path is opened directly, with its last component not followed. A non-zero parent opens name
+    relative to that handle. Success returns a non-zero handle, the node and CredentialReadOK; an
+    absent path gives CredentialReadMissing and any other refusal CredentialReadUnavailable, both
+    with handle 0. CredentialNode holds Device, Inode and Links (uint64), UID and Mode (uint32) and
+    Size (int64): Device is the object's st_dev and Mode keeps the file-type bits, so a regular file
+    has Mode&0o170000 == 0o100000. Descriptor(h) returns (port.CredentialDescriptor, bool), where
+    CredentialDescriptor is {Path string; MountID int}. MountID is statx's STATX_MNT_ID for the open
+    descriptor, cross-checked against fdinfo's mnt_id; it is the reusable mount ID, the first field
+    of a mountinfo row. Path is the readlink of /proc/self/fd/N, the kernel's absolute name for the
+    object in the caller's namespace. false means inconsistent or unreadable evidence; true with
+    MountID 0 means the kernel gave no STATX_MNT_ID, which this tier counts as a failure, never as
+    unavailability. Mounts() returns ([]port.CredentialMount, bool): the whole of
+    /proc/self/mountinfo, validated, or false, never a prefix. Each CredentialMount row holds ID int
+    (mountinfo field 1), Device uint64 (field 3's major:minor encoded the way st_dev is, so it
+    equals the Device of a node on that filesystem), Root string (field 4, the path inside the
+    mounted filesystem that appears at the mount point; for a bind mount, the path of the bind
+    source within its filesystem), Point string (field 5, the mount point in the caller's
+    namespace), Filesystem string (the type) and Unprojectable bool (Root is not a clean absolute
+    path). Close(h) releases a handle.
+
+    The harness, decided here. All of it lives in one new file,
+    internal/engine/readiness/disk/credential_namespace_linux_test.go, in package disk; the _linux
+    name is the build constraint, because SysProcAttr's Cloneflags, UidMappings and AmbientCaps
+    exist only on Linux, and test files hold no mutation site. Adapter test files may already
+    import os/exec, syscall and golang.org/x/sys/unix (the lax adapter depguard rule; other adapter
+    tests do), so neither go.mod nor .golangci.yml changes. The file stays under revive's 600-line
+    limit. The helper is credentialNamespace(t *testing.T, body func(t *testing.T, dir string)),
+    called from a test or subtest whose name holds no regular-expression metacharacter, so T-105 and
+    T-106 reuse it. In the parent it takes dir as filepath.EvalSymlinks(t.TempDir()), so the
+    kernel's names match it, and re-runs os.Args[0] under t.Context() with exactly
+    -test.run=^<t.Name()>$ and -test.v=true; go test splits that selector at each slash, so a
+    subtest's name selects the subtest and its own subtests run. The child's environment
+    is the parent's plus ITOS_CONTAINER_CREDENTIAL_NAMESPACE=<dir>, plus
+    ITOS_CONTAINER_CREDENTIAL_NAMESPACE_PARENT holding the parent's readlinks of /proc/self/ns/user
+    and /proc/self/ns/mnt separated by one space, plus TMPDIR set to a second, empty t.TempDir of
+    the parent. SysProcAttr sets Cloneflags CLONE_NEWUSER|CLONE_NEWNS, UidMappings and GidMappings
+    of one entry each mapping the parent's UID and GID to themselves with Size 1 (setgroups left
+    denied), and AmbientCaps [CAP_SYS_ADMIN]. The ambient capability is required: measured on the
+    loop host on 2026-12-01, the identity map without it loses every capability at exec and each
+    mount answers EPERM, while with it the private-propagation and bind mounts succeed and the child
+    keeps the host UID. The identity map is kept, not a map to 0, so the adapter sees the same UID
+    as in production. In the child (the marker variable is set) the helper does not re-run anything.
+    It first makes the whole tree private with unix.Mount("", "/", "", MS_REC|MS_PRIVATE, ""), then
+    calls body(t, dir). The child makes no t.TempDir and writes nothing outside dir; every mount it
+    makes is under dir and ends with its namespace when it exits.
+
+    Unavailability and the parent's verdict. Unavailable means exactly one of three refusals: the
+    child cannot be started (cmd.Start's error, which covers a refused clone or ID-map write), the
+    private-propagation mount is refused, or a body's bind mount is refused. In the child the last
+    two call t.Skipf with a message beginning credential-namespace-unavailable: followed by the
+    operation and the error, whatever CI says; the parent decides. The parent judges the child from
+    its exit status and combined output alone, by a pure function the Harness test drives. Exit 0
+    with a line that, after leading spaces, begins "--- PASS: <name> (" passes. Exit 0 with such a
+    line for "--- SKIP: <name> (" and the unavailable prefix in the output is unavailable. Every
+    other result fails, among them exit 0 with testing: warning: no tests to run
+    (a selector that matched nothing), a skip without the prefix, and a non-zero exit; a failure
+    message carries at most the last 64 KiB of the child's output. On unavailability the parent
+    calls one handler that takes the CI value as an argument (the caller passes os.Getenv("CI")) and
+    the reason: an empty value calls Skipf with the reason, and any non-empty value calls Fatalf with
+    it. The handler takes a small interface holding Helper, Skipf and Fatalf, so the Harness test
+    can record its calls with a fake. GitHub Actions sets CI=true, so the Tests (ubuntu-latest) job
+    and the ci job's late go test step both fail rather than skip, and a green package there means
+    both tests ran.
+
+    TestCredentialNamespaceHarness has three subtests. verdict runs the pure verdict function over
+    rows for each outcome above: a pass line, an unavailable skip, a skip without the prefix, no
+    tests to run, a non-zero exit with a pass line still present, and an output longer than 64 KiB,
+    whose message holds only its last 64 KiB. unavailable runs the handler with a recording fake: CI
+    of "" records one Skipf and no Fatalf; "true" and "1" each record one Fatalf and no Skipf; each
+    message contains the reason. These two need no namespace and run everywhere. namespace calls
+    credentialNamespace with a body asserting that each of /proc/self/uid_map and
+    /proc/self/gid_map has exactly one line whose strings.Fields are the parent's ID, the same ID and
+    1 (the child's os.Getuid and os.Getgid equal them under the identity map); that both namespace
+    links differ from the parent's values in ITOS_CONTAINER_CREDENTIAL_NAMESPACE_PARENT; and that no
+    row of /proc/self/mountinfo carries an optional field beginning shared: (the fields between the
+    sixth and the - separator). Back in the parent, after the child has exited, the child's TMPDIR
+    is empty. The work directory is then removed by t.TempDir's cleanup, which itself fails the
+    test if a mount or an unremovable file is left.
+
+    TestCredentialNamespacePositiveControl calls credentialNamespace with a body in three steps.
+    Setup makes src = dir/src (0700), the file src/marker (0600, one byte) and dst = dir/dst (0700).
+    The subtest without_bind uses a fresh adapter: Open(0, src) gives CredentialReadOK and
+    Descriptor of that handle gives true and a non-zero MountID S0; Mounts gives true and exactly one
+    row with ID S0, called S below, whose Point is src or an ancestor of it; no row has Point equal
+    to dst; Open(0, dst) gives a Descriptor whose MountID is S0; the IDs of these rows are kept as
+    the before set. Then the body binds src onto dst with unix.Mount(src, dst, "", MS_BIND, ""); a
+    refusal is unavailability as above. The subtest with_bind uses another fresh adapter:
+    Open(0, dst+"/marker") gives CredentialReadOK and a regular-file node; Descriptor gives true,
+    Path equal to dst+"/marker" and a MountID M that is non-zero, differs from S0 and is not in the
+    before set; Mounts gives true and exactly one row with ID M; that row has Point equal to dst,
+    Root equal to path.Join(S.Root, rel) where rel is filepath.Rel(S.Point, src), Device equal to
+    S.Device and to the marker node's Device, and Unprojectable false. The same throwaway probe
+    on the loop host on 2026-12-01 showed every one of these values with the real adapter, the
+    temporary directory there being itself a bind mount whose Root differs from its Point, which is
+    why Root is computed from S rather than assumed to be src.
+
+    The probe shows the namespace works on the loop host, so both tests are expected to run locally;
+    the implementer runs the first check with -v and confirms neither shows SKIP. If a host refuses, both skip locally
+    and their only passing evidence is CI. The implementer commits the file in one test commit
+    for T-104, and may commit freely in its workspace; the host makes the landing commits and
+    handles itos, submission, publication and review.
+
+    How the checks fail before the work. Neither test exists on main: the first check then reports
+    no tests to run and passes, so it proves nothing alone; the second lists matching tests with
+    go test -list and requires both names, and on main it counts 0 and fails. After the work, the
+    first fails if any assertion above fails, and under CI if the namespace is unavailable.
   done_when:
     - run: go test ./internal/engine/readiness/disk -run '^TestCredentialNamespace(Harness|PositiveControl)'
+    - run: test "$(go test -list '^TestCredentialNamespace' ./internal/engine/readiness/disk | grep -cxE 'TestCredentialNamespace(Harness|PositiveControl)')" = 2
 - id: T-105
   type: test
   title: Real bind aliases of checkout and protected-state descendants, and file and directory mount crossings, through credential inspection in the namespace tier
