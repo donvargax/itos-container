@@ -46,8 +46,9 @@ coordinator made. A change to a line is the person's, and it replaces the line.
   for agent runs are this project's job. 2026-11-18. `docs/charter.md:155`
 - MicroVMs come later, on several cloud providers. No Docker Sandboxes trial. 2026-11-20.
   `docs/charter.md:157`
-- Cursor Bugbot is the pull request review gate; Codex is still asked, best effort.
-  2026-11-19. `docs/charter.md:161`
+- One clean review at the current head suffices. Request Cursor Bugbot alone during the Codex
+  pause. After the December 4 reset and confirmation, ask Codex once per PR at ready, best
+  effort. 2026-11-30. `docs/charter.md:167`
 - Caps on cost, turns, minutes, attempts and cycles are soft: passing one logs a warning and
   work never stops or holds. Only the no-progress guard, bounded retries and a hang guard
   stop. 2026-11-17. `docs/charter.md:168`, `docs/decisions/0024-engine-tier-shards.md:92`

@@ -20,7 +20,9 @@
   and `completion`. [The scenario guide](../features/README.md) covers the godog runner.
 - Each item reaches `main` through one pull request (itos.yaml's `push`): a draft, which
   runs no CI job, until the loop marks it ready, then merged once its checks pass and
-  Cursor Bugbot has reviewed it; Codex is still asked, best effort. Docs-only commits
+  one clean review covers its current head. Request Cursor Bugbot. Codex asks are paused
+  until confirmation after the December 4 reset, then one best-effort ask per PR at ready.
+  Docs-only commits
   outside `features/` go straight to `main`. The loop makes every push.
 - [CI](../.github/workflows/ci.yml) runs on ready pull requests, pushes to `main` and manual
   dispatch; macOS/Windows jobs run only on dispatch. [Releases](../.github/workflows/release.yml)
