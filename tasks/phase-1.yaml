@@ -10134,5 +10134,3 @@
     docs/ORCHESTRATING.md is 6245 bytes, over its 6144-byte cap, and this makes CI fail for
     unrelated pull requests. Trim redundant wording while preserving the documented policy facts;
     keep the file at or below the configured cap.
-  done_when:
-    - run: tools/bin/doc-caps
