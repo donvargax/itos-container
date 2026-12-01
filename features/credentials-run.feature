@@ -4,14 +4,215 @@ Feature: Deliver the approved Claude token to one owned run
   Approval binds the grant, not its contents. Provisioning exposes no token in
   configuration, records or diagnostics, and owned teardown removes the copy.
 
-  # Authorities: charter milestone two step 2, contract AC-02/03/22/23/28/29 and
-  # AC-36 AS REVISED BY q-56, decisions 0025, 0027, 0029, 0035 and 0041,
-  # architecture.md Slices, arc42 Credential run, q-52/67/69 and T-93's step rule.
-  # Rows land in stages from slice-31's breakdown: T-95 lands 08 to 10 @wip with
-  # their native steps and the shared harness; T-96 adds 11 and 12; the local rows
-  # 01 to 07, 13 and 14 join with the items that own them. slice-31's complete
-  # reviewed header, with the admission, recheck, presentation, raw-contract and
-  # supersession rules those items carry, is this file at 48ce147.
+  # Authorities: charter milestone two step 2 and its "Settled by the person"
+  # lines of 2026-11-30 (one delivery slice per harness, about ten scenarios,
+  # every guard names what the hostile workload could do without it, the
+  # slice-65 threat model and its accepted risks), docs/decisions/STANDING.md,
+  # contract AC-02/03/22/23/28/29 and AC-36 as revised by q-56 (below), decisions
+  # 0025, 0027, 0029, 0035 and 0041, docs/architecture.md "Slices" and arc42
+  # "Credential run". q-52 is the settled rule that a credential grant is approved
+  # only at a real terminal (STANDING.md:122). T-93's step rule is stated below
+  # ("A Given or When that cannot finish ...").
+  #
+  # Ownership. slice-31 was dropped; slice-65 ("Run headless Claude Code with one
+  # approved setup-token") takes its delivery rows 08 to 10, which T-95 landed
+  # @wip with their native step definitions, and adds 15 to 18. T-96 (still in
+  # progress) adds 11 and 12, controller-loss rows the charter's 2026-11-30 line
+  # puts outside slice-65; they are not part of slice-65's acceptance. slice-31's
+  # old local rows 01 to 07, 13 and 14 were dropped with it; their IDs stay unused.
+  #
+  # ===== Slice-65's rules =====
+  #
+  # Out of scope (charter, 2026-11-30): new host-side inode rechecks after engine
+  # inspection, a tmpfs-only staging proof, controller-loss staging recovery,
+  # directory and lock identity binding, alias and protected-tree inspections and
+  # final host-source checks. What slice-29, slice-30 and T-48 already do there is
+  # kept unchanged and gets no new row. Surviving mutants are reported, not
+  # failed, under the person's decision of 2026-11-30 (T-100).
+  #
+  # Rule 1, run admits version 3. Today internal/engine/readiness/domain/inspect.go
+  # refuses a valid version-3 policy for run with policy.version at /version, exit
+  # 2, because cmd/itos-container/main.go sets Inspector.AllowVersion3 only for
+  # doctor and approve. Run's assembly now sets AllowVersion3 too, so run gets the
+  # same 4095-byte root bound, credential boundary and source metadata
+  # observations as doctor and approve, and that policy.version refusal is gone.
+  # A version-3 file with no grants runs exactly as the same version-2 file would.
+  # The Codex home.harness gate for run stays (HomeHarnessGated, until slice-55).
+  #
+  # Rule 2, run refuses github-token. Inspector gains a field `Run bool`, set by
+  # run's assembly only. With Run set and a valid policy, before the Codex gate
+  # and before any credential, manifest, checkout-inventory or engine
+  # observation, a credentials entry of kind github-token replaces the policy
+  # result with exactly one issue {Kind: policyport.CredentialKindGated, Path:
+  # ["credentials", "<written index>", "kind"], Version: 3}, the same way
+  # HomeHarnessGated replaces it today. CredentialKindGated is a new
+  # policyport.Failure placed after HomeHarnessGated in
+  # internal/engine/policy/port/source.go. Diagnostic
+  # (internal/engine/policy/port/diagnostic.go) maps it to rule "credential_kind"
+  # (printed policy.credential_kind), exit 2, file itos-container.yaml, message
+  # "Credential kind is not accepted by this command yet", fix "remove the
+  # github-token request to run; GitHub credentials stay on the host". No new
+  # plumbing: run already wraps readiness policy issues in domain.Prerequisite,
+  # which internal/slices/run/command/command.go prints through
+  # approvalport.Problems as one stderr line per problem, so run's stderr is
+  # exactly this line, its stdout is empty and it exits 2:
+  #   itos-container: policy.credential_kind "itos-container.yaml/credentials/0/kind": Credential kind is not accepted by this command yet; remove the github-token request to run; GitHub credentials stay on the host
+  # Doctor and approve leave Run unset and keep accepting and approving
+  # github-token. Capability closed: T-48 can stage github-token, so without the
+  # gate an approved grant would hand the hostile worker a GitHub token it could
+  # push with; STANDING.md:39 keeps GitHub credentials on the host.
+  #
+  # Rule 3, a grant changed since approval refuses before the engine. The code
+  # path is the existing one: PreflightContext (internal/slices/run/domain/
+  # preflight.go) reads Status and ChangedPaths from the approval engine's View,
+  # as for versions 1 and 2 (ID-APPROVAL-52 to 54). The canonical settings bind
+  # /credentials, the sorted {kind,source,target} array, and /profile
+  # (offline-credentials-v1 or allowlist-credentials-v1; docs/CONFIG.md "Approved
+  # credential settings"). A grant added, removed or repointed since approval is
+  # therefore "changed" in the local comparison, before any engine contact, and
+  # ApprovalRefusal's existing branch in command.go prints exactly
+  #   itos-container: run.approval-changed: run approval changed at /credentials; use itos container approve
+  # or "at /credentials, /profile" when the first grant is added or the last
+  # removed, with empty stdout and exit 1. Pointers only, never source paths.
+  # Capability closed: the workload can write the checkout's
+  # itos-container.yaml and point a grant at any host file the person can read;
+  # the next unattended run would otherwise copy that file into a worker.
+  #
+  # Rule 4, delivery reuses T-48 unchanged. After a matching approval run freezes
+  # the grants in its protected snapshot (approval.Durable) and sets the session
+  # binding's StagingKinds from them (Claude only; rule 2 stops GitHub earlier).
+  # cmd/itos-container/main.go assembles what T-48 built and left unbound:
+  # sessiondomain.Runner gains Credentials (sessiondisk.Credentials, the
+  # port.CredentialStager), Sources (a sessiondisk.CheckedSources holding the
+  # source descriptors run's readiness observation already opened) and
+  # StagingEntropy (sessionentropy.Random); sessiondomain.Recovery gains
+  # Credentials, so status and stop handle schema-4 records (with a nil stager
+  # cleanupCredentials answers port.Internal today). Runner.prepareCredentials
+  # (internal/engine/session/domain/credentials.go) publishes the staging intent
+  # and Stage copies once; internal/engine/session/docker/credentials.go binds
+  # only the staged file read-only at the fixed target; Record.OwnsCredentialMounts
+  # is the mount acceptance check before start; after the start wait and
+  # slice-17's mount anchor detector (detectAnchor in registered_run.go, the
+  # "applicable mount detector" below) the staged paths are unlinked; cleanup
+  # removes staging with the worker. Slice-61's filesystem warnings already reach
+  # the session record through approval.Durable.CredentialWarnings and status;
+  # nothing changes there, and the native fixture's ext4/btrfs/xfs paths give none.
+  #
+  # Rule 5, image and egress. The harness image is the manifest's required
+  # digest-pinned `image`, which approval binds at /image/id; the product pins no
+  # Claude image of its own. Workload traffic goes only to the policy allowlist
+  # through slice-27's proxy. The person lists the Anthropic hosts; CI lists
+  # credential-ci.example, a fake endpoint, and never api.anthropic.com.
+  #
+  # Rule 6, the documented headless command line. docs/CLI.md gains a section
+  # "### Headless Claude Code" holding, in one fenced sh block, exactly
+  #   itos container run -- /bin/sh -c 'W' claude -p "<prompt>"
+  # where W is exactly
+  #   set -e; CLAUDE_CODE_OAUTH_TOKEN="$(cat /run/itos-container/credentials/claude-token)"; export CLAUDE_CODE_OAUTH_TOKEN; exec "$0" "$@"
+  # The workload, not the controller, reads the file and exports the variable
+  # Claude Code reads headless. $(...) strips every trailing newline, so the
+  # harness sees the token without its final newlines. set -e stops before the
+  # harness starts if the read fails. $0 is the harness executable: claude on the
+  # image's PATH for the person, /workspace/claude-stand-in in 15; that is the only
+  # difference between the documented line and 15's argv.
+  #
+  # Rule 7, consent text. CredentialGate in internal/engine/approval/port/
+  # credentials.go becomes exactly "Run delivers an approved claude-token as a
+  # read-only file at /run/itos-container/credentials/claude-token; it refuses
+  # github-token, because GitHub credentials stay on the host." It appears where
+  # the old sentence did (approve review, matching approve, approve --help);
+  # status still omits it. The feat commit also updates credentialDisclosure[5]
+  # in features/credential_approval_help_test.go and the quoted sentence in
+  # credentials-approval.feature's header, so the live CREDAPPROVAL rows keep
+  # passing. Without this the person would consent under a false statement.
+  #
+  # Rule 8, documents. The feat commit makes these exact changes:
+  # - docs/CONFIG.md: replace the paragraph starting "Run still refuses every
+  #   valid version-3 request" with: "Run accepts version 3. With no grants it
+  #   runs as the same version-2 file would. With a `claude-token` grant and a
+  #   matching approval it stages the source's current bytes once in private
+  #   memory-backed staging and binds only that copy read-only at
+  #   `/run/itos-container/credentials/claude-token` for that run's worker; the
+  #   controller sets no environment variable from it. A `github-token` request
+  #   refuses with `policy.credential_kind` at `/credentials/<index>/kind`, exit
+  #   2, before source, manifest, engine or state access, because GitHub
+  #   credentials stay on the host. A grant added, removed or repointed since
+  #   approval refuses with `run.approval-changed` naming `/credentials` (and
+  #   `/profile` when the first grant is added or the last removed), exit 1,
+  #   before any engine contact. See [CLI](CLI.md#headless-claude-code)."
+  # - docs/CLI.md: in the opening paragraph replace "run retains its credential
+  #   gate. Credential delivery/accounts," with "run delivers an approved
+  #   `claude-token` as a read-only file and refuses `github-token`. GitHub token
+  #   delivery,"; add rule 6's section, followed by one paragraph saying the
+  #   workload reads the file itself, the token never appears in the container's
+  #   configuration, records, status or logs, the image is the manifest's
+  #   digest-pinned image, the allowlist must name the Anthropic hosts, and the
+  #   person's smoke record is docs/proof/slice-65-claude-smoke.md.
+  # - docs/security.md: replace the two sentences from "**Delivery is still
+  #   unavailable:**" to "no-grant version-3 policies." with: "Run delivers only
+  #   `claude-token` and refuses `github-token`. The workload can read the token,
+  #   use it at any allowed host and copy it into the writable checkout, where it
+  #   could be committed and pushed. The person accepted that risk on 2026-11-30;
+  #   GitHub secret scanning and push protection are enabled on this repository,
+  #   and a leaked token is revoked and a new setup-token issued."
+  # - docs/architecture/arc42.md, "### Credential run": replace its first
+  #   paragraph ("**Proposed**, under ... including a smoke check.") with:
+  #   "Implemented for `claude-token` by slice-65, with CI evidence from
+  #   ID-CREDRUN-08 to 10 and 15 to 18; the real-harness smoke check is the
+  #   person's (docs/proof/slice-65-claude-smoke.md). Run refuses `github-token`
+  #   because GitHub credentials stay on the host. Codex delivery is slice-66's."
+  #   In the increments table replace the slice-31 row's first two cells with
+  #   "slice-65 — Claude token delivery" and "T-48 and slice-61", and in the
+  #   sentence "Run still refuses all version-3 requests before manifest/engine/
+  #   state access." replace it with "Run admits version 3: `claude-token` is
+  #   delivered and `github-token` refused." No other arc42 text changes, so no
+  #   decision record is needed.
+  # - docs/proof/slice-65-claude-smoke.md, new, for the person to run once: a
+  #   status line "Not yet run; the person runs it and records the result here.";
+  #   prerequisites (Linux amd64, native Docker, an image with Claude Code at a
+  #   version the person records, named by digest in the manifest's `image`);
+  #   the source step (`claude setup-token` on the host, its output saved by the
+  #   person to a file of mode 0600 in a directory of mode 0700 outside every
+  #   checkout); a version-3 policy with network allowlist [api.anthropic.com] and
+  #   one claude-token grant at that file; `itos container doctor`, then bare
+  #   `itos container approve` at a terminal; rule 6's line with the prompt "Reply
+  #   with the single word OK."; and a result table to fill in: date, image
+  #   digest, Claude Code version, run's exit, whether stdout said OK, status's
+  #   grant line, and the host names (names only) in the session's refusal log.
+  #   It says never to paste the token or command output that holds it.
+  #
+  # ===== Fixtures added by slice-65 =====
+  #
+  # Claude stand-in: a new Go program, features/testdata/credentials-run/
+  # claude-stand-in/main.go, package main, standard library only, built like the
+  # credential probe (egressBuild, static linux/amd64) and installed with
+  # installNativeProbe("claude-stand-in", ...) at the checkout root, mode 0700, so
+  # the worker sees /workspace/claude-stand-in. Its plan is the checkout file
+  # claude-stand-in.json (mode 0600, written by the Given before any observer is
+  # armed): {"url":"https://credential-ci.example/v1/messages?n=<nonce>",
+  # "certificate":"<the fixture endpoint's public PEM>","nonce":"<32 hex>"}.
+  # It accepts argv exactly ["-p", <nonempty prompt>], reads only the plan and
+  # its environment, writes nothing to disk and never prints the token. It
+  # exits 2 on other argv or a bad plan, 3 when CLAUDE_CODE_OAUTH_TOKEN is unset
+  # or empty, 4 when that value holds CR or LF, 5 without HTTPS_PROXY, and 9 when
+  # the request fails or answers other than 200. Otherwise it has sent one POST
+  # to the plan URL through HTTPS_PROXY (CONNECT, SNI the URL host, the plan
+  # certificate as its only root) with "Authorization: Bearer <token>", prints
+  # exactly one line {"nonce":"<nonce>","status":200,"reply":"<body>",
+  # "proxy":"<HTTPS_PROXY host:port>"} and exits 0. Run returns the workload's
+  # exit, so run's 0 in 15 means the stand-in succeeded; any other code fails
+  # 15's stand-in step, which names it.
+  # Fake endpoint: features/testdata/slice-27/endpoint/main.go gains a
+  # /v1/messages handler. A POST whose Authorization is "Bearer " plus a nonempty
+  # value records receipt {Kind:"bearer", Name: TLS server name, Nonce: query n,
+  # Remote, Hash: lowercase hex SHA-256 of that value} and answers 200 with the
+  # endpoint nonce; anything else records Kind "bearer-missing" and answers 401.
+  # receipt and the harness's egressReceipt gain the Hash field. The endpoint
+  # stores only the hash. The Given's positive control sends one request of its
+  # own, outside the product, with a fixture control value (never a marker) and
+  # requires a bearer receipt with that value's hash, so a silent endpoint cannot
+  # pass 15. The sources of the reused Given hold the marker plus "\n\n", so the
+  # expected product hash is SHA-256 of the marker with both newlines removed.
   #
   # Decision 0035: container runs may use real credentials, the person's smoke
   # check included; Claude gets a claude setup-token token, staged as below for
@@ -32,7 +233,7 @@ Feature: Deliver the approved Claude token to one owned run
   # hostname-marker probe; neither blocks these rows. Preserve that disclosure,
   # do not hash hostnames here, and do not claim general AC-36 closure.
   #
-  # Delivery is T-48's existing mechanism, not a new session lifecycle:
+  # Delivery is T-48's existing mechanism (rule 4), not a new session lifecycle:
   # retain checked descriptors, reopen /proc/self/fd/<n> rather than source names,
   # and copy once without trimming, including final newlines. Intent precedes
   # private tmpfs staging under /dev/shm/itos-container-<32 lowercase hex digits>,
@@ -72,7 +273,8 @@ Feature: Deliver the approved Claude token to one owned run
   # their fixture edits are not checkout events. The only fixture edits inside a
   # checkout are three policy edits, each a single
   # journaled operation on that checkout's exact itos-container.yaml path: 05's
-  # policy row replaces it while run is held at its post-freeze barrier; 10
+  # policy row (dropped with slice-31, so not on this tree) replaces it while run
+  # is held at its post-freeze barrier; 10
   # replaces the first project's after every earlier run's controller has
   # exited and before the later run starts; 12 unlinks it after the killed
   # controller has been reaped and before any fresh status or stop.
@@ -156,8 +358,11 @@ Feature: Deliver the approved Claude token to one owned run
   # include and egressShardFiles); it is no longer pending once on the tree. Keep
   # four shards, whole files, the 180-second warning target and the 600-second
   # hang guard. Red dispatch and activation must each show the egress shard
-  # selecting exactly this file's @engine rows (08 to 10: 3, 2 and 1 rows; with
-  # T-96's 11 and 12: 3, 2, 1, 2 and 2) and no other shard selecting any.
+  # selecting exactly this file's @engine rows that are on the tree and no other
+  # shard selecting any. Slice-65's own are 08 (3 example rows), 09 (2), 10 (1)
+  # and 15 (1): 7 rows. If T-96 has landed first, its 11 and 12 add 2 and 2; they
+  # are selected the same way but are T-96's evidence, not slice-65's. Local rows
+  # 16 to 18 carry no @engine tag and run in the ordinary non-engine tier.
   #
   # Helpers built by the harness run only inside disposable workers. No real
   # service/credential, pull/build, fallback image or agent Docker access. The
@@ -172,17 +377,118 @@ Feature: Deliver the approved Claude token to one owned run
   # product was observed to do: exits, streams, probe reports, records and
   # engine observations, an early refusal included. Commit missing steps red
   # first with @wip retained; use only coordinator-dispatched CI for engine
-  # red/green evidence. Today run refuses version 3 with policy.version at
-  # /version, exit 2, before any engine contact, while doctor and approve accept
-  # it, so 08 to 12's first Then, the fixture and doctor control, passes today
-  # and they fail at the next Then. These are expected failures, not executed
-  # evidence. No local mutation or whole-features race run. The implementer may
-  # commit freely in its own workspace; the host makes the landing commits and
-  # handles itos, submission, publication and review.
+  # red/green evidence. Run the local rows 16 to 18 with @wip removed only in a
+  # throwaway local edit. If the shared sandbox's UID-65534 ancestors stop the
+  # approval fixture with state.unsafe before the assertion
+  # (p2-repair-platform-ci-fixtures), report that as an environment blocker and
+  # ask the coordinator for a red_scenarios dispatch.
+  #
+  # Where each row fails today. Run refuses every valid version 3 with
+  # policy.version at /version, exit 2, before any engine contact, while doctor
+  # and approve accept it. In the engine rows the first Then (the fixture and
+  # JSON doctor control, which every engine When runs before run) passes, and
+  # the next Then fails because no worker exists: 08 at "the worker reports the
+  # exact source hash", 09 at "both reads in that worker report", 10 at "each
+  # credential worker reports only its own source hash", 15 at "the worker's
+  # command is exactly". 16 passes its empty journal and exit 2 (policy.version
+  # also exits 2) and fails at its error output naming policy.credential_kind.
+  # 17 passes its empty journal and fails at "run refuses approval "changed"
+  # with exit 1", as run exits 2. 18 passes exit 0 and fails at "approval help
+  # states", as help still prints the old gate sentence. These are expected
+  # failures, not executed evidence.
+  #
+  # Step handoff. Every step of 08 to 10 exists in
+  # features/credential_run_steps_test.go (T-95), one definition each, checked by
+  # TestCredentialRunNativeStepsDefined; their text is unchanged. 10's "the
+  # fixture removes the first project's grant and independently seeds its
+  # matching no-grant approval" is credentialRunRemoveGrant, which rewrites that
+  # project's policy as version 3 without credentials and seeds the approval the
+  # harness computes itself. Reused as they are in 15: the first Given
+  # (credentialRunSingle), the ready Then (credentialRunReady) and the exit Then
+  # (credentialRunExit); 15's new When records the same run state those read
+  # (projects[0].runs[0]: doctor result, exit, observed worker, cleanup audit) as
+  # credentialRunSingleWhen does, with the stand-in argv in place of the probe
+  # argv, and runs no approve or status. Reused as they are in 16 and 17, from
+  # the credential approval and run-preflight suites: "a credential approval
+  # checkout with private synthetic sources", "the credential approval request
+  # is ...", "a seeded matching approval at generation ...", "the run preflight
+  # files are snapshotted", "itos-container runs with ...", "the Engine API
+  # journal is empty", "it exits with code ...", "run refuses approval ...",
+  # "its error output says ..." and "does not say ...", "its standard output is
+  # empty", "it never prompts or records approval", "credential inspection is
+  # read-only with no publication or source data access" and "run preflight has
+  # changed no checkout or host state". New definitions: 15's second Given,
+  # When and five new Thens, and 18's "approval help states/does not state",
+  # which join whitespace like credentialApprovalHelpContains. The test commit
+  # adds @ID-CREDRUN-15 to credentialRunIDs and updates
+  # testCredentialRunRedInventory to 7 rows and 4 IDs and
+  # TestCredentialRunNativeStepsDefined to 7 rows and 79 steps (15 has 10).
+  #
+  # No local mutation or whole-features race run. The implementer may commit
+  # freely in its own workspace; the host makes the landing commits and handles
+  # itos, submission, publication and review.
+
+  # Rule 2. Both written requests put github-token at index 0 (the fixture
+  # writes it first), so both rows name /credentials/0/kind.
+  @wip @slice-65 @ID-CREDRUN-16 @local-engine-fixture @linux
+  Scenario Outline: Run refuses a GitHub token request before reading sources or contacting the engine
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "<request>" on "offline"
+    And a seeded matching approval at generation "2"
+    And the run preflight files are snapshotted
+    When itos-container runs with "run -- fixture-workload"
+    Then the Engine API journal is empty
+    And it exits with code 2
+    And its error output says "policy.credential_kind"
+    And its error output says "itos-container.yaml/credentials/0/kind"
+    And its error output says "Credential kind is not accepted by this command yet; remove the github-token request to run; GitHub credentials stay on the host"
+    And its error output does not say "policy.version"
+    And its standard output is empty
+    And it never prompts or records approval
+    And credential inspection is read-only with no publication or source data access
+    And run preflight has changed no checkout or host state
+
+    Examples:
+      | request |
+      | github  |
+      | both    |
+
+  # Rule 3. The workload can rewrite itos-container.yaml between runs; these
+  # rows add a first grant and repoint an approved one.
+  @wip @slice-65 @ID-CREDRUN-17 @local-engine-fixture @linux
+  Scenario Outline: Run refuses a credential grant the checkout added or repointed since approval
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "<approved>" on "offline"
+    And a seeded matching approval at generation "4"
+    And the credential approval request is "<current>" on "offline"
+    And the run preflight files are snapshotted
+    When itos-container runs with "run -- fixture-workload"
+    Then the Engine API journal is empty
+    And run refuses approval "changed" with exit 1 and names "itos container approve"
+    And its error output says "run.approval-changed: run approval changed at <pointers>; use itos container approve"
+    And its error output does not say "sources/claude"
+    And its standard output is empty
+    And it never prompts or records approval
+    And credential inspection is read-only with no publication or source data access
+    And run preflight has changed no checkout or host state
+
+    Examples:
+      | approved | current          | pointers               |
+      | none     | claude           | /credentials, /profile |
+      | claude   | repointed claude | /credentials           |
+
+  # Rule 7: once run delivers, the old "run still refuses version 3" sentence
+  # would be false at the moment the person consents.
+  @wip @slice-65 @ID-CREDRUN-18
+  Scenario: Approval help states what run delivers and refuses
+    When itos-container runs with "approve --help"
+    Then it exits with code 0
+    And approval help states "Run delivers an approved claude-token as a read-only file at /run/itos-container/credentials/claude-token; it refuses github-token, because GitHub credentials stay on the host."
+    And approval help does not state "run still refuses version 3"
 
   # Real mount acceptance and cooperative provisioning absence, including a
   # nonempty ordinary refusal log in the allowlist row under q-56's limit.
-  @wip @slice-31 @ID-CREDRUN-08 @engine @linux
+  @wip @slice-65 @ID-CREDRUN-08 @engine @linux
   Scenario Outline: The approved workload alone reads a read-only staged Claude file
     Given a CI Claude checkout with a private synthetic source and matching "<network>" approval
     And the cooperative credential probe and every marker detector have independent positive controls
@@ -204,7 +510,33 @@ Feature: Deliver the approved Claude token to one owned run
       | offline   | 17   | network none with no proxy or refusal log                                   |
       | allowlist | 0    | successful controlled TLS and an ordinary denied hostname in all log copies |
 
-  @wip @slice-31 @ID-CREDRUN-09 @engine @linux
+  # Rules 5 and 6: the headline. The stand-in (see "Fixtures added by
+  # slice-65") plays the harness: its argv is rule 6's line with $0 =
+  # /workspace/claude-stand-in, the prompt "Reply with the single word OK.",
+  # and the worker's Config.Cmd must equal ["/bin/sh", "-c", W,
+  # "/workspace/claude-stand-in", "-p", "Reply with the single word OK."] with an
+  # empty Entrypoint, while docs/CLI.md holds W byte for byte. "Through the owned
+  # proxy to the approved name" means the stand-in's proxy is the HTTPS_PROXY run
+  # set and the endpoint's bearer receipt names credential-ci.example with a
+  # completed handshake. The product bearer's hash must equal SHA-256 of the
+  # source minus its final "\n\n", and no other bearer receipt follows the
+  # Given's control. The surface scan reuses the fixture's marker and base64
+  # detectors over the worker inspect, every captured Engine API request and
+  # response, run's stdout and stderr, the session's records and the checkout.
+  @wip @slice-65 @ID-CREDRUN-15 @engine @linux
+  Scenario: The documented headless Claude command line authenticates to the approved endpoint with the staged token
+    Given a CI Claude checkout with a private synthetic source and matching "allowlist" approval
+    And the trusted Claude stand-in and its plan are in the checkout and the fake endpoint records a control bearer hash
+    When the product inspects with JSON doctor then runs the documented headless Claude command line with the stand-in as its harness
+    Then the native fixture verification passed and JSON doctor reported every readiness check and the Claude source ready
+    And the worker's command is exactly the documented wrapper followed by the stand-in and its prompt
+    And the worker's environment sets no CLAUDE_CODE_OAUTH_TOKEN and neither its environment nor its argv holds the marker
+    And the stand-in reports one successful request through the owned proxy to the approved name
+    And the fake endpoint received exactly one product bearer whose hash is the source's without its final newlines
+    And the worker inspect Engine API traffic run output run records and the checkout hold neither the raw marker nor any base64-offset encoding
+    And run returns the observed workload exit 0 after confirmed removal of the worker staging and all other owned resources
+
+  @wip @slice-65 @ID-CREDRUN-09 @engine @linux
   Scenario Outline: A live worker keeps its copy and the next run reads the rotated source
     Given a CI Claude checkout with a private synthetic source and matching "offline" approval
     And a second distinct synthetic source value is reserved for rotation by "<rotation>"
@@ -221,7 +553,7 @@ Feature: Deliver the approved Claude token to one owned run
       | rewriting the private file in place |
       | replacing it with a valid new inode |
 
-  @wip @slice-31 @ID-CREDRUN-10 @engine @linux
+  @wip @slice-65 @ID-CREDRUN-10 @engine @linux
   Scenario: One project's grant cannot supply another worker or a later no-grant run
     Given two independent CI Claude projects with distinct synthetic sources and separately matching approvals
     And a third independent approved version three project requests no credentials
