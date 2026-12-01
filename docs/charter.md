@@ -164,8 +164,9 @@ Credentials and sandboxes:
 
 Review, cost and CPU:
 
-- Cursor Bugbot is this repository's pull request review gate; Codex is still asked, best
-  effort. 2026-11-19.
+- One clean review on the current pull request head satisfies the review gate. Request Cursor
+  Bugbot. Codex requests are paused to conserve the weekly allowance. After the December 4
+  reset and confirmation to resume, request Codex once per PR at ready, best effort. 2026-11-30.
 - Edits to `.github/workflows` go through a normal pull request and this repository's own
   gates, made by a worker in this repository. 2026-11-20.
 - No exact-match allowlists of commands, questions or tool calls for agent runs: record
