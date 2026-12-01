@@ -57,7 +57,7 @@ func credentialRunAwaitWorker(r *credentialRunProcess, notification <-chan strin
 		case worker := <-notification:
 			return worker, r.waitErr
 		default:
-			return "", r.waitErr
+			return "", errors.Join(r.waitErr, errors.New("credential recorder ended without delivering a worker"))
 		}
 	case <-timer.C:
 		return "", errors.New("credential recorder readiness deadline expired")
@@ -104,7 +104,7 @@ func (w *world) credentialRunLostStart(removal string) error {
 		return err
 	}
 	worker, err := credentialRunAwaitWorker(r, f.journal.accepted())
-	if err != nil || worker == "" {
+	if err != nil {
 		return err
 	}
 	if err := f.credentialRunReconcile(p, r, worker); err != nil {
@@ -133,8 +133,11 @@ func (f *credentialRunFixture) credentialRunReconcile(p *credentialRunProject, r
 		return err
 	}
 	absent, err := f.waitRecoveryUnlink(r)
-	if err != nil || !absent {
+	if err != nil {
 		return err
+	}
+	if !absent {
+		return errors.New("credential recorder forwarded the ending before the staged file was unlinked")
 	}
 
 	started := f.recovery.absentAt
@@ -216,7 +219,7 @@ func (f *credentialRunFixture) waitRecoveryUnlink(r *credentialRunProcess) (bool
 		}
 		select {
 		case <-r.done:
-			return false, r.waitErr
+			return false, errors.Join(r.waitErr, errors.New("credential controller ended before the staged file was unlinked"))
 		case <-tick.C:
 		}
 	}
@@ -230,7 +233,7 @@ func (w *world) credentialRunKilledAtBarrier(barrier string) error {
 		return err
 	}
 	worker, err := credentialRunAwaitWorker(r, f.journal.held())
-	if err != nil || worker == "" {
+	if err != nil {
 		return err
 	}
 	f.recovery.killAt = time.Now()
