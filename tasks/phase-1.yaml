@@ -10127,3 +10127,12 @@
     current head. Pause Codex review requests until a separate decision after the weekly reset.
   done_when:
     - run: itos config check
+- id: T-103
+  type: docs
+  title: Keep orchestration guidance within its byte cap
+  why: >
+    docs/ORCHESTRATING.md is 6245 bytes, over its 6144-byte cap, and this makes CI fail for
+    unrelated pull requests. Trim redundant wording while preserving the documented policy facts;
+    keep the file at or below the configured cap.
+  done_when:
+    - run: tools/bin/doc-caps
