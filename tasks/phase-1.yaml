@@ -10119,3 +10119,11 @@
     actually emits the report, including the outcome when a finding is present.
   done_when:
     - run: itos config check
+- id: T-101
+  type: ci
+  title: Restore Cursor Bugbot as the sole requested PR reviewer during the Codex pause
+  why: >
+    The temporary Bugbot pause has ended. Request Cursor Bugbot and accept its clean review of the
+    current head. Pause Codex review requests until a separate decision after the weekly reset.
+  done_when:
+    - run: itos config check
