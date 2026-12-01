@@ -31,7 +31,8 @@ func (CLI) Help() string {
 		"Use --manifest-only to validate the selected manifest and checkout workspace.\n" +
 		"Image metadata, host readiness and approval were not checked by these modes.\n\n" +
 		"    --credentials-only inspects metadata without reading credential contents.\n" +
-		"    This does not approve; manifest, engine and approval are not checked.\n\n" +
+		"    This does not approve; manifest, engine and approval are not checked.\n" +
+		"    Filesystems other than ext4, btrfs and xfs give credential.filesystem warnings, not refusals.\n\n" +
 		"    Ordinary doctor inspects the checkout, local engine and exact cached image.\n" +
 		"    --json prints schema 1, ok, problems, effective data and inspection facts.\n" +
 		"    File-only modes identify their scope as policy or manifest.\n" +

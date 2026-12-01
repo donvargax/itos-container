@@ -10043,8 +10043,23 @@
     beside their topic blocks in the same egress-shard file, with their step definitions committed
     red first and @wip kept, so the recovery slice has real red evidence to turn green. Broken down
     from slice-31.
+    The red_scenarios dispatch of main's CI workflow must select ID-CREDRUN-11 and -12 only in
+    the egress shard. For each, the fixture and doctor control Then must pass before the first
+    behaviour Then fails.
   done_when:
-    - run: go test ./features -run '^TestEngineShards$' passes. A red_scenarios dispatch of main's actual CI workflow shows ID-CREDRUN-11 and -12 selected only in the egress shard, each failing at its first behaviour Then after the fixture and doctor control Then passes
+    - run: |
+        set -eu
+        out=$(go test ./features -run '^(TestEngineShards|TestCredentialRunPolicyEditBracket|TestCredentialRunNativeStepsDefined|TestCredentialRunRecoveryRecorder)$' -v 2>&1) && status=0 || status=$?
+        printf '%s\n' "$out" | tail -n 40
+        [ "$status" -eq 0 ]
+        for name in 'TestEngineShards/credentials-run_red_inventory' TestCredentialRunPolicyEditBracket TestCredentialRunNativeStepsDefined TestCredentialRunRecoveryRecorder; do
+          printf '%s\n' "$out" | grep -qF -- "--- PASS: $name ("
+        done
+        for id in 11 12; do
+          [ "$(grep -cxF "  @wip @slice-31 @ID-CREDRUN-$id @engine @linux" features/credentials-run.feature)" -eq 1 ]
+        done
+        grep -qF '"@ID-CREDRUN-10", "@ID-CREDRUN-11", "@ID-CREDRUN-12"}' features/credential_run_definitions_test.go
+      timeout: 900
 - id: T-97
   type: test
   title: A shared raw CredentialFS contract runs unchanged against the I/O-free fake and the disk adapter
@@ -10084,3 +10099,99 @@
     The proposal leaves three questions open for the person. Should the mount rule in
     docs/plans/container-pilot.md:95 change? Should copy mode be offered alongside the mount or
     only for remote sandboxes? What happens to uncommitted edits?
+- id: T-99
+  type: test
+  title: "ID-OFFLINE-11 flakes: a positive IPv6 route control times out on the CI runner"
+  why: >
+    slice-21, 2026-11-09, run 42707809736 at 9c4ae47: the offline engine shard failed ID-OFFLINE-11
+    (No external network path exists from the first workload instruction) on positive route control
+    first/gateway6-tcp: dial tcp6 [fd14:14::1]:42395: i/o timeout. The re-run of the same head
+    passed. A positive control that times out makes the boundary check red with nothing wrong; give
+    it a retry or a readiness wait before the dial, or say why one try is the contract. Belongs
+    inside this item, which is still todo. slice-27's route and DNS scenarios, ID-EGRESS-15 and
+    ID-EGRESS-16 (@engine, still @wip on the slice-27 branch), reuse slice-14's dual-stack control
+    and its IPv6 positive controls: the route rows include gateway6-tcp, the very control that timed
+    out here (features/egress_native_isolation_test.go:43 on slice-27). So the same runner flake
+    will fail two more engine rows once egress.feature is live, in the 'other' engine shard that is
+    already near its 180 s budget. Per the slice-27 implementer, each of the two adds one control
+    container, one or two endpoints, six execs and one product run to that shard. This raises the
+    item's priority for milestone two, step 1: whatever fix is chosen (a retry, a readiness wait
+    before the dial, or a stated one-try contract) must cover the egress rows as well as
+    ID-OFFLINE-11.
+- id: T-100
+  type: ci
+  title: Report changed-code mutation findings without failing the item
+  why: >
+    Decision of 2026-11-30. Keep sampling ten sites with the judged base and seed and measuring
+    changed-line coverage. Print survivor locations and uncovered findings in the CI job log or
+    summary for later review, and let items pass with those findings. Use the native report-only
+    option in a released itos-cc, update its verified pins and migration note as needed, and align
+    the project instructions with the decision. Use the existing proof entry point without a
+    wrapper. Ordinary test failures still fail CI. Provide the normal pull request and a CI run that
+    actually emits the report, including the outcome when a finding is present.
+  done_when:
+    - run: itos config check
+- id: T-101
+  type: ci
+  title: Restore Cursor Bugbot as the sole requested PR reviewer during the Codex pause
+  why: >
+    The temporary Bugbot pause has ended. Request Cursor Bugbot and accept its clean review of the
+    current head. Pause Codex review requests until a separate decision after the weekly reset.
+
+    Problem. T-89 (d3b3b04) made the push review gate wait on Codex while Bugbot was paused from
+    2026-11-24 until about 2026-11-27. itos.yaml still has review_by: [chatgpt-codex-connector],
+    Codex as the only entry in push.pr.reviewers, and the Bugbot reviewer commented out. So itos
+    asks only Codex and itos push --ready waits on a Codex review that is now paused, and Bugbot
+    is never asked.
+
+    Settled (the item's own text, 2026-11-30): Cursor Bugbot is the only reviewer asked and the
+    only login the gate waits on; Codex is not asked until a separate decision after its weekly
+    reset. This puts back T-67's gate (08dd3b2: review_by [cursor], login cursor, kind bugbot)
+    and, for the pause only, stops asking Codex. The standing line that Codex is still asked, best
+    effort (docs/decisions/STANDING.md:49, docs/charter.md:158) is not edited: the pause is a
+    temporary exception the person set in this item, and the itos.yaml comment says so. Accepting
+    Bugbot's clean review of the current head needs nothing beyond the bugbot reviewer kind and
+    review_by [cursor]: that is how itos requests Bugbot and reads its result, as it did under
+    T-67. Nothing else in itos.yaml changes (no review_stall, draft, update, direct or proof edit).
+
+    The work. Edit itos.yaml only, in one ci commit with Task T-101. Five line edits in and just
+    above the push block; every other line stays as it is, and each line keeps its current
+    indentation (push: at column one, pr: keys four spaces, reviewers' list items six spaces).
+    (1) The three-line comment above push: is new text in its middle line only. Its first and
+    third lines stay ("# An item's work reaches main through one pull request, a draft until it
+    is marked" and "# features/ (a take, a close, a plan) go straight to main."). Its middle line,
+    today "# ready, merged once its checks and Codex's review pass. Docs-only commits outside",
+    becomes "# ready, merged once its checks and Cursor Bugbot's review pass. Docs-only commits
+    outside" on one line. (2) T-89's two comment lines above review_by ("The person paused Cursor
+    Bugbot reviews ..." and "Then restore review_by: [cursor] ...") are replaced by two comment
+    lines at four spaces: "# Codex review requests are paused from 2026-11-30 until a separate
+    decision after" and "# Codex's weekly reset; until then Cursor Bugbot is the only reviewer
+    asked." (3) "review_by: [chatgpt-codex-connector]" becomes "review_by: [cursor]", at four
+    spaces. (4) The reviewers entry "- { login: chatgpt-codex-connector, kind: codex }" is
+    commented out in place as "# - { login: chatgpt-codex-connector, kind: codex }", at six
+    spaces, so the separate decision can restore it. (5) The commented Bugbot entry "# - { login:
+    cursor, kind: bugbot }" is uncommented to "- { login: cursor, kind: bugbot }", at six spaces,
+    after the Codex line. Afterwards no line in itos.yaml contains "review_by:" except the
+    setting itself.
+
+    How the checks read. itos config get prints a list as compact JSON on one line, with no
+    spaces: on itos 8.49.0 (the pin) it prints ["chatgpt-codex-connector"] for review_by and
+    [{"login":"chatgpt-codex-connector","kind":"codex"}] for reviewers today. The second check
+    compares that whole output exactly, so a correct edit prints ["cursor"] and
+    [{"login":"cursor","kind":"bugbot"}]. The third check reads itos.yaml's text for the comments
+    and the commented-out Codex line, which config get cannot show. Each fails today: the second
+    prints the Codex values, and the third finds the old "Codex's review pass" comment, T-89's
+    "paused Cursor Bugbot" comment and no commented-out Codex reviewer. itos config check passes
+    today and must still pass after the edit.
+
+    itos.yaml is an enforcement input, so its commit runs the architecture fixture matrix in
+    pre-commit (see p2-architecture-fixtures-load); let it run. docs/ORCHESTRATING.md and the
+    charter keep their wording. The implementer may commit freely in its workspace; the host makes
+    the landing commits and handles itos, submission, publication and review.
+- id: T-103
+  type: docs
+  title: Keep orchestration guidance within its byte cap
+  why: >
+    docs/ORCHESTRATING.md is 6245 bytes, over its 6144-byte cap, and this makes CI fail for
+    unrelated pull requests. Trim redundant wording while preserving the documented policy facts;
+    keep the file at or below the configured cap.

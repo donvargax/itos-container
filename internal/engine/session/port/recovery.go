@@ -3,6 +3,7 @@ package port
 import (
 	"context"
 	approval "github.com/donvargax/itos-container/internal/engine/approval/port"
+	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 )
 
 const (
@@ -82,6 +83,9 @@ type RecoveryEntry struct {
 	WorkloadExit      *int                       `json:"workload_exit"`
 	StopCandidate     bool                       `json:"stop_candidate"`
 	Retry             []string                   `json:"retry"`
+
+	CredentialWarnings        []readiness.CredentialWarning `json:"credential_warnings,omitempty"`
+	CredentialWarningsOmitted int                           `json:"credential_warnings_omitted,omitempty"`
 }
 type RecoveryFailure struct {
 	HomeClaims []HomeClaim

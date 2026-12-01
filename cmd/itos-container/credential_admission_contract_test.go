@@ -42,6 +42,7 @@ type credentialAdmissionRequest struct {
 	Pin                                 rp.CheckoutIdentity
 	Files                               rf.CredentialFiles
 	Approved                            string
+	PublishIntent                       bool
 }
 
 // Recording wraps the real presenter; it supplies no readiness or consent result.
@@ -136,14 +137,19 @@ func credentialAdmissionCommand(t *testing.T, request credentialAdmissionRequest
 		approved := credentialIndependentCandidate(request.Approved)
 		store.Records = map[string]ap.Record{approved.Project: {Candidate: approved, Generation: "4"}}
 		snapshots := &af.Snapshots{}
-		_, err := rundomain.Preflight(ad.Preflight{Service: service, Local: readiness, Canonical: codec}, snapshots)
+		durable, err := rundomain.Preflight(ad.Preflight{Service: service, Local: readiness, Canonical: codec}, snapshots)
 		exit, problems := runcommand.Classify(err)
-		return credentialAdmissionOutput{Exit: exit, Extra: map[string]any{"problems": problems, "engines": engine.Opens, "writes": store.Writes, "snapshots": len(snapshots.Values)}}
+		extra := map[string]any{"problems": problems, "engines": engine.Opens, "writes": store.Writes, "snapshots": len(snapshots.Values)}
+		if err == nil && request.PublishIntent {
+			frozen := snapshots.Values[durable.Frozen.Project+"/"+durable.Frozen.Generation]
+			credentialWarningIntent(t, durable, frozen, service.Host, input, extra)
+		}
+		return credentialAdmissionOutput{Exit: exit, Extra: extra}
 	}
 	var stdout, stderr bytes.Buffer
 	presentation := &credentialAdmissionPresentation{UI: au.UI{Out: &stdout, Err: &stderr}}
 	ui := &cli.UI{Stdout: &stdout, Stderr: &stderr}
-	command := doctor.CLI{JSON: true, Approval: service, Readiness: readiness, Presentation: presentation, Policies: policies, RootPolicies: policies,
+	command := doctor.CLI{JSON: strings.Contains(request.Argv, "--json"), Approval: service, Readiness: readiness, Presentation: presentation, Policies: policies, RootPolicies: policies,
 		Credentials: inspection.Credentials{Checkout: pin, Input: rp.CredentialInput{Root: request.Root, State: request.State, UID: 1000, OS: "linux", Architecture: "amd64"}, Observer: inspector.Sources}}
 	code := 0
 	if strings.Contains(request.Argv, "--credentials-only") {

@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	approval "github.com/donvargax/itos-container/internal/engine/approval/port"
+	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 	"github.com/donvargax/itos-container/internal/engine/session/port"
 )
 
@@ -109,6 +110,9 @@ func (u UI) Print(r port.RecoveryResult, withJSON bool) int {
 				for _, line := range u.Credentials(e.Credentials, e.CredentialNetwork) {
 					_, _ = fmt.Fprintln(u.Out, line)
 				}
+			}
+			for _, line := range readiness.CredentialWarningLines(e.CredentialWarnings, e.CredentialWarningsOmitted, "was not checked") {
+				_, _ = fmt.Fprintf(u.Out, "session %s %s\n", e.ID, line)
 			}
 			if e.Anchor != "" {
 				_, _ = fmt.Fprintf(u.Out, "worker resource=%s anchor=%s cleanup=%s\n", e.Resource, e.Anchor, e.Cleanup)

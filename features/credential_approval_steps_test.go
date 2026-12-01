@@ -24,6 +24,7 @@ type credentialApprovalWorld struct {
 	runBefore      map[string]string
 	frozen         map[string]any
 	admission      *credentialAdmissionFixture
+	warnings       expectedWarnings
 }
 
 func (w *world) credentialApprovalSteps(sc *godog.ScenarioContext) {

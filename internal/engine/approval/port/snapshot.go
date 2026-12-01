@@ -13,9 +13,10 @@ type StagedReadiness interface {
 // Durable is the immutable selected input and its protected material reference.
 type Durable struct {
 	// ProxyImageID is fresh execution evidence, never an approved setting.
-	ProxyImageID string
-	Frozen       Frozen
-	Reference    string
+	ProxyImageID       string
+	CredentialWarnings readiness.CredentialWarnings
+	Frozen             Frozen
+	Reference          string
 }
 
 // Snapshots publishes only independent selected values, never checkout paths.

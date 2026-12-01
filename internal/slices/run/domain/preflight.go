@@ -87,6 +87,7 @@ func PreflightContext(ctx context.Context, a port.Approval, snapshots approval.S
 	if view.Inspection.ProxyImage != nil {
 		durable.ProxyImageID = view.Inspection.ProxyImage.ID
 	}
+	durable.CredentialWarnings = view.Inspection.Credentials.FilesystemWarnings()
 	return durable, nil
 }
 

@@ -373,6 +373,23 @@ after inspection and after terminal consent. Its root device and inode must equa
 retained policy pin, including in credentials-only mode. An observed mismatch refuses
 with `doctor.checkout.changed` (exit 1), or `approve.changed` after consent.
 
+Doctor help states “Filesystems other than ext4, btrfs and xfs give
+credential.filesystem warnings, not refusals.” Ordinary and credentials-only doctor
+add a top-level JSON array `credential_warnings` when warnings exist. Each entry
+has `rule` (always `credential.filesystem`), `path` (the reported mount point)
+and `filesystem`. After eight entries, `credential_warnings_omitted` gives the
+number omitted. Both doctor modes and approve write the following lines to stderr
+in plain and JSON modes. Quoted values use Go string quoting.
+
+```text
+itos-container: warning credential.filesystem "<path>" on "<filesystem>": credential exposure through filesystems other than ext4, btrfs and xfs is not checked
+itos-container: warning credential.filesystem: <n> more filesystem warnings omitted
+```
+
+The second line appears only when entries are omitted. Doctor prints warnings after
+credential problems and before approval problems. Approve prints them after its
+result. Warnings leave the fingerprint, approval and exit code unchanged.
+
 Ordinary doctor/approve reject an effective root or selected state root above 4095 UTF-8
 bytes with `doctor.checkout.root` or `approval.state.location` (exit 2). Both message and
 fix name the limit. Root text is checked before policy pinning; state text after valid
@@ -401,6 +418,16 @@ requests, approval or source files disappear. It reads none of those mutable inp
 never supplies grants missing from an invalid snapshot. No-grant JSON entries keep their
 previous shape. Plain status labels disclosures with the session ID and omits approval's
 temporary run warning.
+
+When a session recorded filesystem warnings, its status JSON entry includes
+`credential_warnings` and, when positive, `credential_warnings_omitted` with the
+same shapes as doctor. Plain status follows the credential grant lines with
+the recorded warnings. Status reads them from the protected intent record.
+
+```text
+session <id> warning credential.filesystem "<path>" on "<filesystem>": credential exposure through filesystems other than ext4, btrfs and xfs was not checked
+session <id> warning credential.filesystem: <n> more filesystem warnings omitted
+```
 
 Credential delivery is not available in this increment; run still refuses version 3
 before manifest, engine or host state access, including with an approval or no grants.

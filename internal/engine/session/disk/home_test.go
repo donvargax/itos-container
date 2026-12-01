@@ -165,7 +165,7 @@ func TestHomeCompletionFailureKeepsPendingAuthority(t *testing.T) {
 }
 
 func TestHomeClaimsReadOriginalAuthorityWithoutReleasingIt(t *testing.T) {
-	for _, fault := range []string{"valid", "bad claim", "no codecs", "no locations", "no original reader", "read failure", "intent missing", "intent malformed", "snapshot missing", "snapshot malformed", "wrong binding", "swapped generation id", "overlap", "inspect failure", "registry absent", "sessions failure", "public malformed", "public changed", "wrong session", "replaced directory"} {
+	for _, fault := range []string{"valid", "bad claim", "relative state root", "no codecs", "no locations", "no original reader", "read failure", "intent missing", "intent malformed", "snapshot missing", "snapshot malformed", "wrong binding", "invalid anchor", "swapped generation id", "overlap", "inspect failure", "registry absent", "sessions failure", "public malformed", "public changed", "wrong session", "replaced directory"} {
 		t.Run(fault, func(t *testing.T) {
 			h, s, _, codec := homeDiskState()
 			b := codec.Value
@@ -189,6 +189,9 @@ func TestHomeClaimsReadOriginalAuthorityWithoutReleasingIt(t *testing.T) {
 			case "bad claim":
 				claim.Intent = "not a reference"
 				want = sp.Invalid
+			case "relative state root":
+				claim.StateRoot = strings.TrimPrefix(h.StateRoot, "/")
+				want = sp.Invalid
 			case "no codecs":
 				h.Codec = &sf.HomeCodec{}
 			case "no locations":
@@ -210,6 +213,11 @@ func TestHomeClaimsReadOriginalAuthorityWithoutReleasingIt(t *testing.T) {
 				want = sp.Invalid
 			case "wrong binding":
 				r.GID = "42"
+				intents.Files[token+".json"] = codec.Encode(r)
+				want = sp.Invalid
+			case "invalid anchor":
+				// A schema 1 home claim cannot carry anchor authority.
+				r.Anchor = sp.Anchor{Source: "/proc/1/fd/2"}
 				intents.Files[token+".json"] = codec.Encode(r)
 				want = sp.Invalid
 			case "swapped generation id":

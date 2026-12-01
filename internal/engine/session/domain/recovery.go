@@ -70,6 +70,8 @@ func (s Recovery) status(ctx context.Context, id string) port.RecoveryResult {
 		}
 	}
 	e.CredentialNetwork = binding.CredentialNetwork
+	warnings := entry.Intent().Record().CredentialWarnings
+	e.CredentialWarnings, e.CredentialWarningsOmitted = warnings.Values(), warnings.Omitted
 	ctx = context.WithValue(ctx, recoveryAnchorKey{}, recoveryAnchorState{session: entry, entry: &e})
 	noCreate := uncreated(entry)
 	if failure == "" && noCreate {

@@ -25,6 +25,21 @@ func requestedCredentials(result policy.Result) []policy.Credential {
 	return result.Policy.Credentials
 }
 
+type credentialWarningReport struct {
+	CredentialWarnings        []readiness.CredentialWarning `json:"credential_warnings,omitempty"`
+	CredentialWarningsOmitted int                           `json:"credential_warnings_omitted,omitempty"`
+}
+
+func warningReport(w readiness.CredentialWarnings) credentialWarningReport {
+	return credentialWarningReport{w.Values(), w.Omitted}
+}
+
+func printCredentialWarnings(ui *cli.UI, w readiness.CredentialWarnings) {
+	for _, line := range readiness.CredentialWarningLines(w.Values(), w.Omitted, "is not checked") {
+		ui.Line(line)
+	}
+}
+
 func presentCredentials(ui *cli.UI, requests []policy.Credential, result readiness.CredentialResult, json bool) int {
 	grants := make([]credentialGrant, 0, len(requests))
 	for _, r := range requests {
@@ -45,7 +60,8 @@ func presentCredentials(ui *cli.UI, requests []policy.Credential, result readine
 			OK          bool                `json:"ok"`
 			Problems    []readiness.Problem `json:"problems"`
 			Credentials []credentialGrant   `json:"credentials"`
-		}{1, "credentials", code == 0, problems, grants})
+			credentialWarningReport
+		}{1, "credentials", code == 0, problems, grants, warningReport(result.Warnings)})
 	} else {
 		_, _ = fmt.Fprintln(ui.Stdout, "Credentials only")
 		for _, g := range grants {
@@ -60,6 +76,7 @@ func presentCredentials(ui *cli.UI, requests []policy.Credential, result readine
 		}
 		ui.Line(fmt.Sprintf("%s: %s; %s", printable(location), p.Message, p.Fix))
 	}
+	printCredentialWarnings(ui, result.Warnings)
 	return code
 }
 

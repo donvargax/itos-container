@@ -20,6 +20,7 @@ import (
 type config struct {
 	Nonce, Previous, Mode string
 	HostNonce             string
+	Positive              bool
 	Network, DNS          *config
 	Status                int
 	Files, Sockets        map[string]string
@@ -151,6 +152,7 @@ func main() {
 		loopback(c)
 	case "control":
 		if c.Mode == "loss" {
+			positive := c.Positive
 			must(controlAddressReady("fd14:14::2"))
 			// Docker can regenerate the control's resolver file on reconnect.
 			// Restore only this isolated control's independently captured plan.
@@ -160,6 +162,7 @@ func main() {
 			} else {
 				c = *c.DNS
 			}
+			c.Positive = positive
 		}
 		c.Nonce = os.Args[3]
 		emit(attempts(c, os.Args[4]))

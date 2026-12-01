@@ -54,6 +54,8 @@ type Record struct {
 	ImageID        string            `json:"image_id"`
 	ContainerID    string            `json:"container_id"`
 	Stage          string            `json:"stage"`
+
+	CredentialWarnings readiness.CredentialWarnings `json:"-"`
 }
 
 type Binding struct {
@@ -115,7 +117,8 @@ type Store interface {
 	OpenCleanup(context.Context, string) (Intent, Outcome)
 }
 
-// ValidTransition preserves authority and makes both forms of completion terminal.
+// ValidTransition preserves authority, including recorded filesystem warnings,
+// and makes both forms of completion terminal.
 func (r Record) ValidTransition(next Record) bool {
 	expected := r
 	expected.Stage, expected.ContainerID = next.Stage, next.ContainerID

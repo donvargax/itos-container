@@ -12,6 +12,7 @@ import (
 )
 
 func (w *world) credentialApprovalHistorySteps(sc *godog.ScenarioContext) {
+	w.credentialWarningHistorySteps(sc)
 	sc.Step(`^terminal credential approval is attempted then the manifest is removed and run is invoked with literal argv$`, func() error {
 		if err := w.credentialApprovalTerminal("plain", "yes", "", ""); err != nil {
 			return err

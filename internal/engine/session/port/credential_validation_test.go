@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	approval "github.com/donvargax/itos-container/internal/engine/approval/port"
+	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 	"github.com/donvargax/itos-container/internal/engine/session/port"
 	f "github.com/donvargax/itos-container/internal/engine/session/port/porttest"
 )
@@ -132,6 +134,28 @@ func TestCredentialRecordBinding(t *testing.T) {
 				t.Fatal("legacy schema accepted credential metadata")
 			}
 		}
+	}
+}
+
+func TestCredentialRecordWarningsRequireValidWarningsAndFrozenGrant(t *testing.T) {
+	record := port.Record{Schema: 1, Stage: "intent"}
+	record.CredentialWarnings.Used = 1
+	record.CredentialWarnings.Entries[0] = readiness.CredentialWarning{
+		Rule: readiness.FilesystemWarningRule, Path: "/fixture", Filesystem: "overlay",
+	}
+	if record.ValidCredentials(port.Binding{}) {
+		t.Fatal("warning record accepted without a frozen credential grant")
+	}
+	binding := port.Binding{}
+	binding.Credentials[0] = approval.CredentialGrant{
+		Kind: "claude-token", Source: "/fixture/source", Target: port.CredentialTarget("claude-token"),
+	}
+	if !record.ValidCredentials(binding) {
+		t.Fatal("valid warnings with a frozen credential grant were refused")
+	}
+	record.CredentialWarnings.Entries[0].Path = "relative"
+	if record.ValidCredentials(binding) {
+		t.Fatal("frozen credential grant admitted malformed warnings")
 	}
 }
 
