@@ -10322,18 +10322,23 @@
     temporary directory there being itself a bind mount whose Root differs from its Point, which is
     why Root is computed from S rather than assumed to be src.
 
-    The probe shows the namespace works on the loop host, so both tests are expected to run locally;
-    the implementer runs the first check with -v and confirms neither shows SKIP. If a host refuses, both skip locally
-    and their only passing evidence is CI. The implementer commits the file in one test commit
-    for T-104, and may commit freely in its workspace; the host makes the landing commits and
-    handles itos, submission, publication and review.
+    The probe shows the namespace works on the loop host, so both tests are expected to run locally.
+    The first check sets CI=1 itself, so it takes the strict branch wherever it runs: a host that
+    refuses the namespace fails the check instead of skipping, and a pass of that check always means
+    both tests ran their namespace bodies. A plain go test without CI still skips on such a host, as
+    above; that is the local convenience, not the evidence. The unavailable subtest is unaffected,
+    because the handler takes the CI value as an argument rather than reading the environment. The
+    implementer commits the file in one test commit for T-104, and may commit freely in its
+    workspace; the host makes the landing commits and handles itos, submission, publication and
+    review.
 
     How the checks fail before the work. Neither test exists on main: the first check then reports
     no tests to run and passes, so it proves nothing alone; the second lists matching tests with
     go test -list and requires both names, and on main it counts 0 and fails. After the work, the
-    first fails if any assertion above fails, and under CI if the namespace is unavailable.
+    first fails if any assertion above fails, and, because it sets CI=1, also if the namespace is
+    unavailable on the host running it.
   done_when:
-    - run: go test ./internal/engine/readiness/disk -run '^TestCredentialNamespace(Harness|PositiveControl)'
+    - run: CI=1 go test ./internal/engine/readiness/disk -run '^TestCredentialNamespace(Harness|PositiveControl)'
     - run: test "$(go test -list '^TestCredentialNamespace' ./internal/engine/readiness/disk | grep -cxE 'TestCredentialNamespace(Harness|PositiveControl)')" = 2
 - id: T-105
   type: test
