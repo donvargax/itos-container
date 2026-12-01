@@ -2106,7 +2106,7 @@ items:
     phase: 1
     owner: donvargax
     status: todo
-    depends_on: [T-48, slice-34, slice-30]
+    depends_on: [T-48, slice-34, slice-30, slice-65]
     kind: slice
     why: >
       Target OpenCode 2.2.1. Run supplies the one approved OpenCode Go key through a
