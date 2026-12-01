@@ -91,6 +91,12 @@ coordinator made. A change to a line is the person's, and it replaces the line.
 
 ## Egress and credentials
 
+- One local delivery slice per harness. Claude Code gets one approved setup-token first,
+  Codex shares the host's writable login file, and OpenCode gets one approved key under
+  decision 0043. Pin the harness image and allow only approved provider hosts. Extra guards
+  and scenarios must identify a capability of the hostile workload. The person trusts local
+  credential sources. 2026-11-30. `docs/charter.md`, milestone two.
+
 - The proxy is our own, on Go's standard library with no dependencies, no `net/http` and no
   TLS interception; it checks that the ClientHello's SNI equals the CONNECT name and refuses
   missing SNI, non-TLS bytes and ECH. If interception ever comes, the proxy first moves to a

@@ -52,8 +52,8 @@ refusals) wait until steps 1 and 2 below have landed (the person, 2026-11-09). S
 step 1 now, beside the items still finishing.
 
 Done when a coding agent's harness runs inside an approved container for one checkout and
-reaches only the hosts it needs: Codex CLI headless (`codex exec`) first, then Claude Code
-headless (`claude -p`) and interactive. Each property is proven by a scenario that fails
+reaches only the hosts it needs. Headless Claude Code (`claude -p`) goes first, followed by
+Codex and OpenCode on the same delivery path (decision of 2026-11-30). Each property is proven by a scenario that fails
 without it. The container spike (outside this repository) tried every piece by hand; its
 findings are inputs, not evidence.
 
@@ -67,18 +67,13 @@ findings are inputs, not evidence.
    exception to preferring a library: no interception code exists in the tree. TLS interception
    may come later; if it does, the proxy first moves to a repository and project of its own.
 2. **Credentials passed in, never injected, never in the checkout:** per command, so they
-   never appear in the container's configuration or `docker inspect`. Locally run sandboxes
-   share the host's own harness login files, so a token refresh lands in place, in the one
-   file every instance uses (the person, 2026-11-20; q-90). Claude's is the host's
-   refreshing `~/.claude/.credentials.json`, mounted read-write as a single file: Claude Code
-   renames a new copy over it and, when the rename fails as it does over a mounted file,
-   rewrites it in place; a symlink in its place does not survive that rename, so the host
-   keeps the real file. Codex's is the host's own `auth.json`. Codex renames a new copy over
-   it with no in-place fallback (decision 0025, still so in 0.171.0), so a single-file mount
-   cannot carry a refresh. The host's Codex home that holds the file is mounted read-write as
-   a directory, and the worker's `auth.json` is a symlink into it, which Codex follows, so a
-   refresh replaces the host's own file where it lies. This replaces q-72's dedicated
-   directory. GitHub credentials stay on the host, which pushes and lands: the worker gets
+   never appear in the container's configuration or `docker inspect`. Each local harness gets one approved credential through its normal input.
+   Claude Code reads its setup-token from a read-only staged file or a per-command environment
+   input supported by the pinned headless image. Codex shares the host's writable `auth.json`
+   at `CODEX_HOME` so refreshes reach the host. OpenCode receives the single approved
+   OpenCode Go key under decision 0043. Each harness uses a pinned image and approved provider
+   host allowlist. Credential values stay out of the checkout, records, status and logs.
+   GitHub credentials stay on the host, which pushes and lands: the worker gets
    an empty `gh` configuration, no GitHub token and no SSH agent. If an agent must reach
    GitHub, it gets a one-hour token for one repository (the person, 2026-11-16 and
    2026-11-17).
@@ -140,11 +135,13 @@ person as a reopening, with that fact. A later call replaces the line it names.
 
 Credentials and sandboxes:
 
-- Local sandboxes share the host's own harness login files: the same file, refreshed in
-  place. Separate logins, API keys and credential brokering are for remote sandboxes only;
-  invent no threat model for the local case. 2026-11-20. Replaces q-72's dedicated
-  `auth.json` directory (2026-11-16, never ratified) and the sandbox-only ChatGPT login once
-  proposed in `docs/plans/credential-brokering.md` (2026-11-20).
+- Trust the person's host, accounts and credential sources. Specify one delivery slice per
+  local harness, with about ten scenarios at most. A proposed guard or extra scenario must
+  name what the hostile workload could do without it. Host-side inode rechecks after engine
+  inspection, tmpfs-only staging, controller-loss staging recovery, directory and lock identity
+  binding, alias and protected-tree inspections, and final host-source checks are outside
+  these slices. Reuse T-48 staging and slice-61's filesystem warning. CI uses fake credentials
+  and endpoints. The person records the real smoke run. 2026-11-30.
 - Codex uses the ChatGPT subscription, not an API key. 2026-11-20.
 - GitHub credentials stay on the host, and the host pushes and lands. A worker holds no GitHub
   token and no SSH key: an empty `gh` configuration and no SSH agent. If an agent must reach
