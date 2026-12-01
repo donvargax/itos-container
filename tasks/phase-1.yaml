@@ -10125,8 +10125,72 @@
   why: >
     The temporary Bugbot pause has ended. Request Cursor Bugbot and accept its clean review of the
     current head. Pause Codex review requests until a separate decision after the weekly reset.
+
+    Problem. T-89 (d3b3b04) made the push review gate wait on Codex while Bugbot was paused from
+    2026-11-24 until about 2026-11-27. itos.yaml still has review_by: [chatgpt-codex-connector],
+    Codex as the only entry in push.pr.reviewers, and the Bugbot reviewer commented out. So itos
+    asks only Codex and itos push --ready waits on a Codex review that is now paused, and Bugbot
+    is never asked.
+
+    Settled (the item's own text, 2026-11-30): Cursor Bugbot is the only reviewer asked and the
+    only login the gate waits on; Codex is not asked until a separate decision after its weekly
+    reset. This puts back T-67's gate (08dd3b2: review_by [cursor], login cursor, kind bugbot)
+    and, for the pause only, stops asking Codex. The standing line that Codex is still asked, best
+    effort (docs/decisions/STANDING.md:49, docs/charter.md:158) is not edited: the pause is a
+    temporary exception the person set in this item, and the itos.yaml comment says so. Accepting
+    Bugbot's clean review of the current head needs nothing beyond the bugbot reviewer kind and
+    review_by [cursor]: that is how itos requests Bugbot and reads its result, as it did under
+    T-67. Nothing else in itos.yaml changes (no review_stall, draft, update, direct or proof edit).
+
+    The work. Edit itos.yaml only, in one ci commit with Task T-101. Five line edits in and just
+    above the push block; every other line stays as it is, and each line keeps its current
+    indentation (push: at column one, pr: keys four spaces, reviewers' list items six spaces).
+    (1) The three-line comment above push: is new text in its middle line only. Its first and
+    third lines stay ("# An item's work reaches main through one pull request, a draft until it
+    is marked" and "# features/ (a take, a close, a plan) go straight to main."). Its middle line,
+    today "# ready, merged once its checks and Codex's review pass. Docs-only commits outside",
+    becomes "# ready, merged once its checks and Cursor Bugbot's review pass. Docs-only commits
+    outside" on one line. (2) T-89's two comment lines above review_by ("The person paused Cursor
+    Bugbot reviews ..." and "Then restore review_by: [cursor] ...") are replaced by two comment
+    lines at four spaces: "# Codex review requests are paused from 2026-11-30 until a separate
+    decision after" and "# Codex's weekly reset; until then Cursor Bugbot is the only reviewer
+    asked." (3) "review_by: [chatgpt-codex-connector]" becomes "review_by: [cursor]", at four
+    spaces. (4) The reviewers entry "- { login: chatgpt-codex-connector, kind: codex }" is
+    commented out in place as "# - { login: chatgpt-codex-connector, kind: codex }", at six
+    spaces, so the separate decision can restore it. (5) The commented Bugbot entry "# - { login:
+    cursor, kind: bugbot }" is uncommented to "- { login: cursor, kind: bugbot }", at six spaces,
+    after the Codex line. Afterwards no line in itos.yaml contains "review_by:" except the
+    setting itself.
+
+    How the checks read. itos config get prints a list as compact JSON on one line, with no
+    spaces: on itos 8.49.0 (the pin) it prints ["chatgpt-codex-connector"] for review_by and
+    [{"login":"chatgpt-codex-connector","kind":"codex"}] for reviewers today. The second check
+    compares that whole output exactly, so a correct edit prints ["cursor"] and
+    [{"login":"cursor","kind":"bugbot"}]. The third check reads itos.yaml's text for the comments
+    and the commented-out Codex line, which config get cannot show. Each fails today: the second
+    prints the Codex values, and the third finds the old "Codex's review pass" comment, T-89's
+    "paused Cursor Bugbot" comment and no commented-out Codex reviewer. itos config check passes
+    today and must still pass after the edit.
+
+    itos.yaml is an enforcement input, so its commit runs the architecture fixture matrix in
+    pre-commit (see p2-architecture-fixtures-load); let it run. docs/ORCHESTRATING.md and the
+    charter keep their wording. The implementer may commit freely in its workspace; the host makes
+    the landing commits and handles itos, submission, publication and review.
   done_when:
     - run: itos config check
+    - run: >-
+        test "$(itos config get push.pr.review_by)" = '["cursor"]' &&
+        test "$(itos config get push.pr.reviewers)" = '[{"login":"cursor","kind":"bugbot"}]'
+      timeout: 30
+    - run: >-
+        grep -q "merged once its checks and Cursor Bugbot's review pass" itos.yaml &&
+        ! grep -q "Codex's review pass" itos.yaml &&
+        ! grep -q 'paused Cursor Bugbot' itos.yaml &&
+        grep -q 'Codex review requests are paused from 2026-11-30' itos.yaml &&
+        grep -qxF '      # - { login: chatgpt-codex-connector, kind: codex }' itos.yaml &&
+        grep -qxF '      - { login: cursor, kind: bugbot }' itos.yaml &&
+        test "$(grep -c 'review_by:' itos.yaml)" = 1
+      timeout: 30
 - id: T-103
   type: docs
   title: Keep orchestration guidance within its byte cap
