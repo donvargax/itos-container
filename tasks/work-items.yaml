@@ -1599,6 +1599,14 @@ items:
       verbatim, verify that a synthetic credential marker embedded in a valid refused hostname is
       absent from retained proxy stdout, Docker’s proxy log, and the protected egress-refusals.jsonl
       copy.
+    deferred: >
+      The person, 2026-12-01: measure first, lock down later. The next threat model starts from a
+      cheap baseline with open outbound internet, and that baseline is an upper bound; no security
+      work starts without an approved threat model. With open egress, a hostile workload holding a
+      staged credential can send it anywhere directly, so scrubbing persisted logs stops no outsider
+      the baseline does not already let through, and those logs stay on the person's own trusted
+      machine. Per q-56 the leak stays disclosed in ADR 0025, arc42 and the docs. Resume only with
+      an approved threat model that names an outsider log scrubbing stops.
   - id: T-53
     title: A session contract subprocess exits 2 under the code proof's coverage run, failing a scenario that passes in Tests
     phase: 1
