@@ -2938,7 +2938,7 @@ items:
   - id: T-101
     title: Restore Cursor Bugbot as the sole requested PR reviewer during the Codex pause
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: []
     kind: task
