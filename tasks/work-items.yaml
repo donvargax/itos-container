@@ -2907,7 +2907,7 @@ items:
     title: Run headless Claude Code with one approved setup-token
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: [T-48, slice-61]
     kind: slice
     why: >
