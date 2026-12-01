@@ -10195,3 +10195,25 @@
     docs/ORCHESTRATING.md is 6245 bytes, over its 6144-byte cap, and this makes CI fail for
     unrelated pull requests. Trim redundant wording while preserving the documented policy facts;
     keep the file at or below the configured cap.
+- id: T-104
+  type: test
+  title: A test harness in internal/engine/readiness/disk re-runs the test binary in a private user and mount namespace, with a positive control that fails instead of skipping under CI
+  why: >
+    Every alias, stacking and filesystem row of slice-29 is simulated through observation seams. A
+    simulated readlink once hid a 4096-byte path that a real kernel refuses (fixed in 8f081a7). This
+    task builds the base for real-kernel evidence. A helper re-runs the package's own test binary
+    with one -test.run selector, using SysProcAttr Cloneflags CLONE_NEWUSER|CLONE_NEWNS, a single-ID
+    UID and GID map and a private mount propagation, so no unshare binary, root or Docker is needed.
+    The helper makes its bind mounts under a private t.TempDir and runs the real CredentialFiles
+    adapter there. Its child creates nothing it cannot remove, so no temporary directory leaks the
+    way p2-kernel-helper-leaves-no-feature-temp-dir describes. The positive control makes one bind
+    mount and asserts that the adapter's Mounts sees it with the expected mount ID, read through
+    statx. If the namespace cannot be created, the control skips locally but fails when the CI
+    environment variable is set, so the existing Tests (ubuntu-latest) job measures whether the
+    hosted runner allows unprivileged user namespaces. If that job shows a refusal, stop and bring
+    it to the person as a new fact; do not add a workflow job. Start files: credentials.go,
+    credential_calls_linux.go, credential_mounts.go and credential_contract_test.go. Fake: none,
+    because this tier runs the real adapter. This is a test task with no product change. Broken down
+    from p2-native-mount-evidence-credential-inspection.
+  done_when:
+    - run: go test ./internal/engine/readiness/disk -run '^TestCredentialNamespace(Harness|PositiveControl)'

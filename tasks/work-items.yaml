@@ -2976,37 +2976,19 @@ items:
       further runs that fail this row here before deciding whether to change the fixture, the
       rendezvous or the product.
     refs: [features/checkout-overlap.feature]
-  - id: credential-namespace-harness
+  - id: T-104
     title: A test harness in internal/engine/readiness/disk re-runs the test binary in a private user and mount namespace, with a positive control that fails instead of skipping under CI
     phase: 1
     owner: null
     status: todo
     depends_on: []
-    kind: idea
-    why: >
-      Every alias, stacking and filesystem row of slice-29 is simulated through observation seams. A
-      simulated readlink once hid a 4096-byte path that a real kernel refuses (fixed in 8f081a7).
-      This task builds the base for real-kernel evidence. A helper re-runs the package's own test
-      binary with one -test.run selector, using SysProcAttr Cloneflags CLONE_NEWUSER|CLONE_NEWNS, a
-      single-ID UID and GID map and a private mount propagation, so no unshare binary, root or
-      Docker is needed. The helper makes its bind mounts under a private t.TempDir and runs the real
-      CredentialFiles adapter there. Its child creates nothing it cannot remove, so no temporary
-      directory leaks the way p2-kernel-helper-leaves-no-feature-temp-dir describes. The positive
-      control makes one bind mount and asserts that the adapter's Mounts sees it with the expected
-      mount ID, read through statx. If the namespace cannot be created, the control skips locally
-      but fails when the CI environment variable is set, so the existing Tests (ubuntu-latest) job
-      measures whether the hosted runner allows unprivileged user namespaces. If that job shows a
-      refusal, stop and bring it to the person as a new fact; do not add a workflow job. Start
-      files: credentials.go, credential_calls_linux.go, credential_mounts.go and
-      credential_contract_test.go. Fake: none, because this tier runs the real adapter. This is a
-      test task with no product change. Broken down from
-      p2-native-mount-evidence-credential-inspection.
+    kind: task
   - id: credential-namespace-alias-crossing-rows
     title: Real bind aliases of checkout and protected-state descendants, and file and directory mount crossings, through credential inspection in the namespace tier
     phase: 1
     owner: null
     status: todo
-    depends_on: [credential-namespace-harness]
+    depends_on: [T-104]
     kind: idea
     why: >
       Slice-29's source-exclusion claim, which slice-30 reuses and the harness slices rely on, has
@@ -3024,7 +3006,7 @@ items:
     phase: 1
     owner: null
     status: todo
-    depends_on: [credential-namespace-harness]
+    depends_on: [T-104]
     kind: idea
     why: >
       The 4096-byte row passed the disk contract only because its fixture replaced readlink, while a
