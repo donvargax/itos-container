@@ -142,6 +142,15 @@ Credentials and sandboxes:
   binding, alias and protected-tree inspections, and final host-source checks are outside
   these slices. Reuse T-48 staging and slice-61's filesystem warning. CI uses fake credentials
   and endpoints. The person records the real smoke run. 2026-11-30.
+- **Slice-65 threat model, approved 2026-11-30.** Hostile checkout code or tools executing
+  inside the harness can read the setup-token supplied to that process. Scope delivery to
+  the approved command and keep the value out of the controller's checkout writes, container
+  configuration, records, status and logs. Pin the harness image to prevent substitution and
+  restrict egress to approved Anthropic hosts. The host and its credential sources are trusted.
+- **Slice-65 accepted risks.** The workload can use the token at the approved service. It can
+  also copy the token into the writable checkout, where it could be committed and pushed to
+  this public repository. GitHub secret scanning and push protection are enabled on
+  `donvargax/itos-container`. If the token leaks, revoke it and issue a new setup-token.
 - Codex uses the ChatGPT subscription, not an API key. 2026-11-20.
 - GitHub credentials stay on the host, and the host pushes and lands. A worker holds no GitHub
   token and no SSH key: an empty `gh` configuration and no SSH agent. If an agent must reach
