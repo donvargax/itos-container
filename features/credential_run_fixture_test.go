@@ -48,6 +48,8 @@ type credentialRunFixture struct {
 	rotatedInfo                                       os.FileInfo
 	sourceAfterRotation                               string
 	later                                             *credentialRunProcess
+	claudePlan                                        credentialRunPlan
+	claudeControlNonce                                string
 }
 
 type credentialRunProject struct {

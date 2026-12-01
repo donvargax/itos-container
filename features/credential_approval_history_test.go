@@ -13,41 +13,6 @@ import (
 
 func (w *world) credentialApprovalHistorySteps(sc *godog.ScenarioContext) {
 	w.credentialWarningHistorySteps(sc)
-	sc.Step(`^terminal credential approval is attempted then the manifest is removed and run is invoked with literal argv$`, func() error {
-		if err := w.credentialApprovalTerminal("plain", "yes", "", ""); err != nil {
-			return err
-		}
-		w.credentialApproval.runResult = doctorResult{stdout: w.stdout, stderr: w.stderr, exit: w.exit}
-		if err := os.Remove(filepath.Join(w.doctor.checkout, ".devcontainer/devcontainer.json")); err != nil {
-			return err
-		}
-		var err error
-		w.credentialApproval.runBefore, err = w.credentialApprovalTree()
-		if err != nil {
-			return err
-		}
-		return w.runDoctor(w.env(), "run", "--", "credential-fixture-never-executed", "$(literal)")
-	})
-	sc.Step(`^the terminal attempt records the exact credential candidate at generation "([^"]*)"$`, func(g string) error {
-		if w.credentialApproval.runResult.exit != 0 {
-			return fmt.Errorf("terminal approval refused before the staged run")
-		}
-		return w.approvalStored(g)
-	})
-	sc.Step(`^the subsequent run reports "([^"]*)" at "([^"]*)" with exit (\d+)$`, w.credentialApprovalProblem)
-	sc.Step(`^that run opens no manifest source data engine connection or protected state$`, func() error {
-		if err := w.credentialApprovalNoAccess(); err != nil {
-			return err
-		}
-		// An absent manifest and a policy diagnostic prove the early gate; the
-		// API journal must contain only the earlier approval's inspection calls.
-		if strings.Contains(w.stdout+w.stderr, "manifest.") {
-			return fmt.Errorf("run inspected the removed manifest")
-		}
-		return w.doctorAllowedJournal(true)
-	})
-	sc.Step(`^that run publishes no snapshot intent session or staged credential material$`, w.credentialApprovalRunUnchanged)
-	sc.Step(`^the approved record and all existing fixture resources remain unchanged by run$`, w.credentialApprovalRunUnchanged)
 	sc.Step(`^the run change diagnostic lists exactly "([^"]*)"$`, func(pointers string) error {
 		for _, path := range strings.Fields(pointers) {
 			if !strings.Contains(w.stderr, path) {
@@ -163,17 +128,47 @@ func (w *world) credentialApprovalHistorySteps(sc *godog.ScenarioContext) {
 		return nil
 	})
 	sc.Step(`^neither status reads current grants or repairs protected records$`, w.credentialApprovalStatusUnchanged)
-}
 
-func (w *world) credentialApprovalRunUnchanged() error {
-	tree, err := w.credentialApprovalTree()
-	if err != nil {
-		return err
-	}
-	if !reflect.DeepEqual(tree, w.credentialApproval.runBefore) {
-		return fmt.Errorf("staged run changed fixture state")
-	}
-	return nil
+	sc.Step(`^terminal credential approval is attempted then the manifest is removed and run is invoked with literal argv$`, func() error {
+		if err := w.credentialApprovalTerminal("plain", "yes", "", ""); err != nil {
+			return err
+		}
+		w.credentialApproval.runResult = doctorResult{stdout: w.stdout, stderr: w.stderr, exit: w.exit}
+		if err := os.Remove(filepath.Join(w.doctor.checkout, ".devcontainer/devcontainer.json")); err != nil {
+			return err
+		}
+		var err error
+		w.credentialApproval.runBefore, err = w.credentialApprovalTree()
+		if err != nil {
+			return err
+		}
+		return w.runDoctor(w.env(), "run", "--", "credential-fixture-never-executed", "$(literal)")
+	})
+
+	sc.Step(`^the terminal attempt records the exact credential candidate at generation "([^"]*)"$`, func(g string) error {
+		if w.credentialApproval.runResult.exit != 0 {
+			return fmt.Errorf("terminal approval refused before the staged run")
+		}
+		return w.approvalStored(g)
+	})
+
+	sc.Step(`^the subsequent run reports "([^"]*)" at "([^"]*)" with exit (\d+)$`, w.credentialApprovalProblem)
+
+	sc.Step(`^that run opens no manifest source data engine connection or protected state$`, func() error {
+		if err := w.credentialApprovalNoAccess(); err != nil {
+			return err
+		}
+		// An absent manifest and a policy diagnostic prove the early gate; the
+		// API journal must contain only the earlier approval's inspection calls.
+		if strings.Contains(w.stdout+w.stderr, "manifest.") {
+			return fmt.Errorf("run inspected the removed manifest")
+		}
+		return w.doctorAllowedJournal(true)
+	})
+
+	sc.Step(`^that run publishes no snapshot intent session or staged credential material$`, w.credentialApprovalRunUnchanged)
+
+	sc.Step(`^the approved record and all existing fixture resources remain unchanged by run$`, w.credentialApprovalRunUnchanged)
 }
 
 func (w *world) credentialApprovalSession(network string) error {
@@ -238,4 +233,15 @@ func (w *world) credentialApprovalStatusUnchanged() error {
 		return w.credentialApproval.accessError
 	}
 	return w.recoveryUnchanged()
+}
+
+func (w *world) credentialApprovalRunUnchanged() error {
+	tree, err := w.credentialApprovalTree()
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(tree, w.credentialApproval.runBefore) {
+		return fmt.Errorf("staged run changed fixture state")
+	}
+	return nil
 }

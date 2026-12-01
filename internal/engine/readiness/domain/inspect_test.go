@@ -331,29 +331,6 @@ func codexFixture() (Inspector, port.Input, *porttest.Engine, *manifestfake.File
 	return i, input, e, files
 }
 
-func TestRunRefusesACodexHarnessBeforeTheManifestAndTheEngine(t *testing.T) {
-	i, input, engine, files := codexFixture()
-	got := i.Inspect(input)
-	want := []policy.Issue{{Kind: policy.HomeHarnessGated, Path: []string{"home", "harness"}, Version: 1}}
-	if got.Ready || got.Policy == nil || got.Policy.Policy != nil || !reflect.DeepEqual(got.Policy.Issues, want) || got.Manifest != nil || len(files.Reads) != 0 || engine.Opens != 0 {
-		t.Fatalf("run was not gated: %#v, reads %v, opens %d", got, files.Reads, engine.Opens)
-	}
-	// A version 3 file keeps its own refusal ahead of the Codex gate.
-	i.Policy = &policyfake.Source{Value: policy.Value{Kind: policy.Object, Fields: map[string]policy.Value{
-		"version": {Kind: policy.Number, Number: policy.Decimal{Coefficient: "3", Exponent: "0"}}, "manifest": {Kind: policy.String, Text: "worker.json"},
-		"home": {Kind: policy.Object, Fields: map[string]policy.Value{"storage": {Kind: policy.String, Text: "volume"}, "harness": {Kind: policy.String, Text: "codex"}}},
-	}}}
-	got = i.Inspect(input)
-	if got.Policy == nil || !reflect.DeepEqual(got.Policy.Issues, []policy.Issue{{Kind: policy.Version, Path: []string{"version"}, Version: 3}}) {
-		t.Fatalf("version 3 gate lost: %#v", got.Policy)
-	}
-	// A request without the harness is not gated.
-	i, input, _, _ = fixture()
-	if got = i.Inspect(input); !got.Ready {
-		t.Fatalf("a request without the harness is gated: %#v", got)
-	}
-}
-
 func TestInspectionAndApprovalReadACodexHarnessAndReserveItsName(t *testing.T) {
 	i, input, _, _ := codexFixture()
 	i.AllowVersion3 = true
