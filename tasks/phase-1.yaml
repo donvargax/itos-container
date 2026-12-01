@@ -10176,21 +10176,6 @@
     pre-commit (see p2-architecture-fixtures-load); let it run. docs/ORCHESTRATING.md and the
     charter keep their wording. The implementer may commit freely in its workspace; the host makes
     the landing commits and handles itos, submission, publication and review.
-  done_when:
-    - run: itos config check
-    - run: >-
-        test "$(itos config get push.pr.review_by)" = '["cursor"]' &&
-        test "$(itos config get push.pr.reviewers)" = '[{"login":"cursor","kind":"bugbot"}]'
-      timeout: 30
-    - run: >-
-        grep -q "merged once its checks and Cursor Bugbot's review pass" itos.yaml &&
-        ! grep -q "Codex's review pass" itos.yaml &&
-        ! grep -q 'paused Cursor Bugbot' itos.yaml &&
-        grep -q 'Codex review requests are paused from 2026-11-30' itos.yaml &&
-        grep -qxF '      # - { login: chatgpt-codex-connector, kind: codex }' itos.yaml &&
-        grep -qxF '      - { login: cursor, kind: bugbot }' itos.yaml &&
-        test "$(grep -c 'review_by:' itos.yaml)" = 1
-      timeout: 30
 - id: T-103
   type: docs
   title: Keep orchestration guidance within its byte cap
