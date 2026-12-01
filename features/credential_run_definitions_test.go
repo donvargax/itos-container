@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"github.com/cucumber/godog"
 )
@@ -40,11 +39,7 @@ func TestCredentialRunNativeStepsDefined(t *testing.T) {
 	options := &godog.Options{
 		Paths: []string{featurePath}, Format: "progress", Output: &output, ShowStepDefinitions: true,
 	}
-	if _, err := os.Stat(featurePath); os.IsNotExist(err) {
-		// The base-tree test projection contains the Go tests and the reviewed ledger,
-		// but lacks the new feature file. The shard inventory still requires it on landing.
-		options.FS = fstest.MapFS{featurePath: {Data: credentialRunLedgerFeature(t)}}
-	} else if err != nil {
+	if _, err := os.Stat(featurePath); err != nil {
 		t.Fatal(err)
 	}
 	suite := godog.TestSuite{
@@ -94,51 +89,4 @@ func TestCredentialRunNativeStepsDefined(t *testing.T) {
 	if rows != 10 || steps != 121 {
 		t.Fatalf("checked %d rows and %d steps, expected 10 rows and 121 steps", rows, steps)
 	}
-}
-
-func credentialRunLedgerFeature(t *testing.T) []byte {
-	t.Helper()
-	ledger, err := os.ReadFile("../tasks/phase-1.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, task, ok := strings.Cut(string(ledger), "\n- id: T-95\n")
-	if !ok {
-		t.Fatal("T-95 is missing from the task ledger")
-	}
-	task, _, _ = strings.Cut(task, "\n- id: ")
-	const start = "\n      @phase-1\n"
-	_, body, ok := strings.Cut(task, start)
-	if !ok {
-		t.Fatal("T-95's reviewed feature is missing from the task ledger")
-	}
-	var feature strings.Builder
-	feature.WriteString("@phase-1\n")
-	for line := range strings.SplitSeq(body, "\n") {
-		content, indented := strings.CutPrefix(line, "      ")
-		if !indented && line != "" {
-			break
-		}
-		feature.WriteString(content)
-		feature.WriteByte('\n')
-	}
-	_, recovery, ok := strings.Cut(string(ledger), "\n- id: T-96\n")
-	if !ok {
-		t.Fatal("T-96 is missing from the task ledger")
-	}
-	recovery, _, _ = strings.Cut(recovery, "\n- id: ")
-	first := strings.Index(recovery, "        # T-96: a lost start acknowledgement")
-	last := strings.Index(recovery, "\n    Shard and definitions edits")
-	if first < 0 || last <= first {
-		t.Fatal("T-96's reviewed rows are missing from the task ledger")
-	}
-	// Keep a blank line between the two portions regardless of the ledger spacing.
-	base := strings.TrimRight(feature.String(), "\n")
-	feature.Reset()
-	feature.WriteString(base + "\n\n")
-	for line := range strings.SplitSeq(strings.TrimRight(recovery[first:last], "\n"), "\n") {
-		feature.WriteString(strings.TrimPrefix(line, "      "))
-		feature.WriteByte('\n')
-	}
-	return []byte(feature.String())
 }
