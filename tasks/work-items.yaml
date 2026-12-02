@@ -3085,3 +3085,21 @@ items:
       mounted read-write: other worktrees' refs and per-worktree state. It also amends the
       contract's 'Not included: linked worktrees' line, which is the person's call recorded here.
     refs: [features/doctor.feature, docs/plans/container-pilot.md]
+  - id: slice-70
+    title: "Agent runs work on a copy: a git bundle in, new commits back as a bundle the host imports into a review ref"
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: [slice-65]
+    kind: slice
+    why: >
+      The person, 2026-12-01: workspace copy mode becomes the default for agent runs, right after
+      slice-65, from docs/plans/workspace-copy-mode.md (T-98). The host writes a bundle of the
+      starting commit into the run's own volume; the run returns its new commits as a bundle; the
+      host imports them into a per-run review ref outside the active checkout and alone pushes to
+      GitHub. The live checkout mount stays for interactive use. The host's Go caches (GOCACHE and
+      GOMODCACHE) are mounted into the worker to save CPU. Its threat model goes to the person
+      before the spec. Copy mode removes the live-mount attacks (planted .git hooks or config, hard
+      links, sockets, checkout swaps), and it accepts cache poisoning for the person's own runs. The
+      spec amends the contract's checkout-only mount rule for copy-mode runs. It may be broken down.
+    refs: [docs/plans/workspace-copy-mode.md]
