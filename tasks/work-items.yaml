@@ -2619,6 +2619,11 @@ items:
       CODEXHOME-10, using the existing shared fixture image only. The spec states that the
       implementer may commit freely in its workspace and that the host makes the landing commits.
       Broken down from slice-35.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: Codex home seeding refusals are not needed. The
+      workload that could tamper with the retained home already controls Codex during its own run,
+      so these name no outsider gain. Revisit after slice-66 lands, keeping only what that path
+      needs.
   - id: slice-57
     title: Incomplete or unverifiable seeding never authorizes a worker start
     phase: 1
@@ -2638,6 +2643,11 @@ items:
       retained-partial rows (a root-owned partial file is refused) reuse that child's pre-write
       inspection. The spec states that the implementer may commit freely in its workspace and that
       the host makes the landing commits. Broken down from slice-35.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: Codex home seeding refusals are not needed. The
+      workload that could tamper with the retained home already controls Codex during its own run,
+      so these name no outsider gain. Revisit after slice-66 lands, keeping only what that path
+      needs.
   - id: T-81
     title: engine-fixture prepares, hands off and cleans up a verified pinned Codex 0.167.0 fixture image
     phase: 1
@@ -2667,6 +2677,11 @@ items:
       seeding for the seeded user layer and on the image task for the pinned binary. The spec states
       that the implementer may commit freely in its workspace and that the host makes the landing
       commits. Broken down from slice-35.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: Codex home seeding refusals are not needed. The
+      workload that could tamper with the retained home already controls Codex during its own run,
+      so these name no outsider gain. Revisit after slice-66 lands, keeping only what that path
+      needs.
   - id: p3-microvm-libkrun-reference
     title: When microVMs start, read Discobox's libkrun provider before designing the engine adapter
     phase: 1
