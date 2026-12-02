@@ -2179,6 +2179,11 @@ items:
       Show the selected backend during review and record it in the approval. When neither backend is
       available, require explicit consent to “late host sockets reachable”. Cover reapproval after
       the selection changes. Broken down from p1-checkout-socket-kernel-enforcement.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: late host sockets are not needed now. Run
+      already refuses sockets present at start (decision 0019); later sockets stay reachable and
+      disclosed. Under measure first, lock down later, Landlock and gVisor wait until measurements
+      show the person's tools create sockets in checkouts during runs.
   - id: slice-44
     title: Require matching socket approval before worker creation
     phase: 1
@@ -2192,6 +2197,11 @@ items:
       choice in the session record. Prove that startup-scan-only operation requires explicit
       weaker-mode consent, including when an older approval exists. Broken down from
       p1-checkout-socket-kernel-enforcement.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: late host sockets are not needed now. Run
+      already refuses sockets present at start (decision 0019); later sockets stay reachable and
+      disclosed. Under measure first, lock down later, Landlock and gVisor wait until measurements
+      show the person's tools create sockets in checkouts during runs.
   - id: slice-45
     title: Show the session’s approved socket protection in status
     phase: 1
@@ -2204,6 +2214,11 @@ items:
       Read the frozen session record so status still reports “late host sockets reachable” for a
       weaker-mode session after a controller restart or a change in host capabilities. Broken down
       from p1-checkout-socket-kernel-enforcement.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: late host sockets are not needed now. Run
+      already refuses sockets present at start (decision 0019); later sockets stay reachable and
+      disclosed. Under measure first, lock down later, Landlock and gVisor wait until measurements
+      show the person's tools create sockets in checkouts during runs.
   - id: slice-46
     title: Enforce Landlock for foreground and attached workloads
     phase: 1
@@ -2217,6 +2232,11 @@ items:
       attached exec commands. Prove ID-SOCKETS-02 and ID-SOCKETS-03 on the person’s ABI 9+ host,
       including worker-private IPC and checkout edits. Record the temporary hosted-CI exception in
       weakened-gates.md. Broken down from p1-checkout-socket-kernel-enforcement.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: late host sockets are not needed now. Run
+      already refuses sockets present at start (decision 0019); later sockets stay reachable and
+      disclosed. Under measure first, lock down later, Landlock and gVisor wait until measurements
+      show the person's tools create sockets in checkouts during runs.
   - id: slice-47
     title: Enforce checkout socket denial with the approved gVisor fallback
     phase: 1
@@ -2229,6 +2249,11 @@ items:
       Launch and verify the worker under runsc when Landlock ABI 9 is unavailable. Prove
       ID-SOCKETS-02 and ID-SOCKETS-03 in hosted CI with their positive controls, and verify that a
       runsc failure stops startup. Broken down from p1-checkout-socket-kernel-enforcement.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: late host sockets are not needed now. Run
+      already refuses sockets present at start (decision 0019); later sockets stay reachable and
+      disclosed. Under measure first, lock down later, Landlock and gVisor wait until measurements
+      show the person's tools create sockets in checkouts during runs.
   - id: T-68
     title: ID-RUNTTY-22 closes the client terminal only after launch is complete
     phase: 1
