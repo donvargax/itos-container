@@ -2996,7 +2996,7 @@ items:
     title: CI's hosted Ubuntu test jobs allow unprivileged user-namespace mounts for the credential namespace tier
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: task
     why: >
