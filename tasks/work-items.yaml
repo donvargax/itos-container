@@ -3085,6 +3085,11 @@ items:
       mounted read-write: other worktrees' refs and per-worktree state. It also amends the
       contract's 'Not included: linked worktrees' line, which is the person's call recorded here.
     refs: [features/doctor.feature, docs/plans/container-pilot.md]
+    deferred: >
+      The person, 2026-12-01: workspace copy mode (slice-70) becomes the default for agent runs, and
+      the host bundles from any worktree, so agent runs need no linked-worktree mount. Interactive
+      use keeps the live mount and slice-3's refusal. Resume if interactive use needs linked
+      worktrees.
   - id: slice-70
     title: "Agent runs work on a copy: a git bundle in, new commits back as a bundle the host imports into a review ref"
     phase: 1
