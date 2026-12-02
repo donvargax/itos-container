@@ -3033,3 +3033,20 @@ items:
     depends_on: []
     kind: task
     refs: [.github/workflows/ci.yml]
+  - id: slice-67
+    title: The hard-link refusal skips files under .git/objects, so a checkout whose git objects are shared with local clones runs
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      The person, 2026-12-01, approving the queue audit: narrow slice-20's one-link rule (decision
+      0013) to skip .git/objects. Git's object files are read-only, content-addressed and routinely
+      hard-linked by local clones; this repository's own checkout had 19,206 of them, so run and
+      doctor refused the person's main checkout (doctor.checkout.hardlink). Every other regular file
+      keeps the one-link rule. Accepted: a workload could rewrite an object file another clone
+      shares. Scenarios first: a checkout with multi-link files only under .git/objects is admitted;
+      a multi-link file anywhere else, .git included, is still refused. Record the change against
+      decision 0013.
+    refs: [features/hardlinks.feature, docs/decisions/0013-refuse-shared-checkout-inodes.md]
