@@ -969,6 +969,9 @@ items:
       behind, because budget closes a late Begin's copy only once it returns and Close never waits
       for a Write or a Commit. Each is up to about 40 MiB, and every retry of stop on a slow disk
       can add another. The retention rule must cover both causes.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked as p3, outside milestone two.
+      Antigravity also waits for slice-39's interactive exec.
   - id: T-42
     title: LIFECYCLE-09's SIGKILL window survives runner jitter at the shortened 1 s engine grace
     phase: 1
@@ -2194,6 +2197,9 @@ items:
       PR 69's second local review identified a topology missing from the regression: a nested merge
       can start an item branch at main's tip. It should remain listed when only its first parent is
       on main's line. See PR 69 discussion in comment 6988903923.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked as p3, outside milestone two.
+      Antigravity also waits for slice-39's interactive exec.
   - id: p2-approval-prerequisite-step-checks-no-consent-prompt
     title: Check that approval prerequisite failures do not request consent
     phase: 1
@@ -2936,6 +2942,9 @@ items:
       unattended or as an agent's workload. A later item specifies how it starts with its own
       isolated home and how its login reaches one approved container run, as the earlier harnesses
       do. Grok Build may be added where it fits once its terms and needs are known.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked as p3, outside milestone two.
+      Antigravity also waits for slice-39's interactive exec.
   - id: bug-17
     title: Valid terminal-size retry exits -1 in ID-RUNTTY-05
     phase: 1
