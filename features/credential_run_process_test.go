@@ -344,6 +344,14 @@ func credentialRunFailure(r *credentialRunProcess, detail string) error {
 		if bytes.Contains(diagnostic, []byte("policy.version")) && bytes.Contains(diagnostic, []byte("/version")) {
 			rule = "policy.version at /version"
 		}
+		if rule == "unreported" && len(bytes.TrimSpace(diagnostic)) != 0 {
+			// Run's own diagnostics hold no credential bytes; keep the first lines only.
+			shown := bytes.TrimSpace(diagnostic)
+			if len(shown) > 400 {
+				shown = shown[:400]
+			}
+			rule = "stderr: " + strings.ReplaceAll(string(shown), "\n", " | ")
+		}
 		return fmt.Errorf("%s: run exited %d (%s)", detail, r.exit, rule)
 	default:
 		return fmt.Errorf("%s: live run lacked the expected observation", detail)
