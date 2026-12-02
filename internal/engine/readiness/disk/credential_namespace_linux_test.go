@@ -64,6 +64,31 @@ func judgeNamespaceChild(name string, exit int, output string) (namespaceOutcome
 	return fail("child neither passed nor reported the namespace unavailable")
 }
 
+// namespaceDiagnostics names, on one line, the host facts that decide whether an
+// unprivileged process keeps its capabilities in a new user namespace, so a
+// refusal on a hosted runner reports why for the person to review.
+func namespaceDiagnostics() string {
+	read := func(file string) string {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return "unreadable"
+		}
+		return strings.TrimSpace(string(data))
+	}
+	capEff := "unknown"
+	for _, line := range strings.Split(read("/proc/self/status"), "\n") {
+		if value, ok := strings.CutPrefix(line, "CapEff:"); ok {
+			capEff = strings.TrimSpace(value)
+		}
+	}
+	return fmt.Sprintf("uid=%d CapEff=%s apparmor_restrict_unprivileged_userns=%s unprivileged_userns_clone=%s max_user_namespaces=%s apparmor=%q",
+		os.Getuid(), capEff,
+		read("/proc/sys/kernel/apparmor_restrict_unprivileged_userns"),
+		read("/proc/sys/kernel/unprivileged_userns_clone"),
+		read("/proc/sys/user/max_user_namespaces"),
+		read("/proc/self/attr/current"))
+}
+
 func namespaceReason(output string) string {
 	_, after, _ := strings.Cut(output, namespaceUnavailable)
 	line, _, _ := strings.Cut(after, "\n")
@@ -107,7 +132,7 @@ func credentialNamespace(t *testing.T, body func(t *testing.T, dir string)) {
 	t.Helper()
 	if dir := os.Getenv(namespaceDirEnv); dir != "" {
 		if err := unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, ""); err != nil {
-			t.Skipf("%s mount / private: %v", namespaceUnavailable, err)
+			t.Skipf("%s mount / private: %v (%s)", namespaceUnavailable, err, namespaceDiagnostics())
 		}
 		body(t, dir)
 		return
@@ -157,7 +182,7 @@ func credentialNamespace(t *testing.T, body func(t *testing.T, dir string)) {
 func credentialBind(t *testing.T, src, dst string) {
 	t.Helper()
 	if err := unix.Mount(src, dst, "", unix.MS_BIND, ""); err != nil {
-		t.Skipf("%s bind %s onto %s: %v", namespaceUnavailable, src, dst, err)
+		t.Skipf("%s bind %s onto %s: %v (%s)", namespaceUnavailable, src, dst, err, namespaceDiagnostics())
 	}
 }
 
@@ -219,6 +244,17 @@ func TestCredentialNamespaceHarness(t *testing.T) {
 			if got := append(r.skips, r.fatals...); len(got) != 1 || !strings.Contains(got[0], reason) {
 				t.Errorf("CI=%q: message %q lacks reason", tc.ci, got)
 			}
+		}
+	})
+	t.Run("diagnostics", func(t *testing.T) {
+		got := namespaceDiagnostics()
+		for _, want := range []string{"uid=" + strconv.Itoa(os.Getuid()), " CapEff=", " apparmor_restrict_unprivileged_userns=", " unprivileged_userns_clone=", " max_user_namespaces=", " apparmor="} {
+			if !strings.Contains(got, want) {
+				t.Errorf("diagnostics %q lack %q", got, want)
+			}
+		}
+		if strings.Contains(got, "CapEff=unknown") || strings.Contains(got, "\n") {
+			t.Errorf("diagnostics %q", got)
 		}
 	})
 	t.Run("namespace", func(t *testing.T) {
