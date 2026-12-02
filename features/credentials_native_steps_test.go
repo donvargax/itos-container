@@ -149,15 +149,6 @@ func (w *world) credentialSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-
-	sc.Step(`^the credential fixture keeps "([^"]*)" grants$`, func(which string) error {
-		if which == "none" {
-			w.credentials.grants = nil
-		} else if which != "requested" {
-			return fmt.Errorf("unknown grants %q", which)
-		}
-		return w.credentialPolicy(3)
-	})
 }
 
 func (w *world) credentialFixture() error {

@@ -635,10 +635,16 @@ memory-backed copying, lack of workload redaction, allowed-host exfiltration and
 credential bytes in hostname refusal logs. An unsandboxed host agent can fake a terminal;
 approval records what, not who. See [CLI](CLI.md) and [security](security.md).
 
-Run still refuses every valid version-3 request with `policy.version`, exit 2, before
-manifest/source/engine/state access, even with approval or no grants. Delivery and
-live-account questions remain with their owning increments; these records grant no
-implemented delivery.
+Run accepts version 3. With no grants it runs as the same version-2 file would. With a
+`claude-token` grant and a matching approval it stages the source's current bytes once in
+private memory-backed staging and binds only that copy read-only at
+`/run/itos-container/credentials/claude-token` for that run's worker; the controller sets
+no environment variable from it. A `github-token` request refuses with
+`policy.credential_kind` at `/credentials/<index>/kind`, exit 2, before any engine
+contact, because GitHub credentials stay on the host. A grant added, removed or repointed
+since approval refuses with `run.approval-changed` naming `/credentials` (and `/profile`
+when the first grant is added or the last removed), exit 1, before any engine contact. See
+[CLI](CLI.md#headless-claude-code).
 
 ## Remaining specification work
 

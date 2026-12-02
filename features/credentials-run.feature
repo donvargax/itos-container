@@ -551,7 +551,7 @@ Feature: Deliver the approved Claude token to one owned run
   # (runPreflightProcess, startRun) never calls credentialApprovalWatch, so the
   # read-only step here proves no publication and no marker, not an absent
   # source read; the title claims only what the rows prove.
-  @wip @slice-65 @ID-CREDRUN-16 @local-engine-fixture @linux
+  @slice-65 @ID-CREDRUN-16 @local-engine-fixture @linux
   Scenario Outline: Run refuses a GitHub token request before contacting the engine
     Given a credential approval checkout with private synthetic sources
     And the credential approval request is "<request>" on "offline"
@@ -576,7 +576,7 @@ Feature: Deliver the approved Claude token to one owned run
 
   # Rule 3. The workload can rewrite itos-container.yaml between runs; these
   # rows add a first grant and repoint an approved one.
-  @wip @slice-65 @ID-CREDRUN-17 @local-engine-fixture @linux
+  @slice-65 @ID-CREDRUN-17 @local-engine-fixture @linux
   Scenario Outline: Run refuses a credential grant the checkout added or repointed since approval
     Given a credential approval checkout with private synthetic sources
     And the credential approval request is "<approved>" on "offline"
@@ -600,7 +600,7 @@ Feature: Deliver the approved Claude token to one owned run
 
   # Rule 7: once run delivers, the old "run still refuses version 3" sentence
   # would be false at the moment the person consents.
-  @wip @slice-65 @ID-CREDRUN-18
+  @slice-65 @ID-CREDRUN-18
   Scenario: Approval help states what run delivers and refuses
     When itos-container runs with "approve --help"
     Then it exits with code 0
@@ -609,7 +609,7 @@ Feature: Deliver the approved Claude token to one owned run
 
   # Real mount acceptance and cooperative provisioning absence, including a
   # nonempty ordinary refusal log in the allowlist row under q-56's limit.
-  @wip @slice-65 @ID-CREDRUN-08 @engine @linux
+  @slice-65 @ID-CREDRUN-08 @engine @linux
   Scenario Outline: The approved workload alone reads a read-only staged Claude file
     Given a CI Claude checkout with a private synthetic source and matching "<network>" approval
     And the cooperative credential probe and every marker detector have independent positive controls
@@ -644,7 +644,7 @@ Feature: Deliver the approved Claude token to one owned run
   # Given's control. The surface scan reuses the fixture's marker and base64
   # detectors over the worker inspect, every captured Engine API request and
   # response, run's stdout and stderr, the session's records and the checkout.
-  @wip @slice-65 @ID-CREDRUN-15 @engine @linux
+  @slice-65 @ID-CREDRUN-15 @engine @linux
   Scenario: The documented headless Claude command line authenticates to the approved endpoint with the staged token
     Given a CI Claude checkout with a private synthetic source and matching "allowlist" approval
     And the trusted Claude stand-in and its plan are in the checkout and the fake endpoint records a control bearer hash
@@ -657,7 +657,7 @@ Feature: Deliver the approved Claude token to one owned run
     And the worker inspect Engine API traffic run output run records and the checkout hold neither the raw marker nor any base64-offset encoding
     And run returns the observed workload exit 0 after confirmed removal of the worker staging and all other owned resources
 
-  @wip @slice-65 @ID-CREDRUN-09 @engine @linux
+  @slice-65 @ID-CREDRUN-09 @engine @linux
   Scenario Outline: A live worker keeps its copy and the next run reads the rotated source
     Given a CI Claude checkout with a private synthetic source and matching "offline" approval
     And a second distinct synthetic source value is reserved for rotation by "<rotation>"
@@ -674,7 +674,7 @@ Feature: Deliver the approved Claude token to one owned run
       | rewriting the private file in place |
       | replacing it with a valid new inode |
 
-  @wip @slice-65 @ID-CREDRUN-10 @engine @linux
+  @slice-65 @ID-CREDRUN-10 @engine @linux
   Scenario: One project's grant cannot supply another worker or a later no-grant run
     Given two independent CI Claude projects with distinct synthetic sources and separately matching approvals
     And a third independent approved version three project requests no credentials

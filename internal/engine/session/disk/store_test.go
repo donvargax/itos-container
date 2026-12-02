@@ -355,3 +355,28 @@ func TestHostAndStorageFailureClassification(t *testing.T) {
 		}
 	}
 }
+
+func TestWithStagingFollowsGrantsOnlyForRecordsThatMayStage(t *testing.T) {
+	grants := sp.Binding{Credentials: [2]ap.CredentialGrant{{Kind: "claude-token"}, {Kind: "github-token"}}}
+	for _, tc := range []struct {
+		record sp.Record
+		want   sp.CredentialKinds
+	}{
+		{sp.Record{Schema: 1, Stage: "reserved"}, sp.CredentialKinds{Claude: true, GitHub: true}},
+		{sp.Record{Schema: 1, Stage: "cancelled"}, sp.CredentialKinds{Claude: true, GitHub: true}},
+		{sp.Record{Schema: 4, Stage: "owned"}, sp.CredentialKinds{Claude: true, GitHub: true}},
+		{sp.Record{Schema: 1, Stage: "intent"}, sp.CredentialKinds{}},
+		{sp.Record{Schema: 3, Stage: "absent"}, sp.CredentialKinds{}},
+	} {
+		if got := withStaging(grants, tc.record).StagingKinds; got != tc.want {
+			t.Errorf("schema %d stage %q staged %+v, want %+v", tc.record.Schema, tc.record.Stage, got, tc.want)
+		}
+	}
+	claude := withStaging(sp.Binding{Credentials: [2]ap.CredentialGrant{{Kind: "claude-token"}}}, sp.Record{Schema: 4})
+	if claude.StagingKinds != (sp.CredentialKinds{Claude: true}) {
+		t.Errorf("one Claude grant staged %+v", claude.StagingKinds)
+	}
+	if got := withStaging(sp.Binding{}, sp.Record{Schema: 4}).StagingKinds; got != (sp.CredentialKinds{}) {
+		t.Errorf("no grants staged %+v", got)
+	}
+}

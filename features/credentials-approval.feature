@@ -91,17 +91,15 @@ Feature: Review and remember credential grants without delivering them
   # delivery gate stays first; carry these checks into run when its gate lifts.
   # Filesystem observations and warnings follow the slice-61 block below.
   #
-  # Run keeps slice-29's early policy.version gate for ALL version 3 requests in
-  # this increment, even without credentials. Preserve any slice-27 version-2 gate
-  # change independently. This deliberately does not move approval/state reads
-  # before a delivery refusal. ID-CREDAPPROVAL-17 first proves new approval succeeds,
-  # then proves gated run still refuses before manifest/source/engine/state access.
+  # Slice-65 lifted run's version-3 gate (credentials-run.feature, rules 1 to 3): run
+  # delivers an approved claude-token, refuses github-token with policy.credential_kind
+  # and refuses a grant changed since approval with run.approval-changed.
+  # ID-CREDAPPROVAL-17, which proved the old gate, is retired and its ID stays unused.
   # ID-CREDAPPROVAL-18 exercises the public changed-approval refusal by removing all
   # grants and returning to version 1. ID-CREDAPPROVAL-19 exercises remaining grant
   # changes through the real shared local preflight and run error classifier with
-  # raw port observations; it does not turn off the public gate. Slice-31/33 must
-  # carry those comparisons into public run when they lift their delivery gates.
-  # Their lifting alone must not request consent again for unchanged canonical grants.
+  # raw port observations. Lifting the gate requests no new consent for unchanged
+  # canonical grants.
   #
   # Supersession at implementation, never in this draft:
   # Replace only doctor/approve rows of slice-29 ID-CREDENTIALS-13 with the ordinary
@@ -147,7 +145,7 @@ Feature: Review and remember credential grants without delivering them
   # "The worker can send credential bytes to any allowed host."
   # "A refused hostname can contain credential bytes and is kept in proxy and host refusal logs; credential absence from those logs is not established."
   # Approval review/status then says:
-  # "Credential delivery is not available in this increment; run still refuses version 3 before manifest, engine or host state access."
+  # "Run delivers an approved claude-token as a read-only file at /run/itos-container/credentials/claude-token; it refuses github-token, because GitHub credentials stay on the host."
   # Plain matching approve repeats this complete disclosure without a prompt.
   # Update approve help, docs/CLI.md, docs/CONFIG.md and docs/security.md with these
   # limits and q-52: an unsandboxed host agent can fake a terminal; approval records
@@ -790,9 +788,8 @@ Feature: Review and remember credential grants without delivering them
   # against bytes the test reads itself. Record.ValidTransition keeps
   # both members equal for the record's whole life, including the schema-4
   # staging save in session domain Runner.prepareCredentials. A save that
-  # adds, changes or drops them is refused. Public run on main still refuses
-  # version 3 with policy.version before any observation, so
-  # ID-CREDAPPROVAL-17 is unchanged. ID-CREDAPPROVAL-36 therefore proves this
+  # adds, changes or drops them is refused. Slice-65 lifted run's
+  # version-3 gate. ID-CREDAPPROVAL-36 therefore proves this
   # rule through the admission assembly's real preflight and the real
   # session store. Whichever item lifts run's version-3 gate (slice-31) must
   # pass the preflight's Durable to the store unchanged; that alone records
@@ -1260,24 +1257,6 @@ Feature: Review and remember credential grants without delivering them
       | doctor --json                       |
       | terminal approve with yes           |
       | terminal approve with inherited JSON overridden by --no-json and yes |
-
-  # Public run stays closed; shared comparison/freeze proof does not authorize it.
-  @slice-30 @ID-CREDAPPROVAL-17 @local-engine-fixture
-  Scenario Outline: An approved credential profile still cannot deliver anything in this increment
-    Given a credential approval checkout with private synthetic sources
-    And the credential approval request is "<request>" on "<network>"
-    When terminal credential approval is attempted then the manifest is removed and run is invoked with literal argv
-    Then the terminal attempt records the exact credential candidate at generation "1"
-    And the subsequent run reports "policy.version" at "/version" with exit 2
-    And that run opens no manifest source data engine connection or protected state
-    And that run publishes no snapshot intent session or staged credential material
-    And the approved record and all existing fixture resources remain unchanged by run
-
-    Examples:
-      | request | network   |
-      | claude  | offline   |
-      | github  | offline   |
-      | both    | allowlist |
 
   @slice-30 @ID-CREDAPPROVAL-18 @local-engine-fixture
   Scenario: Removing all grants does not let run silently use an older credential approval

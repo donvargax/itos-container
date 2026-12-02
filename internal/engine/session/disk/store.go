@@ -98,7 +98,8 @@ func (s Store) newIntent(ctx context.Context, durable approval.Durable, token, s
 	t.record = binding.Intent(token)
 	t.record.Stage = stage
 	t.record.CredentialWarnings = durable.CredentialWarnings
-	if !t.record.ValidCredentials(binding) {
+	t.binding = withStaging(binding, t.record)
+	if !t.record.ValidCredentials(t.binding) {
 		return nil, port.Invalid
 	}
 	success := false
@@ -207,6 +208,20 @@ func storageFailure(f approval.Failure, writing bool) port.Outcome {
 		return port.Incomplete
 	}
 }
+
+// withStaging selects delivery from the approved grants for the records that may
+// carry staging: schema 4, and the reserved or cancelled records before it.
+// Older records with grants came from observation only and never stage.
+func withStaging(b port.Binding, r port.Record) port.Binding {
+	if r.Schema != 4 && r.Stage != "reserved" && r.Stage != "cancelled" {
+		return b
+	}
+	for _, grant := range b.Credentials {
+		b.StagingKinds.Claude = b.StagingKinds.Claude || grant.Kind == "claude-token"
+		b.StagingKinds.GitHub = b.StagingKinds.GitHub || grant.Kind == "github-token"
+	}
+	return b
+}
 func (t *intent) snapshot() (port.Binding, port.Outcome) {
 	directory, f := t.store.Storage.Open(t.ctx, t.candidate, "snapshots", false)
 	if f != "" {
@@ -227,7 +242,7 @@ func (t *intent) snapshot() (port.Binding, port.Outcome) {
 	if failure != "" {
 		return port.Binding{}, failure
 	}
-	return t.execution(b)
+	return t.execution(withStaging(b, t.record))
 }
 func (t *intent) validateBinding() port.Outcome {
 	if failure := t.validateRecord(); failure != "" {

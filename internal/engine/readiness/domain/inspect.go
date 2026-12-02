@@ -2,6 +2,7 @@
 package domain
 
 import (
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,19 +16,23 @@ import (
 // Inspector's file readers must use the checkout pin established by Pin.
 // Assembly binds that capability; file-only inspection does not depend on it.
 type Inspector struct {
-	// AllowVersion3 permits inspection/approval only; the zero value keeps run gated.
+	// AllowVersion3 admits version-3 policies and observes their credential
+	// sources: doctor, approve and run set it.
 	AllowVersion3 bool
-	Sources       port.CredentialObserver
-	Executables   port.Executables
-	ProxyImage    string
-	Checkout      port.Checkout
-	Policy        policyport.Source
-	Names         policyport.Names
-	Files         manifestport.Files
-	Parser        manifestport.Parser
-	References    manifestport.References
-	Digests       port.Digests
-	Engine        port.Engine
+	// Run marks run's inspection. It refuses a github-token request and keeps the
+	// Codex home gate, neither of which doctor or approve apply.
+	Run         bool
+	Sources     port.CredentialObserver
+	Executables port.Executables
+	ProxyImage  string
+	Checkout    port.Checkout
+	Policy      policyport.Source
+	Names       policyport.Names
+	Files       manifestport.Files
+	Parser      manifestport.Parser
+	References  manifestport.References
+	Digests     port.Digests
+	Engine      port.Engine
 }
 
 // Inspect stops at unsafe prerequisites and retains only facts actually read.
@@ -48,10 +53,14 @@ func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result)
 	defer i.Checkout.Close()
 	p := policy.Inspect(i.Policy, i.Names)
 	if p.Policy != nil && p.Policy.Version != 1 && p.Policy.Version != 2 && (p.Policy.Version != 3 || !i.AllowVersion3) {
-		// Inspection and approval opt into version 3; run keeps its credential gate.
 		p = policyport.Result{Issues: []policyport.Issue{{Kind: policyport.Version, Path: []string{"version"}, Version: p.Policy.Version}}}
 	}
-	if p.Policy != nil && p.Policy.Home != nil && p.Policy.Home.Harness != "" && !i.AllowVersion3 {
+	if index := githubToken(p.Policy); i.Run && index >= 0 {
+		// GitHub credentials stay on the host, so run never stages one.
+		path := []string{"credentials", strconv.Itoa(index), "kind"}
+		p = policyport.Result{Issues: []policyport.Issue{{Kind: policyport.CredentialKindGated, Path: path, Version: p.Policy.Version}}}
+	}
+	if p.Policy != nil && p.Policy.Home != nil && p.Policy.Home.Harness != "" && i.Run {
 		// Run cannot seed a Codex home yet, so it never starts a worker for one.
 		// Inspection and approval opt in and show what the selection requests.
 		p = policyport.Result{Issues: []policyport.Issue{{Kind: policyport.HomeHarnessGated, Path: []string{"home", "harness"}, Version: p.Policy.Version}}}
@@ -118,6 +127,19 @@ func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result)
 	}
 	result.Ready = len(result.Issues) == 0 && len(result.Manifest.Issues) == 0
 	return result
+}
+
+// githubToken is the written index of the first github-token request, or -1.
+func githubToken(p *policyport.Policy) int {
+	if p == nil {
+		return -1
+	}
+	for index, credential := range p.Credentials {
+		if credential.Kind == "github-token" {
+			return index
+		}
+	}
+	return -1
 }
 
 func alternateSelection(input port.Input) string {
