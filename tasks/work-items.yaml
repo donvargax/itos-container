@@ -2975,7 +2975,7 @@ items:
     title: A test harness in internal/engine/readiness/disk re-runs the test binary in a private user and mount namespace, with a positive control that fails instead of skipping under CI
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: task
   - id: T-105

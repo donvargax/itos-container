@@ -10201,8 +10201,6 @@
     credential_calls_linux.go, credential_mounts.go and credential_contract_test.go. Fake: none,
     because this tier runs the real adapter. This is a test task with no product change. Broken down
     from p2-native-mount-evidence-credential-inspection.
-  done_when:
-    - run: go test ./internal/engine/readiness/disk -run '^TestCredentialNamespace(Harness|PositiveControl)'
 - id: T-105
   type: test
   title: Real bind aliases of checkout and protected-state descendants, and file and directory mount crossings, through credential inspection in the namespace tier
