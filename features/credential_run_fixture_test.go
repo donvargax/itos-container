@@ -29,7 +29,7 @@ const credentialRunTarget = "/run/itos-container/credentials/claude-token"
 type credentialRunPlan struct {
 	Nonce, Target string
 	Forbidden     []string
-	Child         json.RawMessage
+	Child         json.RawMessage `json:",omitempty"`
 }
 
 type credentialRunFixture struct {
