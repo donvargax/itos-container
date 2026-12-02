@@ -89,6 +89,10 @@ items:
       The offline owned-run milestone needs reliable foundation proof tooling. Bound cache-miss
       downloads so unattended checks fail promptly when downloads stall, preserving version pins,
       checksum verification and required gates.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. No download stall is recorded, and the
+      two documentation fixes are not milestone work; PLAN and README status can be folded into
+      p1-repository-map.
   - id: p1-correct-contributor-attribution
     title: Correct CONTRIBUTORS.md attribution guidance
     phase: 1
@@ -100,6 +104,10 @@ items:
       The offline owned-run milestone needs foundation documentation that identifies itos-container
       as the actual project. Correct the replaceable-owner claim while preserving upstream
       provenance and third-party notices.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. No download stall is recorded, and the
+      two documentation fixes are not milestone work; PLAN and README status can be folded into
+      p1-repository-map.
   - id: p2-specify-policy-manifest-approval
     title: Specify offline policy, manifest and host-owned approval
     phase: 1
@@ -144,6 +152,10 @@ items:
       repeating the completed measurement.
 
       From arc42's review: its stale-entry clause is moot, and PLAN still denies doctor.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. No download stall is recorded, and the
+      two documentation fixes are not milestone work; PLAN and README status can be folded into
+      p1-repository-map.
   - id: p1-refresh-remaining-template-guidance
     title: Refresh remaining template guidance
     phase: 1
