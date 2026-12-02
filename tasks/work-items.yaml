@@ -5,13 +5,13 @@ queue:
   - slice-65
   - slice-70
   - bug-17
+  - slice-36
   - slice-66
   - slice-40
   - slice-67
   - slice-68
   - slice-69
   - slice-28
-  - slice-36
 items:
   - id: T-1
     title: Establish the generated seed as the commit tracking boundary
