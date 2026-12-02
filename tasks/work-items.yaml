@@ -3030,7 +3030,7 @@ items:
     title: The hard-link refusal skips files under .git/objects, so a checkout whose git objects are shared with local clones runs
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
