@@ -3131,3 +3131,7 @@ items:
       Contents write cannot create or change a release; landing merges the exact judged head. Comes
       back before the first run on an untrusted provider; trusted providers keep the existing token
       until then.
+    deferred: >
+      Approved for later by the person, 2026-12-02: it comes back before the first run on an
+      untrusted or free provider. Runs on trusted providers keep the existing token for now, and
+      nothing from it goes into slice-65 or copy mode.
