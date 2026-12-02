@@ -6,6 +6,7 @@ queue:
   - slice-70
   - bug-17
   - slice-36
+  - p2-pin-ledger-check-shell
   - slice-66
   - slice-40
   - slice-67
