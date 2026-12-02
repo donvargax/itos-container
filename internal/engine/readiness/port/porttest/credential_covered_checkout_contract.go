@@ -24,7 +24,7 @@ func credentialCoveredCheckoutContract(t Reporter, observe func(*CredentialFiles
 				alias.MountID = 2
 				f.Nodes[alias.Path] = alias
 			}
-			// Only the covering entries can be enumerated in the host view.
+			// The covering entries lie under the checkout, which is never enumerated.
 			n.Path, n.Device, n.Inode, n.MountID = covered, 2, 90, 3
 			f.Nodes[covered] = n
 			n = f.Nodes["/vault/token"]
@@ -71,15 +71,15 @@ func credentialCoveredCheckoutContract(t Reporter, observe func(*CredentialFiles
 				}
 				f.Nodes[path] = n
 			}
-			want := []port.CredentialIssue{{Rule: "credential.location", Index: 0}}
-			if layout == "same prefix" || layout == "other device" || layout == "ancestor only" && kind == "file" {
-				want = nil
+			var want []port.CredentialIssue
+			if layout == "first" || layout == "final" {
+				want = []port.CredentialIssue{{Rule: "credential.unavailable", Index: 0}}
 			}
 			got := observe(f, grants, input)
 			if !reflect.DeepEqual(got.Issues, want) {
 				t.Errorf("covered checkout %s, %s: %#v want %#v", kind, layout, got, want)
 			}
-			if f.Calls["checkout traversal"] == 0 || f.Calls["state enumeration"] != 0 || f.Calls["state metadata"] != 0 || len(f.handles) != 0 {
+			if f.Calls["checkout traversal"] != 0 || f.Calls["state enumeration"] != 0 || f.Calls["state metadata"] != 0 || len(f.handles) != 0 {
 				t.Errorf("covered checkout %s, %s: unexpected visits or retained handles: %v %d", kind, layout, f.Calls, len(f.handles))
 			}
 		}

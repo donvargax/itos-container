@@ -111,8 +111,6 @@ func (c Credentials) Inspect(grants []policy.Credential) port.CredentialResult {
 			observations[i][0] = s.project(source, firstBoundary, tables[0])
 		}
 	}
-	identities := map[[2]uint64]bool{}
-	scanOK := firstBoundary.ok && s.inventory(checkout.pins[len(checkout.pins)-1], 0, identities)
 	tables[1], complete[1] = s.fs.Mounts()
 	finalStates := make([]credentialWalk, len(states))
 	for i, state := range states {
@@ -143,11 +141,11 @@ func (c Credentials) Inspect(grants []policy.Credential) port.CredentialResult {
 			observations[i][1] = s.project(source, lastBoundary, tables[1])
 			first, last := observations[i][0], observations[i][1]
 			switch {
-			case sourceMatches(source, checkout, states, identities) || first.ok && first.match || last.ok && last.match:
+			case sourceMatches(source, states) || first.ok && first.match || last.ok && last.match:
 				rule = "credential.location"
 			case first.failure == "credential.mount_id" || last.failure == "credential.mount_id":
 				rule = "credential.mount_id"
-			case !scanOK || !first.ok || !last.ok || !sameProjection(first, last) || s.expired():
+			case !firstBoundary.ok || !first.ok || !last.ok || !sameProjection(first, last) || s.expired():
 				rule = "credential.unavailable"
 			default:
 				pin := source.pins[len(source.pins)-1]
@@ -334,12 +332,8 @@ func sameCredentialPin(a, b credentialPin) bool {
 	return a.node.Device == b.node.Device && a.node.Inode == b.node.Inode
 }
 
-func sourceMatches(source, checkout credentialWalk, states []credentialWalk, inventory map[[2]uint64]bool) bool {
-	root := checkout.pins[len(checkout.pins)-1]
+func sourceMatches(source credentialWalk, states []credentialWalk) bool {
 	for _, pin := range source.pins {
-		if sameCredentialPin(pin, root) || inventory[[2]uint64{pin.node.Device, pin.node.Inode}] {
-			return true
-		}
 		for _, state := range states {
 			if state.missing == "" && sameCredentialPin(pin, state.pins[len(state.pins)-1]) {
 				return true
@@ -347,48 +341,4 @@ func sourceMatches(source, checkout credentialWalk, states []credentialWalk, inv
 		}
 	}
 	return false
-}
-
-func (s *credentialScan) inventory(dir credentialPin, depth int, identities map[[2]uint64]bool) bool {
-	if depth > port.MetadataDepthLimit || s.expired() {
-		return false
-	}
-	ok := true
-	for {
-		if s.expired() {
-			return false
-		}
-		names, done, readOK := s.fs.Entries(dir.handle)
-		if !readOK || len(names) > port.MetadataBatchSize {
-			return false
-		}
-		for _, name := range names {
-			if s.remaining == 0 || s.expired() {
-				return false
-			}
-			s.remaining--
-			if name == "" || name == "." || name == ".." || strings.Contains(name, "/") {
-				ok = false
-				continue
-			}
-			child, status := s.open(dir.handle, name)
-			if status != port.CredentialReadOK {
-				ok = false
-				continue
-			}
-			identities[[2]uint64{child.node.Device, child.node.Inode}] = true
-			if child.node.Mode&0170000 == 0040000 && !s.inventory(child, depth+1, identities) {
-				ok = false
-			}
-			// Source and boundary pins stay held; inventory pins need only outlive
-			// their descendants, keeping descriptor use bounded by depth.
-			s.fs.Close(child.handle)
-		}
-		if done {
-			return ok && !s.expired()
-		}
-		if len(names) == 0 {
-			return false
-		}
-	}
 }

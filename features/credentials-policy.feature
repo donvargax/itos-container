@@ -70,30 +70,15 @@ Feature: Named credential requests and read-only source inspection
   # 2. Every ancestor is root- or host-owned, with no group/other write bits unless
   #    root-owned and sticky, matching approval/disk.directory's ancestor rule.
   # 3. Compare the source and every source ancestor's device/inode with BOTH
-  #    protected roots AND every entry in the CHECKOUT. A match is location refusal.
-  #    Enumerate the pinned checkout completely,
-  #    including .git, hidden, ignored and untracked entries. Cross directory mount
-  #    points and inspect mounted file identities; neither device changes nor
-  #    repeated directory identities permit skipping entries. Do not follow
-  #    symlinks or open file data. Pin directories and check identity when opening
-  #    each child. A failed/incomplete enumeration or observed replacement refuses
-  #    with unavailable, never a safe result from the partial inventory. A known
-  #    identity match still reports location even if another subtree is unavailable.
-  #    Reuse readiness's bounded traversal primitives: batches of at most 128,
-  #    100000 checkout entries, directory depth 64 from its root
-  #    (depth 0), and one 10-second monotonic deadline across ALL source observation. Count/depth
-  #    limits are inclusive; exceeding them or reaching the deadline refuses.
-  #    Time checks between synchronous calls do not preempt blocked kernel calls.
-  #    No background scan continues after refusal, and no earlier inventory is reused.
+  #    protected roots. A match is location refusal. The checkout is not
+  #    compared and never enumerated (slice-68 block below). The shared
+  #    10-second monotonic deadline spans ALL source observation. Reaching it
+  #    refuses. Time checks between synchronous calls do not preempt blocked
+  #    kernel calls. No background scan continues after refusal.
   #    This detects bind aliases of protected descendants and individual files
   #    even when source ancestry contains neither root and link count is one.
-  #    It also detects an outside source bound INTO the checkout. It does
+  #    It also detects an outside source bound INTO protected state. It does
   #    not reject an unrelated inode just for sharing a pathname prefix or device.
-  #    In BOTH mount observations, also compare every source/ancestor coordinate
-  #    to the validated checkout coordinate subtree, using the same device and
-  #    component ancestry. A match is credential.location. The non-recursive
-  #    worker bind exposes checkout backing directories/files hidden under host
-  #    submounts, so inventory of the host-visible entries alone is insufficient.
   #    For STATE, never enumerate or stat unrelated records. Decision 0027's
   #    mount projections reserve the state root's filesystem-coordinate subtree
   #    and the roots of all mounts at/below its path, including file mounts,
@@ -166,12 +151,12 @@ Feature: Named credential requests and read-only source inspection
   #
   # Source rules are located at /credentials/<written-index>/source in the policy.
   # credential.missing (3): a source or ordinary ancestor is absent.
-  # credential.unavailable (3): unavailable metadata, checkout scan or state projection.
+  # credential.unavailable (3): unavailable metadata, or state projection.
   # credential.mount_id (3): unavailable STATX_MNT_ID; name it and require kernel support.
   # credential.filesystem is a warning defined in credentials-approval.feature.
   # credential.symlink (1): a symbolic link at any component, even dangling.
   # credential.ancestor (1): unsafe ancestor ownership or write permissions.
-  # credential.location (1): an identity exposed in checkout or protected state.
+  # credential.location (1): an identity exposed in protected state.
   # credential.regular (1): a non-regular source.
   # credential.owner (1): a regular source belongs to a different UID, including root.
   # credential.permissions (1): any group/other read, write or execute permission.
@@ -206,17 +191,18 @@ Feature: Named credential requests and read-only source inspection
   # unavailable stat data, and stable checked descriptor identity during path
   # replacement. Run that contract against fake and disk adapter; use adapter-local
   # observation seams for privileged metadata, never a production env override.
-  # For EACH protected tree the shared contract must include root-directory binds,
+  # For protected state the shared contract must include root-directory binds,
   # descendant-directory binds, and single-file binds exposed outside the tree,
   # plus outside directories/files bound into descendants of the tree. All use
   # one-link regular files and safe modes/owners. Descendant/file and inverse
   # aliases have outside source ancestry with neither protected root identity;
   # root-directory aliases exercise the inherited root check as well.
-  # Also include a distinct-inode same-device control, unreadable/disappearing
-  # CHECKOUT descendants, metadata failure, directory substitution and checkout
-  # entry/depth/time limits at and beyond the bounds. State contracts instead
-  # cover mount projection, complete topology bounds, concurrent publication and
-  # removal, unreadable unrelated records and >100000 retained entries. All
+  # Also include a distinct-inode same-device control, metadata failure and
+  # directory substitution, with a checkout alias, an unreadable checkout
+  # descendant and checkout entry/depth limits accepted without enumeration.
+  # State contracts instead cover mount projection, complete topology bounds,
+  # concurrent publication and removal, unreadable unrelated records and
+  # >100000 retained entries. All
   # exact topology bounds must succeed before their one-over-limit refusals.
   # Include escaped mount paths, nested mounts, covered backing subtrees, absent
   # state safely created during inspection, unrelated mount changes and a final
@@ -607,9 +593,7 @@ Feature: Named credential requests and read-only source inspection
 
     Examples:
       | flag            | scope    | boundary        | layout                  | operation          |
-      | --policy-only   | policy   | checkout        | unreadable descendant   | checkout traversal |
       | --policy-only   | policy   | protected state | unavailable mount table | state mount-table  |
-      | --manifest-only | manifest | checkout        | unreadable descendant   | checkout traversal |
       | --manifest-only | manifest | protected state | unavailable mount table | state mount-table  |
 
   # New fixture steps for metadata and command gates below:
@@ -821,11 +805,11 @@ Feature: Named credential requests and read-only source inspection
       | 0602 |
       | 0601 |
 
-  # Layouts place sources in the selected checkout or managed itos-container
-  # state tree, including .git and hidden descendants. Roots themselves are
-  # included to pin location-before-regular-file precedence. No state is approved.
+  # Layouts place sources in the managed itos-container state tree. The root
+  # itself is included to pin location-before-regular-file precedence. No state
+  # is approved.
   @slice-29 @ID-CREDENTIALS-20 @linux
-  Scenario Outline: a credential source cannot reside in checkout or protected state
+  Scenario Outline: a credential source cannot reside in protected state
     Given a private credential inspection fixture
     And credential source "token" has layout "<layout>"
     And the credential fixture requests these sources:
@@ -842,10 +826,6 @@ Feature: Named credential requests and read-only source inspection
 
     Examples:
       | layout                                    |
-      | checkout root                             |
-      | private file at checkout root             |
-      | private file below checkout .git          |
-      | private file below checkout hidden folder |
       | protected state root                      |
       | private file below protected state        |
 
@@ -861,9 +841,7 @@ Feature: Named credential requests and read-only source inspection
   # aliasing the checkout gives it nothing new. Protected control state is
   # different. If a writable credential mount reached state, the workload
   # could forge approvals or hide its session. This file's header (rule 3
-  # and the credential.location line) describes main and stays live until
-  # the feat commit, which updates it as listed below. This block governs
-  # the implementation.
+  # and the credential.location line) now describes state only.
   #
   # Rule 1, no checkout comparison. Source observation no longer compares
   # the source or any source ancestor with the checkout. That covers the
@@ -984,7 +962,7 @@ Feature: Named credential requests and read-only source inspection
   # group or other write bit, so they pass the source-ancestor rule. Today
   # each row fails at "it exits with code 0", with credential.location and
   # exit 1.
-  @wip @slice-68 @ID-CREDENTIALS-63 @linux
+  @slice-68 @ID-CREDENTIALS-63 @linux
   Scenario Outline: a private credential source inside the checkout is accepted
     Given a private credential inspection fixture
     And credential source "token" has layout "<layout>"
@@ -1047,11 +1025,6 @@ Feature: Named credential requests and read-only source inspection
 
     Examples:
       | boundary        | layout                                            |
-      | checkout        | root directory bound outside                      |
-      | checkout        | descendant directory bound outside                |
-      | checkout        | single descendant file bound outside              |
-      | checkout        | outside directory bound into a descendant         |
-      | checkout        | outside file bound into a descendant              |
       | protected state | root directory bound outside                      |
       | protected state | descendant directory bound outside                |
       | protected state | single descendant file bound outside              |
@@ -1085,7 +1058,7 @@ Feature: Named credential requests and read-only source inspection
   # product that dropped every alias check fails the second half. Today each
   # row fails at the first "it exits with code 0", with credential.location
   # and exit 1.
-  @wip @slice-68 @ID-CREDENTIALS-64 @linux
+  @slice-68 @ID-CREDENTIALS-64 @linux
   Scenario Outline: a source aliasing the checkout is accepted while the same state alias still refuses
     Given a credential observation fixture for "checkout" with "<layout>"
     When the credential observation contract runs in JSON mode
@@ -1113,32 +1086,10 @@ Feature: Named credential requests and read-only source inspection
   # New Given makes one empty private descendant, then removes all its permission
   # bits. The native non-root fixture retains its setup inventory; snapshots treat
   # that directory as metadata-only and cleanup restores access after assertions.
-  # Only checkout enumeration is required. State's old row mandated the withdrawn
-  # traversal; 35 below replaces it with the correct independent-source success.
-  @slice-29 @ID-CREDENTIALS-30 @linux
-  Scenario: an incomplete checkout scan cannot declare a source outside it
-    Given a private credential inspection fixture
-    And credential source "token" has layout "private regular file"
-    And the credential fixture requests these sources:
-      | kind         | source |
-      | claude-token | token  |
-    And the credential fixture "checkout" has an unreadable descendant
-    And credential inspection effects are snapshotted
-    When itos-container runs with "doctor --credentials-only --json"
-    Then its credential JSON reports exactly these source problems and retains the requested grants:
-      | rule                   | path                  | exit |
-      | credential.unavailable | /credentials/0/source | 3    |
-    And it exits with code 3
-    And credential inspection has no side effects or helper execution
-    And the engine recorder has no connections
-
-  # ID-CREDENTIALS-30's layout, now accepted. Credential observation
-  # enumerates no checkout directory, so an unreadable one cannot make it
-  # incomplete. It reuses 30's Given: snapshots treat the unreadable
-  # directory as metadata-only, and cleanup restores its access. This is the
-  # disk adapter's native evidence for rule 1. Today it fails at "it exits
-  # with code 0", with credential.unavailable and exit 3.
-  @wip @slice-68 @ID-CREDENTIALS-65 @linux
+  # Credential observation enumerates no checkout directory, so an unreadable
+  # one cannot make it incomplete. This is the disk adapter's native evidence
+  # for rule 1.
+  @slice-68 @ID-CREDENTIALS-65 @linux
   Scenario: an unreadable checkout descendant does not block a private source outside it
     Given a private credential inspection fixture
     And credential source "token" has layout "private regular file"
@@ -1332,8 +1283,7 @@ Feature: Named credential requests and read-only source inspection
     And it exits with code 1
     And the engine recorder has no connections
 
-  # Exposure through a checkout hard link is location refusal before link count;
-  # an outside-only second link still reaches the independent links rule.
+  # An outside-only second link still reaches the independent links rule.
   @slice-29 @ID-CREDENTIALS-23 @linux
   Scenario Outline: source exposure, link count and size bound metadata acceptance
     Given a private credential inspection fixture
@@ -1352,7 +1302,6 @@ Feature: Named credential requests and read-only source inspection
 
     Examples:
       | layout                                             | rule                |
-      | private source with a hard link in checkout        | credential.location |
       | private source with a hard link in protected state | credential.links    |
       | private source with a hard link outside checkout   | credential.links    |
       | private regular file of zero bytes                 | credential.size     |
@@ -1364,7 +1313,7 @@ Feature: Named credential requests and read-only source inspection
   # is credential.regular. The outside source with a second link in the
   # checkout has two links, so it is credential.links. Today both rows fail
   # at the problems Then, which reports credential.location instead.
-  @wip @slice-68 @ID-CREDENTIALS-66 @linux
+  @slice-68 @ID-CREDENTIALS-66 @linux
   Scenario Outline: a source in the checkout still meets the independent source file rules
     Given a private credential inspection fixture
     And credential source "token" has layout "<layout>"
@@ -1460,7 +1409,7 @@ Feature: Named credential requests and read-only source inspection
   # New Givens change only the selected policy/version and remove the fixture's
   # otherwise empty managed state root, retaining private XDG_STATE_HOME. They
   # do not call a product command or open the person's real state directory.
-  # Reuse 30's unreadable descendant and metadata-only snapshot setup. With no
+  # Reuse 65's unreadable descendant and metadata-only snapshot setup. With no
   # grants, that unrelated checkout directory must not prevent success. The
   # observation contract in 31 also rejects a scan whose errors are discarded.
   @slice-29 @ID-CREDENTIALS-27 @linux
@@ -1517,9 +1466,6 @@ Feature: Named credential requests and read-only source inspection
 
     Examples:
       | boundary        | layout                  | operation          | version |
-      | checkout        | unreadable descendant   | checkout traversal | 1       |
-      | checkout        | unreadable descendant   | checkout traversal | 2       |
-      | checkout        | unreadable descendant   | checkout traversal | 3       |
       | protected state | unavailable mount table | state mount-table  | 1       |
       | protected state | unavailable mount table | state mount-table  | 2       |
       | protected state | unavailable mount table | state mount-table  | 3       |
@@ -1780,39 +1726,6 @@ Feature: Named credential requests and read-only source inspection
       | unavailable checkout descriptor | overlay     | credential.unavailable |
       | unavailable checkout descriptor | fuse.portal | credential.unavailable |
 
-  # A non-recursive checkout bind exposes backing entries hidden from the host
-  # inventory by submounts. The outside alias has one link and no shared root
-  # ancestor. Only filesystem coordinates reveal its checkout membership.
-  # First/final rows move the alias mapping outside the checkout in the other
-  # observation; either complete observation's match must keep location precedence.
-  @slice-29 @ID-CREDENTIALS-55 @linux
-  Scenario Outline: covered checkout entries remain excluded from credential sources
-    Given a credential observation fixture for "checkout" with "distinct outside file"
-    When the credential observation contract runs in JSON mode
-    Then it exits with code 0
-    And its credential JSON reports exactly these grants and no problems:
-      | kind         | source | target                                     |
-      | claude-token | token  | /run/itos-container/credentials/claude-token |
-    Given a credential observation fixture for "checkout" with "distinct outside file"
-    And the credential source aliases a covered checkout "<kind>" in the "<observation>" observation
-    When the credential observation contract runs in JSON mode
-    Then its credential JSON reports exactly these source problems and retains the requested grants:
-      | rule                | path                  | exit |
-      | credential.location | /credentials/0/source | 1    |
-    And it exits with code 1
-    And the credential observation recorded "checkout traversal" calls
-    And the credential observation recorded no state record enumeration or metadata visits
-    And the engine recorder has no connections
-
-    Examples:
-      | kind      | observation |
-      | directory | both        |
-      | file      | both        |
-      | directory | first       |
-      | file      | first       |
-      | directory | final       |
-      | file      | final       |
-
   # ID-CREDENTIALS-55's "both" rows, now accepted. The source is
   # /checkout-sources/token, outside both trees. In both mount observations
   # it reaches a checkout backing directory or file that a submount covers
@@ -1821,7 +1734,7 @@ Feature: Named credential requests and read-only source inspection
   # happens. The block above says why 55's first and final rows have no
   # replacement. Today both rows fail at "it exits with code 0", with
   # credential.location and exit 1.
-  @wip @slice-68 @ID-CREDENTIALS-67 @linux
+  @slice-68 @ID-CREDENTIALS-67 @linux
   Scenario Outline: a source aliasing a covered checkout entry is accepted
     Given a credential observation fixture for "checkout" with "distinct outside file"
     And the credential source aliases a covered checkout "<kind>" in the "both" observation
@@ -1858,23 +1771,6 @@ Feature: Named credential requests and read-only source inspection
   # file of that folder, and makes it the child's working directory only.
   # ITOS_ROOT and the checkout's own policy are untouched. Before the fix that
   # request was inspected against the checkout and accepted.
-  @slice-29 @ID-CREDENTIALS-56 @linux
-  Scenario: credential inspection reads the effective root's policy from another working directory
-    Given a private credential inspection fixture
-    And credential source "token" has layout "private file at checkout root"
-    And the credential fixture requests these sources:
-      | kind         | source |
-      | claude-token | token  |
-    And the credential command runs in another directory with its own policy and private source
-    And credential inspection effects are snapshotted
-    When itos-container runs with "doctor --credentials-only --json"
-    Then its credential JSON reports exactly these source problems and retains the requested grants:
-      | rule                | path                  | exit |
-      | credential.location | /credentials/0/source | 1    |
-    And it exits with code 1
-    And credential inspection has no side effects or helper execution
-    And the engine recorder has no connections
-
   # ID-CREDENTIALS-56, with its checkout-root source now accepted. The
   # exact-grant assertion still tells the two policies apart. The checkout's
   # policy names <checkout>/token. The other directory's policy names
@@ -1883,7 +1779,7 @@ Feature: Named credential requests and read-only source inspection
   # working directory's policy reports the wrong source and fails there.
   # Today it fails at "it exits with code 0", with credential.location and
   # exit 1.
-  @wip @slice-68 @ID-CREDENTIALS-68 @linux
+  @slice-68 @ID-CREDENTIALS-68 @linux
   Scenario: credential inspection judges the effective root's own request from another working directory
     Given a private credential inspection fixture
     And credential source "token" has layout "private file at checkout root"
