@@ -380,3 +380,23 @@ func TestWithStagingFollowsGrantsOnlyForRecordsThatMayStage(t *testing.T) {
 		t.Errorf("no grants staged %+v", got)
 	}
 }
+
+func TestWithStagingKeepsTheEgressGrantOnlyWhereEgressCanExist(t *testing.T) {
+	grant := sp.EgressGrant{Names: "a.test"}
+	for _, tc := range []struct {
+		name    string
+		binding sp.Binding
+		record  sp.Record
+		want    sp.EgressGrant
+	}{
+		{"credentialed legacy record", sp.Binding{CredentialNetwork: true, Egress: grant}, sp.Record{Schema: 1, Stage: "absent"}, sp.EgressGrant{}},
+		{"credentialed reserved", sp.Binding{CredentialNetwork: true, Egress: grant}, sp.Record{Schema: 1, Stage: "reserved"}, grant},
+		{"credentialed cancelled", sp.Binding{CredentialNetwork: true, Egress: grant}, sp.Record{Schema: 2, Stage: "cancelled"}, grant},
+		{"credentialed with egress", sp.Binding{CredentialNetwork: true, Egress: grant}, sp.Record{Schema: 3, Stage: "owned"}, grant},
+		{"plain allowlist legacy record", sp.Binding{Egress: grant}, sp.Record{Schema: 1, Stage: "absent"}, grant},
+	} {
+		if got := withStaging(tc.binding, tc.record).Egress; got != tc.want {
+			t.Errorf("%s: egress %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}

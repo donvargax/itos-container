@@ -209,11 +209,17 @@ func storageFailure(f approval.Failure, writing bool) port.Outcome {
 	}
 }
 
-// withStaging selects delivery from the approved grants for the records that may
-// carry staging: schema 4, and the reserved or cancelled records before it.
-// Older records with grants came from observation only and never stage.
+// withStaging adapts a frozen binding to the record it is read with. Delivery
+// follows the approved grants for the records that may stage: schema 4, and the
+// reserved or cancelled records before it. A credentialed allowlist binding
+// carries its egress grant only for records that may hold egress. Older records
+// with grants came from observation only and never staged or proxied.
 func withStaging(b port.Binding, r port.Record) port.Binding {
-	if r.Schema != 4 && r.Stage != "reserved" && r.Stage != "cancelled" {
+	reserved := r.Stage == "reserved" || r.Stage == "cancelled"
+	if b.CredentialNetwork && !r.HasEgress() && !reserved {
+		b.Egress = port.EgressGrant{}
+	}
+	if r.Schema != 4 && !reserved {
 		return b
 	}
 	for _, grant := range b.Credentials {
