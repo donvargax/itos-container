@@ -178,10 +178,46 @@ Credentials and sandboxes:
   import gates against agents evading lint. Built guards stay unless they block benign work,
   cost real time or are wrong. The hard-link refusal is narrowed to skip `.git/objects`
   (slice-67). The checkout-alias credential refusals are dropped (slice-68); protected-state
-  alias refusals stay under T-105. The linked-worktree refusal stays until linked worktrees
-  are supported by mounting the common git directory (slice-69, after slice-65), which amends
-  the contract's "Not included: linked worktrees". The overlapping-checkout refusal stays and
-  its flaky rows get fixed. slice-65 stays first in the queue.
+  alias refusals stay under T-105. The linked-worktree refusal stays; agent runs need no
+  linked-worktree mount under workspace copy mode, so slice-69 is deferred. The
+  overlapping-checkout refusal stays and its flaky rows get fixed. slice-65 stays first in the
+  queue. Whether the hard-link rule should stay at all is revisited later (parked idea).
+- **Slice-67 threat model, approved 2026-12-01.** The outsider is the hostile workload; the
+  person and their tools are trusted. The one-link check is skipped only for regular files
+  under the checkout's own top-level `.git/objects`, matched by exact path below the pinned
+  root. A nested repository's objects, any other `objects` directory, and host tools' shared
+  stores (such as a pnpm store) still refuse. Every other regular file keeps the rule, the rest
+  of `.git` included (HEAD, config, hooks, refs). The unreadable-subtree, budget, symlink,
+  socket and layout refusals still apply inside `.git/objects`.
+- **Slice-67 accepted risks.** The workload can rewrite a loose object or pack file shared with
+  another clone, corrupting it or changing what it reads, possibly unnoticed until `git fsck`;
+  `git clone --no-hardlinks` or `git repack -a -d` breaks the sharing. Two workers on clones
+  that share objects are both admitted. Hard links a worker makes inside `.git/objects` no
+  longer refuse the next run. Submodule stores under `.git/modules/*/objects` still refuse.
+- **Slice-68 threat model, approved 2026-12-01.** The outsider is the hostile workload.
+  Credential inspection keeps refusing a source that is, sits under, aliases or crosses a mount
+  into protected control state, and keeps the checkout-inside-state checks: these stop the
+  workload forging approvals or hiding its session through a writable credential mount. It
+  stops refusing a source that is in or aliases the checkout, and drops the checkout-alias scan
+  with its incomplete-scan refusal, since the workload already has the checkout read-write.
+- **Slice-68 accepted risks.** With a source in or aliasing the checkout, the workload can read
+  the token (it receives it anyway), overwrite the source so a later run or host tool reads
+  content it chose, leave it in the checkout, or commit it; push protection is on, and a leaked
+  token is revoked and reissued. Overlay, FUSE and similar filesystems still only warn
+  (decision 0041).
+- **Workspace copy mode threat model, approved 2026-12-01 (slice-70).** Copy mode is the
+  default for agent runs; the live mount stays for interactive use. The host writes a git
+  bundle of the starting commit into the run's own volume, the run returns new commits as a
+  bundle, and the host imports them only into a per-run review ref with a size cap, running no
+  hooks; GitHub stays on the host. With no host checkout mount, a workload cannot plant hooks or
+  config in the host `.git`, write through hard links, reach checkout sockets or swap the
+  checkout, so those scans are not needed for a copy. Go caches: GOMODCACHE from the host is
+  mounted read-only, and each project gets its own GOCACHE volume instead of the host's.
+  Runs on untrusted or free model providers get no cache mounts.
+- **Workspace copy mode accepted risks.** Returned commits can be hostile; the person reviews
+  them before anything lands. A workload can poison its own project's GOCACHE volume, reaching
+  that project's later runs but not the person's host builds. Uncommitted host edits go into the
+  copy only when the person asks for that on a run.
 - Codex uses the ChatGPT subscription, not an API key. 2026-11-20.
 - GitHub credentials stay on the host, and the host pushes and lands. A worker holds no GitHub
   token and no SSH key: an empty `gh` configuration and no SSH agent. If an agent must reach

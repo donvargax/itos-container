@@ -22,8 +22,13 @@ coordinator made. A change to a line is the person's, and it replaces the line.
   control state through a mount, Codex seeding refusals, extra egress hardening, lint-evasion
   gates); Landlock and gVisor wait for measurements. Built guards stay unless they block
   benign work, cost real time or are wrong: the hard-link rule skips `.git/objects`, the
-  checkout-alias credential refusals go, and linked worktrees get supported after slice-65.
+  checkout-alias credential refusals go, and the linked-worktree refusal stays.
   2026-12-01. `docs/charter.md`, "Queue audit, approved 2026-12-01".
+- Workspace copy mode is the default for agent runs, right after slice-65: a git bundle in,
+  new commits back as a bundle imported into a review ref, GitHub on the host. The live mount
+  stays for interactive use. Host GOMODCACHE is mounted read-only and each project gets its own
+  GOCACHE volume; runs on untrusted or free providers get no cache mounts. 2026-12-01.
+  `docs/charter.md`, "Workspace copy mode threat model, approved 2026-12-01".
 - Local sandboxes share the host's own harness login files, refreshed in place. Separate
   logins, API keys and credential brokering are for remote sandboxes only; invent no threat
   model for the local case. 2026-11-20. `docs/charter.md:143`
