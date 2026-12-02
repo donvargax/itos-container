@@ -44,8 +44,7 @@ Feature: Deliver the approved Claude token to one owned run
   #
   # Rule 2, run refuses github-token. Inspector gains a field `Run bool`, set by
   # run's assembly only. With Run set and a valid policy, before the Codex gate
-  # and before any credential, manifest, checkout-inventory or engine
-  # observation, a credentials entry of kind github-token replaces the policy
+  # and before any engine observation, a credentials entry of kind github-token replaces the policy
   # result with exactly one issue {Kind: policyport.CredentialKindGated, Path:
   # ["credentials", "<written index>", "kind"], Version: 3}, the same way
   # HomeHarnessGated replaces it today. CredentialKindGated is a new
@@ -287,14 +286,38 @@ Feature: Deliver the approved Claude token to one owned run
   # Fake endpoint: features/testdata/slice-27/endpoint/main.go gains a
   # /v1/messages handler. A POST whose Authorization is "Bearer " plus a nonempty
   # value records receipt {Kind:"bearer", Name: TLS server name, Nonce: query n,
-  # Remote, Hash: lowercase hex SHA-256 of that value} and answers 200 with the
-  # endpoint nonce; anything else records Kind "bearer-missing" and answers 401.
-  # receipt and the harness's egressReceipt gain the Hash field. The endpoint
+  # Remote, Hash: lowercase hex SHA-256 of that value, Handshake:
+  # r.TLS.HandshakeComplete} and answers 200 with the endpoint nonce; anything
+  # else records Kind "bearer-missing" (same Handshake) and answers 401. The
+  # existing handlers never set Handshake, so the new one must, because the
+  # control and the bearer Then both require it. receipt and the harness's
+  # egressReceipt gain the Hash field. The endpoint
   # stores only the hash. The Given's positive control sends one request of its
   # own, outside the product, with a fixture control value (never a marker) and
   # requires a bearer receipt with that value's hash, so a silent endpoint cannot
   # pass 15. The sources of the reused Given hold the marker plus "\n\n", so the
   # expected product hash is SHA-256 of the marker with both newlines removed.
+  #
+  # Landing order. The stand-in and the endpoint handler above land in the same
+  # test commit as the step definitions, before any red dispatch, so 15's second
+  # Given can finish and 15 fails at "the worker's command is exactly the
+  # documented wrapper" (run exits 2 and no worker exists), not at a Given. The
+  # first red run (CI 46581636154 at 8b430f6) lacked both, so 15's second Given
+  # failed on the missing build directory.
+  #
+  # Setup defect in 08, 09, 10 (same run). Each failed at its And "the
+  # cooperative credential probe and every marker detector have independent
+  # positive controls" with "credential hash probe did not distinguish the
+  # approved control file from denied and absent paths", from positiveProbe, so
+  # no worker Then ran. Cause: credentialRunPlan.Child is a json.RawMessage with
+  # no omitempty, so a plan without a child marshals "Child":null; the probe
+  # reads that as len(Child)=4, waits for "network-ready" on stdin and exits 2
+  # on the control's "exit 0", printing no report. Fix: tag Child
+  # `json:",omitempty"` in features/credential_run_fixture_test.go, so a plan
+  # without a child omits it and the probe prints "first" at once. Rows with a
+  # child (the allowlist egress plan) are unchanged. With the setup fixed, 08,
+  # 09 and 10 fail at their first worker Then (run exits 2 and starts no
+  # worker), which is the red evidence.
   #
   # Decision 0035: container runs may use real credentials, the person's smoke
   # check included; Claude gets a claude setup-token token, staged as below for
