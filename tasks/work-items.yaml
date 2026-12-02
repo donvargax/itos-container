@@ -6,6 +6,7 @@ queue:
   - slice-70
   - bug-17
   - p1-overlap-07-no-create-flake
+  - p2-overlap-06-nondeterministic
   - p2-pin-ledger-check-shell
   - p2-ci-proof-verdict-despite-red-engine
   - slice-66
