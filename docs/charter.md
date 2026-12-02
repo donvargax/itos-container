@@ -151,6 +151,21 @@ Credentials and sandboxes:
   also copy the token into the writable checkout, where it could be committed and pushed to
   this public repository. GitHub secret scanning and push protection are enabled on
   `donvargax/itos-container`. If the token leaks, revoke it and issue a new setup-token.
+- **T-105 threat model, approved 2026-12-01.** Protected: approval, session and recovery
+  records under the state roots, and the boundary between them, the read-write checkout and
+  an approved credential source. The outsider is the hostile workload in the worker; the
+  person, their machine and their bind layout are trusted. If a layout puts protected state
+  at or under a credential source path, as a bind alias or a crossed mount, the read-write
+  Codex home mount would let the workload forge approvals or hide its session. T-105 tests the
+  existing refusals on a real kernel: a bind alias of protected state at a source, and a file
+  bind or crossed directory mount reaching protected state or the checkout. If the kernel
+  disagrees with a simulated row, the guard is fixed in its own commit and no assertion is
+  weakened. Checkout-alias rows are left out: they name no attack, since the workload already
+  has the checkout read-write.
+- **T-105 accepted risks.** Overlay, FUSE and similar filesystems get a warning, not a refusal
+  (decision 0041). A workload holding a credential can send it out over open egress. The
+  evidence is Linux-only and relies on T-107's CI step. Other enrolled state locations get no
+  guard (q-58).
 - Codex uses the ChatGPT subscription, not an API key. 2026-11-20.
 - GitHub credentials stay on the host, and the host pushes and lands. A worker holds no GitHub
   token and no SSH key: an empty `gh` configuration and no SSH agent. If an agent must reach
