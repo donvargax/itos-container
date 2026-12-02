@@ -2096,6 +2096,9 @@ items:
       This item already tracks approval and recovery fixtures failing because the local runner
       reports UID 65534 for `/` and `/tmp`. It names ID-EGRESS-09 as the check that a suitably
       mapped runner reaches the behavior assertion with production ownership checks intact.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. These macOS and Windows failures show
+      only in the manual dispatch jobs; milestone two targets Linux amd64.
   - id: p2-lifecycle-09-startup-timeout
     title: ID-LIFECYCLE-09 ended in run.startup-timeout once on main, past the first engine row
     phase: 1
@@ -2496,6 +2499,9 @@ items:
       (seen in dispatched run 44877418171 on 2026-11-20). That job runs only on a manual dispatch,
       so main never shows it. A portable lowercase (tr, or a case pattern for both spellings) keeps
       the manual macOS portability coverage meaningful.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. These macOS and Windows failures show
+      only in the manual dispatch jobs; milestone two targets Linux amd64.
   - id: p2-windows-coverage-and-admission-tests
     title: Fix the Windows-only failures in the scenario coverage and credential admission tests
     phase: 1
@@ -2511,6 +2517,9 @@ items:
       TestFeatures fails too. That job runs only on a manual dispatch, so main never shows these.
       Either the tests handle a temp directory on another volume and an unsupported platform, or the
       job's scope says which tests Windows cannot run.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. These macOS and Windows failures show
+      only in the manual dispatch jobs; milestone two targets Linux amd64.
   - id: p2-flaky-engine-suite-warmup-hanging-child
     title: Stop TestEngineSuiteWarmup/failure_controls/hanging_child from failing by timing
     phase: 1
