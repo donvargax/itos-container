@@ -19,6 +19,7 @@ type overlapFixture struct {
 	firstName, condition, boundary string
 	runs                           []*overlapRun
 	first, second, contender       *overlapRun
+	ancestor, descendant           *overlapRun // the two race processes, whichever won
 	refusals, controls             []*overlapRun
 	err                            error
 	before                         map[string]string
@@ -391,11 +392,7 @@ func (w *world) closeOverlap() error {
 		return nil
 	}
 	if f.rendezvous != nil {
-		select {
-		case <-f.rendezvous.release:
-		default:
-			close(f.rendezvous.release)
-		}
+		f.rendezvous.open()
 	}
 	if f.gate != nil {
 		select {
