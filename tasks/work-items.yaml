@@ -3112,3 +3112,22 @@ items:
       mount used interactively. Parked until the person picks it up.
     deferred: >
       The person, 2026-12-01: later, at the person's own time.
+  - id: p2-per-run-github-app-tokens
+    title: Per-run GitHub tokens minted from the person's GitHub App
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: idea
+    why: >
+      Approved for later by the person, 2026-12-02. itos-container holds the app key on the host and
+      mints an installation token for each run: one hour, the run's repository only, Contents and
+      Pull requests, never Workflows for runs on untrusted or free providers; whether the person's
+      own runs get Workflows is open. The token goes into the run through the existing github-token
+      path, is renewed before it expires and revoked when the run ends, and whatever pushes inside
+      the run uses it; copy mode would clone with it instead of taking a bundle in. Main's ruleset
+      already refuses the app's pushes. Guards still needed: one required approving review so a run
+      token cannot merge its own green pull request; a tag ruleset plus immutable releases so
+      Contents write cannot create or change a release; landing merges the exact judged head. Comes
+      back before the first run on an untrusted provider; trusted providers keep the existing token
+      until then.
