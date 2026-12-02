@@ -18,6 +18,12 @@ coordinator made. A change to a line is the person's, and it replaces the line.
   falls short, and only with a threat model the person approved that names the attack it
   stops. No security work starts without that approval. 2026-12-01.
   `tasks/work-items.yaml:1602`
+- Queue audit: unbuilt guards with no approved threat model are deferred (late host sockets,
+  control state through a mount, Codex seeding refusals, extra egress hardening, lint-evasion
+  gates); Landlock and gVisor wait for measurements. Built guards stay unless they block
+  benign work, cost real time or are wrong: the hard-link rule skips `.git/objects`, the
+  checkout-alias credential refusals go, and linked worktrees get supported after slice-65.
+  2026-12-01. `docs/charter.md`, "Queue audit, approved 2026-12-01".
 - Local sandboxes share the host's own harness login files, refreshed in place. Separate
   logins, API keys and credential brokering are for remote sandboxes only; invent no threat
   model for the local case. 2026-11-20. `docs/charter.md:143`

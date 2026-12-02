@@ -92,6 +92,11 @@ findings are inputs, not evidence.
    path on the person's machine until a CI runner with a new enough kernel exists (a
    weakened gate, recorded), and the gVisor path in hosted CI. Registry:
    `p1-checkout-socket-kernel-enforcement`.
+   **Waits for measurements (the person, 2026-12-01):** Landlock and gVisor are heavier guards
+   under "measure first, lock down later", so slice-43 to slice-47 are deferred. Run keeps
+   refusing sockets present at start (decision 0019), and later sockets stay reachable and
+   disclosed. This step resumes only when measurements show the person's tools create sockets
+   in checkouts during runs, with a threat model the person approves.
 
 No scenario uses a real model, account or credential: harness traffic goes to a fake
 endpoint the proxy allows in tests. A real harness run is the person's smoke check.
@@ -166,6 +171,17 @@ Credentials and sandboxes:
   (decision 0041). A workload holding a credential can send it out over open egress. The
   evidence is Linux-only and relies on T-107's CI step. Other enrolled state locations get no
   guard (q-58).
+- **Queue audit, approved 2026-12-01.** Unbuilt guards with no approved threat model are not
+  needed now and are deferred: late host sockets (slice-43 to 47), control state reachable
+  through a mount (slice-22, slice-23, nested checkouts across state roots), Codex home
+  seeding refusals (slice-56 to 58), egress hardening beyond the approved allowlist, and
+  import gates against agents evading lint. Built guards stay unless they block benign work,
+  cost real time or are wrong. The hard-link refusal is narrowed to skip `.git/objects`
+  (slice-67). The checkout-alias credential refusals are dropped (slice-68); protected-state
+  alias refusals stay under T-105. The linked-worktree refusal stays until linked worktrees
+  are supported by mounting the common git directory (slice-69, after slice-65), which amends
+  the contract's "Not included: linked worktrees". The overlapping-checkout refusal stays and
+  its flaky rows get fixed. slice-65 stays first in the queue.
 - Codex uses the ChatGPT subscription, not an API key. 2026-11-20.
 - GitHub credentials stay on the host, and the host pushes and lands. A worker holds no GitHub
   token and no SSH key: an empty `gh` configuration and no SSH agent. If an agent must reach
