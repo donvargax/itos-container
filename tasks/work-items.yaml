@@ -5,7 +5,6 @@ queue:
   - slice-65
   - slice-70
   - bug-17
-  - T-108
   - p2-overlap-06-nondeterministic
   - p2-pin-ledger-check-shell
   - p2-ci-proof-verdict-despite-red-engine
