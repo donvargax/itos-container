@@ -4,6 +4,7 @@ phases:
 queue:
   - slice-65
   - slice-70
+  - bug-17
   - slice-66
   - slice-40
   - slice-67
