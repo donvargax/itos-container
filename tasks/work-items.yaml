@@ -986,6 +986,11 @@ items:
       parser does. ci.yml has no race run, so after T-39 closes nothing runs the race detector
       there. Run it over the egress package only, never over ./features (the 22 GB incident of
       2026-11-08).
+    deferred: >
+      The person's queue audit, approved 2026-12-01: egress hardening beyond the approved allowlist
+      is not needed now. Each stops a real attack, but the measure-first baseline accepts open
+      outbound internet, so each gain is one the baseline already allows. The committed fuzz seeds
+      from q-51 keep running.
   - id: p2-schema-conforms-to-parser
     title: A check ties each published policy schema to what doctor accepts and refuses
     phase: 1
@@ -1319,6 +1324,11 @@ items:
       slice-27 makes an approved list a live route. Slice-26's spec chose the whole-array form on
       purpose, so this is a follow-up that changes that scenario in a feat commit, not an edit to
       slice-26.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: egress hardening beyond the approved allowlist
+      is not needed now. Each stops a real attack, but the measure-first baseline accepts open
+      outbound internet, so each gain is one the baseline already allows. The committed fuzz seeds
+      from q-51 keep running.
   - id: p2-ci-go-build-cache-rolling-key
     title: CI jobs restore a Go build cache that follows main, not one frozen at go.sum's first save
     phase: 1
