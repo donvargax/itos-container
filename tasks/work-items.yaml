@@ -3047,7 +3047,7 @@ items:
     title: Credential inspection no longer refuses a source that aliases the checkout; protected-state alias refusals stay
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
