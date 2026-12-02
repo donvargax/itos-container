@@ -2995,8 +2995,8 @@ items:
   - id: T-108
     title: "ID-OVERLAP-07 flakes: neither concurrent nested run reaches create"
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: []
     kind: task
     refs: [features/checkout-overlap.feature]
