@@ -276,6 +276,10 @@ items:
       its issues: tools/architecture has been reworked in this project, and the template renders the
       same checker (.itos-template.yaml names go-template-itos). This project's copy was changed
       after rendering.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: these gates are not needed. No agent has been
+      seen evading the import checks, and the gain would be code-quality drift, not access to
+      anything of the person's.
   - id: T-17
     title: Bugbot is not requested for the rest of 2026-11-04
     phase: 1
@@ -1391,6 +1395,10 @@ items:
       Cross-compilation and standard go vet would have accepted the overlap test because both path
       APIs are valid. The assertion failed only when Windows produced a drive-letter path. Commit
       91d84d5 fixed the fixture to use the Linux paths the test models.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: these gates are not needed. No agent has been
+      seen evading the import checks, and the gain would be code-quality drift, not access to
+      anything of the person's.
   - id: T-98
     title: A run can work on a copy of the checkout instead of a live mount, and hand its result back as commits
     phase: 1
