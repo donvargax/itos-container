@@ -10233,3 +10233,18 @@
     assertion is loosened. Broken down from p2-native-mount-evidence-credential-inspection.
   done_when:
     - run: go test ./internal/engine/readiness/disk -run '^TestCredentialNamespace(LongMountRoot|PathBound)'
+- id: T-107
+  type: ci
+  title: CI's hosted Ubuntu test jobs allow unprivileged user-namespace mounts for the credential namespace tier
+  why: >
+    T-104's namespace harness creates a user and mount namespace without root. On GitHub's hosted
+    ubuntu-latest runner the namespace is created but mounting inside it is refused (run
+    46781412199: credential-namespace-unavailable, mount / private: permission denied,
+    apparmor_restrict_unprivileged_userns=1), so T-104's positive control fails in CI by design and
+    T-104 to T-106 cannot land. The person approved, 2026-12-01, one step, sudo sysctl -w
+    kernel.apparmor_restrict_unprivileged_userns=0, before the tests in the two hosted Ubuntu jobs
+    that run them (ci and Tests (ubuntu-latest)), with a comment saying why. The runner is
+    throwaway and CI code already has passwordless sudo there, so no outsider gains anything and
+    the step adds no guard.
+  done_when:
+    - run: sh -c 'awk '\''/^  [a-z-]+:$/ { job = $1 } /^ +(- )?run:[ ]sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0$/ { n[job]++; t++ } END { exit !(t == 2 && n["ci:"] == 1 && n["platform:"] == 1) }'\'' .github/workflows/ci.yml'
