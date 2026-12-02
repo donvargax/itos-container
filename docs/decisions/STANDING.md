@@ -9,6 +9,26 @@ coordinator made. A change to a line is the person's, and it replaces the line.
 
 ## The person's calls
 
+- Measure first, lock down later. Threat models start from a cheap baseline: one container
+  per project, running as non-root with all capabilities dropped, no path back to the
+  person's own network, open outbound internet, and GitHub tokens scoped to one repository
+  with an expiry. The baseline is an upper bound, not a floor: fewer guards are fine, and
+  guards already built stay for now. A heavier guard, such as an approved-names egress list,
+  a credential broker, gVisor or Landlock, comes only after measurements show the baseline
+  falls short, and only with a threat model the person approved that names the attack it
+  stops. No security work starts without that approval. 2026-12-01.
+  `tasks/work-items.yaml:1602`
+- Queue audit: unbuilt guards with no approved threat model are deferred (late host sockets,
+  control state through a mount, Codex seeding refusals, extra egress hardening, lint-evasion
+  gates); Landlock and gVisor wait for measurements. Built guards stay unless they block
+  benign work, cost real time or are wrong: the hard-link rule skips `.git/objects`, the
+  checkout-alias credential refusals go, and the linked-worktree refusal stays.
+  2026-12-01. `docs/charter.md`, "Queue audit, approved 2026-12-01".
+- Workspace copy mode is the default for agent runs, right after slice-65: a git bundle in,
+  new commits back as a bundle imported into a review ref, GitHub on the host. The live mount
+  stays for interactive use. Host GOMODCACHE is mounted read-only and each project gets its own
+  GOCACHE volume; runs on untrusted or free providers get no cache mounts. 2026-12-01.
+  `docs/charter.md`, "Workspace copy mode threat model, approved 2026-12-01".
 - Local sandboxes share the host's own harness login files, refreshed in place. Separate
   logins, API keys and credential brokering are for remote sandboxes only; invent no threat
   model for the local case. 2026-11-20. `docs/charter.md:143`

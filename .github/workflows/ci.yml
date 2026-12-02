@@ -52,6 +52,10 @@ jobs:
           echo "FROM=$from"
           echo "FROM=$from" >> "$GITHUB_ENV"
       - run: itos verify "$FROM" "$TO"
+      # The credential namespace tests (T-104) mount inside an unprivileged user namespace.
+      # GitHub's Ubuntu runner restricts that through AppArmor by default, so lift it here.
+      - name: Allow unprivileged user-namespace mounts
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: itos ci run "$FROM" "$TO"
 
   # The engine tier runs in four shards (T-45, T-59), each on its own native runner and
@@ -247,6 +251,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
+      # The credential namespace tests (T-104) mount inside an unprivileged user namespace.
+      # GitHub's Ubuntu runner restricts that through AppArmor by default, so lift it here.
+      - name: Allow unprivileged user-namespace mounts
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # go test carries on past a package that fails, so one run shows a platform's every
       # failure. The features build the binary they run themselves, itos-container.exe on
       # windows, stamped with a known version and commit.

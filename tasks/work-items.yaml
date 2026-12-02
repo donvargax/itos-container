@@ -3,11 +3,18 @@ phases:
   1: null
 queue:
   - slice-65
-  - T-101
+  - slice-67
+  - slice-70
+  - T-100
+  - bug-17
+  - p2-overlap-06-nondeterministic
+  - p2-pin-ledger-check-shell
+  - p2-ci-proof-verdict-despite-red-engine
   - slice-66
   - slice-40
-  - slice-28
   - slice-36
+  - slice-68
+  - slice-28
 items:
   - id: T-1
     title: Establish the generated seed as the commit tracking boundary
@@ -90,6 +97,10 @@ items:
       The offline owned-run milestone needs reliable foundation proof tooling. Bound cache-miss
       downloads so unattended checks fail promptly when downloads stall, preserving version pins,
       checksum verification and required gates.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. No download stall is recorded, and the
+      two documentation fixes are not milestone work; PLAN and README status can be folded into
+      p1-repository-map.
   - id: p1-correct-contributor-attribution
     title: Correct CONTRIBUTORS.md attribution guidance
     phase: 1
@@ -101,6 +112,10 @@ items:
       The offline owned-run milestone needs foundation documentation that identifies itos-container
       as the actual project. Correct the replaceable-owner claim while preserving upstream
       provenance and third-party notices.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. No download stall is recorded, and the
+      two documentation fixes are not milestone work; PLAN and README status can be folded into
+      p1-repository-map.
   - id: p2-specify-policy-manifest-approval
     title: Specify offline policy, manifest and host-owned approval
     phase: 1
@@ -145,6 +160,10 @@ items:
       repeating the completed measurement.
 
       From arc42's review: its stale-entry clause is moot, and PLAN still denies doctor.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. No download stall is recorded, and the
+      two documentation fixes are not milestone work; PLAN and README status can be folded into
+      p1-repository-map.
   - id: p1-refresh-remaining-template-guidance
     title: Refresh remaining template guidance
     phase: 1
@@ -277,6 +296,10 @@ items:
       its issues: tools/architecture has been reworked in this project, and the template renders the
       same checker (.itos-template.yaml names go-template-itos). This project's copy was changed
       after rendering.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: these gates are not needed. No agent has been
+      seen evading the import checks, and the gain would be code-quality drift, not access to
+      anything of the person's.
   - id: T-17
     title: Bugbot is not requested for the rest of 2026-11-04
     phase: 1
@@ -546,6 +569,12 @@ items:
       protection for persistent records after workers exit. Require black-box red/green evidence,
       with actual mount-isolation evidence only in CI. Broken down from
       p2-control-state-outside-every-mount.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: control state reachable through a mount is not
+      needed now. The way in needs a layout the person chooses (a state root inside a checkout, or
+      several state roots). slice-16 refuses nesting within one state root, and T-105 tests the
+      credential-source path to protected state. Resume if the person runs several state roots or
+      checkouts above their state directory.
   - id: slice-23
     title: Status and stop refuse worker-exposed recovery records
     phase: 1
@@ -560,6 +589,12 @@ items:
       without authorizing removal from exposed records. Preserve read-only status, ownership-checked
       stop and persistent state protection. Keep each command in its own slice and reusable recovery
       logic in engine packages. Broken down from p2-control-state-outside-every-mount.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: control state reachable through a mount is not
+      needed now. The way in needs a layout the person chooses (a state root inside a checkout, or
+      several state roots). slice-16 refuses nesting within one state root, and T-105 tests the
+      credential-source path to protected state. Resume if the person runs several state roots or
+      checkouts above their state directory.
   - id: T-30
     title: TestPublicRecoveryBudgetRegressions/changed_record passes reliably on Linux CI
     phase: 1
@@ -655,78 +690,9 @@ items:
     title: Specify the upgrade contract for existing control state, and drop the persisted device field with it
     phase: 1
     owner: null
-    status: todo
+    status: dropped
     depends_on: []
     kind: idea
-    why: >
-      Slice-21's decision record (docs/decisions/0021-control-state-publication.md, on its branch)
-      says an upgrade contract for unseen old XDG roots and mixed old/new controllers is 'still
-      required before claiming protection for existing installations'. No registry item tracks it,
-      and v0.1.0 is already published, so installations exist. The same record keeps the persisted
-      binding device in schema 1 only as a shape-checked diagnostic: it is never compared, so it
-      misleads readers of a security record and still makes the CONTROL fixtures compute it. Specify
-      the upgrade contract with black-box scenarios, covering old roots no catalog has seen and an
-      old controller running beside a new one. Decide in the same step whether a schema bump removes
-      the device field or a stable filesystem ID replaces it; statfs IDs are not uniformly
-      populated, so any replacement needs evidence. Phase p2: it does not block slice-22 or
-      slice-23, which build on the shared tracking. It must land before any claim that existing
-      installations are protected, and it stays inside the charter's first-milestone control-state
-      work.
-
-      This is the upgrade problem for installations that already exist: v0.1.0 session records under
-      the default tree, and old roots no catalog has seen. A person with those records cannot
-      recover today, and the item's decision (documented manual cleanup or a migration step) is the
-      one the upgrade contract already has to make. Slice-21's PR still says 'select another
-      XDG_STATE_HOME' in docs/CONFIG.md and in the Fix text at
-      internal/engine/approval/port/diagnostic.go:72. That advice cannot work for this case, so
-      slice-21 should correct or remove it before merge, and the upgrade contract then supplies the
-      real recovery.
-
-      This is the recovery decision that item already has to make, which it frames as 'documented
-      manual cleanup or a migration step'. Legacy v0.1.0 records with no catalog are its subject.
-      The lost-location lockout is the same decision: after `XDG_STATE_HOME=/tmp/x approve` and a
-      reboot that clears /tmp, doctor, approve and run all fail on state.unavailable, and stop exits
-      75 with no retry that can succeed. Any recovery needs the same consent surface, so the upgrade
-      contract should cover both cases. One correction to the idea: v0.1.0 is already published, so
-      'before v0.1.0 ships' is stale. The item must land before any claim that existing
-      installations are protected. A supported recovery command is a new command and consent surface
-      the charter does not yet authorize, so the person decides it (`itos decision`). The agent
-      working that item should not invent a repair, and slice-21 deliberately offers only the host
-      user's manual remedy. Specify any recovery with scenarios covering a lost retained location,
-      legacy records and no live worker.
-
-      Records with no catalog are that item's subject, and its recovery decision is the person's
-      (itos decision): documented manual cleanup or a migration step. The 'never adopts' wording in
-      CONFIG.md and the code at internal/engine/approval/disk/control.go:303, where the evidence
-      check runs only when t.data[t.fixed] is nil, are a guarantee and a recovery procedure at once.
-      Whether the refusal lasts only until a catalog exists, or the code must enforce 'never
-      adopted', cannot be settled by a doc edit. Add to that item: a later approve under another
-      selection enrolls the original tree with its records in place, validated by the reservation
-      scan. The reviewer found no exposure bypass. Until the person decides, slice-21 should word
-      CONFIG.md to say only what the code does now.
-
-      Same decision that item already holds: how a retained control-state location can be recovered,
-      because the product never forgets one and a supported repair needs a consent surface the
-      charter does not yet authorize, so it is the person's call (itos decision). That item already
-      says the lost-location lockout (state.unavailable after /tmp is cleared) is the same decision
-      and that its contract should cover both cases. This is a third lockout cause with the same
-      mechanism. enroll publishes an incomplete binding, then pinPath(create=true) hits a
-      foreign-owned directory (another UID won the mkdir race under a shared-writable
-      XDG_STATE_HOME). Every later inspect re-pins every enrolled path, gets state.unsafe, and
-      refuses doctor, approve and run for every selection until the binding is removed by hand. Add
-      to the item: the claim-retention rule is open (skip an incomplete claim whose unbound tail is
-      foreign-owned, since no state tree of ours exists there, or secure a UID-private ancestor
-      before persisting the claim). A test needs a seam between the prospective pin and
-      pinPath(create) to simulate the race. It is availability only, on a multi-UID host with a
-      shared-writable state home, and slice-21 deliberately did not repair it.
-
-      This is the same recovery decision that item already has to make, in the other direction.
-      v0.1.0 is published, so older binaries exist. Once slice-26 writes an allowlist-v1 record, an
-      older binary reads an active one as approval.state.invalid, and approve stops on that failure.
-      The person then cannot re-approve with that binary until they remove the record by hand. It
-      fails closed, but it is a lockout. The item's upgrade contract should also decide downgrade:
-      documented manual removal, or a version marker an older binary can recognise. Its scenarios
-      should cover an older controller running beside a record it cannot read.
   - id: p2-fixture-worlds-inherit-scenario-coverdir
     title: A fixture world that drops the scenario coverage destination fails in go test, not in CI
     phase: 1
@@ -942,6 +908,9 @@ items:
       behind, because budget closes a late Begin's copy only once it returns and Close never waits
       for a Write or a Commit. Each is up to about 40 MiB, and every retry of stop on a slow disk
       can add another. The retention rule must cover both causes.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked as p3, outside milestone two.
+      Antigravity also waits for slice-39's interactive exec.
   - id: T-42
     title: LIFECYCLE-09's SIGKILL window survives runner jitter at the shortened 1 s engine grace
     phase: 1
@@ -975,6 +944,11 @@ items:
       parser does. ci.yml has no race run, so after T-39 closes nothing runs the race detector
       there. Run it over the egress package only, never over ./features (the 22 GB incident of
       2026-11-08).
+    deferred: >
+      The person's queue audit, approved 2026-12-01: egress hardening beyond the approved allowlist
+      is not needed now. Each stops a real attack, but the measure-first baseline accepts open
+      outbound internet, so each gain is one the baseline already allows. The committed fuzz seeds
+      from q-51 keep running.
   - id: p2-schema-conforms-to-parser
     title: A check ties each published policy schema to what doctor accepts and refuses
     phase: 1
@@ -1002,6 +976,10 @@ items:
       1024-byte limit or the host-name canonicalisation rules. The check should therefore compare
       accept and refuse outcomes only where the schema can speak, and the dependency choice is the
       person's to review.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. Test or check strengthening with no
+      observed failure, not needed by milestone two. The leftover audit would add a check to every
+      engine row, and T-50 closed the known leak.
   - id: p2-doctor-absent-state-root-is-missing
     title: Doctor reports a missing approval, not state.unavailable, when XDG_STATE_HOME sits under an absent top-level directory
     phase: 1
@@ -1064,6 +1042,12 @@ items:
       lost (compare p2-control-state-upgrade-contract). Depends on slice-21, and should be sequenced
       with slice-22 because both change run admission. Real mount-isolation evidence runs only in
       CI.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: control state reachable through a mount is not
+      needed now. The way in needs a layout the person chooses (a state root inside a checkout, or
+      several state roots). slice-16 refuses nesting within one state root, and T-105 tests the
+      credential-source path to protected state. Resume if the person runs several state roots or
+      checkouts above their state directory.
   - id: p2-grace-origin-fake-clock-row
     title: A fake-clock lifecycle row pins the SIGKILL grace origin when work precedes the first signal
     phase: 1
@@ -1207,6 +1191,10 @@ items:
       and only sharpens the native tier's inference. The item is not in the queue (T-45, T-42,
       p1-credentials-passed-in, p1-harness-home, p1-interactive-tty). The person or coordinator
       should queue it before p1-interactive-tty or accept the gap.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. Test or check strengthening with no
+      observed failure, not needed by milestone two. The leftover audit would add a check to every
+      engine row, and T-50 closed the known leak.
   - id: p2-proxy-log-lost-tail-sink
     title: Decide whether the proxy gets a log sink that can show a lost tail of the refusal log
     phase: 1
@@ -1302,6 +1290,11 @@ items:
       slice-27 makes an approved list a live route. Slice-26's spec chose the whole-array form on
       purpose, so this is a follow-up that changes that scenario in a feat commit, not an edit to
       slice-26.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: egress hardening beyond the approved allowlist
+      is not needed now. Each stops a real attack, but the measure-first baseline accepts open
+      outbound internet, so each gain is one the baseline already allows. The committed fuzz seeds
+      from q-51 keep running.
   - id: p2-ci-go-build-cache-rolling-key
     title: CI jobs restore a Go build cache that follows main, not one frozen at go.sum's first save
     phase: 1
@@ -1364,6 +1357,10 @@ items:
       Cross-compilation and standard go vet would have accepted the overlap test because both path
       APIs are valid. The assertion failed only when Windows produced a drive-letter path. Commit
       91d84d5 fixed the fixture to use the Linux paths the test models.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: these gates are not needed. No agent has been
+      seen evading the import checks, and the gain would be code-quality drift, not access to
+      anything of the person's.
   - id: T-98
     title: A run can work on a copy of the checkout instead of a live mount, and hand its result back as commits
     phase: 1
@@ -1600,11 +1597,19 @@ items:
       verbatim, verify that a synthetic credential marker embedded in a valid refused hostname is
       absent from retained proxy stdout, Docker’s proxy log, and the protected egress-refusals.jsonl
       copy.
+    deferred: >
+      The person, 2026-12-01: measure first, lock down later. The next threat model starts from a
+      cheap baseline with open outbound internet, and that baseline is an upper bound; no security
+      work starts without an approved threat model. With open egress, a hostile workload holding a
+      staged credential can send it anywhere directly, so scrubbing persisted logs stops no outsider
+      the baseline does not already let through, and those logs stay on the person's own trusted
+      machine. Per q-56 the leak stays disclosed in ADR 0025, arc42 and the docs. Resume only with
+      an approved threat model that names an outsider log scrubbing stops.
   - id: T-53
     title: A session contract subprocess exits 2 under the code proof's coverage run, failing a scenario that passes in Tests
     phase: 1
     owner: donvargax
-    status: todo
+    status: dropped
     depends_on: []
     kind: task
     deferred: >
@@ -1616,31 +1621,9 @@ items:
     title: main's Go toolchain pin is go1.27.4, so every branch's govulncheck step passes again
     phase: 1
     owner: null
-    status: todo
+    status: dropped
     depends_on: []
     kind: idea
-    why: >
-      Blocks the charter's second milestone, step 1 (egress through an allowlisting proxy):
-      slice-27's pull request cannot go green, nor can slice-28 and T-51 after it, and the same
-      holds for step 2's T-48 and for slice-22 and T-50. go.mod on main pins toolchain go1.27.3, and
-      CI's `go tool govulncheck -test ./...` exits 3 there on GO-2026-6859 (net/http, fixed in
-      go1.27.4), because code already on main reaches net/http. Only slice-29 carries the one-line
-      move (commit c583023), and it is a large slice still in review. Checked on 2026-11-13: main,
-      origin/main, slice-27, slice-28, slice-30, T-48, slice-22, T-50 and T-51 all pin go1.27.3. A
-      foundation chore with a ledger task: move the toolchain line to go1.27.4 on main, checked by
-      the pin's value and by the unchanged govulncheck step passing in CI. The gate is not weakened.
-      The identical line merges cleanly with slice-29's. The scan passes locally under the
-      distribution Go even when CI fails, so each worker would otherwise spend a CI cycle finding
-      the same failure. If slice-29 merges first, close this as done by it.
-
-      Checked 2026-11-14 (UTC): T-51 now carries the go1.27.4 toolchain line too (d0fa77a, local and
-      origin), as slice-29 does (c583023). So the item's closing clause widens: whichever of T-51 or
-      slice-29 merges first settles it, and it closes as done by that merge. Its why is stale where
-      it lists T-51 among the go1.27.3 branches. Still pinning go1.27.3, local and origin alike:
-      main, slice-22, slice-27, slice-28, slice-30, T-48 and T-50. Each of those fails govulncheck
-      on GO-2026-6859 in CI until main has the line, so after the merge they need main merged in;
-      until then the one-line move on main first is still the cheaper route, and the identical line
-      merges cleanly with both carriers.
   - id: p2-engine-row-leftover-audit
     title: Each engine row ends with an audit that nothing carrying its own labels is left on the runner, so a leak fails the row that made it
     phase: 1
@@ -1685,6 +1668,10 @@ items:
       for container creates, or the audit states that it cannot see a create still open and reports
       that row as unaccounted, never as clean. Add a regression for a volume create abandoned before
       the engine answers.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. Test or check strengthening with no
+      observed failure, not needed by milestone two. The leftover audit would add a check to every
+      engine row, and T-50 closed the known leak.
   - id: p2-ci-proof-verdict-despite-red-engine
     title: The ci job runs itos verify and the code proof even when an engine shard is red, and requires engine success as its last step
     phase: 1
@@ -1844,24 +1831,9 @@ items:
     title: A CI-only tier runs credential source inspection against real bind mounts made in a private user and mount namespace
     phase: 1
     owner: null
-    status: todo
+    status: dropped
     depends_on: []
     kind: idea
-    why: >
-      Decisions 0025 and 0027 call native bind-mount proof "downstream CI work", and no item owns
-      it. Every alias, stacking and filesystem row of slice-29 is simulated through observation
-      seams. That gap already let one defect through: the 4096-byte row passed the disk contract
-      only because its fixture replaced readlink, while a real kernel refuses that length (fixed in
-      8f081a7). A private namespace (unshare -Urm) makes real mounts without root or Docker; the
-      implementer confirmed with it that mountinfo prints roots longer than PATH_MAX, and the
-      reviewer used it for 23 layouts. A CI tier built this way would run the disk adapter against
-      real bind aliases of checkout and protected-state descendants, file and directory mount
-      crossings, and an overlong mount root, for slice-29's rows and slice-30's reuse of the same
-      observation. It does not block charter step 2, because decision 0025 requires only synthetic
-      evidence before admission; it is the runtime evidence behind the source-exclusion claim that
-      slice-31 to slice-33 rely on. Not checked: whether the hosted ubuntu-latest runner permits
-      unprivileged user namespaces (Ubuntu 24.04 restricts them through AppArmor by default); the
-      runner has sudo if it does not.
   - id: slice-34
     title: Run provides an isolated, writable harness home
     phase: 1
@@ -2056,6 +2028,9 @@ items:
       This item already tracks approval and recovery fixtures failing because the local runner
       reports UID 65534 for `/` and `/tmp`. It names ID-EGRESS-09 as the check that a suitably
       mapped runner reaches the behavior assertion with production ownership checks intact.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. These macOS and Windows failures show
+      only in the manual dispatch jobs; milestone two targets Linux amd64.
   - id: p2-lifecycle-09-startup-timeout
     title: ID-LIFECYCLE-09 ended in run.startup-timeout once on main, past the first engine row
     phase: 1
@@ -2139,6 +2114,9 @@ items:
       PR 69's second local review identified a topology missing from the regression: a nested merge
       can start an item branch at main's tip. It should remain listed when only its first parent is
       on main's line. See PR 69 discussion in comment 6988903923.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked as p3, outside milestone two.
+      Antigravity also waits for slice-39's interactive exec.
   - id: p2-approval-prerequisite-step-checks-no-consent-prompt
     title: Check that approval prerequisite failures do not request consent
     phase: 1
@@ -2154,6 +2132,10 @@ items:
       The existing item covers this exact gap. The approvalProblem step should fail if an approval
       or hardlink prerequisite refusal prompts for consent, even when the diagnostic and exit code
       are correct.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. Test or check strengthening with no
+      observed failure, not needed by milestone two. The leftover audit would add a check to every
+      engine row, and T-50 closed the known leak.
   - id: T-64
     title: Detect the available checkout socket backend
     phase: 1
@@ -2187,6 +2169,11 @@ items:
       Show the selected backend during review and record it in the approval. When neither backend is
       available, require explicit consent to “late host sockets reachable”. Cover reapproval after
       the selection changes. Broken down from p1-checkout-socket-kernel-enforcement.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: late host sockets are not needed now. Run
+      already refuses sockets present at start (decision 0019); later sockets stay reachable and
+      disclosed. Under measure first, lock down later, Landlock and gVisor wait until measurements
+      show the person's tools create sockets in checkouts during runs.
   - id: slice-44
     title: Require matching socket approval before worker creation
     phase: 1
@@ -2200,6 +2187,11 @@ items:
       choice in the session record. Prove that startup-scan-only operation requires explicit
       weaker-mode consent, including when an older approval exists. Broken down from
       p1-checkout-socket-kernel-enforcement.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: late host sockets are not needed now. Run
+      already refuses sockets present at start (decision 0019); later sockets stay reachable and
+      disclosed. Under measure first, lock down later, Landlock and gVisor wait until measurements
+      show the person's tools create sockets in checkouts during runs.
   - id: slice-45
     title: Show the session’s approved socket protection in status
     phase: 1
@@ -2212,6 +2204,11 @@ items:
       Read the frozen session record so status still reports “late host sockets reachable” for a
       weaker-mode session after a controller restart or a change in host capabilities. Broken down
       from p1-checkout-socket-kernel-enforcement.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: late host sockets are not needed now. Run
+      already refuses sockets present at start (decision 0019); later sockets stay reachable and
+      disclosed. Under measure first, lock down later, Landlock and gVisor wait until measurements
+      show the person's tools create sockets in checkouts during runs.
   - id: slice-46
     title: Enforce Landlock for foreground and attached workloads
     phase: 1
@@ -2225,6 +2222,11 @@ items:
       attached exec commands. Prove ID-SOCKETS-02 and ID-SOCKETS-03 on the person’s ABI 9+ host,
       including worker-private IPC and checkout edits. Record the temporary hosted-CI exception in
       weakened-gates.md. Broken down from p1-checkout-socket-kernel-enforcement.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: late host sockets are not needed now. Run
+      already refuses sockets present at start (decision 0019); later sockets stay reachable and
+      disclosed. Under measure first, lock down later, Landlock and gVisor wait until measurements
+      show the person's tools create sockets in checkouts during runs.
   - id: slice-47
     title: Enforce checkout socket denial with the approved gVisor fallback
     phase: 1
@@ -2237,6 +2239,11 @@ items:
       Launch and verify the worker under runsc when Landlock ABI 9 is unavailable. Prove
       ID-SOCKETS-02 and ID-SOCKETS-03 in hosted CI with their positive controls, and verify that a
       runsc failure stops startup. Broken down from p1-checkout-socket-kernel-enforcement.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: late host sockets are not needed now. Run
+      already refuses sockets present at start (decision 0019); later sockets stay reachable and
+      disclosed. Under measure first, lock down later, Landlock and gVisor wait until measurements
+      show the person's tools create sockets in checkouts during runs.
   - id: T-68
     title: ID-RUNTTY-22 closes the client terminal only after launch is complete
     phase: 1
@@ -2427,6 +2434,9 @@ items:
       (seen in dispatched run 44877418171 on 2026-11-20). That job runs only on a manual dispatch,
       so main never shows it. A portable lowercase (tr, or a case pattern for both spellings) keeps
       the manual macOS portability coverage meaningful.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. These macOS and Windows failures show
+      only in the manual dispatch jobs; milestone two targets Linux amd64.
   - id: p2-windows-coverage-and-admission-tests
     title: Fix the Windows-only failures in the scenario coverage and credential admission tests
     phase: 1
@@ -2442,6 +2452,9 @@ items:
       TestFeatures fails too. That job runs only on a manual dispatch, so main never shows these.
       Either the tests handle a temp directory on another volume and an unsupported platform, or the
       job's scope says which tests Windows cannot run.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. These macOS and Windows failures show
+      only in the manual dispatch jobs; milestone two targets Linux amd64.
   - id: p2-flaky-engine-suite-warmup-hanging-child
     title: Stop TestEngineSuiteWarmup/failure_controls/hanging_child from failing by timing
     phase: 1
@@ -2584,6 +2597,11 @@ items:
       CODEXHOME-10, using the existing shared fixture image only. The spec states that the
       implementer may commit freely in its workspace and that the host makes the landing commits.
       Broken down from slice-35.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: Codex home seeding refusals are not needed. The
+      workload that could tamper with the retained home already controls Codex during its own run,
+      so these name no outsider gain. Revisit after slice-66 lands, keeping only what that path
+      needs.
   - id: slice-57
     title: Incomplete or unverifiable seeding never authorizes a worker start
     phase: 1
@@ -2603,6 +2621,11 @@ items:
       retained-partial rows (a root-owned partial file is refused) reuse that child's pre-write
       inspection. The spec states that the implementer may commit freely in its workspace and that
       the host makes the landing commits. Broken down from slice-35.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: Codex home seeding refusals are not needed. The
+      workload that could tamper with the retained home already controls Codex during its own run,
+      so these name no outsider gain. Revisit after slice-66 lands, keeping only what that path
+      needs.
   - id: T-81
     title: engine-fixture prepares, hands off and cleans up a verified pinned Codex 0.167.0 fixture image
     phase: 1
@@ -2632,6 +2655,11 @@ items:
       seeding for the seeded user layer and on the image task for the pinned binary. The spec states
       that the implementer may commit freely in its workspace and that the host makes the landing
       commits. Broken down from slice-35.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: Codex home seeding refusals are not needed. The
+      workload that could tamper with the retained home already controls Codex during its own run,
+      so these name no outsider gain. Revisit after slice-66 lands, keeping only what that path
+      needs.
   - id: p3-microvm-libkrun-reference
     title: When microVMs start, read Discobox's libkrun provider before designing the engine adapter
     phase: 1
@@ -2647,6 +2675,10 @@ items:
       starts, read server/providers/libkrun/ and server/providers/DESIGN.md first, and decide
       whether a microVM adapter goes behind this project's engine port. Not now: no item in the
       queue changes.
+    deferred: >
+      MicroVMs come later, on several cloud providers (STANDING.md, the person, 2026-11-20), and
+      this idea itself says to read the reference when that work starts. Resume it when the person
+      opens the microVM line.
   - id: p2-credentials-manager-integration
     title: Read credential sources from a credentials manager instead of one-secret files
     phase: 1
@@ -2661,6 +2693,12 @@ items:
       how a run's approved grant names a secret there instead of a path, and how readiness, approval
       and the frozen grant keep binding a source without reading its contents
       (docs/decisions/0029-credential-approval.md:11).
+    deferred: >
+      Credential sources stay as files, one secret per file, and nothing waits on a manager
+      integration (decision 0035, the person, 2026-11-23). Choosing a manager and binding a grant by
+      reference is credential handling, so under the person's 2026-12-01 calls it starts only from a
+      threat model the person approved that names the outsider it stops. Resume when the person asks
+      for the integration with that threat model.
   - id: T-82
     title: Bump go.opentelemetry.io/otel to v1.47.0 for GO-2026-6974
     phase: 1
@@ -2690,6 +2728,10 @@ items:
       absent. Write the scenarios red first, in checkout-overlap.feature or recovery.feature. Fix
       only the rows that fail. Uncertain creates are out of scope: an engine error reply, or a
       create whose reply was lost. Broken down from p3-registration-before-intent.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. Not needed by milestone two: slice-59
+      is robustness found by reading code with no observed failure, and slice-60 is hygiene decision
+      0034 allows but no run needs yet.
   - id: slice-60
     title: The next control-lock holder removes orphaned .intent-<nonce>.tmp files and leaves records and live publishers' temporaries alone
     phase: 1
@@ -2711,6 +2753,10 @@ items:
       refusal-log copy temporaries and how long session state is kept, which both stay with
       p3-session-state-retention. Broken down from p3-registration-before-intent.
     refs: [docs/decisions/0038-slice-60-s-cancelled-sweep-test-pairs-its-absence-check-with-a-live-context-positive-control.md, docs/decisions/0034-the-next-control-lock-holder-deletes-orphaned-temporaries-in-protected-state.md]
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. Not needed by milestone two: slice-59
+      is robustness found by reading code with no observed failure, and slice-60 is hygiene decision
+      0034 allows but no run needs yet.
   - id: T-83
     title: Record the open decision on what evidence lets recovery retire an uncertain create
     phase: 1
@@ -2813,6 +2859,9 @@ items:
       unattended or as an agent's workload. A later item specifies how it starts with its own
       isolated home and how its login reaches one approved container run, as the earlier harnesses
       do. Grok Build may be added where it fits once its terms and needs are known.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked as p3, outside milestone two.
+      Antigravity also waits for slice-39's interactive exec.
   - id: bug-17
     title: Valid terminal-size retry exits -1 in ID-RUNTTY-05
     phase: 1
@@ -2842,15 +2891,9 @@ items:
     title: Identify the outsider each readiness and approval refusal stops
     phase: 1
     owner: null
-    status: todo
+    status: dropped
     depends_on: []
     kind: idea
-    why: >
-      Inventory every fail-closed refusal in readiness and approval. For each, record the
-      diagnostic, the condition that triggers it, and which outsider it stops from doing what. Apply
-      the trust boundary for the local machine, repositories and accounts. Where there is no
-      outsider, list the refusal as a candidate for a recorded warning, with its reason, for a
-      separate decision on changing behavior.
   - id: T-95
     title: credentials-run.feature lands on main with CREDRUN-08 to -10 @wip and their native step definitions, red in CI
     phase: 1
@@ -2862,7 +2905,7 @@ items:
     title: CREDRUN-11 and -12 join credentials-run.feature @wip with native recorder and controller-kill step definitions, red in CI
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: [T-95, T-84]
     kind: task
   - id: T-97
@@ -2900,14 +2943,11 @@ items:
     status: todo
     depends_on: []
     kind: task
-    deferred: >
-      Await the released version of itos-cc with native mutation reporting that succeeds on findings
-      and fails on baseline or execution errors.
   - id: slice-65
     title: Run headless Claude Code with one approved setup-token
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: [T-48, slice-61]
     kind: slice
     why: >
@@ -2938,7 +2978,160 @@ items:
   - id: T-101
     title: Restore Cursor Bugbot as the sole requested PR reviewer during the Codex pause
     phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+  - id: T-103
+    title: Keep orchestration guidance within its byte cap
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+  - id: T-108
+    title: "ID-OVERLAP-07 flakes: neither concurrent nested run reaches create"
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+    refs: [features/checkout-overlap.feature]
+  - id: T-104
+    title: A test harness in internal/engine/readiness/disk re-runs the test binary in a private user and mount namespace, with a positive control that fails instead of skipping under CI
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+  - id: T-105
+    title: Real bind aliases of checkout and protected-state descendants, and file and directory mount crossings, through credential inspection in the namespace tier
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [T-104]
+    kind: task
+  - id: T-106
+    title: Overlong mount roots and readlink path-length bounds through credential inspection in the namespace tier
+    phase: 1
+    owner: null
+    status: dropped
+    depends_on: [T-104]
+    kind: task
+  - id: T-107
+    title: CI's hosted Ubuntu test jobs allow unprivileged user-namespace mounts for the credential namespace tier
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+    refs: [.github/workflows/ci.yml]
+  - id: slice-67
+    title: The hard-link refusal skips files under .git/objects, so a checkout whose git objects are shared with local clones runs
+    phase: 1
+    owner: donvargax
+    status: doing
+    depends_on: []
+    kind: slice
+    why: >
+      The person, 2026-12-01, approving the queue audit: narrow slice-20's one-link rule (decision
+      0013) to skip .git/objects. Git's object files are read-only, content-addressed and routinely
+      hard-linked by local clones; this repository's own checkout had 19,206 of them, so run and
+      doctor refused the person's main checkout (doctor.checkout.hardlink). Every other regular file
+      keeps the one-link rule. Accepted: a workload could rewrite an object file another clone
+      shares. Scenarios first: a checkout with multi-link files only under .git/objects is admitted;
+      a multi-link file anywhere else, .git included, is still refused. Record the change against
+      decision 0013.
+    refs: [features/hardlinks.feature, docs/decisions/0013-refuse-shared-checkout-inodes.md]
+  - id: slice-68
+    title: Credential inspection no longer refuses a source that aliases the checkout; protected-state alias refusals stay
+    phase: 1
+    owner: donvargax
+    status: doing
+    depends_on: []
+    kind: slice
+    why: >
+      The person, 2026-12-01, approving the queue audit: drop slice-29's checkout-alias refusals and
+      their scenario rows (around credentials-policy.feature:845-848 and 893-897). By the approved
+      T-105 threat model they stop no attack: the workload already has the checkout read-write. The
+      refusals for a source that aliases protected control state, or crosses a mount into it, trace
+      to T-105 and stay unchanged. Scenarios first: a source aliasing a checkout descendant is
+      accepted, and the protected-state rows still refuse.
+    refs: [features/credentials-policy.feature]
+  - id: slice-69
+    title: Run and doctor accept a linked worktree by also mounting its common git directory
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: [slice-65]
+    kind: slice
+    why: >
+      The person, 2026-12-01, approving the queue audit: keep slice-3's linked-worktree refusal
+      until this lands, then support linked worktrees, after slice-65. Doctor refuses a checkout
+      whose .git is a file (doctor.feature:227), and every worktree the person's tools make is one.
+      Dropping the refusal alone does not make git work, because the worktree's git directory sits
+      outside the only mount. Mount the common git directory too. The spec states what that newly
+      exposes compared with a standalone checkout, whose .git (hooks and config included) is already
+      mounted read-write: other worktrees' refs and per-worktree state. It also amends the
+      contract's 'Not included: linked worktrees' line, which is the person's call recorded here.
+    refs: [features/doctor.feature, docs/plans/container-pilot.md]
+    deferred: >
+      The person, 2026-12-01: workspace copy mode (slice-70) becomes the default for agent runs, and
+      the host bundles from any worktree, so agent runs need no linked-worktree mount. Interactive
+      use keeps the live mount and slice-3's refusal. Resume if interactive use needs linked
+      worktrees.
+  - id: slice-70
+    title: "Agent runs work on a copy: a git bundle in, new commits back as a bundle the host imports into a review ref"
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: [slice-65]
+    kind: slice
+    why: >
+      The person, 2026-12-01: workspace copy mode becomes the default for agent runs, right after
+      slice-65, from docs/plans/workspace-copy-mode.md (T-98). The host writes a bundle of the
+      starting commit into the run's own volume; the run returns its new commits as a bundle; the
+      host imports them into a per-run review ref outside the active checkout and alone pushes to
+      GitHub. The live checkout mount stays for interactive use. The host's Go caches (GOCACHE and
+      GOMODCACHE) are mounted into the worker to save CPU. Its threat model goes to the person
+      before the spec. Copy mode removes the live-mount attacks (planted .git hooks or config, hard
+      links, sockets, checkout swaps), and it accepts cache poisoning for the person's own runs. The
+      spec amends the contract's checkout-only mount rule for copy-mode runs. It may be broken down.
+    refs: [docs/plans/workspace-copy-mode.md]
+  - id: p2-revisit-hard-link-rule
+    title: Revisit whether the hard-link rule should stay at all
+    phase: 1
     owner: null
     status: todo
     depends_on: []
-    kind: task
+    kind: idea
+    why: >
+      The person, 2026-12-01, approving the queue audit: after slice-67 narrows the one-link rule to
+      skip the top-level .git/objects, revisit whether the rule should stay at all. Under workspace
+      copy mode (slice-70) agent runs share no host inode, so the rule matters only for the live
+      mount used interactively. Parked until the person picks it up.
+    deferred: >
+      The person, 2026-12-01: later, at the person's own time.
+  - id: p2-per-run-github-app-tokens
+    title: Per-run GitHub tokens minted from the person's GitHub App
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: idea
+    why: >
+      Approved for later by the person, 2026-12-02. itos-container holds the app key on the host and
+      mints an installation token for each run: one hour, the run's repository only, Contents and
+      Pull requests, never Workflows for runs on untrusted or free providers; whether the person's
+      own runs get Workflows is open. The token goes into the run through the existing github-token
+      path, is renewed before it expires and revoked when the run ends, and whatever pushes inside
+      the run uses it; copy mode would clone with it instead of taking a bundle in. Main's ruleset
+      already refuses the app's pushes. Guards still needed: one required approving review so a run
+      token cannot merge its own green pull request; a tag ruleset plus immutable releases so
+      Contents write cannot create or change a release; landing merges the exact judged head. Comes
+      back before the first run on an untrusted provider; trusted providers keep the existing token
+      until then.
+    deferred: >
+      Approved for later by the person, 2026-12-02: it comes back before the first run on an
+      untrusted or free provider. Runs on trusted providers keep the existing token for now, and
+      nothing from it goes into slice-65 or copy mode.

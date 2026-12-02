@@ -6,12 +6,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"github.com/cucumber/godog"
 )
 
-var credentialRunIDs = []string{"@ID-CREDRUN-08", "@ID-CREDRUN-09", "@ID-CREDRUN-10", "@ID-CREDRUN-15"}
+var credentialRunIDs = []string{"@ID-CREDRUN-08", "@ID-CREDRUN-09", "@ID-CREDRUN-10", "@ID-CREDRUN-11", "@ID-CREDRUN-12", "@ID-CREDRUN-15"}
 
 func testCredentialRunRedInventory(t *testing.T, include []shardEntry) {
 	t.Helper()
@@ -25,8 +24,8 @@ func testCredentialRunRedInventory(t *testing.T, include []shardEntry) {
 			t.Fatal(err)
 		}
 		if entry.Shard == "egress" {
-			if selection.count != 7 || selection.skip != "" || !slices.Equal(selection.ids, credentialRunIDs) {
-				t.Errorf("egress must select seven credential run rows and four IDs: count=%d ids=%v skip=%q", selection.count, selection.ids, selection.skip)
+			if selection.count != 11 || selection.skip != "" || !slices.Equal(selection.ids, credentialRunIDs) {
+				t.Errorf("egress must select eleven credential run rows and six IDs: count=%d ids=%v skip=%q", selection.count, selection.ids, selection.skip)
 			}
 		} else if selection.count != 0 || !strings.Contains(selection.skip, "other engine shard") {
 			t.Errorf("shard %s must leave credential run rows to egress: count=%d skip=%q", entry.Shard, selection.count, selection.skip)
@@ -40,11 +39,7 @@ func TestCredentialRunNativeStepsDefined(t *testing.T) {
 	options := &godog.Options{
 		Paths: []string{featurePath}, Format: "progress", Output: &output, ShowStepDefinitions: true,
 	}
-	if _, err := os.Stat(featurePath); os.IsNotExist(err) {
-		// The base-tree test projection contains the Go tests and the reviewed ledger,
-		// but lacks the new feature file. The shard inventory still requires it on landing.
-		options.FS = fstest.MapFS{featurePath: {Data: credentialRunLedgerFeature(t)}}
-	} else if err != nil {
+	if _, err := os.Stat(featurePath); err != nil {
 		t.Fatal(err)
 	}
 	suite := godog.TestSuite{
@@ -91,8 +86,8 @@ func TestCredentialRunNativeStepsDefined(t *testing.T) {
 			}
 		}
 	}
-	if rows != 7 || steps != 79 {
-		t.Fatalf("checked %d rows and %d steps, expected 7 rows and 79 steps", rows, steps)
+	if rows != 11 || steps != 131 {
+		t.Fatalf("checked %d rows and %d steps, expected 11 rows and 131 steps", rows, steps)
 	}
 
 	// The engine rows are inventoried here and run in CI. Execute the local
@@ -120,33 +115,4 @@ func TestCredentialRunNativeStepsDefined(t *testing.T) {
 	if code := suite.Run(); code != 0 {
 		t.Fatalf("approval-help scenario exited %d\n%s", code, output.String())
 	}
-}
-
-func credentialRunLedgerFeature(t *testing.T) []byte {
-	t.Helper()
-	ledger, err := os.ReadFile("../tasks/phase-1.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, task, ok := strings.Cut(string(ledger), "\n- id: T-95\n")
-	if !ok {
-		t.Fatal("T-95 is missing from the task ledger")
-	}
-	task, _, _ = strings.Cut(task, "\n- id: ")
-	const start = "\n      @phase-1\n"
-	_, body, ok := strings.Cut(task, start)
-	if !ok {
-		t.Fatal("T-95's reviewed feature is missing from the task ledger")
-	}
-	var feature strings.Builder
-	feature.WriteString("@phase-1\n")
-	for line := range strings.SplitSeq(body, "\n") {
-		content, indented := strings.CutPrefix(line, "      ")
-		if !indented && line != "" {
-			break
-		}
-		feature.WriteString(content)
-		feature.WriteByte('\n')
-	}
-	return []byte(strings.TrimRight(feature.String(), "\n") + "\n")
 }

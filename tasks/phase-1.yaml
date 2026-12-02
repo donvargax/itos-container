@@ -10046,8 +10046,6 @@
     The red_scenarios dispatch of main's CI workflow must select ID-CREDRUN-11 and -12 only in
     the egress shard. For each, the fixture and doctor control Then must pass before the first
     behaviour Then fails.
-  done_when:
-    - run: go test ./features -run '^TestEngineShards$'
 - id: T-97
   type: test
   title: A shared raw CredentialFS contract runs unchanged against the I/O-free fake and the disk adapter
@@ -10125,5 +10123,139 @@
   why: >
     The temporary Bugbot pause has ended. Request Cursor Bugbot and accept its clean review of the
     current head. Pause Codex review requests until a separate decision after the weekly reset.
+
+    Problem. T-89 (d3b3b04) made the push review gate wait on Codex while Bugbot was paused from
+    2026-11-24 until about 2026-11-27. itos.yaml still has review_by: [chatgpt-codex-connector],
+    Codex as the only entry in push.pr.reviewers, and the Bugbot reviewer commented out. So itos
+    asks only Codex and itos push --ready waits on a Codex review that is now paused, and Bugbot
+    is never asked.
+
+    Settled (the item's own text, 2026-11-30): Cursor Bugbot is the only reviewer asked and the
+    only login the gate waits on; Codex is not asked until a separate decision after its weekly
+    reset. This puts back T-67's gate (08dd3b2: review_by [cursor], login cursor, kind bugbot)
+    and, for the pause only, stops asking Codex. The standing line that Codex is still asked, best
+    effort (docs/decisions/STANDING.md:49, docs/charter.md:158) is not edited: the pause is a
+    temporary exception the person set in this item, and the itos.yaml comment says so. Accepting
+    Bugbot's clean review of the current head needs nothing beyond the bugbot reviewer kind and
+    review_by [cursor]: that is how itos requests Bugbot and reads its result, as it did under
+    T-67. Nothing else in itos.yaml changes (no review_stall, draft, update, direct or proof edit).
+
+    The work. Edit itos.yaml only, in one ci commit with Task T-101. Five line edits in and just
+    above the push block; every other line stays as it is, and each line keeps its current
+    indentation (push: at column one, pr: keys four spaces, reviewers' list items six spaces).
+    (1) The three-line comment above push: is new text in its middle line only. Its first and
+    third lines stay ("# An item's work reaches main through one pull request, a draft until it
+    is marked" and "# features/ (a take, a close, a plan) go straight to main."). Its middle line,
+    today "# ready, merged once its checks and Codex's review pass. Docs-only commits outside",
+    becomes "# ready, merged once its checks and Cursor Bugbot's review pass. Docs-only commits
+    outside" on one line. (2) T-89's two comment lines above review_by ("The person paused Cursor
+    Bugbot reviews ..." and "Then restore review_by: [cursor] ...") are replaced by two comment
+    lines at four spaces: "# Codex review requests are paused from 2026-11-30 until a separate
+    decision after" and "# Codex's weekly reset; until then Cursor Bugbot is the only reviewer
+    asked." (3) "review_by: [chatgpt-codex-connector]" becomes "review_by: [cursor]", at four
+    spaces. (4) The reviewers entry "- { login: chatgpt-codex-connector, kind: codex }" is
+    commented out in place as "# - { login: chatgpt-codex-connector, kind: codex }", at six
+    spaces, so the separate decision can restore it. (5) The commented Bugbot entry "# - { login:
+    cursor, kind: bugbot }" is uncommented to "- { login: cursor, kind: bugbot }", at six spaces,
+    after the Codex line. Afterwards no line in itos.yaml contains "review_by:" except the
+    setting itself.
+
+    How the checks read. itos config get prints a list as compact JSON on one line, with no
+    spaces: on itos 8.49.0 (the pin) it prints ["chatgpt-codex-connector"] for review_by and
+    [{"login":"chatgpt-codex-connector","kind":"codex"}] for reviewers today. The second check
+    compares that whole output exactly, so a correct edit prints ["cursor"] and
+    [{"login":"cursor","kind":"bugbot"}]. The third check reads itos.yaml's text for the comments
+    and the commented-out Codex line, which config get cannot show. Each fails today: the second
+    prints the Codex values, and the third finds the old "Codex's review pass" comment, T-89's
+    "paused Cursor Bugbot" comment and no commented-out Codex reviewer. itos config check passes
+    today and must still pass after the edit.
+
+    itos.yaml is an enforcement input, so its commit runs the architecture fixture matrix in
+    pre-commit (see p2-architecture-fixtures-load); let it run. docs/ORCHESTRATING.md and the
+    charter keep their wording. The implementer may commit freely in its workspace; the host makes
+    the landing commits and handles itos, submission, publication and review.
+- id: T-103
+  type: docs
+  title: Keep orchestration guidance within its byte cap
+  why: >
+    docs/ORCHESTRATING.md is 6245 bytes, over its 6144-byte cap, and this makes CI fail for
+    unrelated pull requests. Trim redundant wording while preserving the documented policy facts;
+    keep the file at or below the configured cap.
+- id: T-104
+  type: test
+  title: A test harness in internal/engine/readiness/disk re-runs the test binary in a private user and mount namespace, with a positive control that fails instead of skipping under CI
+  why: >
+    Every alias, stacking and filesystem row of slice-29 is simulated through observation seams. A
+    simulated readlink once hid a 4096-byte path that a real kernel refuses (fixed in 8f081a7). This
+    task builds the base for real-kernel evidence. A helper re-runs the package's own test binary
+    with one -test.run selector, using SysProcAttr Cloneflags CLONE_NEWUSER|CLONE_NEWNS, a single-ID
+    UID and GID map and a private mount propagation, so no unshare binary, root or Docker is needed.
+    The helper makes its bind mounts under a private t.TempDir and runs the real CredentialFiles
+    adapter there. Its child creates nothing it cannot remove, so no temporary directory leaks the
+    way p2-kernel-helper-leaves-no-feature-temp-dir describes. The positive control makes one bind
+    mount and asserts that the adapter's Mounts sees it with the expected mount ID, read through
+    statx. If the namespace cannot be created, the control skips locally but fails when the CI
+    environment variable is set, so the existing Tests (ubuntu-latest) job measures whether the
+    hosted runner allows unprivileged user namespaces. If that job shows a refusal, stop and bring
+    it to the person as a new fact; do not add a workflow job. Start files: credentials.go,
+    credential_calls_linux.go, credential_mounts.go and credential_contract_test.go. Fake: none,
+    because this tier runs the real adapter. This is a test task with no product change. Broken down
+    from p2-native-mount-evidence-credential-inspection.
+- id: T-105
+  type: test
+  title: Real bind aliases of checkout and protected-state descendants, and file and directory mount crossings, through credential inspection in the namespace tier
+  why: >
+    Slice-29's source-exclusion claim, which slice-30 reuses and the harness slices rely on, has so
+    far been shown only through simulated mountinfo and statx. These rows use the harness to make
+    real bind aliases of a checkout descendant and a protected-state descendant at a credential
+    source path. They also make a file bind-mounted over a credential source and a directory mount
+    crossed while walking the path. Each row runs the real adapter and asserts the same outcome the
+    slice-29 synthetic row asserts for that layout. The intent is to mirror the existing rows in
+    credential_contract_test.go, not to invent new refusals. A layout where the real kernel
+    disagrees with the synthetic row is committed red and repaired in a separate fix commit, never
+    weakened. The filesystem-type warning from decision 0041 is out of scope. Broken down from
+    p2-native-mount-evidence-credential-inspection.
   done_when:
-    - run: itos config check
+    - run: go test ./internal/engine/readiness/disk -run '^TestCredentialNamespace(Alias|Crossing)'
+- id: T-106
+  type: test
+  title: Overlong mount roots and readlink path-length bounds through credential inspection in the namespace tier
+  why: >
+    The 4096-byte row passed the disk contract only because its fixture replaced readlink, while a
+    real kernel refuses that length (8f081a7). The implementer also saw mountinfo print roots longer
+    than PATH_MAX in a private namespace. These rows use the harness to build a bind mount whose
+    root is longer than PATH_MAX and source paths just under, at and over the adapter's readlink
+    bound. They then assert that the real adapter's Mounts, ReadPath and ParseCredentialMountID give
+    the outcomes that credential_path_bound_test.go and credential_readpath_test.go state
+    synthetically. A disagreement is committed red and repaired in its own fix commit; no bound or
+    assertion is loosened. Broken down from p2-native-mount-evidence-credential-inspection.
+  done_when:
+    - run: go test ./internal/engine/readiness/disk -run '^TestCredentialNamespace(LongMountRoot|PathBound)'
+- id: T-107
+  type: ci
+  title: CI's hosted Ubuntu test jobs allow unprivileged user-namespace mounts for the credential namespace tier
+  why: >
+    T-104's namespace harness creates a user and mount namespace without root. On GitHub's hosted
+    ubuntu-latest runner the namespace is created but mounting inside it is refused (run
+    46781412199: credential-namespace-unavailable, mount / private: permission denied,
+    apparmor_restrict_unprivileged_userns=1), so T-104's positive control fails in CI by design and
+    T-104 to T-106 cannot land. The person approved, 2026-12-01, one step, sudo sysctl -w
+    kernel.apparmor_restrict_unprivileged_userns=0, before the tests in the two hosted Ubuntu jobs
+    that run them (ci and Tests (ubuntu-latest)), with a comment saying why. The runner is
+    throwaway and CI code already has passwordless sudo there, so no outsider gains anything and
+    the step adds no guard.
+- id: T-108
+  type: test
+  title: "ID-OVERLAP-07 flakes: neither concurrent nested run reaches create"
+  why: >
+    Main run 46754434271, first attempt, at a942118: that commit changed only
+    docs/decisions/STANDING.md, and the same code passed at 0c1ec68 in run 46754276332. The other
+    engine shard failed one row, ID-OVERLAP-07 (Concurrent native nested launches leave exactly one
+    running worker, checkout-overlap.feature:226), at its first Then (line 229) after 2.49 s:
+    concurrent nested runs must admit exactly one create; got 0 and 0. Rerunning the failed jobs
+    passed. Got 0 and 0 means neither the ancestor nor the descendant invocation reached create, so
+    the row saw no winner rather than two. Like T-49 and T-50, this is an engine row failing on a
+    commit that changed none of its code. T-50 holds the earlier engine flake history (the anchor
+    recovery and HTTP 409 cleanup failures) and is where to compare. First sighting: record further
+    runs that fail this row here before deciding whether to change the fixture, the rendezvous or
+    the product.

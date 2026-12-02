@@ -29,14 +29,9 @@
   need `ci`, `engine` and Linux `platform` green at the pushed `main` SHA; pull requests
   and dispatch never publish. The five archives are distribution targets, not
   container-host support.
-- Preserve the counting example's standard-library Unicode whitespace and logical lines;
-  its additive property uses newline-terminated pieces, not arbitrary concatenation.
-  Preserve attribution to donvargax and infrastructure provenance from itos and itos-template
-  ([LICENSE](../LICENSE), [CONTRIBUTORS.md](../CONTRIBUTORS.md)); no global handle substitutions.
-  Renovate configuration alone proves neither App installation nor bot activity.
-
 ## Inspect and brief
 
+- Renovate configuration alone proves neither App installation nor bot activity.
 - Inspect with `itos work`, `itos work show <id>` and [tasks/phase-1.yaml](../tasks/phase-1.yaml).
   `itos task` executes checks that may be expensive or write state. When drafting a brief,
   do not infer commands from a closed task's empty `done_when`, reopen it or run a measurement.

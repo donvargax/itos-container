@@ -92,6 +92,11 @@ findings are inputs, not evidence.
    path on the person's machine until a CI runner with a new enough kernel exists (a
    weakened gate, recorded), and the gVisor path in hosted CI. Registry:
    `p1-checkout-socket-kernel-enforcement`.
+   **Waits for measurements (the person, 2026-12-01):** Landlock and gVisor are heavier guards
+   under "measure first, lock down later", so slice-43 to slice-47 are deferred. Run keeps
+   refusing sockets present at start (decision 0019), and later sockets stay reachable and
+   disclosed. This step resumes only when measurements show the person's tools create sockets
+   in checkouts during runs, with a threat model the person approves.
 
 No scenario uses a real model, account or credential: harness traffic goes to a fake
 endpoint the proxy allows in tests. A real harness run is the person's smoke check.
@@ -151,6 +156,74 @@ Credentials and sandboxes:
   also copy the token into the writable checkout, where it could be committed and pushed to
   this public repository. GitHub secret scanning and push protection are enabled on
   `donvargax/itos-container`. If the token leaks, revoke it and issue a new setup-token.
+- **T-105 threat model, approved 2026-12-01.** Protected: approval, session and recovery
+  records under the state roots, and the boundary between them, the read-write checkout and
+  an approved credential source. The outsider is the hostile workload in the worker; the
+  person, their machine and their bind layout are trusted. If a layout puts protected state
+  at or under a credential source path, as a bind alias or a crossed mount, the read-write
+  Codex home mount would let the workload forge approvals or hide its session. T-105 tests the
+  existing refusals on a real kernel: a bind alias of protected state at a source, and a file
+  bind or crossed directory mount reaching protected state or the checkout. If the kernel
+  disagrees with a simulated row, the guard is fixed in its own commit and no assertion is
+  weakened. Checkout-alias rows are left out: they name no attack, since the workload already
+  has the checkout read-write.
+- **T-105 accepted risks.** Overlay, FUSE and similar filesystems get a warning, not a refusal
+  (decision 0041). A workload holding a credential can send it out over open egress. The
+  evidence is Linux-only and relies on T-107's CI step. Other enrolled state locations get no
+  guard (q-58).
+- **Queue audit, approved 2026-12-01.** Unbuilt guards with no approved threat model are not
+  needed now and are deferred: late host sockets (slice-43 to 47), control state reachable
+  through a mount (slice-22, slice-23, nested checkouts across state roots), Codex home
+  seeding refusals (slice-56 to 58), egress hardening beyond the approved allowlist, and
+  import gates against agents evading lint. Built guards stay unless they block benign work,
+  cost real time or are wrong. The hard-link refusal is narrowed to skip `.git/objects`
+  (slice-67). The checkout-alias credential refusals are dropped (slice-68); protected-state
+  alias refusals stay under T-105. The linked-worktree refusal stays; agent runs need no
+  linked-worktree mount under workspace copy mode, so slice-69 is deferred. The
+  overlapping-checkout refusal stays and its flaky rows get fixed. slice-65 stays first in the
+  queue. Whether the hard-link rule should stay at all is revisited later (parked idea).
+- **Slice-67 threat model, approved 2026-12-01.** The outsider is the hostile workload; the
+  person and their tools are trusted. The one-link check is skipped only for regular files
+  under the checkout's own top-level `.git/objects`, matched by exact path below the pinned
+  root. A nested repository's objects, any other `objects` directory, and host tools' shared
+  stores (such as a pnpm store) still refuse. Every other regular file keeps the rule, the rest
+  of `.git` included (HEAD, config, hooks, refs). The unreadable-subtree, budget, symlink,
+  socket and layout refusals still apply inside `.git/objects`.
+- **Slice-67 accepted risks.** The workload can rewrite a loose object or pack file shared with
+  another clone, corrupting it or changing what it reads, possibly unnoticed until `git fsck`;
+  `git clone --no-hardlinks` or `git repack -a -d` breaks the sharing. Two workers on clones
+  that share objects are both admitted. Hard links a worker makes inside `.git/objects` no
+  longer refuse the next run. Submodule stores under `.git/modules/*/objects` still refuse.
+- **Slice-68 threat model, approved 2026-12-01.** The outsider is the hostile workload.
+  Credential inspection keeps refusing a source that is, sits under, aliases or crosses a mount
+  into protected control state, and keeps the checkout-inside-state checks: these stop the
+  workload forging approvals or hiding its session through a writable credential mount. It
+  stops refusing a source that is in or aliases the checkout, and drops the checkout-alias scan
+  with its incomplete-scan refusal, since the workload already has the checkout read-write.
+- **Slice-68 accepted risks.** With a source in or aliasing the checkout, the workload can read
+  the token (it receives it anyway), overwrite the source so a later run or host tool reads
+  content it chose, leave it in the checkout, or commit it; push protection is on, and a leaked
+  token is revoked and reissued. Overlay, FUSE and similar filesystems still only warn
+  (decision 0041).
+- **Workspace copy mode threat model, approved 2026-12-01 (slice-70).** Copy mode is the
+  default for agent runs; the live mount stays for interactive use. The host writes a git
+  bundle of the starting commit into the run's own volume, the run returns new commits as a
+  bundle, and the host imports them only into a per-run review ref with a size cap, running no
+  hooks; GitHub stays on the host. With no host checkout mount, a workload cannot plant hooks or
+  config in the host `.git`, write through hard links, reach checkout sockets or swap the
+  checkout, so those scans are not needed for a copy. Go caches: GOMODCACHE from the host is
+  mounted read-only, and each project gets its own GOCACHE volume instead of the host's.
+  Runs on untrusted or free model providers get no cache mounts.
+- **Workspace copy mode accepted risks.** Returned commits can be hostile; the person reviews
+  them before anything lands. A workload can poison its own project's GOCACHE volume, reaching
+  that project's later runs but not the person's host builds. Uncommitted host edits go into the
+  copy only when the person asks for that on a run.
+- **Per-run GitHub tokens from the person's GitHub App, approved for later (2026-12-02).**
+  itos-container would mint a one-hour token for the run's repository only, with no Workflows
+  permission for untrusted or free providers, and put it into the run for whatever pushes. It
+  waits until before the first run on an untrusted provider; until then, runs on trusted
+  providers keep the existing token, and slice-65 and copy mode go ahead as approved.
+  `p2-per-run-github-app-tokens`.
 - Codex uses the ChatGPT subscription, not an API key. 2026-11-20.
 - GitHub credentials stay on the host, and the host pushes and lands. A worker holds no GitHub
   token and no SSH key: an empty `gh` configuration and no SSH agent. If an agent must reach
