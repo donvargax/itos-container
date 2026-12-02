@@ -3113,3 +3113,5 @@ items:
       skip the top-level .git/objects, revisit whether the rule should stay at all. Under workspace
       copy mode (slice-70) agent runs share no host inode, so the rule matters only for the live
       mount used interactively. Parked until the person picks it up.
+    deferred: >
+      The person, 2026-12-01: later, at the person's own time.
