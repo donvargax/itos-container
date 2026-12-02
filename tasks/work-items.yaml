@@ -5,7 +5,7 @@ queue:
   - slice-65
   - slice-70
   - bug-17
-  - p1-overlap-07-no-create-flake
+  - T-108
   - p2-overlap-06-nondeterministic
   - p2-pin-ledger-check-shell
   - p2-ci-proof-verdict-despite-red-engine
@@ -2992,25 +2992,13 @@ items:
     status: done
     depends_on: []
     kind: task
-  - id: p1-overlap-07-no-create-flake
+  - id: T-108
     title: "ID-OVERLAP-07 flakes: neither concurrent nested run reaches create"
     phase: 1
     owner: null
     status: todo
     depends_on: []
-    kind: idea
-    why: >
-      Main run 46754434271, first attempt, at a942118: that commit changed only
-      docs/decisions/STANDING.md, and the same code passed at 0c1ec68 in run 46754276332. The other
-      engine shard failed one row, ID-OVERLAP-07 (Concurrent native nested launches leave exactly
-      one running worker, checkout-overlap.feature:226), at its first Then (line 229) after 2.49 s:
-      concurrent nested runs must admit exactly one create; got 0 and 0. Rerunning the failed jobs
-      passed. Got 0 and 0 means neither the ancestor nor the descendant invocation reached create,
-      so the row saw no winner rather than two. Like T-49 and T-50, this is an engine row failing on
-      a commit that changed none of its code. T-50 holds the earlier engine flake history (the
-      anchor recovery and HTTP 409 cleanup failures) and is where to compare. First sighting: record
-      further runs that fail this row here before deciding whether to change the fixture, the
-      rendezvous or the product.
+    kind: task
     refs: [features/checkout-overlap.feature]
   - id: T-104
     title: A test harness in internal/engine/readiness/disk re-runs the test binary in a private user and mount namespace, with a positive control that fails instead of skipping under CI

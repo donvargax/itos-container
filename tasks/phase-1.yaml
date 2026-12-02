@@ -10244,3 +10244,20 @@
     that run them (ci and Tests (ubuntu-latest)), with a comment saying why. The runner is
     throwaway and CI code already has passwordless sudo there, so no outsider gains anything and
     the step adds no guard.
+- id: T-108
+  type: test
+  title: "ID-OVERLAP-07 flakes: neither concurrent nested run reaches create"
+  why: >
+    Main run 46754434271, first attempt, at a942118: that commit changed only
+    docs/decisions/STANDING.md, and the same code passed at 0c1ec68 in run 46754276332. The other
+    engine shard failed one row, ID-OVERLAP-07 (Concurrent native nested launches leave exactly one
+    running worker, checkout-overlap.feature:226), at its first Then (line 229) after 2.49 s:
+    concurrent nested runs must admit exactly one create; got 0 and 0. Rerunning the failed jobs
+    passed. Got 0 and 0 means neither the ancestor nor the descendant invocation reached create, so
+    the row saw no winner rather than two. Like T-49 and T-50, this is an engine row failing on a
+    commit that changed none of its code. T-50 holds the earlier engine flake history (the anchor
+    recovery and HTTP 409 cleanup failures) and is where to compare. First sighting: record further
+    runs that fail this row here before deciding whether to change the fixture, the rendezvous or
+    the product.
+  done_when:
+    - run: go test ./features -run '^TestOverlapRaceDiagnostics$'
