@@ -2992,3 +2992,21 @@ items:
     status: todo
     depends_on: [T-104]
     kind: task
+  - id: T-107
+    title: CI's hosted Ubuntu test jobs allow unprivileged user-namespace mounts for the credential namespace tier
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: task
+    why: >
+      T-104's namespace harness creates a user and mount namespace without root. On GitHub's hosted
+      ubuntu-latest runner the namespace is created but mounting inside it is refused (run
+      46781412199: credential-namespace-unavailable, mount / private: permission denied,
+      apparmor_restrict_unprivileged_userns=1), so T-104's positive control fails in CI by design
+      and T-104 to T-106 cannot land. The person approved, 2026-12-01, one step, sudo sysctl -w
+      kernel.apparmor_restrict_unprivileged_userns=0, before the tests in the hosted Ubuntu jobs
+      that run them, with a comment saying why. The runner is throwaway and CI code already has
+      passwordless sudo there, so no outsider gains anything, and the step adds no guard. Workflow
+      edits go through a normal pull request (STANDING.md).
+    refs: [.github/workflows/ci.yml]
