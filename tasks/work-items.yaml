@@ -3,6 +3,7 @@ phases:
   1: null
 queue:
   - slice-65
+  - slice-67
   - slice-70
   - bug-17
   - p2-overlap-06-nondeterministic
@@ -11,7 +12,6 @@ queue:
   - slice-66
   - slice-40
   - slice-36
-  - slice-67
   - slice-68
   - slice-28
 items:
