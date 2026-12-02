@@ -3,10 +3,12 @@ package features
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -344,11 +346,12 @@ func (f *overlapFixture) configureRace() {
 
 func (f *overlapFixture) race() {
 	a, b := f.start("ancestor", "", ""), f.start("descendant", "", "")
+	f.ancestor, f.descendant = a, b
 	f.remember(overlapAwait("both preflight inspections", 10*time.Second, func() bool { return f.rendezvous.count() == 2 || a.ended() || b.ended() }))
 	if f.rendezvous.count() != 2 {
 		f.remember(errors.New("both processes did not reach successful preflight"))
 	}
-	close(f.rendezvous.release)
+	f.rendezvous.open()
 	f.remember(overlapAwait("each contender creates or refuses", 8*time.Second, func() bool {
 		a.discover()
 		b.discover()
@@ -375,7 +378,18 @@ func (f *overlapFixture) creates(r *overlapRun) int {
 	defer a.mu.Unlock()
 	return len(a.created)
 }
+
+// A failing assertion keeps its message as the first line and adds the block
+// raceDiagnostics builds, which says which path the row took.
 func (f *overlapFixture) raceAssertion() error {
+	err := f.raceOutcome()
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%w\n%s", err, f.raceDiagnostics())
+}
+
+func (f *overlapFixture) raceOutcome() error {
 	if f.err != nil {
 		return f.err
 	}
@@ -383,6 +397,153 @@ func (f *overlapFixture) raceAssertion() error {
 		return fmt.Errorf("concurrent nested runs must admit exactly one create; got %d and %d", f.creates(f.first), f.creates(f.contender))
 	}
 	return f.refused(f.contender)
+}
+
+// The most holds the block prints one line each for.
+const raceHoldLines = 8
+
+// What a failing race assertion adds under its message: when the processes
+// started and ended, what each said and created, and every reply the rendezvous
+// held, so the next failure names its path. It holds names from fixed lists,
+// counts and durations, never output, paths, resource names or IDs. It takes the
+// rendezvous, recorder and engine mutexes briefly, reads one session directory
+// per invocation, and waits for nothing, queries nothing and retries nothing.
+func (f *overlapFixture) raceDiagnostics() string {
+	runs := [2]*overlapRun{f.ancestor, f.descendant}
+	names := [2]string{"ancestor", "descendant"}
+	// Offsets count from the start of whichever process started first.
+	var origin time.Time
+	originName := "unknown"
+	for i, r := range runs {
+		if r == nil || r.process == nil || r.process.started.IsZero() {
+			continue
+		}
+		if origin.IsZero() || r.process.started.Before(origin) {
+			origin, originName = r.process.started, names[i]
+		}
+	}
+	since := func(t time.Time) string {
+		if origin.IsZero() || t.IsZero() {
+			return "unknown"
+		}
+		return t.Sub(origin).String()
+	}
+	var holds []overlapHold
+	var released time.Time
+	if f.rendezvous != nil {
+		holds, released = f.rendezvous.snapshot()
+	}
+	release := "none"
+	if !released.IsZero() {
+		release = since(released)
+	}
+	var out strings.Builder
+	fmt.Fprintf(&out, "race origin=%s release=%s holds=%d\n", originName, release, len(holds))
+	pids := [2]int{}
+	for i, r := range runs {
+		pids[i] = -1
+		if r != nil && !f.native {
+			pids[i] = r.pid()
+		}
+		f.raceProcessLine(&out, names[i], r, since)
+	}
+	for i, h := range holds {
+		if i == raceHoldLines {
+			fmt.Fprintf(&out, "hold omitted=%d\n", len(holds)-raceHoldLines)
+			break
+		}
+		who := "unattributed"
+		for j := range runs {
+			if (f.native && h.key == j+1) || (!f.native && pids[j] > 0 && h.key == pids[j]) {
+				who = names[j]
+			}
+		}
+		after := "pending"
+		if h.outcome != "open" {
+			after = since(h.ended)
+		}
+		fmt.Fprintf(&out, "hold %s arrived=%s outcome=%s after=%s\n", who, since(h.arrived), h.outcome, after)
+	}
+	for i, r := range runs {
+		switch {
+		case r == nil:
+		case f.native:
+			f.raceRecorderLines(&out, names[i], r, origin)
+		default:
+			count := 0
+			if r.engine != nil && pids[i] > 0 {
+				for _, q := range r.engine.journal() {
+					if q.pid == pids[i] {
+						count++
+					}
+				}
+			}
+			fmt.Fprintf(&out, "%s engine requests=%d\n", names[i], count)
+		}
+	}
+	return strings.TrimRight(out.String(), "\n")
+}
+
+func (f *overlapFixture) raceProcessLine(out *strings.Builder, name string, r *overlapRun, since func(time.Time) string) {
+	exit, started, ended, rule, operation, creates, sessions := "unstarted", "unknown", "unstarted", "none", "none", 0, "unavailable"
+	if r != nil {
+		creates, sessions = f.creates(r), r.sessionCount()
+		if p := r.process; p != nil {
+			started = since(p.started)
+			rule, operation = anchorLaunchProblem(p.errout.bytes())
+			select {
+			case <-p.done:
+				// A closed channel with no finish instant is the start-failure path.
+				if !p.finished.IsZero() {
+					exit, ended = strconv.Itoa(p.exit), since(p.finished)
+				}
+			default:
+				exit, ended = "pending", "pending"
+			}
+		}
+	}
+	fmt.Fprintf(out, "%s exit=%s started=%s ended=%s rule=%s operation=%s creates=%d sessions=%s\n", name, exit, started, ended, rule, operation, creates, sessions)
+}
+
+// The recorder's totals and its bounded launch summary, never its problem text.
+func (f *overlapFixture) raceRecorderLines(out *strings.Builder, name string, r *overlapRun, origin time.Time) {
+	if r.w == nil || r.w.offline == nil || r.w.offline.api == nil {
+		return
+	}
+	a := r.w.offline.api
+	a.mu.Lock()
+	requests, problem := append([]offlineRequest{}, a.requests...), "none"
+	if a.problem != nil {
+		problem = "present"
+	}
+	a.mu.Unlock()
+	forwarded, answered := 0, 0
+	for _, q := range requests {
+		if q.Method == "POST" && q.Path == "/containers/create" {
+			if !q.Forwarded.IsZero() {
+				forwarded++
+			}
+			if !q.Answered.IsZero() {
+				answered++
+			}
+		}
+	}
+	fmt.Fprintf(out, "%s recorder requests=%d forwarded=%d answered=%d problem=%s\n", name, len(requests), forwarded, answered, problem)
+	anchorLaunchSummary(out, origin, requests)
+}
+
+// How many entries the invocation's session directory holds: 0 when it does not
+// exist, unavailable when it cannot be read. Only the count leaves it.
+func (r *overlapRun) sessionCount() string {
+	dir := filepath.Join(r.w.doctor.env["XDG_STATE_HOME"], "itos-container", "sessions", r.w.recoveryIndexKey())
+	entries, err := os.ReadDir(dir)
+	switch {
+	case err == nil:
+		return strconv.Itoa(len(entries))
+	case errors.Is(err, fs.ErrNotExist):
+		return "0"
+	}
+	return "unavailable"
 }
 
 func (f *overlapFixture) faultAttempt() {

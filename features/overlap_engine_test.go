@@ -46,9 +46,19 @@ type overlapWorker struct {
 // The replies are held independently of the journal mutex. A blocked create or
 // preflight must not serialize the very interleaving the scenario is measuring.
 type overlapRendezvous struct {
-	mu      sync.Mutex
-	arrived map[int]bool
-	release chan struct{}
+	mu         sync.Mutex
+	arrived    map[int]bool
+	holds      []overlapHold // every wait, in arrival order
+	releasedAt time.Time     // when open closed release; zero before
+	release    chan struct{}
+}
+
+// One reply the rendezvous held: the key it arrived under, when, and what ended
+// the wait. Only the key and the instants are kept, never the request.
+type overlapHold struct {
+	key            int
+	arrived, ended time.Time
+	outcome        string // open, released or cancelled
 }
 
 func newOverlapRendezvous() *overlapRendezvous {
@@ -58,11 +68,37 @@ func newOverlapRendezvous() *overlapRendezvous {
 func (b *overlapRendezvous) wait(ctx context.Context, pid int) {
 	b.mu.Lock()
 	b.arrived[pid] = true
+	b.holds = append(b.holds, overlapHold{key: pid, arrived: time.Now(), outcome: "open"})
+	index := len(b.holds) - 1
 	b.mu.Unlock()
+	outcome := "released"
 	select {
 	case <-b.release:
 	case <-ctx.Done():
+		outcome = "cancelled"
 	}
+	b.mu.Lock()
+	b.holds[index].ended, b.holds[index].outcome = time.Now(), outcome
+	b.mu.Unlock()
+}
+
+// open releases every held reply and stamps the instant. A second call does nothing.
+func (b *overlapRendezvous) open() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	select {
+	case <-b.release:
+	default:
+		close(b.release)
+		b.releasedAt = time.Now()
+	}
+}
+
+// The holds and the release instant, copied under the mutex.
+func (b *overlapRendezvous) snapshot() ([]overlapHold, time.Time) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]overlapHold{}, b.holds...), b.releasedAt
 }
 
 func (b *overlapRendezvous) count() int { b.mu.Lock(); defer b.mu.Unlock(); return len(b.arrived) }
