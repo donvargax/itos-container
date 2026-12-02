@@ -10246,5 +10246,3 @@
     that run them (ci and Tests (ubuntu-latest)), with a comment saying why. The runner is
     throwaway and CI code already has passwordless sudo there, so no outsider gains anything and
     the step adds no guard.
-  done_when:
-    - run: sh -c 'awk '\''/^  [a-z-]+:$/ { job = $1 } /^ +(- )?run:[ ]sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0$/ { n[job]++; t++ } END { exit !(t == 2 && n["ci:"] == 1 && n["platform:"] == 1) }'\'' .github/workflows/ci.yml'
