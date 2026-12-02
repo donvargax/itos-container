@@ -3101,3 +3101,15 @@ items:
       links, sockets, checkout swaps), and it accepts cache poisoning for the person's own runs. The
       spec amends the contract's checkout-only mount rule for copy-mode runs. It may be broken down.
     refs: [docs/plans/workspace-copy-mode.md]
+  - id: p2-revisit-hard-link-rule
+    title: Revisit whether the hard-link rule should stay at all
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: idea
+    why: >
+      The person, 2026-12-01, approving the queue audit: after slice-67 narrows the one-link rule to
+      skip the top-level .git/objects, revisit whether the rule should stay at all. Under workspace
+      copy mode (slice-70) agent runs share no host inode, so the rule matters only for the live
+      mount used interactively. Parked until the person picks it up.
