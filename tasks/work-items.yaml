@@ -7,6 +7,7 @@ queue:
   - bug-17
   - slice-36
   - p2-pin-ledger-check-shell
+  - p2-ci-proof-verdict-despite-red-engine
   - slice-66
   - slice-40
   - slice-67
