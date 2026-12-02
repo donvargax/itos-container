@@ -1682,31 +1682,9 @@ items:
     title: main's Go toolchain pin is go1.27.4, so every branch's govulncheck step passes again
     phase: 1
     owner: null
-    status: todo
+    status: dropped
     depends_on: []
     kind: idea
-    why: >
-      Blocks the charter's second milestone, step 1 (egress through an allowlisting proxy):
-      slice-27's pull request cannot go green, nor can slice-28 and T-51 after it, and the same
-      holds for step 2's T-48 and for slice-22 and T-50. go.mod on main pins toolchain go1.27.3, and
-      CI's `go tool govulncheck -test ./...` exits 3 there on GO-2026-6859 (net/http, fixed in
-      go1.27.4), because code already on main reaches net/http. Only slice-29 carries the one-line
-      move (commit c583023), and it is a large slice still in review. Checked on 2026-11-13: main,
-      origin/main, slice-27, slice-28, slice-30, T-48, slice-22, T-50 and T-51 all pin go1.27.3. A
-      foundation chore with a ledger task: move the toolchain line to go1.27.4 on main, checked by
-      the pin's value and by the unchanged govulncheck step passing in CI. The gate is not weakened.
-      The identical line merges cleanly with slice-29's. The scan passes locally under the
-      distribution Go even when CI fails, so each worker would otherwise spend a CI cycle finding
-      the same failure. If slice-29 merges first, close this as done by it.
-
-      Checked 2026-11-14 (UTC): T-51 now carries the go1.27.4 toolchain line too (d0fa77a, local and
-      origin), as slice-29 does (c583023). So the item's closing clause widens: whichever of T-51 or
-      slice-29 merges first settles it, and it closes as done by that merge. Its why is stale where
-      it lists T-51 among the go1.27.3 branches. Still pinning go1.27.3, local and origin alike:
-      main, slice-22, slice-27, slice-28, slice-30, T-48 and T-50. Each of those fails govulncheck
-      on GO-2026-6859 in CI until main has the line, so after the merge they need main merged in;
-      until then the one-line move on main first is still the cheaper route, and the identical line
-      merges cleanly with both carriers.
   - id: p2-engine-row-leftover-audit
     title: Each engine row ends with an audit that nothing carrying its own labels is left on the runner, so a leak fails the row that made it
     phase: 1
