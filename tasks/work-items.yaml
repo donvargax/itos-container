@@ -2639,6 +2639,10 @@ items:
       starts, read server/providers/libkrun/ and server/providers/DESIGN.md first, and decide
       whether a microVM adapter goes behind this project's engine port. Not now: no item in the
       queue changes.
+    deferred: >
+      MicroVMs come later, on several cloud providers (STANDING.md, the person, 2026-11-20), and
+      this idea itself says to read the reference when that work starts. Resume it when the person
+      opens the microVM line.
   - id: p2-credentials-manager-integration
     title: Read credential sources from a credentials manager instead of one-secret files
     phase: 1
