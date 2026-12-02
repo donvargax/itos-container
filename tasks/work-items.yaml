@@ -2989,7 +2989,7 @@ items:
     title: Overlong mount roots and readlink path-length bounds through credential inspection in the namespace tier
     phase: 1
     owner: null
-    status: todo
+    status: dropped
     depends_on: [T-104]
     kind: task
   - id: T-107
