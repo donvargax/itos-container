@@ -196,7 +196,9 @@ Feature: Refuse checkout files that share writable host inodes
   # LinkCounts keys are checkout-relative paths. Shared contract cases run
   # against both. Adapter tests with real os.Link cover each boundary: exempt at
   # .git/objects/<file> and deeper; refused at .git/<file>, .git/objects.old,
-  # a root-level objects/, src/.git/objects and .git/modules/x/objects. No new
+  # a root-level objects/, an "objects" directory at depth 2 under a parent
+  # other than .git (vendor/objects), src/.git/objects and
+  # .git/modules/x/objects. No new
   # dependency, Git subprocess, setting or production test switch.
   #
   # Steps reused unchanged (features/hardlink_steps_test.go,
@@ -271,12 +273,19 @@ Feature: Refuse checkout files that share writable host inodes
   #   "../../outside\n", mode 0600, DOCTOR-06's bytes.
   # - "doctor inspects the hard-link checkout, the fixture removes the
   #   "<entry>" it added below the shared object store, and doctor inspects
-  #   again": as hardlinkTwoDoctors, but between the two inspections restore
-  #   0700 on the closed directory when there is one, then remove exactly the
-  #   added entry (slice-67-closed or slice-67-budget with everything below it,
-  #   or the alternates file) and clear the closed directory. Results,
-  #   connections and journals go in the same fields, so the existing "first",
-  #   "second" and "only the second" steps read them.
+  #   again": two inspections, each "doctor --json" started through
+  #   runPreflightProcess (startRun and finishRun), as hardlinkInvoke starts
+  #   doctor for HARDLINK-02. Never call runDoctor here: its first call walks
+  #   the whole fixture with doctorTree, which fails with EACCES on the 0000
+  #   directory before the product runs. startRun reads only the approval
+  #   directory. Around each call take the engine listener's connection count
+  #   and journal length before and after, as hardlinkTwoDoctors does. Between
+  #   the two inspections restore 0700 on the closed directory when there is
+  #   one, then remove exactly the added entry (slice-67-closed or
+  #   slice-67-budget with everything below it, or the alternates file) and
+  #   clear the closed directory. Results, connections and journals go in the
+  #   same fields (h.results, h.connections, h.journals), so the existing
+  #   "first", "second" and "only the second" steps read them.
   #
   # Retiring the superseded rows. Live scenarios change only in a feat or fix
   # commit (itos.yaml, scenario-moves), so this spec leaves them as they are.
@@ -291,8 +300,14 @@ Feature: Refuse checkout files that share writable host inodes
   #   local rows run, and a native write through a shared object would only
   #   demonstrate accepted risk (a);
   # - amends the decision comment above HARDLINK-01 ("recursively including
-  #   .git") and arc42's ordinary-doctor paragraph (Runtime view) to name this
-  #   exemption, citing decision 0013's slice-67 section.
+  #   .git"), arc42's checkout-port paragraph in the Building-block view ("one
+  #   filesystem link per regular file, including Git") and its ordinary-doctor
+  #   paragraph (Runtime view) to name this exemption, citing decision 0013's
+  #   slice-67 section;
+  # - changes features/smoke.yaml's HARDLINK-03 reason, which says shared Git
+  #   storage refuses inspection, to describe the moved row: a shared
+  #   src/file.txt refuses and an independent copy restores readiness with the
+  #   original approval.
   # No other live scenario, step or assertion changes.
   #
   # Red-first handoff. The implementer may commit freely in its own workspace;
@@ -436,6 +451,7 @@ Feature: Refuse checkout files that share writable host inodes
       | .git/modules/sub/objects/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa | 0444 |
       | src/.git/objects/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa        | 0444 |
       | objects/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa                 | 0444 |
+      | vendor/objects/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa          | 0444 |
       | .git/objects.old/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa        | 0444 |
       | node_modules/.pnpm/left-pad@1.3.0/node_modules/left-pad/index.js  | 0444 |
       | src/file.txt                                                      | 0600 |
