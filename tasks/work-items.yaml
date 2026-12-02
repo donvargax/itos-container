@@ -3065,3 +3065,20 @@ items:
       to T-105 and stay unchanged. Scenarios first: a source aliasing a checkout descendant is
       accepted, and the protected-state rows still refuse.
     refs: [features/credentials-policy.feature]
+  - id: slice-69
+    title: Run and doctor accept a linked worktree by also mounting its common git directory
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: [slice-65]
+    kind: slice
+    why: >
+      The person, 2026-12-01, approving the queue audit: keep slice-3's linked-worktree refusal
+      until this lands, then support linked worktrees, after slice-65. Doctor refuses a checkout
+      whose .git is a file (doctor.feature:227), and every worktree the person's tools make is one.
+      Dropping the refusal alone does not make git work, because the worktree's git directory sits
+      outside the only mount. Mount the common git directory too. The spec states what that newly
+      exposes compared with a standalone checkout, whose .git (hooks and config included) is already
+      mounted read-write: other worktrees' refs and per-worktree state. It also amends the
+      contract's 'Not included: linked worktrees' line, which is the person's call recorded here.
+    refs: [features/doctor.feature, docs/plans/container-pilot.md]
