@@ -1022,6 +1022,10 @@ items:
       1024-byte limit or the host-name canonicalisation rules. The check should therefore compare
       accept and refuse outcomes only where the schema can speak, and the dependency choice is the
       person's to review.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. Test or check strengthening with no
+      observed failure, not needed by milestone two. The leftover audit would add a check to every
+      engine row, and T-50 closed the known leak.
   - id: p2-doctor-absent-state-root-is-missing
     title: Doctor reports a missing approval, not state.unavailable, when XDG_STATE_HOME sits under an absent top-level directory
     phase: 1
@@ -1233,6 +1237,10 @@ items:
       and only sharpens the native tier's inference. The item is not in the queue (T-45, T-42,
       p1-credentials-passed-in, p1-harness-home, p1-interactive-tty). The person or coordinator
       should queue it before p1-interactive-tty or accept the gap.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. Test or check strengthening with no
+      observed failure, not needed by milestone two. The leftover audit would add a check to every
+      engine row, and T-50 closed the known leak.
   - id: p2-proxy-log-lost-tail-sink
     title: Decide whether the proxy gets a log sink that can show a lost tail of the refusal log
     phase: 1
@@ -1728,6 +1736,10 @@ items:
       for container creates, or the audit states that it cannot see a create still open and reports
       that row as unaccounted, never as clean. Add a regression for a volume create abandoned before
       the engine answers.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. Test or check strengthening with no
+      observed failure, not needed by milestone two. The leftover audit would add a check to every
+      engine row, and T-50 closed the known leak.
   - id: p2-ci-proof-verdict-despite-red-engine
     title: The ci job runs itos verify and the code proof even when an engine shard is red, and requires engine success as its last step
     phase: 1
@@ -2182,6 +2194,10 @@ items:
       The existing item covers this exact gap. The approvalProblem step should fail if an approval
       or hardlink prerequisite refusal prompts for consent, even when the diagnostic and exit code
       are correct.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: parked. Test or check strengthening with no
+      observed failure, not needed by milestone two. The leftover audit would add a check to every
+      engine row, and T-50 closed the known leak.
   - id: T-64
     title: Detect the available checkout socket backend
     phase: 1
