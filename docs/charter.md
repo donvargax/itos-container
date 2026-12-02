@@ -218,6 +218,12 @@ Credentials and sandboxes:
   them before anything lands. A workload can poison its own project's GOCACHE volume, reaching
   that project's later runs but not the person's host builds. Uncommitted host edits go into the
   copy only when the person asks for that on a run.
+- **Per-run GitHub tokens from the person's GitHub App, approved for later (2026-12-02).**
+  itos-container would mint a one-hour token for the run's repository only, with no Workflows
+  permission for untrusted or free providers, and put it into the run for whatever pushes. It
+  waits until before the first run on an untrusted provider; until then, runs on trusted
+  providers keep the existing token, and slice-65 and copy mode go ahead as approved.
+  `p2-per-run-github-app-tokens`.
 - Codex uses the ChatGPT subscription, not an API key. 2026-11-20.
 - GitHub credentials stay on the host, and the host pushes and lands. A worker holds no GitHub
   token and no SSH key: an empty `gh` configuration and no SSH agent. If an agent must reach
