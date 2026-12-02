@@ -43,9 +43,10 @@ Feature: Deliver the approved Claude token to one owned run
   # 2's field, and the live ID-CODEXHOME-02 keeps passing unchanged.
   #
   # Rule 2, run refuses github-token. Inspector gains a field `Run bool`, set by
-  # run's assembly only. With Run set and a valid policy, before the Codex gate
-  # and before any engine observation, a credentials entry of kind github-token replaces the policy
-  # result with exactly one issue {Kind: policyport.CredentialKindGated, Path:
+  # run's assembly only. With Run set and a valid policy, the refusal is placed
+  # before the Codex gate (placement only: no row proves that order) and, as the
+  # rows do prove, before any engine contact, a credentials entry of kind github-token
+  # replaces the policy result with exactly one issue {Kind: policyport.CredentialKindGated, Path:
   # ["credentials", "<written index>", "kind"], Version: 3}, the same way
   # HomeHarnessGated replaces it today. CredentialKindGated is a new
   # policyport.Failure placed after HomeHarnessGated in
@@ -137,8 +138,8 @@ Feature: Deliver the approved Claude token to one owned run
   #   `/run/itos-container/credentials/claude-token` for that run's worker; the
   #   controller sets no environment variable from it. A `github-token` request
   #   refuses with `policy.credential_kind` at `/credentials/<index>/kind`, exit
-  #   2, before source, manifest, engine or state access, because GitHub
-  #   credentials stay on the host. A grant added, removed or repointed since
+  #   2, before any engine contact, because GitHub credentials stay on the
+  #   host. A grant added, removed or repointed since
   #   approval refuses with `run.approval-changed` naming `/credentials` (and
   #   `/profile` when the first grant is added or the last removed), exit 1,
   #   before any engine contact. See [CLI](CLI.md#headless-claude-code)."
@@ -298,9 +299,8 @@ Feature: Deliver the approved Claude token to one owned run
   # pass 15. The sources of the reused Given hold the marker plus "\n\n", so the
   # expected product hash is SHA-256 of the marker with both newlines removed.
   #
-  # Landing order. The stand-in and the endpoint handler above land in the same
-  # test commit as the step definitions, before any red dispatch, so 15's second
-  # Given can finish and 15 fails at "the worker's command is exactly the
+  # Landing order. The stand-in and the endpoint handler above land in a test
+  # commit before any red dispatch, so 15's second Given can finish and 15 fails at "the worker's command is exactly the
   # documented wrapper" (run exits 2 and no worker exists), not at a Given. The
   # first red run (CI 46581636154 at 8b430f6) lacked both, so 15's second Given
   # failed on the missing build directory.
