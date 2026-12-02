@@ -2657,6 +2657,12 @@ items:
       how a run's approved grant names a secret there instead of a path, and how readiness, approval
       and the frozen grant keep binding a source without reading its contents
       (docs/decisions/0029-credential-approval.md:11).
+    deferred: >
+      Credential sources stay as files, one secret per file, and nothing waits on a manager
+      integration (decision 0035, the person, 2026-11-23). Choosing a manager and binding a grant by
+      reference is credential handling, so under the person's 2026-12-01 calls it starts only from a
+      threat model the person approved that names the outsider it stops. Resume when the person asks
+      for the integration with that threat model.
   - id: T-82
     title: Bump go.opentelemetry.io/otel to v1.47.0 for GO-2026-6974
     phase: 1
