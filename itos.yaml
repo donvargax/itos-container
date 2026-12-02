@@ -133,11 +133,11 @@ push:
     draft: true
     update: merge
     review_stall: 900
-    # Codex review requests are paused from 2026-11-30 until a separate decision after
-    # Codex's weekly reset; until then Cursor Bugbot is the only reviewer asked.
-    review_by: [cursor]
+    # Codex is the reviewer asked again from 2026-12-02, after Cursor Bugbot reached
+    # its usage limit.
+    review_by: [chatgpt-codex-connector]
     reviewers:
-      # - { login: chatgpt-codex-connector, kind: codex }
+      - { login: chatgpt-codex-connector, kind: codex }
       - { login: cursor, kind: bugbot }
     direct:
       types: [docs]
