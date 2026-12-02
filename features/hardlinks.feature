@@ -148,6 +148,198 @@ Feature: Refuse checkout files that share writable host inodes
       | .devcontainer/devcontainer.json                                      | outside | 0600 |
       | src/file.txt                                                         | inside  | 0600 |
 
+  # Slice-67 narrows the one-link rule above (decision 0013, slice-67 section).
+  # Authorities: the person's "Slice-67 threat model, approved 2026-12-01" and
+  # "Slice-67 accepted risks" in docs/charter.md (commit d92a93e), and the queue
+  # audit line in docs/decisions/STANDING.md. The outsider is the hostile
+  # workload; the person, their machine and their tools are trusted.
+  #
+  # Rule. A regular file skips the one-link check only when the scan reached it
+  # by its own descent from the pinned checkout root: a directory entry named
+  # exactly ".git" at depth 1, then a directory entry named exactly "objects" at
+  # depth 2, then any directories below. Names compare as exact bytes, case
+  # included. Never match a path string, a name at another depth, a symlink
+  # target, Git configuration or environment (GIT_DIR, GIT_OBJECT_DIRECTORY), or
+  # any other "objects" directory. So these still refuse: every other file in
+  # .git (HEAD, config, packed-refs, refs, hooks, info, modules/*/objects), a
+  # nested repository's .git/objects, an "objects" directory outside .git,
+  # ".git/objects.old", and host tools' shared stores such as pnpm's
+  # node_modules/.pnpm. Every other regular file keeps exactly one link. File
+  # mode never changes the outcome; rows vary 0444, 0600, 0644 and 0700 only to
+  # show that, and the fixture sets each mode before linking.
+  #
+  # Only the link-count decision is skipped. Inside .git/objects the scan still
+  # pins and descends every directory with its identity check, counts every
+  # entry against the 100,000-entry and depth-64 budgets and the 10-second
+  # deadline, never follows symlinks, and refuses an unreadable subtree as
+  # doctor.checkout.unavailable, exit 3. The order is unchanged: the Git-layout
+  # check runs before any link scan, so a .git symlink (doctor.checkout.path),
+  # a .git file (linked worktree or gitdir pointer), commondir,
+  # objects/info/alternates and objects/info/http-alternates
+  # (doctor.checkout.layout, exit 1) all refuse first. The exemption therefore
+  # only ever applies below a real embedded .git directory. Run's separate
+  # startup socket scan (decision 0019) is untouched. The same rule holds for
+  # initial inspection and for every Unchanged recheck: after engine inspection,
+  # after consent, and at create and start. Problem names, exit codes, subjects
+  # and the text in internal/engine/readiness/port/diagnostic.go are unchanged.
+  #
+  # Accepted for now (the person, 2026-12-01): the workload can chmod and
+  # rewrite a loose object or pack file (.pack, .idx, .rev, .bitmap, .keep,
+  # info/packs) that another clone shares; two workers on clones sharing
+  # objects are both admitted; links a worker makes inside .git/objects no
+  # longer refuse the next run. Submodule stores under .git/modules/*/objects
+  # still refuse; that is a limit, not a risk.
+  #
+  # Shape. Keep the rule in the shared readiness engine: a pure predicate over
+  # the scan's descent, in the port (no I/O, existing import allowlist), used by
+  # the disk adapter's fileScan and by the porttest Checkout fake, whose
+  # LinkCounts keys are checkout-relative paths. Shared contract cases run
+  # against both. Adapter tests with real os.Link cover each boundary: exempt at
+  # .git/objects/<file> and deeper; refused at .git/<file>, .git/objects.old,
+  # a root-level objects/, src/.git/objects and .git/modules/x/objects. No new
+  # dependency, Git subprocess, setting or production test switch.
+  #
+  # Steps reused unchanged (features/hardlink_steps_test.go,
+  # hardlink_fixture_test.go, hardlink_budget_test.go, approval_steps_test.go):
+  # "an approval checkout and isolated host state" starts the local Engine API
+  # fixture that serves doctor's and approve's engine inspection, so no other
+  # engine Given is needed; "a local owned foreground Engine API fixture" is
+  # added only where a run row exists. "The hard-link fixture invokes ... with
+  # valid arguments" is hardlinkInvoke's exact argv: doctor --json; approve
+  # --json --fingerprint <the fingerprint the approval oracle calculated
+  # independently in "an approval checkout">, without a terminal (offline
+  # version-1 settings, so the fingerprint route applies); run -- /bin/true,
+  # which the local fixtures never execute. The HARDLINK-03 and HARDLINK-07
+  # When and Then steps are reused as they are.
+  #
+  # Checkpoint. "The hard-link fixture files are checkpointed" records every
+  # entry under the disposable parent (checkout, outside names, host state),
+  # except an unreadable fixture directory, with bytes, mode, UID, GID, device,
+  # inode, link count and mtime; never atime, never through a symlink. An action
+  # that changes the fixture on purpose while the product waits at a barrier
+  # (HARDLINK-07 and 14) checkpoints again right after its edit and before
+  # releasing the product, so "the hard-link fixture trees and link
+  # relationships are unchanged" compares the whole parent with that post-edit
+  # record: any product write, repair, new entry or lost link fails it. The
+  # two-inspection actions (HARDLINK-03, 13 and 15) do not checkpoint again;
+  # their Thens check only what the intended edit cannot touch: host state
+  # ("the hard-link fixture host state is unchanged", the host subtree against
+  # the checkpoint), the outside alias now at one link, and the listed pairs.
+  #
+  # New steps:
+  # - "the hard-link fixture gives each of these checkout files a second name:"
+  #   For each row in order: if <path> (checkout-relative) is absent, write
+  #   "slice-67 synthetic <path>\n" through writeManifestFixture, which creates
+  #   missing parent directories with mode 0700; chmod it to <mode> (octal);
+  #   then os.Link it to its second name. "outside clone" means
+  #   <disposable parent>/slice-67-clone/<path>, never mounted; any other value
+  #   is a checkout-relative path. Missing parents of the second name are made
+  #   0700; an existing second name is a setup error. Record both names with
+  #   hardlinkObserve after linking, apart from the single h.path/h.alias pair
+  #   so the existing single-link steps work beside it.
+  # - "the hard-link command is admitted with the original matching approval":
+  #   doctor: doctorReady (ok true, inspection.ready true, no problems, exit 0),
+  #   approvalStatus("matching") and approvalCandidate(), as HARDLINK-03's
+  #   second inspection checks; approve: approvalSuccess (exit 0, no "y/N" on
+  #   stdout or stderr, status matching, candidate equal to the oracle's
+  #   fingerprint); run: localOfflineSuccess (exit 0, empty stdout and stderr,
+  #   the owned worker created, started and removed with its absence recorded,
+  #   only its own anchor volume, no unowned engine effect, no helper marker).
+  #   For all three, approvalRecordUnchanged: active approval bytes and
+  #   generation are unchanged.
+  # - "the hard-link observations prove every listed pair shared one inode
+  #   before invocation": each row's two names had the same device and inode
+  #   and a link count of 2 when recorded, and hardlinkIdentity still holds.
+  # - "the hard-link checkout and outside clone are unchanged": hardlinkTree of
+  #   the checkout and of <parent>/slice-67-clone equals the checkpoint's
+  #   entries under those two roots, entry for entry, in every recorded field.
+  #   Host state is left out on purpose: an admitted run adds protected
+  #   records, which the admitted step judges.
+  # - "the shared object-store names are unchanged": each listed name, both
+  #   sides, has its recorded bytes, mode, UID, GID, device, inode and mtime,
+  #   still a link count of 2, and the two names still share one inode.
+  # - "the hard-link fixture adds the "<entry>" below the shared object store",
+  #   before the checkpoint. "unreadable subtree": write
+  #   .git/objects/slice-67-closed/nested/file (one link, synthetic bytes,
+  #   0600, parents 0700), record its known entries, set it as the closed
+  #   directory, register a cleanup that restores 0700, then chmod
+  #   .git/objects/slice-67-closed to 0000, as hardlinkHidden does.
+  #   "directory chain past the depth budget": make .git/objects/slice-67-budget
+  #   (depth 3) and 62 nested "d" directories below it, each 0700 and empty, so
+  #   the deepest is at depth 65 with the root at depth 0. "objects/info/
+  #   alternates file": write .git/objects/info/alternates with
+  #   "../../outside\n", mode 0600, DOCTOR-06's bytes.
+  # - "doctor inspects the hard-link checkout, the fixture removes the
+  #   "<entry>" it added below the shared object store, and doctor inspects
+  #   again": as hardlinkTwoDoctors, but between the two inspections restore
+  #   0700 on the closed directory when there is one, then remove exactly the
+  #   added entry (slice-67-closed or slice-67-budget with everything below it,
+  #   or the alternates file) and clear the closed directory. Results,
+  #   connections and journals go in the same fields, so the existing "first",
+  #   "second" and "only the second" steps read them.
+  #
+  # Retiring the superseded rows. Live scenarios change only in a feat or fix
+  # commit (itos.yaml, scenario-moves), so this spec leaves them as they are.
+  # The feat commit that makes HARDLINK-12 to 15 live also:
+  # - deletes HARDLINK-01's three .git/objects rows (loose 0444, loose 0600,
+  #   pack 0444), which HARDLINK-12 now admits;
+  # - changes HARDLINK-03's Given path to "src/file.txt" with mode "0444",
+  #   keeping its read-only, two-inspection smoke check;
+  # - deletes HARDLINK-06's .git/objects row;
+  # - deletes HARDLINK-09's .git/objects row and keeps its src/file.txt row.
+  #   No native admit row replaces it: admission is the same readiness scan the
+  #   local rows run, and a native write through a shared object would only
+  #   demonstrate accepted risk (a);
+  # - amends the decision comment above HARDLINK-01 ("recursively including
+  #   .git") and arc42's ordinary-doctor paragraph (Runtime view) to name this
+  #   exemption, citing decision 0013's slice-67 section.
+  # No other live scenario, step or assertion changes.
+  #
+  # Red-first handoff. The implementer may commit freely in its own workspace;
+  # the host makes the landing commits. Commit the new step definitions red in a
+  # test commit while these stay @wip, run them locally with @wip lifted (all
+  # are @local-engine-fixture; none needs a real engine), then implement and
+  # show green. Before the work each fails at a behavior assertion, never in
+  # setup or at an undefined step:
+  # - 12 at "the hard-link command is admitted ...": every command refuses with
+  #   doctor.checkout.hardlink, exit 1, because of the shared objects; run
+  #   would also fail if its Unchanged rechecks lacked the exemption;
+  # - 13 at "the second hard-link inspection is ready ...": the first refusal
+  #   passes today, but the second still sees the shared objects;
+  # - 14 at "the hard-link command reports "doctor.checkout.changed"": the
+  #   first inspection refuses with doctor.checkout.hardlink before the barrier;
+  # - 15's alternates row at "the second hard-link inspection is ready ..."
+  #   (layout refuses before the scan); its unreadable and depth rows at the
+  #   first Then when readdir reaches a shared object first (hardlink, not
+  #   unavailable), otherwise at the second-inspection Then.
+  @wip @slice-67 @ID-HARDLINK-12 @linux @local-engine-fixture
+  Scenario Outline: A checkout whose Git objects are shared with another clone is admitted
+    Given an approval checkout and isolated host state
+    And a local owned foreground Engine API fixture
+    And a seeded matching approval at generation "1"
+    And the hard-link fixture gives each of these checkout files a second name:
+      | path                                                                   | second name                                            | mode |
+      | .git/objects/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa                 | outside clone                                          | 0444 |
+      | .git/objects/bb/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb                 | outside clone                                          | 0600 |
+      | .git/objects/pack/pack-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.pack   | outside clone                                          | 0444 |
+      | .git/objects/pack/pack-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.idx    | outside clone                                          | 0444 |
+      | .git/objects/pack/pack-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.rev    | outside clone                                          | 0444 |
+      | .git/objects/pack/pack-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bitmap | outside clone                                          | 0444 |
+      | .git/objects/pack/pack-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.keep   | outside clone                                          | 0600 |
+      | .git/objects/info/packs                                                | outside clone                                          | 0644 |
+      | .git/objects/cc/cccccccccccccccccccccccccccccccccccccc                 | .git/objects/dd/dddddddddddddddddddddddddddddddddddddd | 0444 |
+    And the hard-link fixture files are checkpointed
+    When the hard-link fixture invokes "<command>" with valid arguments
+    Then the hard-link command is admitted with the original matching approval
+    And the hard-link observations prove every listed pair shared one inode before invocation
+    And the hard-link checkout and outside clone are unchanged
+
+    Examples:
+      | command |
+      | doctor  |
+      | approve |
+      | run     |
+
   # This must fail closed, not silently skip the part that hides a shared inode.
   @slice-20 @ID-HARDLINK-02 @linux @local-engine-fixture
   Scenario Outline: An unreadable subtree cannot establish checkout independence
@@ -168,6 +360,33 @@ Feature: Refuse checkout files that share writable host inodes
       | approve |
       | run     |
 
+  # Slice-67 skips only the link count. Below the shared object store the scan
+  # still refuses what it cannot inspect, and the Git-layout check still runs
+  # before the scan. The second inspection, after the fixture removes only the
+  # added entry, shows that entry caused the refusal while objects stay shared.
+  @wip @slice-67 @ID-HARDLINK-15 @linux @local-engine-fixture
+  Scenario Outline: The shared object store still refuses what the scan cannot inspect and any external object storage
+    Given an approval checkout and isolated host state
+    And a seeded matching approval at generation "1"
+    And the hard-link fixture gives each of these checkout files a second name:
+      | path                                                                 | second name   | mode |
+      | .git/objects/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa               | outside clone | 0444 |
+      | .git/objects/pack/pack-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.pack | outside clone | 0444 |
+    And the hard-link fixture adds the "<entry>" below the shared object store
+    And the hard-link fixture files are checkpointed
+    When doctor inspects the hard-link checkout, the fixture removes the "<entry>" it added below the shared object store, and doctor inspects again
+    Then the first hard-link inspection reports "<rule>" with exit <code>
+    And the second hard-link inspection is ready with the original matching approval and fingerprint
+    And only the second hard-link inspection contacted the engine and used inspection requests only
+    And the shared object-store names are unchanged
+    And the hard-link fixture host state is unchanged
+
+    Examples:
+      | entry                                 | rule                        | code |
+      | unreadable subtree                    | doctor.checkout.unavailable | 3    |
+      | directory chain past the depth budget | doctor.checkout.unavailable | 3    |
+      | objects/info/alternates file          | doctor.checkout.layout      | 1    |
+
   # The retry also catches overbroad refusal of directories (which normally have
   # several links), read-only regular files, or bytes identical to outside files.
   @slice-20 @ID-HARDLINK-03 @linux @local-engine-fixture
@@ -182,6 +401,44 @@ Feature: Refuse checkout files that share writable host inodes
     And only the second hard-link inspection contacted the engine and used inspection requests only
     And the hard-link copy has identical initial bytes and mode but a different inode and one link
     And the hard-link outside file and approval are unchanged apart from the fixture's removed alias
+
+  # Shared objects hide no other multiply linked file, and the refusal comes
+  # from that file: once it is an independent copy, the same checkout, objects
+  # still shared, is ready. Rows cover the rest of .git, look-alike and nested
+  # object stores, a submodule store (still refused, a stated limit), a host
+  # tool's shared store and an ordinary source file.
+  @wip @slice-67 @ID-HARDLINK-13 @linux @local-engine-fixture
+  Scenario Outline: Every file outside the checkout's own .git/objects keeps the one-link rule
+    Given an approval checkout and isolated host state
+    And a seeded matching approval at generation "1"
+    And the hard-link fixture gives each of these checkout files a second name:
+      | path                                                                 | second name   | mode |
+      | .git/objects/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa               | outside clone | 0444 |
+      | .git/objects/pack/pack-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.pack | outside clone | 0444 |
+    And the hard-link fixture links "<path>" to an "outside" name with mode "<mode>"
+    And the hard-link fixture files are checkpointed
+    When doctor inspects the hard-link checkout, the fixture replaces its linked entry with an independent copy, and doctor inspects again
+    Then the first hard-link inspection reports "doctor.checkout.hardlink" with exit 1
+    And the second hard-link inspection is ready with the original matching approval and fingerprint
+    And only the second hard-link inspection contacted the engine and used inspection requests only
+    And the hard-link copy has identical initial bytes and mode but a different inode and one link
+    And the hard-link outside file and approval are unchanged apart from the fixture's removed alias
+    And the shared object-store names are unchanged
+
+    Examples:
+      | path                                                              | mode |
+      | .git/HEAD                                                         | 0600 |
+      | .git/config                                                       | 0600 |
+      | .git/packed-refs                                                  | 0600 |
+      | .git/refs/heads/main                                              | 0600 |
+      | .git/hooks/pre-commit                                             | 0700 |
+      | .git/info/exclude                                                 | 0600 |
+      | .git/modules/sub/objects/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa | 0444 |
+      | src/.git/objects/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa        | 0444 |
+      | objects/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa                 | 0444 |
+      | .git/objects.old/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa        | 0444 |
+      | node_modules/.pnpm/left-pad@1.3.0/node_modules/left-pad/index.js  | 0444 |
+      | src/file.txt                                                      | 0600 |
 
   @slice-20 @ID-HARDLINK-04 @linux @local-engine-fixture
   Scenario Outline: Exact consent and a prior approval cannot authorize a shared checkout inode
@@ -262,6 +519,31 @@ Feature: Refuse checkout files that share writable host inodes
       | doctor  | replace with linked inode |
       | run     | add alias                 |
       | run     | replace with linked inode |
+
+  # Shared objects must not cut a recheck short: an outside alias added to
+  # .git/config while the command waits on its image response is still caught.
+  @wip @slice-67 @ID-HARDLINK-14 @linux @local-engine-fixture
+  Scenario Outline: Rechecks still refuse a link added outside .git/objects when the objects are shared
+    Given an approval checkout and isolated host state
+    And a local owned foreground Engine API fixture
+    And a seeded matching approval at generation "1"
+    And the hard-link fixture gives each of these checkout files a second name:
+      | path                                                                 | second name   | mode |
+      | .git/objects/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa               | outside clone | 0444 |
+      | .git/objects/pack/pack-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.pack | outside clone | 0444 |
+    And an independent hard-link fixture file at ".git/config" with mode "0600"
+    And the hard-link fixture files are checkpointed
+    When "<command>" runs and the hard-link fixture performs "add alias" before releasing its image response
+    Then the hard-link command reports "doctor.checkout.changed" with exit 1
+    And the hard-link action reached the image barrier before installing the shared inode
+    And no engine mutation or image acquisition was attempted
+    And the hard-link fixture trees and link relationships are unchanged
+    And the shared object-store names are unchanged
+
+    Examples:
+      | command |
+      | doctor  |
+      | run     |
 
   # Pause the successful local foreground API's attach response after it has
   # observed durable ownership of the full worker ID, before returning the 101
