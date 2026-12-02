@@ -545,6 +545,12 @@ items:
       protection for persistent records after workers exit. Require black-box red/green evidence,
       with actual mount-isolation evidence only in CI. Broken down from
       p2-control-state-outside-every-mount.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: control state reachable through a mount is not
+      needed now. The way in needs a layout the person chooses (a state root inside a checkout, or
+      several state roots). slice-16 refuses nesting within one state root, and T-105 tests the
+      credential-source path to protected state. Resume if the person runs several state roots or
+      checkouts above their state directory.
   - id: slice-23
     title: Status and stop refuse worker-exposed recovery records
     phase: 1
@@ -559,6 +565,12 @@ items:
       without authorizing removal from exposed records. Preserve read-only status, ownership-checked
       stop and persistent state protection. Keep each command in its own slice and reusable recovery
       logic in engine packages. Broken down from p2-control-state-outside-every-mount.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: control state reachable through a mount is not
+      needed now. The way in needs a layout the person chooses (a state root inside a checkout, or
+      several state roots). slice-16 refuses nesting within one state root, and T-105 tests the
+      credential-source path to protected state. Resume if the person runs several state roots or
+      checkouts above their state directory.
   - id: T-30
     title: TestPublicRecoveryBudgetRegressions/changed_record passes reliably on Linux CI
     phase: 1
@@ -1063,6 +1075,12 @@ items:
       lost (compare p2-control-state-upgrade-contract). Depends on slice-21, and should be sequenced
       with slice-22 because both change run admission. Real mount-isolation evidence runs only in
       CI.
+    deferred: >
+      The person's queue audit, approved 2026-12-01: control state reachable through a mount is not
+      needed now. The way in needs a layout the person chooses (a state root inside a checkout, or
+      several state roots). slice-16 refuses nesting within one state root, and T-105 tests the
+      credential-source path to protected state. Resume if the person runs several state roots or
+      checkouts above their state directory.
   - id: p2-grace-origin-fake-clock-row
     title: A fake-clock lifecycle row pins the SIGKILL grace origin when work precedes the first signal
     phase: 1
