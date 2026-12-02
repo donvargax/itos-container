@@ -2639,6 +2639,10 @@ items:
       starts, read server/providers/libkrun/ and server/providers/DESIGN.md first, and decide
       whether a microVM adapter goes behind this project's engine port. Not now: no item in the
       queue changes.
+    deferred: >
+      MicroVMs come later, on several cloud providers (STANDING.md, the person, 2026-11-20), and
+      this idea itself says to read the reference when that work starts. Resume it when the person
+      opens the microVM line.
   - id: p2-credentials-manager-integration
     title: Read credential sources from a credentials manager instead of one-secret files
     phase: 1
@@ -2653,6 +2657,12 @@ items:
       how a run's approved grant names a secret there instead of a path, and how readiness, approval
       and the frozen grant keep binding a source without reading its contents
       (docs/decisions/0029-credential-approval.md:11).
+    deferred: >
+      Credential sources stay as files, one secret per file, and nothing waits on a manager
+      integration (decision 0035, the person, 2026-11-23). Choosing a manager and binding a grant by
+      reference is credential handling, so under the person's 2026-12-01 calls it starts only from a
+      threat model the person approved that names the outsider it stops. Resume when the person asks
+      for the integration with that threat model.
   - id: T-82
     title: Bump go.opentelemetry.io/otel to v1.47.0 for GO-2026-6974
     phase: 1
@@ -2854,7 +2864,7 @@ items:
     title: CREDRUN-11 and -12 join credentials-run.feature @wip with native recorder and controller-kill step definitions, red in CI
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: [T-95, T-84]
     kind: task
   - id: T-97
