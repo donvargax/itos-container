@@ -68,6 +68,9 @@ func TestCredentialRunRefusalsWithoutEngine(t *testing.T) {
 				"ITOS_ROOT=" + dir, "HOME=" + filepath.Join(dir, "home"),
 				"DOCKER_HOST=unix://" + filepath.Join(dir, "absent.sock"),
 			}
+			// A coverage-built product warns on stderr without a directory.
+			isolateProductCoverage(t)
+			cmd.Env = w.coverageEnv(cmd.Env)
 			var out, diagnostics bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &out, &diagnostics
 			var exitError *exec.ExitError
