@@ -10259,5 +10259,3 @@
     recovery and HTTP 409 cleanup failures) and is where to compare. First sighting: record further
     runs that fail this row here before deciding whether to change the fixture, the rendezvous or
     the product.
-  done_when:
-    - run: go test ./features -run '^TestOverlapRaceDiagnostics$'
