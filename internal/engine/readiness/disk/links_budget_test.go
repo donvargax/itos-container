@@ -63,7 +63,7 @@ func TestCheckoutScanCountsAllEntriesAcrossDirectoriesAndBatches(t *testing.T) {
 			}
 			return f.ReadDir(n)
 		}
-		if got := s.inspectFiles(root, 0, (*os.Root).Open); got != tc.want {
+		if got := s.inspectFiles(root, 0, 0, (*os.Root).Open); got != tc.want {
 			t.Fatalf("%d entries: got %v, want %v", tc.entries, got, tc.want)
 		}
 		if reads < 4 || (tc.want == port.None && s.remaining != tc.entries-396) {
@@ -110,7 +110,7 @@ func TestCheckoutScanDeadline(t *testing.T) {
 		if offset < 0 {
 			want = port.None
 		}
-		if got := s.inspectFiles(root, 0, (*os.Root).Open); got != want {
+		if got := s.inspectFiles(root, 0, 0, (*os.Root).Open); got != want {
 			t.Fatalf("deadline offset %s: got %v, want %v", offset, got, want)
 		}
 	}
@@ -146,13 +146,13 @@ func TestCheckoutScanTimeSpentInFilesystemCalls(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				got = s.inspectDirectory(root, ".", before, 1, func(r *os.Root, name string) (*os.Root, error) {
+				got = s.inspectDirectory(root, ".", before, 1, 0, func(r *os.Root, name string) (*os.Root, error) {
 					child, err := r.OpenRoot(name)
 					now = s.deadline
 					return child, err
 				})
 			} else {
-				got = s.inspectFiles(root, 0, open)
+				got = s.inspectFiles(root, 0, 0, open)
 			}
 			if got != port.CheckoutUnavailable {
 				t.Fatal("expired scan admitted", got)
@@ -178,7 +178,7 @@ func TestCheckoutScanSharesDeadlineWithChildren(t *testing.T) {
 		}
 		return entries, err
 	}
-	if got := s.inspectFiles(root, 0, (*os.Root).Open); got != port.CheckoutUnavailable {
+	if got := s.inspectFiles(root, 0, 0, (*os.Root).Open); got != port.CheckoutUnavailable {
 		t.Fatal("child reset the deadline", got)
 	}
 }

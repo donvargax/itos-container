@@ -39,12 +39,12 @@ func (s *fileScan) expired() bool { return !s.now().Before(s.deadline) }
 // replaced intermediate pathname from redirecting traversal. Symlinks are not
 // followed; existing root, Git and selected-file symlink rules still apply.
 func independentFiles(root *os.Root) port.Failure {
-	return newFileScan().inspectFiles(root, 0, (*os.Root).Open)
+	return newFileScan().inspectFiles(root, 0, 0, (*os.Root).Open)
 }
 
 // Keep handle acquisition separate so adapter tests can exercise disappearing
 // entries and failed handles deterministically, as the checkout pin tests do.
-func (s *fileScan) inspectFiles(root *os.Root, depth int, open func(*os.Root, string) (*os.File, error)) port.Failure {
+func (s *fileScan) inspectFiles(root *os.Root, depth int, scope port.LinkScope, open func(*os.Root, string) (*os.File, error)) port.Failure {
 	if s.expired() {
 		return port.CheckoutUnavailable
 	}
@@ -71,11 +71,13 @@ func (s *fileScan) inspectFiles(root *os.Root, depth int, open func(*os.Root, st
 				return port.CheckoutUnavailable
 			}
 			if info.Mode().IsRegular() {
-				if failure := independentFile(info); failure != port.None {
-					return failure
+				if !scope.LinkCountExempt() {
+					if failure := independentFile(info); failure != port.None {
+						return failure
+					}
 				}
 			} else if info.IsDir() {
-				if failure := s.inspectDirectory(root, entry.Name(), info, depth+1, (*os.Root).OpenRoot); failure != port.None {
+				if failure := s.inspectDirectory(root, entry.Name(), info, depth+1, scope.Descend(entry.Name()), (*os.Root).OpenRoot); failure != port.None {
 					return failure
 				}
 			}
@@ -89,7 +91,7 @@ func (s *fileScan) inspectFiles(root *os.Root, depth int, open func(*os.Root, st
 	}
 }
 
-func (s *fileScan) inspectDirectory(parent *os.Root, name string, before fs.FileInfo, depth int, open func(*os.Root, string) (*os.Root, error)) port.Failure {
+func (s *fileScan) inspectDirectory(parent *os.Root, name string, before fs.FileInfo, depth int, scope port.LinkScope, open func(*os.Root, string) (*os.Root, error)) port.Failure {
 	if depth > checkoutDepth || s.expired() {
 		return port.CheckoutUnavailable
 	}
@@ -102,7 +104,7 @@ func (s *fileScan) inspectDirectory(parent *os.Root, name string, before fs.File
 	if err != nil || !os.SameFile(before, after) {
 		return port.CheckoutChanged
 	}
-	return s.inspectFiles(child, depth, (*os.Root).Open)
+	return s.inspectFiles(child, depth, scope, (*os.Root).Open)
 }
 
 // Like checkout identity, native link metadata is observed without OS logic
