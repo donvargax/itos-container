@@ -3171,3 +3171,17 @@ items:
     status: done
     depends_on: []
     kind: task
+  - id: T-112
+    title: The real-harness e2e job takes the Claude Code image digest from Docker, not a hand-hashed docker-v2 manifest
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: task
+    why: >
+      The first dispatched run of the real-harness e2e job failed before reaching Claude: after
+      pushing the image to the throwaway registry, its manifest fetch with the docker-v2 Accept
+      header returned 404. The runner's Docker stores images in containerd and pushes an OCI index,
+      so no docker-v2 manifest exists to hash. The owner's local smoke took the digest Docker
+      reports after push and pull, and the job now does the same from docker image inspect
+      RepoDigests, so the image reference is the one the registry actually holds.
