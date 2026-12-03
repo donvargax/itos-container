@@ -3471,3 +3471,23 @@ items:
       reading code. Only the proxy logs its refusals today. The log holds no credential values and
       no workload output. See docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [docs/charter.md, docs/CONFIG.md]
+  - id: slice-91
+    title: A devcontainer.json key the product does not apply is reported, not refused
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02, Dev Container step zero (lower priority than
+      other features, by the owner). Report instead of refusing: editor-only and unknown keys
+      (manifest.unsupported, ID-MANIFEST-07 and -19), remoteUser and containerUser
+      (manifest.identity; the worker always runs as the owner's user), workspaceFolder
+      (manifest.workspace), reserved containerEnv names (manifest.reserved; the controller's values
+      win), the image's devcontainer.metadata label (manifest.metadata), and in-container hooks
+      (reported as not run). Host-side keys (initializeCommand, mounts, workspaceMount, runArgs,
+      privileged, capAdd, securityOpt) are shown in the approve review as requested, not applied. A
+      reported key is not in the fingerprint and never has an effect; one list of known keys keeps a
+      host-effect key from being reported as plain ignored. Compose keys keep refusing. See
+      docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [features/manifest.feature, docs/CONFIG.md, docs/charter.md]
