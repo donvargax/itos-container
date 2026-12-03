@@ -3248,3 +3248,17 @@ items:
       ID and refuses another (internal/engine/session/docker/run.go:63-72). See docs/charter.md
       "Refusal review, accepted 2026-12-02".
     refs: [features/doctor.feature, docs/charter.md]
+  - id: slice-76
+    title: A checkout past the hard-link scan's entry, depth or time cap gets a warning, not a refusal
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02: drop the doctor.checkout.unavailable refusal
+      at the scan cap (ID-HARDLINK-10 and -11; internal/engine/readiness/disk/links.go:65-66, :93;
+      limits in internal/engine/readiness/port/credentials.go:12-15). A checkout with node_modules
+      can pass 100,000 entries, and caps are soft by the owner's rule. Keep scanning, and print a
+      warning that names the cap passed. See docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [features/hardlinks.feature, docs/charter.md]
