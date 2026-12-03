@@ -100,3 +100,21 @@ func TestCredentialKindGatedNamesTheGitHubRefusal(t *testing.T) {
 		t.Fatalf("gated credential diagnostic = %#v; want %#v", got, want)
 	}
 }
+
+func TestHomeHarnessFixFollowsTheField(t *testing.T) {
+	const harnesses = "use home.harnesses [opencode], or omit harnesses"
+	for _, tc := range []struct {
+		path []string
+		fix  string
+	}{
+		{[]string{"home", "harness"}, "use home.harness codex, or omit harness"},
+		{[]string{"home", "harnesses"}, harnesses},
+		{[]string{"home", "harness", "0"}, harnesses},
+		{[]string{"home", "harnesses", "0"}, harnesses},
+		{[]string{"home"}, harnesses},
+	} {
+		if got := port.Diagnostic(port.Issue{Kind: port.HomeHarness, Path: tc.path}); got.Fix != tc.fix {
+			t.Errorf("fix for %v = %q; want %q", tc.path, got.Fix, tc.fix)
+		}
+	}
+}
