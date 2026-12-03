@@ -24,6 +24,7 @@ type engineReport struct {
 	APIVersion   string `json:"api_version"`
 	OS           string `json:"os"`
 	Architecture string `json:"architecture"`
+	Product      string `json:"product"`
 }
 type imageReport struct {
 	Reference    string `json:"reference"`
@@ -60,7 +61,7 @@ func present(u *cli.UI, result port.Result, withJSON bool, approvalReport *appro
 		inspection.Checkout = &checkoutReport{c.Root, c.Device, c.Inode, c.GitDevice, c.GitInode}
 	}
 	if e := result.Engine; e != nil {
-		inspection.Engine = &engineReport{e.Endpoint, e.ID, e.APIVersion, e.OS, e.Architecture}
+		inspection.Engine = &engineReport{e.Endpoint, e.ID, e.APIVersion, e.OS, e.Architecture, e.Product}
 	}
 	if i := result.Image; i != nil {
 		inspection.Image = &imageReport{i.Reference, i.ID, i.OS, i.Architecture}
@@ -153,7 +154,7 @@ func present(u *cli.UI, result port.Result, withJSON bool, approvalReport *appro
 			_, _ = fmt.Fprintf(u.Stdout, "checkout: %s\n", printable(c.Root))
 		}
 		if e := inspection.Engine; e != nil {
-			_, _ = fmt.Fprintf(u.Stdout, "engine: %s (%s)\n", printable(e.Endpoint), printable(e.ID))
+			_, _ = fmt.Fprintf(u.Stdout, "engine: %s (%s; product: %s)\n", printable(e.Endpoint), printable(e.ID), printable(e.Product))
 		}
 		if i := inspection.Image; i != nil {
 			_, _ = fmt.Fprintf(u.Stdout, "image: %s (%s)\n", printable(i.Reference), printable(i.ID))

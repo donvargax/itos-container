@@ -159,8 +159,6 @@ func TestEngineAndImageFailures(t *testing.T) {
 		{"api", port.EngineAPI, func(e *porttest.Engine, _ *porttest.Checkout) { e.Session.VersionData.Minimum = "1.57" }},
 		{"info", port.EngineTimeout, func(e *porttest.Engine, _ *porttest.Checkout) { e.Session.InfoFailure = port.EngineTimeout }},
 		{"identity", port.EngineIdentityMissing, func(e *porttest.Engine, _ *porttest.Checkout) { e.Session.InfoData.ID = " " }},
-		{"product", port.EngineUnsupported, func(e *porttest.Engine, _ *porttest.Checkout) { e.Session.VersionData.Product = "Podman" }},
-		{"desktop", port.EngineUnsupported, func(e *porttest.Engine, _ *porttest.Checkout) { e.Session.InfoData.OperatingSystem = "Docker Desktop" }},
 		{"platform", port.EnginePlatform, func(e *porttest.Engine, _ *porttest.Checkout) { e.Session.VersionData.OS = "windows" }},
 		{"image", port.ImageMissing, func(e *porttest.Engine, _ *porttest.Checkout) { e.Session.Images = nil }},
 		{"socket", port.EngineChanged, func(e *porttest.Engine, _ *porttest.Checkout) { e.Session.Changed = true }},
@@ -288,9 +286,42 @@ func TestRecoveryEngineValidationRequiresCompatibleAPI(t *testing.T) {
 		}
 	}
 	foreign := healthy.InfoData
-	foreign.OperatingSystem = "Docker Desktop"
-	if failure := ValidateEngine(healthy.VersionData, foreign); failure != port.EngineUnsupported {
-		t.Fatal("compatible API bypassed native engine validation", failure)
+	foreign.OS = "windows"
+	if failure := ValidateEngine(healthy.VersionData, foreign); failure != port.EnginePlatform {
+		t.Fatal("compatible API bypassed engine platform validation", failure)
+	}
+}
+
+func TestEngineProductsAreReportedWithoutRefusingReadinessOrRecovery(t *testing.T) {
+	for _, tc := range []struct{ product, operatingSystem, want string }{
+		{"Docker Engine - Community", "Linux", "Docker Engine - Community"},
+		{"Docker Engine - Enterprise", "Linux", "Docker Engine - Enterprise"},
+		{"unknown engine", "Linux", "unknown engine"},
+		{"  Custom Engine \t", "Linux", "Custom Engine"},
+		{"", "Debian GNU/Linux 12", "unknown"},
+		{" \t\n", "Linux", "unknown"},
+		{"DOCKER DESKTOP", "Linux", "Docker Desktop"},
+		{"RANCHER", "Linux", "Rancher Desktop"},
+		{"Podman Engine", "Linux", "Podman"},
+		{"Docker Engine - Community", "docker desktop", "Docker Desktop"},
+		{"Docker Engine - Community", "RANCHER DESKTOP", "Rancher Desktop"},
+		{"Docker Engine - Community", "PODMAN", "Podman"},
+		{"Podman Engine", "Docker Desktop", "Docker Desktop"},
+		{"Podman Engine", "Rancher Desktop", "Rancher Desktop"},
+		{"docker", "desktop", "docker"},
+	} {
+		t.Run(tc.product+"/"+tc.operatingSystem, func(t *testing.T) {
+			i, input, e, _ := fixture()
+			e.Session.VersionData.Product = tc.product
+			e.Session.InfoData.OperatingSystem = tc.operatingSystem
+			got := i.Inspect(input)
+			if !got.Ready || len(got.Issues) != 0 || got.Engine == nil || got.Engine.Product != tc.want {
+				t.Fatalf("product %q on %q: inspection = %#v, engine = %#v, want product %q", tc.product, tc.operatingSystem, got, got.Engine, tc.want)
+			}
+			if failure := ValidateEngine(e.Session.VersionData, e.Session.InfoData); failure != port.None {
+				t.Fatalf("product %q on %q refused recovery: %v", tc.product, tc.operatingSystem, failure)
+			}
+		})
 	}
 }
 

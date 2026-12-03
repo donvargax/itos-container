@@ -237,7 +237,6 @@ func TestRunscRegistration(t *testing.T) {
 			"version failure":         func(e *engine) { e.pin.versionFailure = rp.EngineInspect },
 			"info failure":            func(e *engine) { e.pin.infoFailure = rp.EngineInspect },
 			"foreign system":          func(e *engine) { e.pin.version.OS = "windows" },
-			"foreign product":         func(e *engine) { e.pin.version.Product = "Docker Desktop" },
 			"changed before the read": func(e *engine) { e.pin.changed.Store(true) },
 			"unusable endpoint":       func(e *engine) { e.pin.endpoint = "tcp://%zz" },
 			"no request contexts":     func(e *engine) { e.plain = true },
@@ -261,6 +260,17 @@ func TestRunscRegistration(t *testing.T) {
 			}
 			if e.pin.closes.Load() != wantCloses {
 				t.Errorf("%s: pin closed %d times, want %d", name, e.pin.closes.Load(), wantCloses)
+			}
+		}
+	})
+	t.Run("product_names_do_not_refuse_lookup", func(t *testing.T) {
+		for _, product := range []string{"", "Docker Desktop", "Rancher Desktop", "Podman", "unknown engine"} {
+			d := serve(t, reply(withRunsc(`{"path":"runsc"}`)))
+			e := newEngine(d.endpoint)
+			e.pin.version.Product = product
+			e.pin.info.OperatingSystem = product
+			if got := observe(t.Context(), e); got != gvisor || d.requests.Load() != 1 || e.pin.closes.Load() != 1 {
+				t.Errorf("product %q: observed %+v after %d requests and %d closes", product, got, d.requests.Load(), e.pin.closes.Load())
 			}
 		}
 	})

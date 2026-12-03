@@ -512,9 +512,11 @@ func TestSocketAndDeadlineRefusals(t *testing.T) {
 	}
 	pin.InfoValue.ID = b.EngineID
 	pin.VersionValue.Product = "Podman"
-	if _, f := engine.Open(context.Background(), b); f != sp.Refused {
+	productConnection, f := engine.Open(context.Background(), b)
+	if f != "" {
 		t.Fatal(f)
 	}
+	productConnection.Close()
 	pin.VersionValue.Product = "Docker Engine - Community"
 	ctx, cancel = context.WithTimeout(context.Background(), time.Second)
 	defer cancel()

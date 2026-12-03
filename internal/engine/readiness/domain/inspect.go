@@ -180,7 +180,7 @@ func (i Inspector) inspectEngine(result *port.Result, session port.Session) {
 		fail(port.EgressEngine)
 		return
 	}
-	result.Engine = &port.EngineIdentity{Endpoint: session.Endpoint(), ID: info.ID, APIVersion: version.Negotiated, OS: info.OS, Architecture: architecture(info.Architecture)}
+	result.Engine = &port.EngineIdentity{Endpoint: session.Endpoint(), ID: info.ID, APIVersion: version.Negotiated, OS: info.OS, Architecture: architecture(info.Architecture), Product: engineProduct(version, info)}
 	request := result.Manifest.Effective
 	image, failure := session.Image(request.Image)
 	if failure == port.None && (!validImageID(image.ID) || !image.ConfigPresent) {
@@ -215,18 +215,24 @@ func engineFailure(version port.Version, info port.Info) port.Failure {
 	if strings.TrimSpace(info.ID) == "" {
 		return port.EngineIdentityMissing
 	}
-	if version.Product != "Docker Engine - Community" && version.Product != "Docker Engine - Enterprise" {
-		return port.EngineUnsupported
-	}
-	for _, name := range []string{"docker desktop", "rancher", "podman"} {
-		if strings.Contains(strings.ToLower(info.OperatingSystem), name) {
-			return port.EngineUnsupported
-		}
-	}
 	if version.OS != "linux" || info.OS != "linux" || architecture(version.Architecture) != "amd64" || architecture(info.Architecture) != "amd64" {
 		return port.EnginePlatform
 	}
 	return port.None
+}
+
+func engineProduct(version port.Version, info port.Info) string {
+	for _, known := range []struct{ match, name string }{
+		{"docker desktop", "Docker Desktop"}, {"rancher", "Rancher Desktop"}, {"podman", "Podman"},
+	} {
+		if strings.Contains(strings.ToLower(version.Product), known.match) || strings.Contains(strings.ToLower(info.OperatingSystem), known.match) {
+			return known.name
+		}
+	}
+	if product := strings.TrimSpace(version.Product); product != "" {
+		return product
+	}
+	return "unknown"
 }
 
 func architecture(value string) string {
