@@ -194,7 +194,12 @@ func TestNoDetectionAfterACheckoutHostOrEngineRefusal(t *testing.T) {
 }
 
 func TestEveryImageOutcomeStillDetects(t *testing.T) {
-	for _, kind := range []port.Failure{port.ImageMissing, port.ImageInspect, port.ImageDigest, port.ImagePlatform, port.ImageUser, port.EgressImage, port.EgressImageMissing} {
+	for kind := port.Failure(0); kind < 64; kind++ {
+		if readinessDiagnostic(port.Issue{Kind: kind, Subject: "img"}).Rule == "doctor.image.digest" {
+			t.Fatalf("failure %d still reports the retired RepoDigests refusal", kind)
+		}
+	}
+	for _, kind := range []port.Failure{port.ImageMissing, port.ImageInspect, port.ImagePlatform, port.ImageUser, port.EgressImage, port.EgressImageMissing} {
 		_, _, _, fake, _ := runSockets(t, inspected(port.Issue{Kind: kind, Subject: "img"}), sockets.Selection{Backend: sockets.Neither}, true)
 		if len(fake.Checkouts) != 1 {
 			t.Fatalf("image failure %d skipped detection", kind)

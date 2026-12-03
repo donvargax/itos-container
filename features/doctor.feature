@@ -466,9 +466,9 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | socket device/inode  |
 
   # Inspect exactly the digest-pinned reference from the effective manifest, not
-  # its tag or an image with a similar name. An image ID is a config digest, not
-  # the requested repository manifest digest. Require the requested RepoDigest
-  # AND a nonempty sha256 image ID; retain both for later approval/run binding.
+  # its tag or an image with a similar name. Require a nonempty sha256 image ID and
+  # retain it for later approval/run binding; the image's RepoDigests are not read
+  # (features/image-pin.feature).
   # No registry/distribution lookup, pull, build, load, create or tag fallback.
   # Compare repository names and sha256 digests with the already-pinned
   # github.com/distribution/reference v0.6.0 behind a readiness port. Docker's
@@ -508,22 +508,6 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
     And the problem identifies the requested image reference
     And its fix asks the host operator to prepare the exact image outside doctor
     And the Engine API journal contains only ping, version, info and the requested image inspection
-
-  @slice-3 @ID-DOCTOR-16 @local-engine-fixture
-  Scenario Outline: Reject a cached image that does not attest the requested repository digest
-    Given a doctor checkout
-    And a local Engine API fixture with image RepoDigests "<digests>"
-    When itos-container runs with "doctor --json"
-    Then its JSON output has a doctor problem "doctor.image.digest" with exit 1
-    And the problem identifies the requested image reference
-    And no engine mutation or image acquisition was attempted
-
-    Examples:
-      | digests                                              |
-      | empty                                                |
-      | same repository with a different digest               |
-      | same digest under a different repository only         |
-      | image config ID instead of the requested RepoDigest   |
 
   @slice-3 @ID-DOCTOR-17 @local-engine-fixture
   Scenario Outline: Reject cached image platforms incompatible with the offline target
@@ -655,20 +639,10 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | HTTP 500                 |
 
   # Stop after unsafe checkout/selection/engine prerequisites. Once an image is
-  # available, collect independent digest and platform refusals in that order.
+  # available, collect independent refusals in order.
   # Each problem keeps its own exit; multiple inspection problems use the highest
   # numeric exit, consistent with the inherited wrapper convention. No cascaded
   # "missing image" when the engine could not be contacted.
-  @slice-3 @ID-DOCTOR-19 @local-engine-fixture
-  Scenario: Report both independent cached image defects deterministically
-    Given a doctor checkout
-    And a local Engine API fixture with the wrong image digest and platform linux/arm64
-    When itos-container runs with "doctor --json"
-    Then its JSON output lists doctor.image.digest and doctor.image.platform in that order with exit 1 each
-    And it exits with code 1
-    And its JSON inspection is not ready
-    And its JSON output gives each problem a rule, a message and a fix
-
   # Synthetic canaries are not credentials. Never copy raw engine response bodies,
   # proxy URLs, image environment, labels, config commands or helper data into
   # diagnostics. Select only the specified identity fields for success output.

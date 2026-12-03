@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -19,6 +20,7 @@ import (
 type doctorRequest struct {
 	Method, Path, Query string
 	PID                 int
+	Status              int
 }
 type runPeerKey struct{}
 
@@ -47,6 +49,7 @@ type doctorAPI struct {
 	journal                  []doctorRequest
 	version, info, image     map[string]any
 	imageStatus              int
+	byID                     bool
 	failure                  string
 	holdInfo                 bool
 	trap                     *httptest.Server
@@ -129,13 +132,64 @@ func doctorAllowedRequest(r doctorRequest, image string, allowImage bool) bool {
 	return path == "/version" || path == "/info" || (allowImage && path == "/images/"+image+"/json")
 }
 
-func (a *doctorAPI) serveEngine(out http.ResponseWriter, r *http.Request) {
+// doctorImageIDPath is the inspection path of the image ID a reference pins at its
+// digest, or empty when the reference carries no sha256 digest.
+func doctorImageIDPath(image string) string {
+	_, digest, ok := strings.Cut(image, "@sha256:")
+	if !ok {
+		return ""
+	}
+	return "/images/sha256:" + digest + "/json"
+}
+
+// doctorAllowedAfter widens doctorAllowedRequest by one path: the plain inspection by
+// the reference's own digest, only after the same journal holds the reference's
+// inspection answered 404.
+func doctorAllowedAfter(history []doctorRequest, r doctorRequest, image string, allowImage bool) bool {
+	if doctorAllowedRequest(r, image, allowImage) {
+		return true
+	}
+	id := doctorImageIDPath(image)
+	if !allowImage || id == "" || r.Method != http.MethodGet || r.Query != "" || doctorRequestPath(r.Path) != id {
+		return false
+	}
+	return slices.ContainsFunc(history, func(earlier doctorRequest) bool {
+		return earlier.Method == http.MethodGet && earlier.Query == "" && earlier.Status == http.StatusNotFound && doctorRequestPath(earlier.Path) == "/images/"+image+"/json"
+	})
+}
+
+// doctorStatusWriter records the status into the journal before the client can see it.
+type doctorStatusWriter struct {
+	http.ResponseWriter
+	set  func(int)
+	done bool
+}
+
+func (s *doctorStatusWriter) WriteHeader(status int) {
+	if !s.done {
+		s.done = true
+		s.set(status)
+	}
+	s.ResponseWriter.WriteHeader(status)
+}
+
+func (s *doctorStatusWriter) Write(data []byte) (int, error) {
+	if !s.done {
+		s.WriteHeader(http.StatusOK)
+	}
+	return s.ResponseWriter.Write(data)
+}
+
+func (a *doctorAPI) serveEngine(response http.ResponseWriter, r *http.Request) {
 	pid, _ := r.Context().Value(runPeerKey{}).(int)
-	record := doctorRequest{r.Method, r.URL.Path, r.URL.RawQuery, pid}
+	record := doctorRequest{Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery, PID: pid}
 	a.mu.Lock()
+	history := append([]doctorRequest{}, a.journal...)
+	index := len(a.journal)
 	a.journal = append(a.journal, record)
 	offline, egress := a.offline, a.egress
 	a.mu.Unlock()
+	out := response
 	// An allowlist fixture owns its networks, proxy and both image responses.
 	if egress != nil && egress.serve(out, r) {
 		return
@@ -143,7 +197,12 @@ func (a *doctorAPI) serveEngine(out http.ResponseWriter, r *http.Request) {
 	if offline != nil && offline.serve(out, r) {
 		return
 	}
-	if !doctorAllowedRequest(record, a.expectedImage, true) {
+	out = &doctorStatusWriter{ResponseWriter: response, set: func(status int) {
+		a.mu.Lock()
+		a.journal[index].Status = status
+		a.mu.Unlock()
+	}}
+	if !doctorAllowedAfter(history, record, a.expectedImage, true) {
 		http.Error(out, "fixture forbids this request", http.StatusForbidden)
 		return
 	}
@@ -215,6 +274,9 @@ func (a *doctorAPI) serveEngine(out http.ResponseWriter, r *http.Request) {
 		case "malformed JSON":
 			_, _ = out.Write([]byte(`{"Id":` + doctorCanary))
 			return
+		}
+		if a.byID && path != "/images/"+doctorImageID+"/json" {
+			status = http.StatusNotFound
 		}
 		if status != 0 {
 			out.WriteHeader(status)

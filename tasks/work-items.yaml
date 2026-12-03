@@ -7,9 +7,9 @@ queue:
   - slice-74
   - bug-20
   - bug-21
-  - slice-75
   - slice-76
   - slice-77
+  - slice-96
   - slice-78
   - slice-79
   - slice-80
@@ -3256,16 +3256,9 @@ items:
     title: Doctor no longer needs a registry digest in the image's RepoDigests; the approval's image ID stays the pin
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: drop doctor.image.digest (ID-DOCTOR-16,
-      internal/engine/readiness/domain/image.go:37-42). A locally built image has no RepoDigests, so
-      the smoke run and the CI e2e job start a throwaway registry only to satisfy it. The pin it was
-      meant to give already exists: approval binds the image ID and run creates the worker from that
-      ID and refuses another (internal/engine/session/docker/run.go:63-72). See docs/charter.md
-      "Refusal review, accepted 2026-12-02".
     refs: [features/doctor.feature, docs/charter.md]
   - id: slice-76
     title: A checkout past the hard-link scan's entry, depth or time cap gets a warning, not a refusal
@@ -3610,3 +3603,35 @@ items:
       intent-temporary area that slice-59 and slice-60 were parked for lacking. Each rerun costs a
       saturated runner. Find the cause and fix it without weakening the scenario.
     refs: [features/harness-home.feature]
+  - id: slice-96
+    title: Fresh status and stop resolve symbolic links in the effective root once, so a run started from a linked path is found and stopped from that path
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: [slice-77]
+    kind: slice
+    why: >
+      Slice-77 lets doctor, approve and run accept a checkout under a linked /home or ~/src by
+      resolving the effective root once (refusal review, accepted by the owner 2026-12-02). Recovery
+      still locates a session by the lexically cleaned path (decision 0012), so status or stop from
+      the linked path a run was started from computes a different index and does not find it. The
+      owner settled on 2026-12-03, in answer to a hold on slice-77, that fresh status and stop
+      resolve the root once the same way: only lstat and readlink on the path's components, never
+      opening or listing the checkout, and a component that cannot be resolved kept as written, so a
+      worker that hides its checkout still cannot block recovery. The slice adds a recovery scenario
+      in which status and stop from the linked path find and clean up the session, and a decision
+      record amending 0012 and its STANDING.md line. It removes a refusal and adds no guard.
+    refs: [features/recovery.feature, docs/decisions/0012-recovery-without-checkout-access.md, docs/decisions/STANDING.md]
+  - id: T-114
+    title: The real-harness e2e job pins its locally built Claude Code image by image ID, without a throwaway registry
+    phase: 1
+    owner: donvargax
+    status: doing
+    depends_on: []
+    kind: task
+    why: >
+      Slice-75 lets a locally built image be pinned by writing its image ID after its name in
+      devcontainer.json. The e2e job ran a throwaway registry only to give its image a registry
+      digest, so it now builds the image and pins it by image ID, and a run exercises slice-75's
+      image-ID lookup on the runner's real Docker.
+    refs: [.github/workflows/e2e-claude.yml, features/image-pin.feature]
