@@ -151,7 +151,7 @@ func (s *session) Version() (port.Version, port.Failure) {
 	if err != nil {
 		return port.Version{}, s.failure(err, port.EngineInspect)
 	}
-	return port.Version{Release: v.Version, Product: v.Platform.Name, OS: v.Os, Architecture: v.Arch, Minimum: v.MinAPIVersion, Maximum: v.APIVersion, Negotiated: s.api.ClientVersion(), SDKMinimum: client.MinAPIVersion, SDKMaximum: client.MaxAPIVersion}, port.None
+	return port.Version{Product: v.Platform.Name, OS: v.Os, Architecture: v.Arch, Minimum: v.MinAPIVersion, Maximum: v.APIVersion, Negotiated: s.api.ClientVersion(), SDKMinimum: client.MinAPIVersion, SDKMaximum: client.MaxAPIVersion}, port.None
 }
 
 func (s *session) Info() (port.Info, port.Failure) {

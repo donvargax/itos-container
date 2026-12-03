@@ -20,6 +20,7 @@ func TestStoreAcquisitionRefusesUnusableEvidence(t *testing.T) {
 		want             sp.Outcome
 	}{
 		{"new", "valid", ""},
+		{"new", "docker context variables set", ""},
 		{"new", "invalid token", sp.Invalid},
 		{"new", "invalid project", sp.Invalid},
 		{"new", "invalid frozen handoff", sp.Invalid},
@@ -33,6 +34,7 @@ func TestStoreAcquisitionRefusesUnusableEvidence(t *testing.T) {
 		{"new", "record exists", sp.Refused},
 		{"new", "publish failure", sp.IntentWrite},
 		{"open", "valid", ""},
+		{"open", "docker context variables set", ""},
 		{"open", "invalid reference", sp.Invalid},
 		{"open", "unsupported host", sp.Refused},
 		{"open", "checkout pin failure", sp.Refused},
@@ -72,6 +74,8 @@ func TestStoreAcquisitionRefusesUnusableEvidence(t *testing.T) {
 				codec.Value.Frozen = durable.Frozen
 			case "invalid frozen handoff":
 				durable.Frozen.Settings = "unrecognized frozen settings"
+			case "docker context variables set":
+				store.Input.Context, store.Input.TLSVerify, store.Input.CertPath, store.Input.APIVersion = "remote", "1", "/unused", "1.24"
 			case "unsupported host":
 				store.Input.OS = "windows"
 			case "checkout pin failure":

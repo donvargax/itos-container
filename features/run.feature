@@ -717,6 +717,43 @@ Feature: Run invocation refusals
     And the engine recorder has no connections
     And the policy inspection files differ only by protected snapshot intent and public session records
 
+  # Slice-78, the refusal review the owner accepted on 2026-12-02 (docs/charter.md,
+  # "Refusal review, accepted 2026-12-02"; docs/decisions/STANDING.md:18): it drops a
+  # refusal and adds no guard, so it needs no threat model (STANDING.md:31). The rule
+  # and the two refusals it removes are written above ID-DOCTOR-35 in doctor.feature.
+  # Run goes on with DOCKER_HOST when DOCKER_CONTEXT, DOCKER_TLS_VERIFY,
+  # DOCKER_CERT_PATH or DOCKER_API_VERSION is set, prints no notice, and binds none
+  # of them: the seeded approval, made without them, still matches.
+  # Every step is ID-RUN-06's; "itos-container runs with "…" and the environment "…""
+  # (features/steps_test.go:116, withEnv) keeps the fixture's DOCKER_HOST and adds the
+  # row's variables to an environment that already drops the caller's DOCKER_*.
+  # Red first: today the readiness check refuses doctor.engine.selection before any
+  # engine call, so each row fails at its first Then (no completed owned worker, a
+  # nonzero exit). A fix that removes only alternateSelection still fails there, at
+  # the session store's identity() refusal before registration. The implementer may
+  # commit freely in its workspace; the host makes the landing commits.
+  @slice-78 @ID-RUN-20 @local-engine-fixture
+  Scenario Outline: Run goes on with DOCKER_HOST while Docker context, TLS and API variables are set
+    Given an approval checkout and isolated host state
+    And a local owned foreground Engine API fixture
+    And a seeded matching approval at generation "1"
+    And the policy inspection files are snapshotted
+    And the run preflight files are snapshotted
+    When itos-container runs with "run -- git status" and the environment "<environment>"
+    Then run completes the inspected owned foreground worker with exit zero
+    And its standard output is empty
+    And the local foreground journal contains only inspections and owned worker operations
+    And the protected run snapshot is exactly the independently calculated approval at generation "1"
+    And only protected snapshot intent and public session records were added without chown or checkout changes
+    And no inspection helper sentinel was executed
+    And the engine recorder has no connections
+    And the policy inspection files differ only by protected snapshot intent and public session records
+
+    Examples:
+      | environment                                                                                |
+      | DOCKER_CONTEXT=remote                                                                      |
+      | DOCKER_CONTEXT=remote;DOCKER_TLS_VERIFY=1;DOCKER_CERT_PATH=/unused;DOCKER_API_VERSION=1.24 |
+
   # Workload flags reach the exact container Cmd, never wrapper parsing. These
   # HTTP fixtures prove argument delivery; the engine tier proves execution.
   # Executable-looking --json/--help/-- need no host executable of that name.

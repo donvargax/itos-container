@@ -297,26 +297,166 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | checkout-owned socket             | doctor.engine.untrusted  | 1    |
       | outside alias to checkout socket  | doctor.engine.untrusted  | 1    |
 
-  # A named context is refused even alongside DOCKER_HOST, so inspection cannot
-  # silently inspect a different daemon than the host user's Docker selection.
-  # DOCKER_API_VERSION is also refused: the supported SDK negotiates the API.
-  @slice-3 @ID-DOCTOR-10 @local-engine-fixture
-  Scenario Outline: Refuse alternate engine configuration without loading host credentials
+  # Slice-78, the refusal review the owner accepted on 2026-12-02 (docs/charter.md,
+  # "Refusal review, accepted 2026-12-02"; docs/decisions/STANDING.md:18). It drops a
+  # refusal and adds no guard, so it needs no threat model (STANDING.md:31).
+  # DOCKER_CONTEXT, DOCKER_TLS_VERIFY, DOCKER_CERT_PATH and DOCKER_API_VERSION are
+  # the owner's environment. They no longer refuse doctor.engine.selection; the
+  # product keeps reading none of them, nor any Docker context store, config.json or
+  # credential helper, and the engine stays DOCKER_HOST alone (unset or empty means
+  # unix:///var/run/docker.sock), validated exactly as ID-DOCTOR-09 says. The
+  # readiness and session adapters already build their clients without FromEnv.
+  # Two refusals read these variables today, and the change removes both:
+  # - alternateSelection in internal/engine/readiness/domain/inspect.go (doctor,
+  #   approve and run's readiness), deleted with its call;
+  # - the four-variable part of Store.identity in
+  #   internal/engine/session/disk/store.go:38. identity() is shared by
+  #   Store.candidate (intent Prepare and acquisition), Registry.candidate
+  #   (Register) and Registry.lookup (the List and Open behind status and stop),
+  #   and by the intent check at store.go:287. Its UID/GID checks and its
+  #   linux/amd64 check stay as they are.
+  # doctor.engine.selection stays for a malformed DOCKER_HOST (ID-DOCTOR-09); its fix
+  # becomes "use only DOCKER_HOST=unix:///absolute/socket, or leave it unset for
+  # unix:///var/run/docker.sock", without the words about context, TLS or API overrides.
+  # Approve, run, status and stop therefore go on with DOCKER_HOST when these
+  # variables are set; they print no notice. ID-RUN-20 in run.feature covers run end
+  # to end on the local owned foreground fixture. Status and stop reach the same
+  # identity() through Registry.lookup; the implementer covers them in
+  # internal/engine/session/disk with rows, all four variables set, in
+  # TestStoreAcquisitionRefusesUnusableEvidence ("new" and "open", no refusal) and a
+  # new TestRegistryDiscoveryIgnoresDockerContextVariables (List and Open find the
+  # same entries as with none set); the existing "unsupported host" rows keep refusing.
+  # The ignored names are a report only: they enter no approval record, fingerprint,
+  # frozen snapshot or session record, so an approval made without them still
+  # matches (ID-RUN-20 asserts the snapshot).
+  # Unit tests to rewrite, never weaken: the alternateSelection cases in the readiness
+  # domain tests become cases that the Inspector goes on to the engine and records
+  # the names; port/diagnostic_test.go's doctor.engine.selection case takes the new
+  # fix text, which no scenario pins.
+  #
+  # The report. A variable counts as set when it is present with a nonempty value,
+  # as today. The four names are listed in this fixed order, whatever order the
+  # environment holds: DOCKER_CONTEXT, DOCKER_TLS_VERIFY, DOCKER_CERT_PATH,
+  # DOCKER_API_VERSION. Only names are reported, never a value. cmd reads the
+  # variables, as it does now; the readiness Inspector records the set names in its
+  # port.Result first, before any check (the root length and the checkout pin
+  # included), so the list is there whatever refusal follows (ID-DOCTOR-37).
+  # Ordinary doctor (not the --policy-only, --manifest-only or --credentials-only
+  # scopes, and not a usage error that inspects nothing) then reports it in both
+  # modes, success or problem:
+  # - JSON: a top-level "ignored_engine_settings" array of those names, beside
+  #   "problems"; the member is omitted when none is set, as credential_warnings is.
+  # - stderr, in plain and JSON modes alike, once, through the shared cli.UI.Line,
+  #   which adds the "itos-container: " prefix itself (internal/cli/cli.go:94). The
+  #   message the product builds is
+  #     notice: Docker contexts are not read; ignored <names>; the engine is selected by DOCKER_HOST alone
+  #   with <names> joined by ", ". With one name set the full stderr line is
+  #     itos-container: notice: Docker contexts are not read; ignored DOCKER_CERT_PATH; the engine is selected by DOCKER_HOST alone
+  # It is a notice, never a problem: it changes neither ok, inspection.ready nor the exit.
+  #
+  # Steps. "itos-container runs with "…" and the environment "…"" exists
+  # (features/steps_test.go:116, withEnv): it starts from the scenario environment,
+  # which already drops every caller DOCKER_* variable and sets the fixture's own
+  # DOCKER_HOST, DOCKER_CONFIG and HOME, then splits the text on ";" and sets each
+  # NAME=value, replacing a variable of the same name (setEnv). No value here holds a
+  # ";". So "DOCKER_HOST=unix://relative.sock;DOCKER_CONTEXT=remote" replaces the
+  # fixture's DOCKER_HOST and adds DOCKER_CONTEXT.
+  # The context fixture is the existing Given "marker fixtures at Docker context and
+  # credential-helper locations" (doctorCredentialSentinels,
+  # features/doctor_checkout_test.go:256). Inside the doctor fixture's scratch
+  # DOCKER_CONFIG directory, the one Docker's CLI reads in preference to HOME/.docker,
+  # it writes config.json {"currentContext":"remote","credsStore":"slice-3"}, a
+  # context "remote" whose docker endpoint is ssh://127.0.0.1
+  # (contexts/meta/slice-3/meta.json) and synthetic TLS text; through doctorSentinels
+  # it also puts ssh and docker-credential-slice-3 markers on the scratch PATH. A
+  # product that honoured DOCKER_CONTEXT or currentContext would either fail to
+  # resolve "remote" in that store (Docker keys the meta directory by the name's
+  # SHA-256, not "slice-3"), so the first Then finds no ready inspection, or follow it
+  # to ssh, so a marker appears; one that loaded the credential store runs the helper
+  # marker. Every row therefore also asserts that the inspection used the fixture's
+  # DOCKER_HOST socket alone. The Given stays when ID-DOCTOR-10 is deleted.
+  # Every step below exists, so TestDoctorStepDefinitions (which needs exactly one
+  # definition for each doctor.feature step, @wip included) stays green. The stderr
+  # check is "its error output says", a containment over the whole message from
+  # the prefix to "alone"; the product prints it once.
+  #
+  # Red first. Today alternateSelection refuses each of these environments with
+  # doctor.engine.selection, exit 2, before the engine is opened. ID-DOCTOR-35 and
+  # ID-DOCTOR-36 fail at their first Then (no ready inspection). ID-DOCTOR-37: the
+  # tcp row fails at its first Then (exit 2, not doctor.engine.remote's 1); the
+  # checkout-root and malformed-selection rows pass their first Then today and fail
+  # at the "/ignored_engine_settings" value, which no output has yet.
+  # Landing. ID-DOCTOR-10 is live and contradicts this rule; the scenario-moves gate
+  # forbids changing it in the test commit, so the fix commit deletes ID-DOCTOR-10
+  # and its comment. The fix also updates docs/CLI.md's doctor section and
+  # docs/CONFIG.md where they describe engine selection. The implementer may commit
+  # freely in its workspace; the host makes the landing commits.
+  @slice-78 @ID-DOCTOR-35 @local-engine-fixture
+  Scenario Outline: Inspect through DOCKER_HOST while Docker context, TLS and API variables are set
     Given a doctor checkout
     And a local Engine API fixture
     And marker fixtures at Docker context and credential-helper locations
-    When itos-container runs with "doctor --json" and the environment "<setting>"
-    Then its JSON output has a doctor problem "doctor.engine.selection" with exit 2
-    And the Engine API journal is empty
+    When itos-container runs with "doctor --json" and the environment "<environment>"
+    Then its JSON inspection identifies the checkout, selected engine and requested cached image
+    And it exits with code 0
+    And its JSON value at "/ignored_engine_settings" is:
+      """
+      <ignored>
+      """
+    And the Engine API journal contains only ping, version, info and the requested image inspection
     And no executable marker was created
+    And the checkout and host control state are unchanged
 
     Examples:
-      | setting                     |
-      | DOCKER_CONTEXT=remote       |
-      | DOCKER_CONTEXT=default      |
-      | DOCKER_TLS_VERIFY=1         |
-      | DOCKER_CERT_PATH=/unused    |
-      | DOCKER_API_VERSION=1.24     |
+      | environment                                                                           | ignored                                                                         |
+      | DOCKER_CONTEXT=remote                                                                 | ["DOCKER_CONTEXT"]                                                              |
+      | DOCKER_CONTEXT=default                                                                | ["DOCKER_CONTEXT"]                                                              |
+      | DOCKER_TLS_VERIFY=1                                                                   | ["DOCKER_TLS_VERIFY"]                                                           |
+      | DOCKER_CERT_PATH=/unused                                                              | ["DOCKER_CERT_PATH"]                                                            |
+      | DOCKER_API_VERSION=1.24                                                               | ["DOCKER_API_VERSION"]                                                          |
+      | DOCKER_API_VERSION=1.24;DOCKER_CERT_PATH=/unused;DOCKER_TLS_VERIFY=1;DOCKER_CONTEXT=remote | ["DOCKER_CONTEXT","DOCKER_TLS_VERIFY","DOCKER_CERT_PATH","DOCKER_API_VERSION"] |
+
+  # The plain report: the whole stderr message, its "itos-container: " prefix
+  # coming from cli.UI.Line once. The second row gives the names in reverse to show
+  # the fixed order.
+  @slice-78 @ID-DOCTOR-36 @local-engine-fixture
+  Scenario Outline: Say in plain doctor which Docker variables were not read
+    Given a doctor checkout
+    And a local Engine API fixture
+    When itos-container runs with "doctor" and the environment "<environment>"
+    Then its standard output says "inspection ready"
+    And it exits with code 0
+    And its error output says "<line>"
+    And the Engine API journal contains only ping, version, info and the requested image inspection
+
+    Examples:
+      | environment                                  | line                                                                                                                              |
+      | DOCKER_CERT_PATH=/unused                     | itos-container: notice: Docker contexts are not read; ignored DOCKER_CERT_PATH; the engine is selected by DOCKER_HOST alone                  |
+      | DOCKER_API_VERSION=1.24;DOCKER_CONTEXT=remote | itos-container: notice: Docker contexts are not read; ignored DOCKER_CONTEXT, DOCKER_API_VERSION; the engine is selected by DOCKER_HOST alone |
+
+  # The notice and the member do not depend on how far inspection got: a refusal of
+  # the effective root, a malformed DOCKER_HOST and a remote DOCKER_HOST each keep
+  # their own rule and exit, and the report still names DOCKER_CONTEXT. A remote
+  # DOCKER_HOST is now refused as doctor.engine.remote, which the context variable
+  # used to mask. Nothing reaches the fixture's socket.
+  @slice-78 @ID-DOCTOR-37 @local-engine-fixture
+  Scenario Outline: Report the unread Docker variables beside a refusal before or at engine selection
+    Given a doctor checkout
+    And a local Engine API fixture
+    When itos-container runs with "doctor --json" and the environment "<environment>"
+    Then its JSON output has a doctor problem "<rule>" with exit <exit>
+    And its JSON value at "/ignored_engine_settings" is:
+      """
+      ["DOCKER_CONTEXT"]
+      """
+    And its error output says "itos-container: notice: Docker contexts are not read; ignored DOCKER_CONTEXT; the engine is selected by DOCKER_HOST alone"
+    And the Engine API journal is empty
+
+    Examples:
+      | environment                                         | rule                    | exit |
+      | ITOS_ROOT=relative;DOCKER_CONTEXT=remote             | doctor.checkout.root    | 2    |
+      | DOCKER_HOST=unix://relative.sock;DOCKER_CONTEXT=remote | doctor.engine.selection | 2    |
+      | DOCKER_HOST=tcp://127.0.0.1:2375;DOCKER_CONTEXT=remote | doctor.engine.remote    | 1    |
 
   @slice-3 @ID-DOCTOR-11 @local-engine-fixture
   Scenario Outline: Distinguish an unavailable local socket from a policy refusal
