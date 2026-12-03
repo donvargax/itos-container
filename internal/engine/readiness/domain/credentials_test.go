@@ -75,8 +75,8 @@ func TestCredentialSourceOutcomes(t *testing.T) {
 		{"descriptor unavailable", "credential.unavailable", func(f *porttest.CredentialFiles) { f.DescriptorErrors["/vault/token"] = true }},
 		{"table unavailable", "credential.unavailable", func(f *porttest.CredentialFiles) { f.MountErrors[0] = true }},
 		{"deadline", "credential.unavailable", func(f *porttest.CredentialFiles) { f.Deadline = true }},
-		{"checkout unreadable", "credential.unavailable", func(f *porttest.CredentialFiles) { f.ReadErrors["/checkout"] = true }},
-		{"checkout alias", "credential.location", func(f *porttest.CredentialFiles) {
+		{"checkout unreadable", "", func(f *porttest.CredentialFiles) { f.ReadErrors["/checkout"] = true }},
+		{"checkout alias", "", func(f *porttest.CredentialFiles) {
 			n := f.Nodes["/vault/token"]
 			n.Path = "/checkout/token"
 			f.Nodes[n.Path] = n
@@ -87,9 +87,9 @@ func TestCredentialSourceOutcomes(t *testing.T) {
 			delete(f.Nodes, "/state")
 		}},
 		{"depth exact", "", func(f *porttest.CredentialFiles) { f.CheckoutDepth = 64 }},
-		{"depth exceeded", "credential.unavailable", func(f *porttest.CredentialFiles) { f.CheckoutDepth = 65 }},
+		{"depth exceeded", "", func(f *porttest.CredentialFiles) { f.CheckoutDepth = 65 }},
 		{"entry exact", "", func(f *porttest.CredentialFiles) { f.CheckoutEntries = 100000 }},
-		{"entry exceeded", "credential.unavailable", func(f *porttest.CredentialFiles) { f.CheckoutEntries = 100001 }},
+		{"entry exceeded", "", func(f *porttest.CredentialFiles) { f.CheckoutEntries = 100001 }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, c, grants := credentialDomainFixture()
@@ -101,6 +101,9 @@ func TestCredentialSourceOutcomes(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got.Issues, want) {
 				t.Fatalf("%#v want %#v", got, want)
+			}
+			if f.Calls["checkout traversal"] != 0 {
+				t.Fatalf("traversed the checkout: %v", f.Calls)
 			}
 		})
 	}
@@ -446,8 +449,9 @@ func TestCredentialExportSubdirectoryMountedOverSource(t *testing.T) {
 // protected tree's private subdirectory is mounted a second time over the
 // source's parent, so its rows differ in device and agree on the root. No
 // coordinate places the source in the tree and no identity matches, although
-// the inode numbers do: inventory meets the checkout's own entry on the first
-// device. The same rows on ext4 are two devices and an independent file.
+// the inode numbers do. The checkout is not compared at all, so its entry on
+// the first device changes nothing. The same rows on ext4 are two devices and
+// an independent file.
 func TestCredentialSecondMountOnItsOwnDevice(t *testing.T) {
 	for _, filesystem := range []string{"9p", "ext4"} {
 		for _, tree := range []struct {
@@ -467,8 +471,7 @@ func TestCredentialSecondMountOnItsOwnDevice(t *testing.T) {
 				token := f.Nodes["/vault/token"]
 				token.Path = private.Path + "/token"
 				if shared {
-					// The control: inventory does reach this entry, and under the
-					// source's own device it is the known identity it looks for.
+					// The control: a checkout entry that shares the source's identity.
 					token.Device = 51
 				}
 				f.Nodes[token.Path] = token
@@ -486,11 +489,7 @@ func TestCredentialSecondMountOnItsOwnDevice(t *testing.T) {
 				if filesystem != "ext4" {
 					paths = []string{"/", "/vault"}
 				}
-				var issues []port.CredentialIssue
-				if shared {
-					issues = credentialIssue("credential.location")
-				}
-				checkFilesystemWarnings(t, credentialInspect(c, grants), issues, filesystem, paths...)
+				checkFilesystemWarnings(t, credentialInspect(c, grants), nil, filesystem, paths...)
 				if f.Calls["state enumeration"] != 0 || f.Calls["state metadata"] != 0 {
 					t.Fatalf("visited state records: %v", f.Calls)
 				}
@@ -545,21 +544,15 @@ func TestCredentialIncompleteEvidence(t *testing.T) {
 			n := f.Nodes["/vault/token"].CredentialNode
 			f.StatSequence = map[string][]porttest.CredentialStat{"/vault/token": {{Node: n, OK: true}, {Node: n, OK: true}, {OK: false}}}
 		}},
-		{"checkout child disappears", func(f *porttest.CredentialFiles) {
-			f.Batches = map[string][]porttest.CredentialBatch{"/checkout": {{Names: []string{"missing"}, Done: true, OK: true}}}
-		}},
-		{"invalid directory entry", func(f *porttest.CredentialFiles) {
-			f.Batches = map[string][]porttest.CredentialBatch{"/checkout": {{Names: []string{".."}, Done: true, OK: true}}}
-		}},
-		{"incomplete empty directory batch", func(f *porttest.CredentialFiles) {
-			f.Batches = map[string][]porttest.CredentialBatch{"/checkout": {{OK: true}}}
-		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, c, grants := credentialDomainFixture()
 			tc.change(f)
 			if got := credentialInspect(c, grants); !reflect.DeepEqual(got.Issues, []port.CredentialIssue{{Rule: "credential.unavailable", Index: 0}}) {
 				t.Fatal(got)
+			}
+			if f.Calls["checkout traversal"] != 0 {
+				t.Fatalf("traversed the checkout: %v", f.Calls)
 			}
 		})
 	}

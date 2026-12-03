@@ -569,7 +569,7 @@ Feature: Review and remember credential grants without delivering them
       | group-readable | doctor --json                   | credential.permissions | 1    |
       | missing        | bare terminal approve           | credential.missing     | 3    |
       | group-readable | approve --fingerprint=malformed --json | credential.permissions | 1 |
-      | checkout alias | bare terminal approve           | credential.location    | 1    |
+      | checkout alias | bare terminal approve           | credential.links       | 1    |
 
   # A stable observer can inspect tree B while the policy pin still holds tree A.
   # Keep both paths identical, each walk internally stable and all source checks
@@ -1154,11 +1154,8 @@ Feature: Review and remember credential grants without delivering them
   #  - "group-readable mode 0640": mode 0100640.
   #  - "two links": link count 2.
   #  - "owner UID 1001": UID 1001.
-  #  - "an alias inside the checkout": a node /checkout/alias with claude-a's
-  #    device and inode, one link, mode 0100600 and UID 1000.
   # Before the work, the permissions, links and owner rows refuse with
-  # credential.filesystem and fail the first Then. The location rows already
-  # report credential.location and fail at the warning assertion.
+  # credential.filesystem and fail the first Then.
   @slice-61 @ID-CREDAPPROVAL-33
   Scenario Outline: An independent source refusal still applies beside a filesystem warning
     Given a credential admission observation fixture requesting "claude" with independent matching policy and source-checkout pins
@@ -1174,8 +1171,6 @@ Feature: Review and remember credential grants without delivering them
       | terminal approve with yes        | group-readable mode 0640     | credential.permissions | 1    |
       | terminal approve with yes        | two links                    | credential.links       | 1    |
       | doctor --credentials-only --json | owner UID 1001               | credential.owner       | 1    |
-      | doctor --json                    | an alias inside the checkout | credential.location    | 1    |
-      | terminal approve with yes        | an alias inside the checkout | credential.location    | 1    |
 
   # ID-CREDENTIALS-51 and 54's layouts, now accepted with their warning. In
   # each, overlay or FUSE shows the source's inode under another device, so

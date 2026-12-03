@@ -124,13 +124,13 @@ func CredentialContract(t Reporter, observe func(*CredentialFiles, []policy.Cred
 		{"replacement source path", "credential.unavailable", func(f *CredentialFiles) { n := f.Nodes["/vault/token"]; n.Inode = 99; f.FinalNodes[n.Path] = n }},
 		{"absent state", "", func(f *CredentialFiles) { delete(f.Nodes, "/state") }},
 		{"safe first state publication", "", func(f *CredentialFiles) { f.FinalNodes["/state"] = f.Nodes["/state"]; delete(f.Nodes, "/state") }},
-		{"unreadable checkout", "credential.unavailable", func(f *CredentialFiles) { f.ReadErrors["/checkout"] = true }},
+		{"unreadable checkout", "", func(f *CredentialFiles) { f.ReadErrors["/checkout"] = true }},
 		{"unreadable unrelated state", "", func(f *CredentialFiles) { f.ReadErrors["/state/other"] = true }},
 		{"retained history", "", func(f *CredentialFiles) { f.Retained = 100001 }},
 		{"checkout entry limit", "", func(f *CredentialFiles) { f.CheckoutEntries = 100000 }},
-		{"checkout entry overflow", "credential.unavailable", func(f *CredentialFiles) { f.CheckoutEntries = 100001 }},
+		{"checkout entry overflow", "", func(f *CredentialFiles) { f.CheckoutEntries = 100001 }},
 		{"checkout depth limit", "", func(f *CredentialFiles) { f.CheckoutDepth = 64 }},
-		{"checkout depth overflow", "credential.unavailable", func(f *CredentialFiles) { f.CheckoutDepth = 65 }},
+		{"checkout depth overflow", "", func(f *CredentialFiles) { f.CheckoutDepth = 65 }},
 		{"deadline reached", "credential.unavailable", func(f *CredentialFiles) { f.Deadline = true }},
 		{"before deadline", "", func(f *CredentialFiles) { f.Elapsed = 10*time.Second - time.Nanosecond }},
 		{"after deadline", "credential.unavailable", func(f *CredentialFiles) { f.Elapsed = 10*time.Second + time.Nanosecond }},
@@ -139,32 +139,6 @@ func CredentialContract(t Reporter, observe func(*CredentialFiles, []policy.Cred
 		}},
 		{"fdinfo overflow", "credential.unavailable", func(f *CredentialFiles) {
 			f.FDInfo = map[string]string{"/vault/token": "mnt_id: 1\n" + strings.Repeat("x", 64*1024-len("mnt_id: 1\n")+1)}
-		}},
-		{"known match with unavailable subtree", "credential.location", func(f *CredentialFiles) {
-			n := f.Nodes["/vault/token"]
-			n.Path = "/checkout/token"
-			f.Nodes[n.Path] = n
-			d := f.Nodes["/checkout"]
-			d.Path, d.Inode = "/checkout/unreadable", 90
-			f.Nodes[d.Path] = d
-			f.ReadErrors[d.Path] = true
-		}},
-		{"repeated directory identities", "credential.location", func(f *CredentialFiles) {
-			d := f.Nodes["/checkout"]
-			d.Inode = 90
-			for _, path := range []string{"/checkout/a", "/checkout/b"} {
-				d.Path = path
-				f.Nodes[path] = d
-			}
-			n := f.Nodes["/vault/token"]
-			n.Path = "/checkout/b/token"
-			f.Nodes[n.Path] = n
-		}},
-		{"disappearing checkout descendant", "credential.unavailable", func(f *CredentialFiles) {
-			d := f.Nodes["/checkout"]
-			d.Path, d.Inode = "/checkout/vanishing", 90
-			f.Nodes[d.Path] = d
-			f.OpenErrors[d.Path] = port.CredentialReadMissing
 		}},
 		{"missing first table", "credential.unavailable", func(f *CredentialFiles) { f.MountErrors[0] = true }},
 		{"missing final table", "credential.unavailable", func(f *CredentialFiles) { f.MountErrors[1] = true }},
@@ -201,8 +175,12 @@ func CredentialContract(t Reporter, observe func(*CredentialFiles, []policy.Cred
 			if boundary == "/checkout" && (layout == "covered" || layout == "covered root") {
 				continue
 			}
-			cases = append(cases, testCase{boundary + " " + layout, "credential.location", func(f *CredentialFiles) { credentialAlias(f, boundary, layout) }})
-			cases = append(cases, testCase{boundary + " subvolume " + layout, "credential.location", func(f *CredentialFiles) {
+			rule := "credential.location"
+			if boundary == "/checkout" {
+				rule = ""
+			}
+			cases = append(cases, testCase{boundary + " " + layout, rule, func(f *CredentialFiles) { credentialAlias(f, boundary, layout) }})
+			cases = append(cases, testCase{boundary + " subvolume " + layout, rule, func(f *CredentialFiles) {
 				credentialAlias(f, boundary, layout)
 				for path, n := range f.Nodes {
 					n.Device += 100
@@ -241,6 +219,9 @@ func CredentialContract(t Reporter, observe func(*CredentialFiles, []policy.Cred
 		}
 		if f.Calls["state enumeration"] != 0 || f.Calls["state metadata"] != 0 {
 			t.Errorf("%s visited unrelated state records: %v", tc.name, f.Calls)
+		}
+		if f.Calls["checkout traversal"] != 0 {
+			t.Errorf("%s traversed the checkout: %v", tc.name, f.Calls)
 		}
 		if f.Activity != "" && f.Completed != f.Activity {
 			t.Errorf("%s did not execute scheduled activity", tc.name)

@@ -345,14 +345,14 @@ Configuration validity supplies neither host readiness nor approval.
 `doctor --credentials-only` parses policy and observes requested host source metadata
 without reading credential contents, requiring a manifest, executing helpers, contacting
 an engine or recording approval. It accepts policy versions 1, 2 and 3; no credentials
-means an empty result with no source, checkout-inventory or mount-table calls. The
+means an empty result with no source or mount-table calls. The
 three explicit inspection scopes cannot be combined. JSON selection follows `ITOS_JSON`
 and explicit `--no-json`, as with the other doctor modes.
 
 The policy is the effective root's: absolute `ITOS_ROOT` when set, otherwise the working
 directory, as ordinary doctor resolves it. This mode pins that root, reads
 `itos-container.yaml` only through the pin and holds it until the sources are observed, so
-the requests and the checkout they are excluded from belong to one tree. A working directory
+the requests and the checkout boundary belong to one tree. A working directory
 that differs from `ITOS_ROOT` is never read. A root that cannot be pinned refuses before any
 policy is read with `doctor.checkout.root` (2), `doctor.checkout.unavailable` (3),
 `doctor.checkout.path` (1) or `doctor.checkout.changed` (1), its `path` the root as given and
