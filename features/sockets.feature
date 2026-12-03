@@ -195,6 +195,194 @@ Feature: Checkout Unix sockets have an explicit milestone boundary
       | ABI 8  | runsc permitting host sockets | doctor.sockets.runsc    | 1    | runtimes.runsc |
       | ENOSYS | unidentified runsc           | doctor.sockets.runsc    | 1    | runtimes.runsc |
 
+  # Slice-79: doctor reports a backend it could not detect as unknown instead of
+  # failing. Authority: docs/charter.md, "Refusal review, accepted 2026-12-02",
+  # and docs/decisions/STANDING.md:18 (a drop adds no guard and needs no threat
+  # model). No run uses the backend, since Landlock and gVisor are deferred
+  # (STANDING.md:44), so doctor must not fail on a backend no run enforces.
+  #
+  # Rule. Ordinary doctor still detects exactly as slice-42 says: when, once per
+  # invocation, inside the same five-second engine inspection bound, with the
+  # checkoutsockets Detector and its adapters unchanged. Only doctor's reading of
+  # an unfinished detection changes. Every selection that is not Confirmed() (the
+  # typed failures Unsupported, Cancelled, NoProbe, ABIQuery, ABIInvalid,
+  # RuntimeInspect and RuntimeRegistration, a failure that also carries a backend,
+  # and the zero Selection), and any detection whose context ended (the bound ran
+  # out, even if the detector then returned a backend), gives:
+  #   JSON   /inspection/checkout_sockets is exactly {"backend":"unknown"}
+  #   plain  the line "checkout socket backend: unknown", in the place the other
+  #          backend lines take (right after the image line, before approval)
+  # and no problem, no stderr line and no exit of its own. ok, inspection.ready
+  # and the exit are what the other inspections give: with nothing else wrong,
+  # ok and ready stay true, plain output still prints "inspection ready", and
+  # doctor exits 0; with an image problem, that problem alone sets the exit. The
+  # rules doctor.sockets.kernel, doctor.sockets.runtimes and doctor.sockets.runsc
+  # are gone, and a detection the bound cancels no longer reports
+  # doctor.engine.timeout. A checkout, host or engine refusal still leaves no
+  # Landlock query and no member, and confirmed landlock, gvisor and neither
+  # (ID-SOCKETS-04 and -05) are unchanged. Unknown carries no reason member: the
+  # person runs doctor again, or reads the host, to learn more.
+  #
+  # Rows. EPERM with runsc registered shows a kernel failure still stops
+  # detection before the gVisor fallback, so the answer is unknown, not gvisor.
+  # ABI 0 is an invalid answer. "missing inventory" is an unreadable inventory,
+  # "runsc permitting host sockets" and "unidentified runsc" are registrations
+  # the detector cannot establish. "inventory never answered" is the cancelled
+  # detection: the fixture daemon reports runc and runsc, answers every request
+  # normally until the journal holds the invocation's inspection of the
+  # requested image, then holds every later /info request open, sending nothing,
+  # until the client closes it. That stalls only the runtime lookup's reads
+  # (doctor's own ping, version, info and image inspection come first), so the
+  # five-second bound cancels detection; ID-DOCTOR-13's 7-second allowance
+  # applies. The plain rows cover one kernel, one inventory and one runsc case.
+  #
+  # Steps. Every step exists except one plainly new fixture name: the
+  # implementer adds "inventory never answered" to the T-66 fixture's runtime
+  # inventories (features/socket_backend_test.go, runtimeInventory and
+  # chooseRuntimes, with the hold in the doctorAPI handler of
+  # features/doctor_engine_test.go), committed in the test commit with these
+  # scenarios still @wip. Red-first, lift @wip locally for the evidence run: on
+  # today's tree every ID-SOCKETS-07 row fails at its first Then, because the
+  # inspection has no checkout_sockets member and carries a doctor.sockets.* or
+  # doctor.engine.timeout problem instead; every ID-SOCKETS-08 row fails at its
+  # first Then, because plain doctor prints no backend line and exits 1 or 75.
+  #
+  # The feat commit, which alone may change live scenarios (itos.yaml's
+  # scenario-moves gate), also does the following, word for word:
+  # 1. Delete ID-SOCKETS-06 with its two comment lines and its Examples. Delete
+  #    the step "its JSON inspection reports no checkout socket backend" (its
+  #    registration in features/socket_backend_doctor_test.go and the method
+  #    doctorNoSocketBackend), which no scenario uses after that. Lift @wip from
+  #    ID-SOCKETS-07 and -08.
+  # 2. In the slice-42 comment above ID-SOCKETS-04, replace "A detection that
+  #    bound cancels reports the existing doctor.engine.timeout with exit 75."
+  #    with "A detection that bound cancels reports unknown (slice-79)." Replace
+  #    the paragraph that begins "A typed detection failure omits the member"
+  #    and ends "Doctor's help names backend detection under exits 1 and 75."
+  #    with: "A detection that does not finish, whatever its typed failure,
+  #    reports {"backend":"unknown"} and the plain line "checkout socket
+  #    backend: unknown" and adds no problem (slice-79, ID-SOCKETS-07 and -08)."
+  #    Keep the sentence after it, "In this slice the backend enters no
+  #    fingerprint ...", unchanged.
+  # 3. internal/slices/doctor/command/command.go, Help(): the two lines "It also
+  #    names the checkout socket backend the host offers (landlock, gvisor or
+  #    neither);" and "naming a backend is not enforcement." become "It also
+  #    names the checkout socket backend the host offers (landlock, gvisor or
+  #    neither)," and "or unknown when detection could not finish; naming a
+  #    backend is not enforcement." Under exit 1, delete the line "a runsc
+  #    runtime that cannot be identified as gVisor keeping host sockets
+  #    unreachable" and drop the semicolon that ends the line before it ("...
+  #    metadata or location"). Under exit 75, the three lines from "engine
+  #    inspection failed or exceeded five seconds, backend detection included"
+  #    to "(approval.state.busy; retry the same command)" become "75 engine
+  #    inspection failed or exceeded five seconds, or the control-state lock"
+  #    and "was still held after ten seconds (approval.state.busy; retry the
+  #    same command)", keeping the existing indentation.
+  # 4. docs/CLI.md, "Checkout socket backend": replace everything from "JSON
+  #    success adds `/inspection/checkout_sockets`" through "it enters no
+  #    fingerprint or approval record." (the table included) with these two
+  #    paragraphs, keeping doc-caps passing:
+  #      JSON success adds `/inspection/checkout_sockets`, exactly
+  #      `{"backend":"landlock"}`, `{"backend":"gvisor"}`, `{"backend":"neither"}`
+  #      or `{"backend":"unknown"}`. None of them is a problem: backend detection
+  #      never sets `ok` or `inspection.ready` false and adds no exit. Plain
+  #      output adds one line after the image line, `checkout socket backend:
+  #      landlock`, `checkout socket backend: gvisor`, `checkout socket backend:
+  #      neither; late host sockets reachable` or `checkout socket backend:
+  #      unknown`, and still says "runtime isolation is not established".
+  #
+  #      Unknown means detection did not finish: the kernel's Landlock answer
+  #      could not be read or was not a usable ABI, the engine's runtime
+  #      inventory could not be read, a `runsc` runtime is registered that cannot
+  #      be identified as gVisor keeping host sockets unreachable, or the
+  #      five-second engine inspection bound ran out during detection. Doctor
+  #      reports no problem for any of these, because no run uses the backend
+  #      yet. Naming a backend is not enforcement: approve, run and status do not
+  #      use it yet, and it enters no fingerprint or approval record.
+  # 5. docs/security.md: the sentence "Ordinary doctor reports which checkout
+  #    socket backend the host offers (Landlock, gVisor or neither, with "late
+  #    host sockets reachable")." gains ", or unknown when it could not tell"
+  #    before its closing period; the rest of that paragraph is unchanged.
+  #
+  # Code. Only internal/slices/doctor/command changes; the checkoutsockets
+  # engine (domain, port, porttest, native, docker) is untouched. In sockets.go,
+  # detectSockets keeps its nil return when c.Sockets is nil or detectable(result)
+  # is false. Otherwise it returns confirmed(selection.Backend) only when the
+  # context has not ended and selection.Confirmed(); every other case returns
+  # the unknown outcome above. The socketsProblems map, socketsOutcome.problem
+  # and the problem branch of present() in readiness.go go away. Unit tests in
+  # sockets_test.go, through the existing runSockets helper and porttest.Sockets
+  # fake (internal/slices/doctor/port/porttest), replace the failure tests:
+  #   - TestDetectionFailureNamesNoBackendAndRefusesReadiness becomes a table
+  #     over each Failure above, each as Selection{Backend: sockets.Landlock,
+  #     Failure: f}, plus Selection{}: exit 0, ok and ready true, no problems,
+  #     checkout_sockets exactly {"backend":"unknown"}, no problem message.
+  #   - TestPlainDetectionFailureIsNotReady becomes a plain run of
+  #     Selection{Failure: sockets.RuntimeRegistration}: exit 0, the lines
+  #     "checkout socket backend: unknown" and "inspection ready", no "runsc"
+  #     in stderr.
+  #   - TestDoctorUsesTheEngineInspectionDeadlineForSocketDetection's expired
+  #     deadline with Selection{Backend: sockets.Landlock} now gives exit 0,
+  #     ready true and {"backend":"unknown"}, not doctor.engine.timeout.
+  #   - TestDetectionFollowsImageProblemsAndTheExitIsTheHighest's first case
+  #     (ImageMissing with RuntimeInspect) gives exit 3, doctor.image.missing as
+  #     the only problem and {"backend":"unknown"}.
+  #   - TestPlainBackendLineFollowsTheImageLine adds Selection{Failure:
+  #     sockets.ABIQuery}, expecting "image: img (sha256:x)\ncheckout socket
+  #     backend: unknown\n".
+  #   - help_test.go's TestHelpNamesBackendDetection requires "checkout socket
+  #     backend", "not enforcement" and "unknown when detection could not
+  #     finish", and requires that help no longer contains "runsc runtime that
+  #     cannot be identified" or "backend detection included".
+  #
+  # Scope. Approve, run and status are unchanged, and the backend still enters
+  # no fingerprint or approval record. The implementer may commit freely in its
+  # workspace; the host makes the landing commits.
+  @wip @slice-79 @ID-SOCKETS-07 @local-engine-fixture
+  Scenario Outline: Doctor reports a backend it could not detect as unknown and stays ready
+    Given a doctor checkout
+    And a local Engine API fixture
+    And the kernel answers the Landlock version query with "<answer>"
+    And the fixture daemon reports the runtime inventory "<inventory>"
+    When itos-container runs with "doctor --json"
+    Then its JSON value at "/inspection/checkout_sockets" is:
+      """
+      {"backend":"unknown"}
+      """
+    And its JSON inspection is ready without asserting approval or runtime isolation
+    And it exits with code 0
+    And the command finishes within 7 seconds
+    And doctor asked the kernel for its Landlock ABI once and made no other Landlock call
+    And the Engine API journal contains only ping, version, info and the requested image inspection
+    And the checkout and host control state are unchanged
+
+    Examples:
+      | answer | inventory                     |
+      | EPERM  | runc and runsc                |
+      | ABI 0  | runc and runsc                |
+      | ABI 8  | missing inventory             |
+      | ABI 8  | runsc permitting host sockets |
+      | ENOSYS | unidentified runsc            |
+      | ABI 8  | inventory never answered      |
+
+  @wip @slice-79 @ID-SOCKETS-08 @local-engine-fixture
+  Scenario Outline: Plain doctor names an undetected backend unknown and stays ready
+    Given a doctor checkout
+    And a local Engine API fixture
+    And the kernel answers the Landlock version query with "<answer>"
+    And the fixture daemon reports the runtime inventory "<inventory>"
+    When itos-container runs with "doctor"
+    Then its standard output lists "checkout socket backend: unknown"
+    And its standard output lists "inspection ready"
+    And its standard output says "runtime isolation is not established"
+    And it exits with code 0
+
+    Examples:
+      | answer | inventory          |
+      | EPERM  | runc and runsc     |
+      | ABI 8  | missing inventory  |
+      | ENOSYS | unidentified runsc |
+
   # The remaining scenarios are deferred continuous-enforcement specifications.
   # Preserve all five operations: stream/seqpacket connect, datagram connect,
   # unconnected sendto and sendmsg. Every phase/process/alias must report, with
