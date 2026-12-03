@@ -1339,13 +1339,17 @@ Feature: An approved persistent home for one checkout's harness
   # connection.Remove in internal/engine/session/docker/engine.go) and then
   # inspects it once with inspectSession. It removes the proxy and both
   # networks with one RemoveRun or RemoveNetwork each, then inspects once
-  # (releaseEgressResource in egress_recovery.go). If the engine has not
+  # (releaseEgressResource in egress_recovery.go). Last, releaseAnchor
+  # (anchor.go) removes the checkout anchor volume with one RemoveAnchor and
+  # inspects it once with inspectRecoveryAnchor. RemoveAnchor's finite wrapper
+  # (finite_anchor.go) abandons the call the same way. If the engine has not
   # answered the removal within the call limit, the call is abandoned and its
   # answer discarded. The daemon keeps removing: a container shows status
-  # "removing" and a network stays listed. The single inspection then sees the
-  # resource still present. inspectSession calls any status other than
-  # running, created or exited unknown, and egress inspection treats it the
-  # same way. Either gives Incomplete, which becomes run.cleanup-temporary,
+  # "removing", and a network or volume stays listed. The single inspection
+  # then sees the resource still present. inspectSession calls any status
+  # other than running, created or exited unknown, and egress inspection
+  # treats it the same way. A network or anchor volume still observed is
+  # present. Each gives Incomplete, which becomes run.cleanup-temporary,
   # though most of the 29-second cleanup total is unused. ID-HOME-31's proxy
   # also has legs on the fixture networks, so its removal does more work than
   # other rows'. On a
@@ -1356,18 +1360,23 @@ Feature: An approved persistent home for one checkout's harness
   # Rule:
   # - After the product's own single removal request for an owned worker
   #   (Recovery.stop), proxy, egress network or internal network
-  #   (releaseEgressResource), the engine may give no answer (its reply was
-  #   lost, or the call reached its limit) or answer success. Either way, while
-  #   full-ID inspection still observes that owned resource, the product
-  #   inspects it again by full ID. It waits at least 100 ms between
-  #   inspections. It stops when the resource is absent or at the deadline of
-  #   the context the cleanup runs under. For run, that is the teardown total
-  #   less its final reporting second. For a standalone itos container stop, it
-  #   is Recovery.Stop's 30-second context. Each inspection is a finite call
-  #   under the existing call limit. Each repeat reuses inspectSession or
-  #   inspectEgressResource unchanged, so each one runs that function's
-  #   existing authority checks (Validate and the engine Check) again. That
-  #   catches a replaced daemon. No other engine call is added.
+  #   (releaseEgressResource), or checkout anchor volume (releaseAnchor), the
+  #   engine may give no answer (its reply was lost, or the call reached its
+  #   limit) or answer success. Either way, while full-ID inspection still
+  #   observes that owned resource, the product inspects it again by full ID.
+  #   For the anchor volume, its full name is its full ID. It waits at least
+  #   100 ms between inspections. It stops when the resource is absent or at
+  #   the deadline of the context the cleanup runs under. For run, that is the
+  #   teardown total less its final reporting second. For a standalone itos
+  #   container stop, it is Recovery.Stop's 30-second context. Each inspection
+  #   is a finite call under the existing call limit. Each repeat reuses
+  #   inspectSession, inspectEgressResource or inspectRecoveryAnchor. Each one
+  #   keeps its existing checks and results, so it runs its authority checks
+  #   (Validate and the engine Check) again. That catches a replaced daemon.
+  #   inspectEgressResource also returns the observed container status (empty
+  #   for a network), so its caller can tell "removing" from "dead",
+  #   "restarting" or a missing state. inspectSession already returns its
+  #   observation. No other engine call is added.
   # - Only in an inspection that follows the product's own removal request, a
   #   container in Docker's "removing" status with Running false and PID 0
   #   counts as still present. Before any removal it stays an unknown state
@@ -1375,10 +1384,11 @@ Feature: An approved persistent home for one checkout's harness
   #   Recovery.stop, and the egress cases in
   #   TestEgressRecoveryKeepsUnexpectedProxyStatesRetryable, its "removing" row
   #   included, do not change. A network still listed with no endpoints counts
-  #   as present. Any other observation during the wait ends it with today's
-  #   result for that observation: Changed is Refused; Unavailable, a running
-  #   resource, a network with endpoints and any other unknown state are
-  #   Incomplete.
+  #   as present. So does an anchor volume that inspectRecoveryAnchor still
+  #   observes as owned. Any other observation during the wait ends it with
+  #   today's result for that observation: Changed and a foreign anchor are
+  #   Refused; Unavailable, a running resource, a network with endpoints and
+  #   any other unknown state, such as "dead", are Incomplete.
   # - Absence observed in time is an ordinary confirmed removal. Cleanup goes on
   #   to the next resource, the workload's exit stands and nothing is reported.
   #   A resource still present at the deadline gives run.cleanup-temporary (75)
@@ -1397,22 +1407,30 @@ Feature: An approved persistent home for one checkout's harness
   # (features/egress_local_engine_test.go) gains one fault, scoped to the named
   # resource. Its DELETE closes the connection without sending a reply. The
   # resource stays inspectable for 500 ms, a container with State.Status
-  # "removing", Running false and Pid 0. After that the fixture finishes the
-  # removal exactly as its ordinary DELETE does, appending to its removal order.
-  # Every other request is served as in ID-EGRESS-02, which is this row's
-  # fault-free control and is unchanged. The proxy row's removal follows its log
-  # copy, as the fixture already requires. No home is involved: home
-  # reconciliation removes nothing and is not the suspected step. The row lives
-  # here, beside the scenario it explains. The last Then refuses a product that
-  # treats a lost reply as success without seeing absence. It also refuses a
-  # product that repeats the removal.
+  # "removing", Running false and Pid 0, and a network or the anchor volume
+  # unchanged. After that the fixture finishes the removal exactly as its
+  # ordinary DELETE does, appending to its removal order. Every other request
+  # is served as in ID-EGRESS-02, which is this row's fault-free control and
+  # is unchanged. The proxy row's removal follows its log copy, as the fixture
+  # already requires. No home is involved: home reconciliation removes nothing
+  # and is not the suspected step. The anchor volume is the checkout anchor,
+  # not the home. The row lives here, beside the scenario it explains. The
+  # removal Then (the second Then) refuses a product that treats a lost reply
+  # as success without seeing absence. It also refuses a product that repeats
+  # the removal. For its "no absent record" part, the fixture reads the
+  # protected intent on each inspection of the named resource during the
+  # 500 ms window and on its first absent reply. Each time it requires that
+  # resource's stage to still be "owned": the record's stage for the worker,
+  # egress.proxy, egress.network or egress.internal for the others, and
+  # anchor.stage for the anchor volume.
   #
   # Expected red, from reading 3160bf1 (a prediction, not executed evidence):
   # every row fails at the first Then. Run exits 75 with run.cleanup-temporary
   # on stderr, because the single inspection after the lost reply still
   # observes the resource. That gives Incomplete in Recovery.stop for the
-  # worker (inspectSession's unknown "removing" state) and in
-  # releaseEgressResource for the proxy and the networks.
+  # worker (inspectSession's unknown "removing" state), in
+  # releaseEgressResource for the proxy and the networks, and in releaseAnchor
+  # for the anchor volume (inspectRecoveryAnchor still observes it owned).
   #
   # Step handoff: the Givens, the When and the first and last Then are existing
   # definitions from ID-EGRESS-02 and ID-EGRESS-10. The fault Given and the
@@ -1420,39 +1438,63 @@ Feature: An approved persistent home for one checkout's harness
   # kept. Run the row locally with @wip temporarily removed. It needs no real
   # engine. Domain tests with the porttest fake cover the branches that have no
   # row: the 100 ms spacing, a resource still present at the deadline, Changed
-  # or Unavailable during the wait, and an error answer giving one inspection.
+  # or Unavailable during the wait, another unknown state ("dead") during the
+  # wait ending it at once with Incomplete for both the worker and the proxy,
+  # and an error answer giving one inspection. They use the fake's new
+  # lingering-removal fault (see Architecture).
   #
   # Architecture: the change stays in the shared session engine
   # (internal/engine/session domain, port, porttest and docker), and no slice
-  # changes. The port's Remove (port/session.go), RemoveRun (port/run.go) and
-  # RemoveNetwork (port/egress.go) return what the engine answered. There are
-  # three answers: success; no answer; and error answer or not sent. The docker
-  # adapters are connection.Remove (engine.go), runConnection.RemoveRun
-  # (run.go) and runConnection.RemoveNetwork (egress.go). Each reports a nil
+  # changes. The port's Remove (port/session.go), RemoveRun (port/run.go),
+  # RemoveNetwork (port/egress.go) and RemoveAnchor (port/anchor.go) return
+  # what the engine answered. There are three answers: success; no answer; and
+  # error answer or not sent. The docker adapters are connection.Remove
+  # (engine.go), runConnection.RemoveRun (run.go), runConnection.RemoveNetwork
+  # (egress.go) and runConnection.RemoveAnchor (anchor.go). Each reports a nil
   # error as success. A context error, or an error the moby client marks with
   # client.IsErrConnectionFailed, is no answer. Any other error is an error
   # answer, which is the client's error built from an engine status reply.
   # A changed pin or a non-hex network ID sends nothing and reports not sent.
-  # The finite wrappers (finiteConnection.Remove in finite.go and RemoveNetwork
-  # in finite_egress.go) report no answer when connectionCall gives up, and
-  # otherwise pass on the inner answer. RemoveRun has no finite wrapper and
-  # passes through the embedded connection. The porttest fakes map their
-  # existing removal faults so the domain tests' meanings and speed stay the
-  # same:
-  # - memory Remove, the proxy's removeProxy and RemoveNetwork with a
+  # The finite wrappers (finiteConnection.Remove in finite.go, RemoveNetwork
+  # in finite_egress.go and RemoveAnchor in finite_anchor.go) report no answer
+  # when connectionCall gives up, and otherwise pass on the inner answer.
+  # RemoveRun has no finite wrapper and passes through the embedded
+  # connection. The porttest fakes map their existing removal faults so the
+  # domain tests' meanings and speed stay the same:
+  # - memory Remove, the proxy's removeProxy, RemoveNetwork and
+  #   AnchorResources.RemoveAnchor (with runConnection.RemoveAnchor) with a
   #   cancelled context or a replaced engine report not sent;
   # - memory Following "still present" reports an error answer;
   # - RemoveNetwork's EgressFault "<kind> remove" (porttest/egress.go) reports
   #   an error answer;
   # - an ordinary removal reports success.
+  # The fake gains one new fault, set on porttest.Engine:
+  # LingeringRemoval names the resource ("worker", "proxy", "egress network",
+  # "internal network" or "anchor volume"), LingeringAnswer is "no answer" or
+  # "success", and LingeringInspections is how many full-ID inspections after
+  # that removal still observe it. A container is then in status "removing"
+  # with Running false and PID 0, and a network or anchor volume is unchanged.
+  # The next inspection after those finds it absent. The fault counts
+  # inspections, not time, so the fake does no I/O. The removal request is
+  # recorded once, as today.
   # The test implementers of these methods in cmd/itos-container
-  # (offline_observer_test.go, anchor_recovery_contract_test.go and
-  # lifecycle_local_contract_test.go) pass on the inner answer. The shared
-  # port contract asserts each fake's and adapter's answers. cleanupRun
+  # (offline_observer_test.go, anchor_recovery_contract_test.go,
+  # anchor_contract_test.go and lifecycle_local_contract_test.go) pass on the
+  # inner answer. The shared port contract asserts each fake's and adapter's
+  # answers for success, an error answer and not sent. It also asserts the
+  # lingering case for each resource kind: against the fake with the new
+  # fault, and against each docker adapter with an SDK handler fixture whose
+  # DELETE closes the connection without a reply and keeps the resource
+  # inspectable for a set number of inspections. It leaves the cancelled
+  # context out of the cross-check, because the fake reports not sent there
+  # and the adapter reports no answer. The domain behaves the same either way,
+  # since the deadline has already passed. The worker removals in cleanupRun
   # (run.go, reached only without a Registry) and the unstarted
   # Service.cleanup (session.go) keep their single inspection. They ignore the
   # new answer and gain no wait, because the product reaches neither on this
-  # path. No new package, dependency or service. If arc42's
+  # path. releaseEgressResource and releaseAnchor are shared through
+  # releaseSessionResources, so their wait applies on every path that reaches
+  # them. No new package, dependency or service. If arc42's
   # "Bounded operations" or "Recovery" text describes the single post-removal
   # inspection, record a decision naming that section in the same pull
   # request.
@@ -1477,6 +1519,7 @@ Feature: An approved persistent home for one checkout's harness
       | proxy            |
       | egress network   |
       | internal network |
+      | anchor volume    |
 
   # Controller death cannot supply retry output: use the independently captured
   # protected registration, then explicitly invoke fresh status and stop.
