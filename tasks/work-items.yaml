@@ -3324,3 +3324,16 @@ items:
       and Linux calls, not amd64. Dropping the refusal claims no support; low urgency. See
       docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/doctor.feature, docs/charter.md]
+  - id: slice-81
+    title: A symbolic link in the state path or the account home's path is resolved once instead of refused
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02: drop approval.state.path for a symbolic link
+      (ID-APPROVAL-19, internal/engine/approval/disk/store.go:253-256, docs/CONFIG.md:96-97), which
+      refuses /home linked to /var/home or a linked ~/.local. The state is not mounted into the
+      worker. Resolve the path once. See docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [features/approval.feature, docs/charter.md]
