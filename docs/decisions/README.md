@@ -43,5 +43,6 @@ file and leaves this list, which itos decision record writes.
 - [ADR-0041: Record credential filesystem type as a warning on the trusted local host](0041-record-credential-filesystem-type-as-a-warning-on-the-trusted-local-host.md)
 - [ADR-0042: Keep the OpenCode file grant when providers change and record provider names per run](0042-keep-the-opencode-file-grant-when-providers-change-and-record-provider-names-per-run.md)
 - [ADR-0043: Deliver one approved OpenCode Go key to OpenCode 2.2.1](0043-deliver-one-approved-opencode-go-key-to-opencode-2-2-1.md)
+- [ADR-0044: Accept Linux arm64 for controllers, engines, images and approvals](0044-accept-linux-arm64-for-controllers-engines-images-and-approvals.md)
 
 <!-- itos:decisions:end -->

@@ -334,8 +334,9 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | a socket without listener |
       | permission denied         |
 
-  # Inspection requires host Linux amd64, server OS linux and architecture amd64
-  # (x86_64 from /info is normalized to amd64). Product names are reported, not
+  # Inspection requires host Linux with amd64 or arm64, server OS linux and one of
+  # those architectures (x86_64 and aarch64 from /info normalize to amd64 and
+  # arm64; slice-80 admits arm64). Product names are reported, not
   # refused; runtime support requires evidence independently of these names.
   # Require a nonempty /info ID and mutually compatible SDK/server API ranges.
   # SDK negotiation must not silently bypass an incompatible server minimum.
@@ -353,7 +354,6 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | server maximum below SDK minimum         | doctor.engine.api          |
       | server minimum above SDK maximum         | doctor.engine.api          |
       | server OS windows                        | doctor.engine.platform     |
-      | server architecture arm64                | doctor.engine.platform     |
       | version and info disagree on platform    | doctor.engine.platform     |
 
   # Identity, API and OS/architecture refusals above remain unchanged. Product is
@@ -461,7 +461,7 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
   # with /info Architecture arm64, Podman's spelling. Today both rows fail at the
   # first Then with doctor.engine.platform. The implementer may commit freely in
   # its workspace; the host makes the landing commits.
-  @wip @slice-80 @ID-DOCTOR-35 @local-engine-fixture
+  @slice-80 @ID-DOCTOR-35 @local-engine-fixture
   Scenario Outline: Inspect a Linux arm64 engine and its arm64 cached image as ready
     Given a doctor checkout
     And a local Engine API fixture with "<observation>"
@@ -614,7 +614,7 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
   # not matching the engine, after the image inspection. The existing "server
   # architecture arm64" value keeps the image at amd64. Today this fails at the
   # first Then: doctor reports doctor.engine.platform before any image inspection.
-  @wip @slice-80 @ID-DOCTOR-36 @local-engine-fixture
+  @slice-80 @ID-DOCTOR-36 @local-engine-fixture
   Scenario: Refuse a cached image built for another architecture than the arm64 engine
     Given a doctor checkout
     And a local Engine API fixture with "server architecture arm64"

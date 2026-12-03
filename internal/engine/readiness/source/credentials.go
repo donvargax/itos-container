@@ -45,7 +45,7 @@ func (c Credentials) Inspect(grants []policy.Credential) port.CredentialResult {
 		return port.CredentialResult{}
 	}
 	input := c.Input
-	if input.OS != "linux" || input.Architecture != "amd64" {
+	if input.OS != "linux" || !port.AcceptedArchitecture(input.Architecture) {
 		return port.CredentialResult{Issues: []port.CredentialIssue{{Rule: "host.unsupported", Index: -1}}}
 	}
 	if c.Checkout == nil {

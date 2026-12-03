@@ -32,7 +32,7 @@ func validImageID(id string) bool {
 	return ok && len(digest) == 64 && strings.Trim(digest, "0123456789abcdef") == ""
 }
 
-func (i Inspector) imageIssues(image port.Image, request manifest.Settings) []port.Issue {
+func (i Inspector) imageIssues(image port.Image, request manifest.Settings, engine string) []port.Issue {
 	var issues []port.Issue
 	wanted := i.Digests.Canonical(request.Image)
 	if wanted == "" || !slices.ContainsFunc(image.RepoDigests, func(value string) bool {
@@ -40,7 +40,7 @@ func (i Inspector) imageIssues(image port.Image, request manifest.Settings) []po
 	}) {
 		issues = append(issues, port.Issue{Kind: port.ImageDigest, Subject: request.Image})
 	}
-	if image.OS != "linux" || image.Architecture != "amd64" {
+	if image.OS != "linux" || !port.AcceptedArchitecture(image.Architecture) || image.Architecture != engine {
 		issues = append(issues, port.Issue{Kind: port.ImagePlatform, Subject: request.Image})
 	}
 	return issues

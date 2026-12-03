@@ -86,7 +86,7 @@ Feature: Run through the approved egress proxy
   #
   # The product proxy reference is exactly
   # docker.io/library/busybox@sha256:5624bb6777cf469b1fb50ae3f981b15d2715ee2fffaf20b9998cfb7843726835
-  # as slice-26 binds it. Inspect that cached image, its config, linux/amd64 and
+  # as slice-26 binds it. Inspect that cached image, its config, linux, the engine's architecture (amd64 or arm64) and
   # digest attestation; never pull/build or use the worker's image as a fallback.
   # Missing image uses doctor.image.missing (exit 3), with this exact fix:
   # docker pull docker.io/library/busybox@sha256:5624bb6777cf469b1fb50ae3f981b15d2715ee2fffaf20b9998cfb7843726835
@@ -99,7 +99,7 @@ Feature: Run through the approved egress proxy
   # mandatory because a version alone cannot prove isolated bridge support.
   #
   # Resolve the controller's own executable, not PATH or a checkout-supplied path.
-  # Require a readable regular static Linux amd64 ELF outside the pinned checkout;
+  # Require a readable regular static Linux ELF of the engine's architecture (amd64 or arm64) outside the pinned checkout;
   # inspect ELF headers without executing helpers. Wrong class/machine, PT_INTERP
   # or a dynamic dependency, unreadable/uninspectable input and a resolved path
   # inside the checkout refuse doctor.egress-executable, exit 3, before create,
@@ -429,7 +429,7 @@ Feature: Run through the approved egress proxy
   # on that engine. The arm64 Given is approval.feature's ID-APPROVAL-71 Given,
   # placed before the seed. Today this fails at the first Then: each command
   # reports doctor.engine.platform with exit 1.
-  @wip @slice-80 @ID-EGRESS-21 @local-engine-fixture @linux
+  @slice-80 @ID-EGRESS-21 @local-engine-fixture @linux
   Scenario: An arm64 engine refuses an amd64 controller as its egress proxy executable
     Given an approval checkout and isolated host state
     And an egress-capable local Engine API fixture

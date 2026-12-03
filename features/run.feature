@@ -493,7 +493,7 @@ Feature: Run invocation refusals
     Examples:
       | observation                       | rule                   | exit | subject                  |
       | missing daemon ID                 | doctor.engine.identity | 1    | DOCKER_HOST              |
-      | engine reports linux arm64        | doctor.engine.platform | 1    | DOCKER_HOST              |
+      | engine reports linux arm64        | doctor.image.platform  | 1    | requested image          |
       | requested image returns not found | doctor.image.missing   | 3    | requested image          |
       | image attests a different digest  | doctor.image.digest    | 1    | requested image          |
       | image reports linux arm64         | doctor.image.platform  | 1    | requested image          |
@@ -507,7 +507,7 @@ Feature: Run invocation refusals
   # so it changes that fixture's responses, and precedes the seed so the seed
   # carries arm64. Today this fails at the first Then: run reports
   # doctor.engine.platform in preflight and starts nothing.
-  @wip @slice-80 @ID-RUN-20 @local-engine-fixture @linux
+  @slice-80 @ID-RUN-20 @local-engine-fixture @linux
   Scenario: An approved Linux arm64 engine and image reach owned foreground execution
     Given an approval checkout and isolated host state
     And a local owned foreground Engine API fixture

@@ -24,7 +24,7 @@ func Diagnostic(issue Issue) Problem {
 	p := Problem{Exit: 1}
 	switch issue.Kind {
 	case HostUnsupported:
-		p.Rule, p.Message, p.Fix = "host.unsupported", "Host is outside the inspection target", "use Linux amd64 with native Docker"
+		p.Rule, p.Message, p.Fix = "host.unsupported", "Host is outside the inspection target", "use Linux amd64 or arm64 with native Docker"
 	case CheckoutRoot:
 		p.Rule, p.Exit, p.Message, p.Fix = "checkout.root", 2, "Checkout root must be absolute and at most 4095 bytes", "set ITOS_ROOT to an absolute checkout root of at most 4095 bytes"
 	case CheckoutUnavailable:
@@ -50,7 +50,7 @@ func Diagnostic(issue Issue) Problem {
 	case EngineAPI:
 		p.Rule, p.Message, p.Fix = "engine.api", "Engine and client API ranges are incompatible", "use an engine supporting the pinned client's negotiated API"
 	case EnginePlatform:
-		p.Rule, p.Message, p.Fix = "engine.platform", "Engine platform observations are unsupported or inconsistent", "use a native Linux amd64 Docker engine"
+		p.Rule, p.Message, p.Fix = "engine.platform", "Engine platform observations are unsupported or inconsistent", "use a native Linux amd64 or arm64 Docker engine"
 	case EngineTimeout:
 		p.Rule, p.Exit, p.Message, p.Fix = "engine.timeout", 75, "Engine inspection exceeded five seconds", "restore engine responsiveness before inspecting again"
 	case EngineInspect:
@@ -64,7 +64,7 @@ func Diagnostic(issue Issue) Problem {
 	case ImageDigest:
 		p.Rule, p.Message, p.Fix = "image.digest", "Cached image does not attest the requested repository digest", "ask the host operator to prepare the exact image outside doctor"
 	case ImagePlatform:
-		p.Rule, p.Message, p.Fix = "image.platform", "Cached image platform is incompatible", "prepare the exact requested Linux amd64 image outside doctor"
+		p.Rule, p.Message, p.Fix = "image.platform", "Cached image platform is incompatible", "prepare the exact requested Linux image for the engine architecture, amd64 or arm64, outside doctor"
 	case ImageUser:
 		p.Rule, p.Message, p.Fix = "image.user", "Image user does not match the manifest's numeric identity request", "prepare an image with a positive numeric UID matching each specified manifest user"
 	case EgressExecutable:

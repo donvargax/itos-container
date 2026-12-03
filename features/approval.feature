@@ -693,7 +693,7 @@ Feature: Review and record approval of exact settings
   # no product code and asserts nothing. Today this fails at the first Then:
   # approve reports doctor.engine.platform. With only the readiness half done it
   # still fails there, as the canonical decoder refuses an arm64 record.
-  @wip @slice-80 @ID-APPROVAL-71 @local-engine-fixture
+  @slice-80 @ID-APPROVAL-71 @local-engine-fixture
   Scenario: A stored Linux arm64 approval reads back as matching without a prompt
     Given an approval checkout and isolated host state
     And the selected Engine API fixture reports Linux arm64 for the engine and every cached image
@@ -747,7 +747,7 @@ Feature: Review and record approval of exact settings
   # Slice-80: the exact fingerprint of a Linux arm64 candidate approves it, and the
   # record stored is the oracle's arm64 settings. The Given is ID-APPROVAL-71's.
   # Today this fails at the first Then: approve reports doctor.engine.platform.
-  @wip @slice-80 @ID-APPROVAL-72 @local-engine-fixture
+  @slice-80 @ID-APPROVAL-72 @local-engine-fixture
   Scenario: The exact fingerprint approves a Linux arm64 candidate
     Given an approval checkout and isolated host state
     And the selected Engine API fixture reports Linux arm64 for the engine and every cached image
