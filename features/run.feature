@@ -493,7 +493,6 @@ Feature: Run invocation refusals
     Examples:
       | observation                       | rule                   | exit | subject                  |
       | missing daemon ID                 | doctor.engine.identity | 1    | DOCKER_HOST              |
-      | unsupported engine product        | doctor.engine.unsupported | 1 | DOCKER_HOST              |
       | engine reports linux arm64        | doctor.engine.platform | 1    | DOCKER_HOST              |
       | requested image returns not found | doctor.image.missing   | 3    | requested image          |
       | image attests a different digest  | doctor.image.digest    | 1    | requested image          |

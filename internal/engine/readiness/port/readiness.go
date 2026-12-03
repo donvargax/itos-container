@@ -27,7 +27,6 @@ const (
 	EngineUnavailable
 	EngineIdentityMissing
 	EngineAPI
-	EngineUnsupported
 	EnginePlatform
 	EngineTimeout
 	EngineInspect
@@ -126,7 +125,7 @@ type Image struct {
 type Digests interface{ Canonical(reference string) string }
 
 // EngineIdentity and ImageIdentity are the observations safe to report.
-type EngineIdentity struct{ Endpoint, ID, APIVersion, OS, Architecture string }
+type EngineIdentity struct{ Endpoint, ID, APIVersion, OS, Architecture, Product string }
 type ImageIdentity struct{ Reference, ID, OS, Architecture string }
 
 // Result is a snapshot, not approval or runtime isolation evidence.
