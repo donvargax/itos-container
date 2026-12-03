@@ -17,8 +17,6 @@ jobs:
     defaults:
       run:
         shell: bash
-    env:
-      REGISTRY_NAME: claude-e2e-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Skip when the setup-token secret is unset
         id: token
@@ -50,19 +48,13 @@ jobs:
           mkdir -p "$SMOKE_ROOT/bin" "$XDG_STATE_HOME"
           CGO_ENABLED=0 go build -trimpath -o "$SMOKE_ROOT/bin/itos-container" ./cmd/itos-container
           printf '%s\n' "$SMOKE_ROOT/bin" >> "$GITHUB_PATH"
-      - name: Build and cache a digest-pinned Claude Code image
+      - name: Build and cache an image-ID-pinned Claude Code image
         if: ${{ steps.token.outputs.present == 'true' }}
         env:
           DOCKER_BUILDKIT: '0'
         run: |
           # Proxy pin: approval/canonical.ProxyImage; refusals: $XDG_STATE_HOME/itos-container/sessions/<lookup>/<session>/egress-refusals.jsonl.
           docker pull docker.io/library/busybox@sha256:5624bb6777cf469b1fb50ae3f981b15d2715ee2fffaf20b9998cfb7843726835
-          registry=docker.io/library/registry@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373 # registry:2.8.3
-          docker pull "$registry"
-          docker run --detach --rm --name "$REGISTRY_NAME" \
-            --publish 127.0.0.1:5000:5000 --tmpfs /var/lib/registry "$registry"
-          curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 \
-            http://127.0.0.1:5000/v2/
           mkdir -p "$SMOKE_ROOT/image"
           cat > "$SMOKE_ROOT/image/Dockerfile" <<'DOCKERFILE'
           FROM node:22-bookworm-slim
@@ -70,15 +62,12 @@ jobs:
           ENTRYPOINT []
           CMD []
           DOCKERFILE
-          repository=127.0.0.1:5000/claude-e2e
-          docker build --tag "$repository:smoke" "$SMOKE_ROOT/image"
-          docker push "$repository:smoke"
-          docker pull "$repository:smoke"
-          # The registry may hold an OCI index rather than a docker-v2 manifest, so take the
-          # digest Docker records for the pushed image instead of hashing a fetched manifest.
-          image=$(docker image inspect --format '{{index .RepoDigests 0}}' "$repository:smoke")
-          [[ $image == "$repository@sha256:"* ]]
-          docker pull "$image"
+          docker build --tag claude-e2e:smoke "$SMOKE_ROOT/image"
+          # A locally built image has no registry digest; doctor finds it by the image ID
+          # written after its name, and the approval pins that ID.
+          id=$(docker image inspect --format '{{.Id}}' claude-e2e:smoke)
+          [[ $id == sha256:* ]]
+          image="claude-e2e@$id"
           printf 'CLAUDE_IMAGE=%s\n' "$image" >> "$GITHUB_ENV"
           printf 'Claude Code version: 2.1.334; image: %s\n' "$image"
       - name: Prepare a fresh checkout and credential source
@@ -142,9 +131,3 @@ jobs:
       - name: Remove the token source
         if: ${{ always() && steps.token.outputs.present == 'true' }}
         run: rm -f "$SMOKE_ROOT/credentials/claude-token"
-      - name: Remove the throwaway registry
-        if: ${{ always() && steps.token.outputs.present == 'true' }}
-        run: |
-          if docker container inspect "$REGISTRY_NAME" >/dev/null 2>&1; then
-            docker container rm --force "$REGISTRY_NAME"
-          fi
