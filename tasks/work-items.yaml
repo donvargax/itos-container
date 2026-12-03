@@ -3150,8 +3150,8 @@ items:
   - id: T-109
     title: A real-harness end-to-end CI job runs headless Claude Code through itos-container on push to main, nightly and on dispatch
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: []
     kind: task
     why: >
