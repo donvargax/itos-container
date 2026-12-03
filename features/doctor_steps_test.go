@@ -145,6 +145,4 @@ func (w *world) doctorSteps(sc *godog.ScenarioContext) {
 	w.imagePinSteps(sc)
 	w.doctorRuntimeSteps(sc)
 	w.doctorProductSteps(sc)
-
-	sc.Step(`^its JSON output lists doctor.image.digest and doctor.image.platform in that order with exit 1 each$`, w.doctorIndependentProblems)
 }

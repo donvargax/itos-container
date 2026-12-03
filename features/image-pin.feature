@@ -121,7 +121,7 @@ Feature: A cached worker image is pinned by its image ID, not by a registry dige
   # Fails today at "its JSON inspection identifies ...": doctor reports
   # doctor.image.digest with exit 1. The journal step also proves no ID lookup
   # follows a reference the engine found.
-  @wip @slice-75 @ID-IMAGEPIN-01 @local-engine-fixture
+  @slice-75 @ID-IMAGEPIN-01 @local-engine-fixture
   Scenario Outline: Accept an image the engine finds by its reference, whatever its RepoDigests hold
     Given a doctor checkout
     And a local Engine API fixture with image RepoDigests "<digests>"
@@ -140,7 +140,7 @@ Feature: A cached worker image is pinned by its image ID, not by a registry dige
   # The locally built image: no RepoDigests, known to the engine by tag and ID only.
   # Fails today at "its JSON inspection identifies ...": doctor stops at
   # doctor.image.missing with exit 3 and never looks the ID up.
-  @wip @slice-75 @ID-IMAGEPIN-02 @local-engine-fixture
+  @slice-75 @ID-IMAGEPIN-02 @local-engine-fixture
   Scenario: Find a locally built image by the image ID written after its name
     Given a doctor checkout
     And the doctor manifest pins the image name "worker" at the fixture image ID
@@ -157,7 +157,7 @@ Feature: A cached worker image is pinned by its image ID, not by a registry dige
 
   # Fails today at "the Engine API journal holds ...": the problem is already
   # doctor.image.missing, but doctor makes no inspection by the image ID.
-  @wip @slice-75 @ID-IMAGEPIN-03 @local-engine-fixture
+  @slice-75 @ID-IMAGEPIN-03 @local-engine-fixture
   Scenario: Report an image missing under both its reference and its ID without acquiring it
     Given a doctor checkout
     And the doctor manifest pins the image name "worker" at the fixture image ID
@@ -172,7 +172,7 @@ Feature: A cached worker image is pinned by its image ID, not by a registry dige
   # reference; the metadata label is the one these steps can show without engine
   # changes. Fails today at "its JSON output reports an inspected image metadata
   # problem ...": doctor stops at doctor.image.missing with exit 3, metadata unchecked.
-  @wip @slice-75 @ID-IMAGEPIN-04 @local-engine-fixture
+  @slice-75 @ID-IMAGEPIN-04 @local-engine-fixture
   Scenario: Validate the metadata label of an image found by its ID
     Given a doctor checkout
     And the doctor manifest pins the image name "worker" at the fixture image ID
@@ -189,7 +189,7 @@ Feature: A cached worker image is pinned by its image ID, not by a registry dige
   # Replaces ID-DOCTOR-19: a digest RepoDigests does not attest is no longer a
   # defect, so only the platform refusal remains. Fails today at "its JSON problems
   # are exactly ...": doctor lists doctor.image.digest before doctor.image.platform.
-  @wip @slice-75 @ID-IMAGEPIN-05 @local-engine-fixture
+  @slice-75 @ID-IMAGEPIN-05 @local-engine-fixture
   Scenario: Refuse only the platform of an image whose RepoDigests lack the requested digest
     Given a doctor checkout
     And a local Engine API fixture with the wrong image digest and platform linux/arm64

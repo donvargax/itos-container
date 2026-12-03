@@ -430,21 +430,3 @@ func (w *world) doctorNoCanary() error {
 	}
 	return nil
 }
-
-func (w *world) doctorIndependentProblems() error {
-	if err := w.doctorProblem("doctor.image.digest", 1); err != nil {
-		return err
-	}
-	if err := w.doctorProblem("doctor.image.platform", 1); err != nil {
-		return err
-	}
-	obj, err := w.doctorJSON()
-	if err != nil {
-		return err
-	}
-	p := obj["problems"].([]any)
-	if len(p) != 2 || p[0].(map[string]any)["rule"] != "doctor.image.digest" || p[1].(map[string]any)["rule"] != "doctor.image.platform" {
-		return fmt.Errorf("independent problems not in digest/platform order\n%s", w.report())
-	}
-	return nil
-}
