@@ -3343,7 +3343,7 @@ items:
     title: A retained harness home whose top directory mode drifted is set back, not refused
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
@@ -3357,7 +3357,7 @@ items:
     title: Credential sources are read once per command, without repeat inode, mode, size or link compares
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
