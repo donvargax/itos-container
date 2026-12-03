@@ -3119,14 +3119,9 @@ items:
     title: Doctor and run report the engine product instead of refusing it; only a measured capability failure refuses
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Native Linux Docker from a distribution package reports an empty product name, so doctor, run
-      and recovery refuse an engine that works. The owner decided on 2026-12-02 that no engine is
-      refused by its product name: doctor reports the product, still names Docker Desktop, Rancher
-      Desktop and Podman, and refuses only a capability the run needs that fails on the host.
   - id: T-109
     title: A real-harness end-to-end CI job runs headless Claude Code through itos-container on push to main, nightly and on dispatch
     phase: 1
