@@ -2,7 +2,6 @@
 phases:
   1: null
 queue:
-  - slice-67
   - slice-70
   - T-100
   - bug-17
