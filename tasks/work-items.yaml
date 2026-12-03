@@ -3163,3 +3163,16 @@ items:
       match the host. The next real doctor or approve on that account then fails with
       approval.state.path until the person renames the tree by hand. Tests must use an account home
       of their own so they never touch the real one.
+  - id: bug-19
+    title: approval.state.path names the path that failed and how to repair it
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: bug
+    why: >
+      When the enrolled state catalog no longer matches the host, for example a coordination
+      directory whose inode changed, doctor and approve report only that the approval state path is
+      unsafe or was substituted. The message names neither the path whose identity changed nor what
+      to do, so the person cannot repair it without reading the code. The diagnostic must name the
+      mismatched path and the fix, such as moving the stale state tree aside.
