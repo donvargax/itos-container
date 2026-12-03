@@ -66,6 +66,8 @@ findings are inputs, not evidence.
    missing SNI, non-TLS bytes and ECH, without terminating TLS (q-49). This is a deliberate
    exception to preferring a library: no interception code exists in the tree. TLS interception
    may come later; if it does, the proxy first moves to a repository and project of its own.
+   Harness runs on the existing providers may use the open network mode instead (settled
+   2026-12-02, below).
 2. **Credentials passed in, never injected, never in the checkout:** per command, so they
    never appear in the container's configuration or `docker inspect`. Each local harness gets one approved credential through its normal input.
    Claude Code reads its setup-token from a read-only staged file or a per-command environment
@@ -224,6 +226,30 @@ Credentials and sandboxes:
   waits until before the first run on an untrusted provider; until then, runs on trusted
   providers keep the existing token, and slice-65 and copy mode go ahead as approved.
   `p2-per-run-github-app-tokens`.
+- **Open network for the existing providers, 2026-12-02.** Harness runs on the existing
+  providers, Anthropic and OpenAI, which hold the person's token, may use an open network mode:
+  any host, with no block on private addresses, the person's own network included. The person:
+  "open network mode is fine for existing providers ... We lock down later". Agents on the host
+  already reach that network. For those runs this replaces the slice-65 threat model's
+  "restrict egress to approved Anthropic hosts" and the baseline's "no path back to the
+  person's own network". Runs on free or untrusted providers keep the exact allowlist. An
+  allowlist can name per-ecosystem presets (anthropic, openai, go, npm, pypi, github), and a
+  run prints the hosts it blocked when it ends. The proxy keeps port 443 only for now.
+- **Refusal review, accepted 2026-12-02.** A read-only review classed every refusal the product
+  makes as drop, show in the approve review, or keep. The person accepted every
+  recommendation: "Accept all but devcontainer support to begin with may not be that important
+  IMO, it is needed but other features have higher priority". Each drop or loosening is its own
+  item; none adds a guard, so none needs a threat model. Kept refusals that name no attack stay
+  for now, and every refusal writes one host-side log line (rule ID, command, time), so the
+  next review reads records instead of code. The approval identity drops the device number
+  now; under copy mode, one approval covers the project (its main clone) and its settings. The
+  product repairs its own state catalog when no session is unfinished: it enrolls a recreated
+  state directory again and skips a missing one, each with a notice. Dev Container support
+  comes after other features, in this order: report unknown keys instead of refusing them and
+  accept an image tag; build with the pinned `@devcontainers/cli`; run in-container hooks with
+  slice-38. Host-side keys are shown in the review as requested, not applied, and the build
+  context gets no guard. The contract's Dev Container exclusions change when the build work
+  starts.
 - Codex uses the ChatGPT subscription, not an API key. 2026-11-20.
 - GitHub credentials stay on the host, and the host pushes and lands. A worker holds no GitHub
   token and no SSH key: an empty `gh` configuration and no SSH agent. If an agent must reach
