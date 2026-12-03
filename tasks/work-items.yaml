@@ -3277,3 +3277,20 @@ items:
       is caught by the anchor. Resolve the path once, then pin by inode as today. The .git
       symbolic-link rows stay. See docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/doctor.feature, docs/charter.md]
+  - id: slice-78
+    title: Doctor accepts Docker release strings with suffixes and ignores Docker context variables, keeping the API check
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02. Drop doctor.egress-engine's release-string
+      test (ID-EGRESS-06, internal/engine/readiness/domain/egress.go:12-25): 28.3.3-ce fails it, and
+      the real check is the internal, gateway-less network after create. Keep the API 1.48 floor.
+      Drop doctor.engine.selection's environment part (ID-DOCTOR-10,
+      internal/engine/readiness/domain/inspect.go:102-104, :145-155): DOCKER_CONTEXT,
+      DOCKER_TLS_VERIFY, DOCKER_CERT_PATH and DOCKER_API_VERSION are the owner's environment; report
+      that contexts are not read and go on with DOCKER_HOST. See docs/charter.md "Refusal review,
+      accepted 2026-12-02".
+    refs: [features/doctor.feature, features/egress.feature, docs/charter.md]
