@@ -3622,3 +3622,16 @@ items:
       in which status and stop from the linked path find and clean up the session, and a decision
       record amending 0012 and its STANDING.md line. It removes a refusal and adds no guard.
     refs: [features/recovery.feature, docs/decisions/0012-recovery-without-checkout-access.md, docs/decisions/STANDING.md]
+  - id: T-114
+    title: The real-harness e2e job pins its locally built Claude Code image by image ID, without a throwaway registry
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: task
+    why: >
+      Slice-75 lets a locally built image be pinned by writing its image ID after its name in
+      devcontainer.json. The e2e job ran a throwaway registry only to give its image a registry
+      digest, so it now builds the image and pins it by image ID, and a run exercises slice-75's
+      image-ID lookup on the runner's real Docker.
+    refs: [.github/workflows/e2e-claude.yml, features/image-pin.feature]
