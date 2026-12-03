@@ -3300,7 +3300,7 @@ items:
     title: Doctor accepts Docker release strings with suffixes and ignores Docker context variables, keeping the API check
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
@@ -3347,7 +3347,7 @@ items:
     title: A symbolic link in the state path or the account home's path is resolved once instead of refused
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
@@ -3360,7 +3360,7 @@ items:
     title: A retained harness home whose top directory mode drifted is set back, not refused
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
