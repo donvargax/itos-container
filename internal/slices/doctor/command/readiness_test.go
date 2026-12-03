@@ -16,12 +16,17 @@ import (
 )
 
 func TestOrdinaryDoctorUsesReadinessAndPreservesDiagnostics(t *testing.T) {
+	for kind := port.Failure(0); kind < 64; kind++ {
+		if readinessDiagnostic(port.Issue{Kind: kind, Subject: "requested"}).Rule == "doctor.image.digest" {
+			t.Fatalf("failure %d still reports the retired RepoDigests refusal", kind)
+		}
+	}
 	for _, withJSON := range []bool{false, true} {
 		var stdout, stderr bytes.Buffer
 		r := &porttest.Readiness{Result: port.Result{
 			Policy:   &policy.Result{Issues: []policy.Issue{{Kind: policy.Unreadable}}},
 			Manifest: &manifest.Result{Path: "worker.json", Issues: []manifest.Issue{{Kind: manifest.Missing}}},
-			Issues:   []port.Issue{{Kind: port.ImageDigest, Subject: "requested"}, {Kind: port.EngineTimeout, Subject: "DOCKER_HOST"}},
+			Issues:   []port.Issue{{Kind: port.ImagePlatform, Subject: "requested"}, {Kind: port.EngineTimeout, Subject: "DOCKER_HOST"}},
 		}}
 		c := CLI{Readiness: r, JSON: withJSON}
 		if code := c.Run(&cli.UI{Stdout: &stdout, Stderr: &stderr}); code != 75 || r.Reads != 1 {

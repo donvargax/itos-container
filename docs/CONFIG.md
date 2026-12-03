@@ -391,7 +391,7 @@ or normalization. The dependencies' licenses are in THIRD_PARTY_NOTICES.md.
 
 | Field | Request and default |
 | --- | --- |
-| `image` | Required pinned string; no implicit image or approval comparison. |
+| `image` | Required pinned string; no implicit image or approval comparison. The digest may be a locally built image's ID (`worker@sha256:<image ID>`): doctor looks it up by that ID only when the engine does not know the reference, and its RepoDigests are never read. |
 | `name` | Nonempty display string without ASCII controls; omitted means null. |
 | `workspaceFolder` | `/workspace`, or an existing real checkout subdirectory below it; default `/workspace`. |
 | `containerEnv` | Literal string values under valid, nonreserved names; default `{}`. |

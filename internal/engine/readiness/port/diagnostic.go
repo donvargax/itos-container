@@ -61,8 +61,6 @@ func Diagnostic(issue Issue) Problem {
 		p.Rule, p.Exit, p.Message, p.Fix = "image.missing", 3, "Requested image is not cached", "ask the host operator to prepare the exact image outside doctor"
 	case ImageInspect:
 		p.Rule, p.Exit, p.Message, p.Fix = "image.inspect", 75, "Cached image inspection was unusable", "have the host operator check the exact cached image and engine health"
-	case ImageDigest:
-		p.Rule, p.Message, p.Fix = "image.digest", "Cached image does not attest the requested repository digest", "ask the host operator to prepare the exact image outside doctor"
 	case ImagePlatform:
 		p.Rule, p.Message, p.Fix = "image.platform", "Cached image platform is incompatible", "prepare the exact requested Linux amd64 image outside doctor"
 	case ImageUser:

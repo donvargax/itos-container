@@ -495,7 +495,6 @@ Feature: Run invocation refusals
       | missing daemon ID                 | doctor.engine.identity | 1    | DOCKER_HOST              |
       | engine reports linux arm64        | doctor.engine.platform | 1    | DOCKER_HOST              |
       | requested image returns not found | doctor.image.missing   | 3    | requested image          |
-      | image attests a different digest  | doctor.image.digest    | 1    | requested image          |
       | image reports linux arm64         | doctor.image.platform  | 1    | requested image          |
       | image response has no Config      | doctor.image.inspect   | 75   | requested image          |
       | metadata requests containerUser   | manifest.metadata      | 2    | /0/containerUser         |

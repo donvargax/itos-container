@@ -181,7 +181,7 @@ func (i Inspector) inspectEngine(result *port.Result, session port.Session) {
 	}
 	result.Engine = &port.EngineIdentity{Endpoint: session.Endpoint(), ID: info.ID, APIVersion: version.Negotiated, OS: info.OS, Architecture: architecture(info.Architecture), Product: engineProduct(version, info)}
 	request := result.Manifest.Effective
-	image, failure := session.Image(request.Image)
+	image, failure := i.lookupImage(session, request.Image)
 	if failure == port.None && (!validImageID(image.ID) || !image.ConfigPresent) {
 		failure = port.ImageInspect
 	}
