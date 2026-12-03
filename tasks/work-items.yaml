@@ -3262,3 +3262,18 @@ items:
       can pass 100,000 entries, and caps are soft by the owner's rule. Keep scanning, and print a
       warning that names the cap passed. See docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/hardlinks.feature, docs/charter.md]
+  - id: slice-77
+    title: A checkout path with a symbolic link above the checkout is resolved once and admitted
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02: drop the ancestor part of
+      doctor.checkout.path (ID-DOCTOR-07 rows 1-2,
+      internal/engine/readiness/disk/checkout.go:184-186), which refuses checkouts under a linked
+      /home or ~/src. The workload cannot change directories above its mount, and a swapped checkout
+      is caught by the anchor. Resolve the path once, then pin by inode as today. The .git
+      symbolic-link rows stay. See docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [features/doctor.feature, docs/charter.md]
