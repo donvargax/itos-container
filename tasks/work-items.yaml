@@ -3410,3 +3410,18 @@ items:
       /home/<name>/. Accept ~/, expand it to the account home, and show the full path in the review,
       which already lists each source. See docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/credentials-policy.feature, docs/charter.md]
+  - id: slice-87
+    title: The approval identity and the retained harness home key drop the checkout's device number
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02: drop the device from the stored identity and
+      keep path and inode (internal/engine/approval/canonical/json.go:26-32, :143-145, :163;
+      internal/engine/session/codec/home.go:13-18; features/approval.feature:50). The device number
+      is not stable across boots or disk changes, so a renumbered disk loses every approval and
+      retained home (run.approval-missing). The state catalog already stopped comparing it. See
+      docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [features/approval.feature, docs/charter.md]
