@@ -3256,16 +3256,9 @@ items:
     title: Doctor no longer needs a registry digest in the image's RepoDigests; the approval's image ID stays the pin
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: drop doctor.image.digest (ID-DOCTOR-16,
-      internal/engine/readiness/domain/image.go:37-42). A locally built image has no RepoDigests, so
-      the smoke run and the CI e2e job start a throwaway registry only to satisfy it. The pin it was
-      meant to give already exists: approval binds the image ID and run creates the worker from that
-      ID and refuses another (internal/engine/session/docker/run.go:63-72). See docs/charter.md
-      "Refusal review, accepted 2026-12-02".
     refs: [features/doctor.feature, docs/charter.md]
   - id: slice-76
     title: A checkout past the hard-link scan's entry, depth or time cap gets a warning, not a refusal
