@@ -7,10 +7,9 @@ queue:
   - slice-74
   - bug-20
   - bug-21
-  - slice-75
   - slice-76
   - slice-77
-  - slice-78
+  - slice-96
   - slice-79
   - slice-80
   - slice-81
@@ -3256,16 +3255,9 @@ items:
     title: Doctor no longer needs a registry digest in the image's RepoDigests; the approval's image ID stays the pin
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: drop doctor.image.digest (ID-DOCTOR-16,
-      internal/engine/readiness/domain/image.go:37-42). A locally built image has no RepoDigests, so
-      the smoke run and the CI e2e job start a throwaway registry only to satisfy it. The pin it was
-      meant to give already exists: approval binds the image ID and run creates the worker from that
-      ID and refuses another (internal/engine/session/docker/run.go:63-72). See docs/charter.md
-      "Refusal review, accepted 2026-12-02".
     refs: [features/doctor.feature, docs/charter.md]
   - id: slice-76
     title: A checkout past the hard-link scan's entry, depth or time cap gets a warning, not a refusal
@@ -3300,18 +3292,9 @@ items:
     title: Doctor accepts Docker release strings with suffixes and ignores Docker context variables, keeping the API check
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02. Drop doctor.egress-engine's release-string
-      test (ID-EGRESS-06, internal/engine/readiness/domain/egress.go:12-25): 28.3.3-ce fails it, and
-      the real check is the internal, gateway-less network after create. Keep the API 1.48 floor.
-      Drop doctor.engine.selection's environment part (ID-DOCTOR-10,
-      internal/engine/readiness/domain/inspect.go:102-104, :145-155): DOCKER_CONTEXT,
-      DOCKER_TLS_VERIFY, DOCKER_CERT_PATH and DOCKER_API_VERSION are the owner's environment; report
-      that contexts are not read and go on with DOCKER_HOST. See docs/charter.md "Refusal review,
-      accepted 2026-12-02".
     refs: [features/doctor.feature, features/egress.feature, docs/charter.md]
   - id: slice-79
     title: Doctor reports an unread Landlock level or an unknown runsc runtime as unknown instead of failing
@@ -3331,7 +3314,7 @@ items:
     title: Linux arm64 controllers, engines, images and approvals are no longer refused for their architecture
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
@@ -3347,7 +3330,7 @@ items:
     title: A symbolic link in the state path or the account home's path is resolved once instead of refused
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
@@ -3610,3 +3593,30 @@ items:
       intent-temporary area that slice-59 and slice-60 were parked for lacking. Each rerun costs a
       saturated runner. Find the cause and fix it without weakening the scenario.
     refs: [features/harness-home.feature]
+  - id: slice-96
+    title: Fresh status and stop resolve symbolic links in the effective root once, so a run started from a linked path is found and stopped from that path
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: [slice-77]
+    kind: slice
+    why: >
+      Slice-77 lets doctor, approve and run accept a checkout under a linked /home or ~/src by
+      resolving the effective root once (refusal review, accepted by the owner 2026-12-02). Recovery
+      still locates a session by the lexically cleaned path (decision 0012), so status or stop from
+      the linked path a run was started from computes a different index and does not find it. The
+      owner settled on 2026-12-03, in answer to a hold on slice-77, that fresh status and stop
+      resolve the root once the same way: only lstat and readlink on the path's components, never
+      opening or listing the checkout, and a component that cannot be resolved kept as written, so a
+      worker that hides its checkout still cannot block recovery. The slice adds a recovery scenario
+      in which status and stop from the linked path find and clean up the session, and a decision
+      record amending 0012 and its STANDING.md line. It removes a refusal and adds no guard.
+    refs: [features/recovery.feature, docs/decisions/0012-recovery-without-checkout-access.md, docs/decisions/STANDING.md]
+  - id: T-114
+    title: The real-harness e2e job pins its locally built Claude Code image by image ID, without a throwaway registry
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+    refs: [.github/workflows/e2e-claude.yml, features/image-pin.feature]

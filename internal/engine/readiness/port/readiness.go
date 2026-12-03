@@ -33,7 +33,6 @@ const (
 	EngineChanged
 	ImageMissing
 	ImageInspect
-	ImageDigest
 	ImagePlatform
 	ImageUser
 	// EgressExecutable refuses the controller's own program as the proxy's:
@@ -101,7 +100,6 @@ type Session interface {
 
 // Version retains API ranges separately from the actually negotiated version.
 type Version struct {
-	Release                                              string
 	Product, OS, Architecture                            string
 	Minimum, Maximum, Negotiated, SDKMinimum, SDKMaximum string
 }
@@ -130,15 +128,17 @@ type ImageIdentity struct{ Reference, ID, OS, Architecture string }
 
 // Result is a snapshot, not approval or runtime isolation evidence.
 type Result struct {
-	ProxyImage  *ImageIdentity
-	Checkout    *CheckoutIdentity
-	Engine      *EngineIdentity
-	Image       *ImageIdentity
-	Policy      *policy.Result
-	Manifest    *manifest.Result
-	Issues      []Issue
-	Ready       bool
-	Credentials *CredentialResult
+	// IgnoredSettings names the set Docker variables that selection never reads.
+	IgnoredSettings []string
+	ProxyImage      *ImageIdentity
+	Checkout        *CheckoutIdentity
+	Engine          *EngineIdentity
+	Image           *ImageIdentity
+	Policy          *policy.Result
+	Manifest        *manifest.Result
+	Issues          []Issue
+	Ready           bool
+	Credentials     *CredentialResult
 
 	// EngineDeadline also bounds doctor observations that follow engine readiness.
 	EngineDeadline time.Time
