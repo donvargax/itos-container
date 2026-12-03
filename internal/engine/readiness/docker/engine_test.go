@@ -306,7 +306,11 @@ func TestImageLookupByIDFollowsOnlyANotFoundReference(t *testing.T) {
 			data := porttest.HealthySession()
 			image := data.Images[porttest.Reference]
 			image.RepoDigests = nil
-			data.Images = map[string]port.Image{id: image}
+			data.Images = map[string]port.Image{
+				id:                                  image,
+				"sha256:" + strings.Repeat("c", 64): image,
+				"worker.test/other":                 image,
+			}
 			endpoint := socketServer(t, fixtureHandler(t, data))
 			session, failure := (Engine{}).Open(endpoint, t.TempDir(), time.Second)
 			if failure != port.None {
