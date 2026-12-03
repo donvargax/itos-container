@@ -31,11 +31,13 @@ Feature: A cached worker image is pinned by its image ID, not by a registry dige
   # in the fix commit. Either is the implementer's choice.
   #
   # The rule, in full:
-  # - The worker image's readiness no longer reads RepoDigests at all. Doctor keeps
-  #   every other image check unchanged, whichever lookup found the image: a valid
-  #   sha256 image ID, Config present, Linux amd64 platform, numeric user, no
-  #   declared volumes, and the devcontainer.metadata label through slice-2's
-  #   validator.
+  # - The worker image's readiness no longer reads RepoDigests at all. Every other
+  #   worker-image check in internal/engine/readiness/domain/inspect.go stays
+  #   unchanged, whichever lookup found the image, and none is added. Today those
+  #   are exactly four: a valid sha256 image ID, Config present, the Linux amd64
+  #   platform, and the devcontainer.metadata label through slice-2's validator.
+  #   The image's user and declared volumes stay unchecked for the worker, as today
+  #   (ID-DOCTOR-29; TestImageUserDoesNotSelectWorkerIdentity).
   # - Lookup order. Inspect the manifest's reference exactly as today. If, and only
   #   if, the engine answers it with not found (the adapter's port.ImageMissing),
   #   inspect once more by "sha256:<the reference's 64 hex digits>". Any other answer
