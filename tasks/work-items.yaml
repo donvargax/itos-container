@@ -3178,3 +3178,17 @@ items:
     status: done
     depends_on: []
     kind: task
+  - id: T-113
+    title: "The charter and STANDING.md record the owner's 2026-12-02 calls: the accepted refusal review and open network for existing providers"
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: task
+    why: >
+      On 2026-12-02 the owner accepted every recommendation of a read-only review of the product's
+      refusals, putting Dev Container support after other features, and allowed an open network mode
+      for harness runs on the existing providers, Anthropic and OpenAI, private addresses included.
+      Drafters read the charter and STANDING.md and send back a proposal that contradicts a line,
+      and the current text still says no path back to the owner's network and restrict egress to
+      approved Anthropic hosts. Docs only.
