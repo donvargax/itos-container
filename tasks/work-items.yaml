@@ -30,6 +30,11 @@ queue:
   - slice-66
   - slice-40
   - slice-36
+  - slice-91
+  - slice-92
+  - slice-93
+  - slice-94
+  - slice-95
   - slice-28
 items:
   - id: T-1
