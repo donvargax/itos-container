@@ -3182,7 +3182,7 @@ items:
     title: "The charter and STANDING.md record the owner's 2026-12-02 calls: the accepted refusal review and open network for existing providers"
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: task
     why: >
