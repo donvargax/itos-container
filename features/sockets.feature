@@ -228,19 +228,27 @@ Feature: Checkout Unix sockets have an explicit milestone boundary
   # ABI 0 is an invalid answer. "missing inventory" is an unreadable inventory,
   # "runsc permitting host sockets" and "unidentified runsc" are registrations
   # the detector cannot establish. "inventory never answered" is the cancelled
-  # detection: the fixture daemon reports runc and runsc, answers every request
-  # normally until the journal holds the invocation's inspection of the
-  # requested image, then holds every later /info request open, sending nothing,
-  # until the client closes it. That stalls only the runtime lookup's reads
-  # (doctor's own ping, version, info and image inspection come first), so the
-  # five-second bound cancels detection; ID-DOCTOR-13's 7-second allowance
+  # detection: the fixture daemon reports runc and runsc and answers every
+  # request normally until the invocation's Landlock version query arrives; from
+  # then on it holds every /info request open, sending nothing, until the client
+  # closes it. The kernel query happens only inside detection, after the
+  # readiness session (including its second /info, which confirms the daemon ID
+  # after the image inspection) has closed, so the hold stalls only the runtime
+  # lookup: it sends ping and version, then blocks on /info until the
+  # five-second bound cancels detection. ID-DOCTOR-13's 7-second allowance
   # applies. The plain rows cover one kernel, one inventory and one runsc case.
   #
   # Steps. Every step exists except one plainly new fixture name: the
-  # implementer adds "inventory never answered" to the T-66 fixture's runtime
-  # inventories (features/socket_backend_test.go, runtimeInventory and
-  # chooseRuntimes, with the hold in the doctorAPI handler of
-  # features/doctor_engine_test.go), committed in the test commit with these
+  # implementer adds "inventory never answered" in chooseRuntimeInventory
+  # (features/socket_backend_test.go), not in runtimeInventory or
+  # chooseRuntimes, which cannot reach the world. For that name it chooses
+  # "runc and runsc" on the fixture daemon and registers, through
+  # w.onNextLandlockQuery (the kernel answer is always pinned by an earlier
+  # Given, so w.landlock is set), an action that turns on the daemon's /info
+  # hold and returns nil. The hold lives in serveEngine in
+  # features/doctor_engine_test.go: while it is on, an /info request waits, as
+  # "never completes info" does, until its request context ends or the fixture
+  # is released. All of it is committed in the test commit with these
   # scenarios still @wip. Red-first, lift @wip locally for the evidence run: on
   # today's tree every ID-SOCKETS-07 row fails at its first Then, because the
   # inspection has no checkout_sockets member and carries a doctor.sockets.* or
