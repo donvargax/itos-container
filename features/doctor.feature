@@ -360,6 +360,65 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | server architecture arm64                | doctor.engine.platform     |
       | version and info disagree on platform    | doctor.engine.platform     |
 
+  # Slice-71 replaces the product examples of ID-DOCTOR-12 in its fix commit;
+  # identity, API and OS/architecture refusals above remain unchanged. Product is
+  # an observation, never an approval binding or runtime-support claim. The full
+  # reporting and diagnostic-retirement contract is docs/plans/engine-product-reporting.md.
+  @wip @slice-71 @ID-DOCTOR-31 @local-engine-fixture
+  Scenario Outline: Report the observed engine product without refusing its name
+    Given a doctor checkout
+    And a local Engine API fixture
+    And the Engine API reports product "<product>" and operating system "<os>"
+    When itos-container runs with "doctor --json"
+    Then doctor reports engine product "<reported>" in JSON with inspection ready
+    And the Engine API journal contains only ping, version, info and the requested image inspection
+    And the checkout and host control state are unchanged
+
+    Examples:
+      | product                    | os                 | reported                   |
+      | Docker Engine - Community  | Debian GNU/Linux 12 | Docker Engine - Community  |
+      | Docker Engine - Enterprise | Debian GNU/Linux 12 | Docker Engine - Enterprise |
+      | Docker Desktop             | Debian GNU/Linux 12 | Docker Desktop             |
+      | Rancher Desktop            | Debian GNU/Linux 12 | Rancher Desktop            |
+      | Podman Engine              | Debian GNU/Linux 12 | Podman                     |
+      | Docker Engine - Community  | Docker Desktop      | Docker Desktop             |
+      | Docker Engine - Community  | Rancher Desktop     | Rancher Desktop            |
+      | Docker Engine - Community  | Podman              | Podman                     |
+      | unknown engine             | Debian GNU/Linux 12 | unknown engine             |
+
+  @wip @slice-71 @ID-DOCTOR-32 @local-engine-fixture
+  Scenario Outline: Name the engine product in the plain inspection line
+    Given a doctor checkout
+    And a local Engine API fixture
+    And the Engine API reports product "<product>" and operating system "<os>"
+    When itos-container runs with "doctor"
+    Then doctor reports engine product "<reported>" in plain with inspection ready
+    And its standard output says "runtime isolation is not established"
+    And the Engine API journal contains only ping, version, info and the requested image inspection
+    And the checkout and host control state are unchanged
+
+    Examples:
+      | product                   | os                 | reported                  |
+      | Docker Engine - Community | Debian GNU/Linux 12 | Docker Engine - Community |
+      |                           | Docker Desktop      | Docker Desktop            |
+      |                           | Rancher Desktop     | Rancher Desktop           |
+      | Podman Engine             | Debian GNU/Linux 12 | Podman                    |
+      | unknown engine            | Debian GNU/Linux 12 | unknown engine            |
+
+  @wip @slice-71 @ID-DOCTOR-33 @local-engine-fixture
+  Scenario Outline: Inspect native Linux distro Moby with an empty product name
+    Given a doctor checkout
+    And a native Linux Moby 29.9.2 Engine API fixture
+    When itos-container runs with "<command>"
+    Then doctor reports engine product "unknown" in <mode> with inspection ready
+    And the Engine API journal contains only ping, version, info and the requested image inspection
+    And the checkout and host control state are unchanged
+
+    Examples:
+      | command       | mode  |
+      | doctor --json | JSON  |
+      | doctor        | plain |
+
   # Bound the whole engine inspection to 5 seconds, including connect, version,
   # info and image reads; no automatic retries. Local timing assertions allow up
   # to 7 seconds to observe process exit. These are inspection limits only, not
@@ -684,5 +743,15 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
     And a read-only engine request recorder and a snapshot of engine resources
     When itos-container runs with "doctor --json"
     Then its JSON output has a doctor problem "doctor.image.missing" with exit 3
+    And the engine recorder observed only inspection requests
+    And engine resources, checkout files and host control state are unchanged
+
+  @wip @slice-71 @ID-DOCTOR-34 @engine
+  Scenario: Report the native CI engine product from actual inspection
+    Given a CI-only doctor checkout and a preloaded native Docker worker fixture
+    And a read-only engine request recorder and a snapshot of engine resources
+    When itos-container runs with "doctor --json"
+    Then its JSON engine product agrees with the native CI engine observations
+    And its JSON inspection identities agree with the CI engine and cached image observations
     And the engine recorder observed only inspection requests
     And engine resources, checkout files and host control state are unchanged
