@@ -3168,11 +3168,6 @@ items:
     title: Record the first real headless Claude Code smoke run, and close stdin in the documented claude -p line
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: task
-    why: >
-      The owner's first real-harness run of headless Claude Code through itos-container passed on
-      2026-12-02, and docs/proof/slice-65-claude-smoke.md still says it has not been run. Claude
-      Code -p also waits three seconds for stdin when none is closed, so the documented line gains <
-      /dev/null.
