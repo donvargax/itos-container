@@ -52,6 +52,68 @@ func TestCheckoutIndependenceContract(t *testing.T) {
 	})
 }
 
+func TestObjectStoreLinkScope(t *testing.T) {
+	for _, tc := range []struct {
+		path   string
+		exempt bool
+	}{
+		{".git/objects/file", true},
+		{".git/objects/aa/object", true},
+		{".git/objects/pack/pack.pack", true},
+		{".git/objects/info/packs", true},
+		{".git/objects/deep/nested/object", true},
+		{".git/HEAD", false},
+		{".git/config", false},
+		{".git/hooks/pre-commit", false},
+		{".git/refs/heads/main", false},
+		{".git/modules/x/objects/aa/object", false},
+		{"src/.git/objects/aa/object", false},
+		{"objects/aa/object", false},
+		{"vendor/objects/aa/object", false},
+		{".git/objects.old/aa/object", false},
+		{".Git/objects/aa/object", false},
+		{".git/Objects/aa/object", false},
+		{"node_modules/.pnpm/package/file", false},
+		{"src/file", false},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			path := checkoutFixture(t)
+			file := filepath.Join(path, tc.path)
+			if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(file); os.IsNotExist(err) {
+				if err := os.WriteFile(file, []byte("shared object-store fixture"), 0444); err != nil {
+					t.Fatal(err)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			c := &Checkout{}
+			t.Cleanup(c.Close)
+			if failure := c.Pin(path); failure != port.None {
+				t.Fatal(failure)
+			}
+			if _, failure := c.Inspect(); failure != port.None || !c.Unchanged() {
+				t.Fatal("independent file refused", failure)
+			}
+			if err := os.Link(file, filepath.Join(t.TempDir(), "alias")); err != nil {
+				t.Fatal(err)
+			}
+			want := port.CheckoutHardlink
+			if tc.exempt {
+				want = port.None
+			}
+			if _, failure := c.Inspect(); failure != want {
+				t.Fatalf("shared file: got %v, want %v", failure, want)
+			}
+			if c.Unchanged() != tc.exempt {
+				t.Fatal("recheck disagrees with object-store scope")
+			}
+		})
+	}
+}
+
 func TestFileIndependenceNeedsNoContentReadOrSymlinkTraversal(t *testing.T) {
 	path := checkoutFixture(t)
 	unreadable := filepath.Join(path, "content")
@@ -120,7 +182,7 @@ func TestIndependenceWalkRefusesMissingAndReplacedDirectories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f := newFileScan().inspectDirectory(root, "missing", before, 1, (*os.Root).OpenRoot); f != port.CheckoutUnavailable {
+	if f := newFileScan().inspectDirectory(root, "missing", before, 1, 0, (*os.Root).OpenRoot); f != port.CheckoutUnavailable {
 		t.Fatal(f)
 	}
 	if err := os.Rename(filepath.Join(path, ".git"), filepath.Join(path, ".git-old")); err != nil {
@@ -129,7 +191,7 @@ func TestIndependenceWalkRefusesMissingAndReplacedDirectories(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(path, ".git"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if f := newFileScan().inspectDirectory(root, ".git", before, 1, (*os.Root).OpenRoot); f != port.CheckoutChanged {
+	if f := newFileScan().inspectDirectory(root, ".git", before, 1, 0, (*os.Root).OpenRoot); f != port.CheckoutChanged {
 		t.Fatal(f)
 	}
 	if err := root.Close(); err != nil {
@@ -176,7 +238,7 @@ func TestIndependenceUnavailableObservations(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = root.Close() }()
-	if f := newFileScan().inspectFiles(root, 0, func(r *os.Root, name string) (*os.File, error) {
+	if f := newFileScan().inspectFiles(root, 0, 0, func(r *os.Root, name string) (*os.File, error) {
 		f, err := r.Open(name)
 		if err == nil {
 			err = f.Close()
@@ -189,14 +251,14 @@ func TestIndependenceUnavailableObservations(t *testing.T) {
 	// Lstat fails; no synthetic metadata substitutes for the filesystem.
 	vanished := t.TempDir()
 	mustWrite(t, filepath.Join(vanished, "vanished-entry"))
-	if f := newFileScan().inspectFiles(root, 0, func(*os.Root, string) (*os.File, error) { return os.Open(vanished) }); f != port.CheckoutUnavailable {
+	if f := newFileScan().inspectFiles(root, 0, 0, func(*os.Root, string) (*os.File, error) { return os.Open(vanished) }); f != port.CheckoutUnavailable {
 		t.Fatal("missing file admitted", f)
 	}
 	before, err := root.Lstat(".git")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f := newFileScan().inspectDirectory(root, ".git", before, 1, func(r *os.Root, name string) (*os.Root, error) {
+	if f := newFileScan().inspectDirectory(root, ".git", before, 1, 0, func(r *os.Root, name string) (*os.Root, error) {
 		child, err := r.OpenRoot(name)
 		if err == nil {
 			err = child.Close()

@@ -169,7 +169,7 @@ func TestEngineAndImageFailures(t *testing.T) {
 		{"checkout", port.CheckoutChanged, func(_ *porttest.Engine, c *porttest.Checkout) { c.Changed = true }},
 		{"layout", port.CheckoutLayout, func(_ *porttest.Engine, c *porttest.Checkout) { c.InspectFailure = port.CheckoutLayout }},
 		{"hard link", port.CheckoutHardlink, func(_ *porttest.Engine, c *porttest.Checkout) {
-			c.LinkCounts = map[string]uint64{".git/objects/pack/shared": 2}
+			c.LinkCounts = map[string]uint64{".git/hooks/pre-commit": 2}
 		}},
 		{"unreadable subtree", port.CheckoutUnavailable, func(_ *porttest.Engine, c *porttest.Checkout) { c.Unreadable = true }},
 	} {

@@ -3,6 +3,7 @@ package porttest
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/donvargax/itos-container/internal/engine/readiness/port"
@@ -44,8 +45,13 @@ func (c *Checkout) independence() port.Failure {
 	if c.Unreadable {
 		return port.CheckoutUnavailable
 	}
-	for _, links := range c.LinkCounts {
-		if links != 1 {
+	for path, links := range c.LinkCounts {
+		var scope port.LinkScope
+		names := strings.Split(path, "/")
+		for _, name := range names[:len(names)-1] {
+			scope = scope.Descend(name)
+		}
+		if !scope.LinkCountExempt() && links != 1 {
 			return port.CheckoutHardlink
 		}
 	}

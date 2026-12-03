@@ -286,7 +286,10 @@ never calls approval, so their composition creates no cycle.
 Typed diagnostic contracts live with the policy, manifest and readiness engine ports;
 doctor and approval share those rule/exit mappings without calling another slice.
 The checkout port recursively requires one filesystem link per regular file,
-including Git, hidden, ignored and untracked entries. Its disk adapter enumerates
+including hidden, ignored and untracked entries and the rest of Git, except below
+the checkout's own top-level `.git/objects`
+([decision 0013, slice-67](../decisions/0013-refuse-shared-checkout-inodes.md#narrowed-by-slice-67)).
+Its disk adapter enumerates
 pinned directories, reads link metadata without file contents or symlink traversal,
 and refuses unavailable observations. Each scan, including revalidation, reads
 at most 128 entries per batch and shares a 100,000-entry limit and 10-second
@@ -447,9 +450,12 @@ settled milestone choices below replacing its open-choice and setup/state assump
 
 Ordinary doctor and approve execute no checkout code, install no hooks, log in
 to no account and pull/build/start no images or sessions. Approval cannot launch work.
-Ordinary inspection refuses multiply linked regular files with
-`doctor.checkout.hardlink` (exit 1, checkout root subject); an unreadable subtree
-or exhausted enumeration budget uses `doctor.checkout.unavailable` (exit 3).
+Ordinary inspection refuses multiply linked regular files outside the checkout's
+own top-level `.git/objects` with `doctor.checkout.hardlink` (exit 1, checkout root
+subject), as specified in
+[decision 0013, slice-67](../decisions/0013-refuse-shared-checkout-inodes.md#narrowed-by-slice-67).
+An unreadable subtree or exhausted enumeration budget still uses
+`doctor.checkout.unavailable` (exit 3), including inside that object store.
 File-only modes make no layout claim.
 Slice-29's separate credentials-only mode makes only the source-metadata observation
 described in [decision 0027](../decisions/0027-credential-source-inspection.md), not

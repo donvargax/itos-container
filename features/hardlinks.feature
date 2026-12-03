@@ -17,9 +17,10 @@ Feature: Refuse checkout files that share writable host inodes
   # OS is an input value; preserve the existing exact-package import allowlists.
 
   # Decision: refuse, never automatically copy, unlink, chmod or chown. Every
-  # regular file below the selected checkout, recursively including .git,
-  # hidden, ignored and untracked paths, must have exactly one filesystem link
-  # at admission. Conservatively refuse even when all known names are inside
+  # regular file below the selected checkout, including hidden, ignored and
+  # untracked paths, must have exactly one filesystem link at admission, except
+  # below its own top-level .git/objects (decision 0013, slice-67 section).
+  # Conservatively refuse every other file even when all known names are inside
   # the checkout: a list of local aliases does not prove there is no outside
   # name. Directory link counts are not regular-file link counts. A read-only
   # regular file with one link is allowed; an independently copied/reflinked
@@ -141,9 +142,6 @@ Feature: Refuse checkout files that share writable host inodes
       | .hidden/deep/file                                                    | outside | 0600 |
       | .git/HEAD                                                            | outside | 0600 |
       | .git/config                                                          | outside | 0600 |
-      | .git/objects/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa               | outside | 0444 |
-      | .git/objects/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa               | outside | 0600 |
-      | .git/objects/pack/pack-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.pack | outside | 0444 |
       | itos-container.yaml                                                  | outside | 0600 |
       | .devcontainer/devcontainer.json                                      | outside | 0600 |
       | src/file.txt                                                         | inside  | 0600 |
@@ -327,7 +325,7 @@ Feature: Refuse checkout files that share writable host inodes
   #   (layout refuses before the scan); its unreadable and depth rows at the
   #   first Then when readdir reaches a shared object first (hardlink, not
   #   unavailable), otherwise at the second-inspection Then.
-  @wip @slice-67 @ID-HARDLINK-12 @linux @local-engine-fixture
+  @slice-67 @ID-HARDLINK-12 @linux @local-engine-fixture
   Scenario Outline: A checkout whose Git objects are shared with another clone is admitted
     Given an approval checkout and isolated host state
     And a local owned foreground Engine API fixture
@@ -379,7 +377,7 @@ Feature: Refuse checkout files that share writable host inodes
   # still refuses what it cannot inspect, and the Git-layout check still runs
   # before the scan. The second inspection, after the fixture removes only the
   # added entry, shows that entry caused the refusal while objects stay shared.
-  @wip @slice-67 @ID-HARDLINK-15 @linux @local-engine-fixture
+  @slice-67 @ID-HARDLINK-15 @linux @local-engine-fixture
   Scenario Outline: The shared object store still refuses what the scan cannot inspect and any external object storage
     Given an approval checkout and isolated host state
     And a seeded matching approval at generation "1"
@@ -408,7 +406,7 @@ Feature: Refuse checkout files that share writable host inodes
   Scenario: An independent copy restores readiness without changing approved settings
     Given an approval checkout and isolated host state
     And a seeded matching approval at generation "1"
-    And the hard-link fixture links ".git/objects/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" to an "outside" name with mode "0444"
+    And the hard-link fixture links "src/file.txt" to an "outside" name with mode "0444"
     And the hard-link fixture files are checkpointed
     When doctor inspects the hard-link checkout, the fixture replaces its linked entry with an independent copy, and doctor inspects again
     Then the first hard-link inspection reports "doctor.checkout.hardlink" with exit 1
@@ -422,7 +420,7 @@ Feature: Refuse checkout files that share writable host inodes
   # still shared, is ready. Rows cover the rest of .git, look-alike and nested
   # object stores, a submodule store (still refused, a stated limit), a host
   # tool's shared store and an ordinary source file.
-  @wip @slice-67 @ID-HARDLINK-13 @linux @local-engine-fixture
+  @slice-67 @ID-HARDLINK-13 @linux @local-engine-fixture
   Scenario Outline: Every file outside the checkout's own .git/objects keeps the one-link rule
     Given an approval checkout and isolated host state
     And a seeded matching approval at generation "1"
@@ -507,7 +505,6 @@ Feature: Refuse checkout files that share writable host inodes
 
     Examples:
       | path                                                   | mode |
-      | .git/objects/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa | 0444 |
       | ignored/deep/cache                                     | 0600 |
       | .devcontainer/devcontainer.json                        | 0600 |
 
@@ -538,7 +535,7 @@ Feature: Refuse checkout files that share writable host inodes
 
   # Shared objects must not cut a recheck short: an outside alias added to
   # .git/config while the command waits on its image response is still caught.
-  @wip @slice-67 @ID-HARDLINK-14 @linux @local-engine-fixture
+  @slice-67 @ID-HARDLINK-14 @linux @local-engine-fixture
   Scenario Outline: Rechecks still refuse a link added outside .git/objects when the objects are shared
     Given an approval checkout and isolated host state
     And a local owned foreground Engine API fixture
@@ -619,7 +616,6 @@ Feature: Refuse checkout files that share writable host inodes
 
     Examples:
       | path                                                   |
-      | .git/objects/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa |
       | src/file.txt                                           |
 
   # Red-first handoff, not evidence from this spec-only commit:

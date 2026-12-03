@@ -95,7 +95,7 @@
 - file: hardlinks.feature
   scenarios:
     - id: "@ID-HARDLINK-03"
-      why: shared Git storage refuses inspection and an independent copy restores readiness with the original approval
+      why: shared src/file.txt refuses inspection and an independent copy restores readiness with the original approval
 - file: control-state.feature
   scenarios:
     - id: "@ID-CONTROL-10"
