@@ -3602,3 +3602,22 @@ items:
       intent-temporary area that slice-59 and slice-60 were parked for lacking. Each rerun costs a
       saturated runner. Find the cause and fix it without weakening the scenario.
     refs: [features/harness-home.feature]
+  - id: slice-96
+    title: Fresh status and stop resolve symbolic links in the effective root once, so a run started from a linked path is found and stopped from that path
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: [slice-77]
+    kind: slice
+    why: >
+      Slice-77 lets doctor, approve and run accept a checkout under a linked /home or ~/src by
+      resolving the effective root once (refusal review, accepted by the owner 2026-12-02). Recovery
+      still locates a session by the lexically cleaned path (decision 0012), so status or stop from
+      the linked path a run was started from computes a different index and does not find it. The
+      owner settled on 2026-12-03, in answer to a hold on slice-77, that fresh status and stop
+      resolve the root once the same way: only lstat and readlink on the path's components, never
+      opening or listing the checkout, and a component that cannot be resolved kept as written, so a
+      worker that hides its checkout still cannot block recovery. The slice adds a recovery scenario
+      in which status and stop from the linked path find and clean up the session, and a decision
+      record amending 0012 and its STANDING.md line. It removes a refusal and adds no guard.
+    refs: [features/recovery.feature, docs/decisions/0012-recovery-without-checkout-access.md, docs/decisions/STANDING.md]
