@@ -326,13 +326,34 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
   # product keeps reading none of them, nor any Docker context store, config.json or
   # credential helper, and the engine stays DOCKER_HOST alone (unset or empty means
   # unix:///var/run/docker.sock), validated exactly as ID-DOCTOR-09 says. The
-  # readiness adapter already builds its client without FromEnv, so the change is the
-  # removal of alternateSelection's refusal in internal/engine/readiness/domain/inspect.go.
+  # readiness and session adapters already build their clients without FromEnv.
+  # Two refusals read these variables today, and the change removes both:
+  # - alternateSelection in internal/engine/readiness/domain/inspect.go (doctor,
+  #   approve and run's readiness), deleted with its call;
+  # - the four-variable part of Store.identity in
+  #   internal/engine/session/disk/store.go:38. identity() is shared by
+  #   Store.candidate (intent Prepare and acquisition), Registry.candidate
+  #   (Register) and Registry.lookup (the List and Open behind status and stop),
+  #   and by the intent check at store.go:287. Its UID/GID checks and its
+  #   linux/amd64 check stay as they are.
   # doctor.engine.selection stays for a malformed DOCKER_HOST (ID-DOCTOR-09); its fix
   # becomes "use only DOCKER_HOST=unix:///absolute/socket, or leave it unset for
   # unix:///var/run/docker.sock", without the words about context, TLS or API overrides.
-  # Approve and run share this inspection, so they stop refusing these variables too
-  # and go on with DOCKER_HOST; they print no notice, and no row here covers them.
+  # Approve, run, status and stop therefore go on with DOCKER_HOST when these
+  # variables are set; they print no notice. ID-RUN-20 in run.feature covers run end
+  # to end on the local owned foreground fixture. Status and stop reach the same
+  # identity() through Registry.lookup; the implementer covers them in
+  # internal/engine/session/disk with rows, all four variables set, in
+  # TestStoreAcquisitionRefusesUnusableEvidence ("new" and "open", no refusal) and a
+  # new TestRegistryDiscoveryIgnoresDockerContextVariables (List and Open find the
+  # same entries as with none set); the existing "unsupported host" rows keep refusing.
+  # The ignored names are a report only: they enter no approval record, fingerprint,
+  # frozen snapshot or session record, so an approval made without them still
+  # matches (ID-RUN-20 asserts the snapshot).
+  # Unit tests to rewrite, never weaken: the alternateSelection cases in the readiness
+  # domain tests become cases that the Inspector goes on to the engine and records
+  # the names; port/diagnostic_test.go's doctor.engine.selection case takes the new
+  # fix text, which no scenario pins.
   #
   # The report. A variable counts as set when it is present with a nonempty value,
   # as today. The four names are listed in this fixed order, whatever order the

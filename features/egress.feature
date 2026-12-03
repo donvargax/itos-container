@@ -373,7 +373,11 @@ Feature: Run through the approved egress proxy
   # rows 27.5.1/1.47 and 28.0.0/1.47 of ID-EGRESS-06 keep that floor. The real check
   # stays the post-create verification of the internal, gateway-less network, which
   # this slice does not touch. egressVersion in
-  # internal/engine/readiness/domain/egress.go becomes the API test alone. The
+  # internal/engine/readiness/domain/egress.go becomes the API test alone, and
+  # port.Version.Release, which then has no reader, is dropped with the docker
+  # adapter's assignment (readiness/docker/engine.go:154); TestEgressVersionMinimum
+  # (egress_test.go:80-96) is rewritten to the API cases alone (1.48 and newer pass;
+  # "", "1.47" and "bad" refuse), and fixtures stop setting VersionData.Release. The
   # problem's rule, exit 3, subject DOCKER_HOST and fix text stay as they are ("use
   # native Docker 28.0 or newer with negotiated API 1.48 or newer": 28.0 is the
   # release that brings API 1.48), so ID-EGRESS-06's guidance step is unchanged.
