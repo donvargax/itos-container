@@ -21,6 +21,7 @@ queue:
   - slice-89
   - slice-90
   - slice-70
+  - slice-88
   - T-100
   - bug-17
   - p2-overlap-06-nondeterministic
