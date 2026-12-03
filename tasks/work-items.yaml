@@ -3294,3 +3294,17 @@ items:
       that contexts are not read and go on with DOCKER_HOST. See docs/charter.md "Refusal review,
       accepted 2026-12-02".
     refs: [features/doctor.feature, features/egress.feature, docs/charter.md]
+  - id: slice-79
+    title: Doctor reports an unread Landlock level or an unknown runsc runtime as unknown instead of failing
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02: drop doctor.sockets.kernel, .runtimes and
+      .runsc failures (ID-SOCKETS-06; internal/slices/doctor/command/sockets.go:25-35,
+      internal/engine/checkoutsockets/docker/runtimes.go:128-140). No run uses the answer, since
+      Landlock and gVisor are deferred, so doctor must not fail on a backend no run enforces. Report
+      unknown. See docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [features/sockets.feature, docs/charter.md]
