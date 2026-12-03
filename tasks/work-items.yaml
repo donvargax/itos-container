@@ -3300,7 +3300,7 @@ items:
     title: Doctor accepts Docker release strings with suffixes and ignores Docker context variables, keeping the API check
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
