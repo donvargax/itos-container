@@ -131,21 +131,25 @@ func present(u *cli.UI, result port.Result, withJSON bool, approvalReport *appro
 		code = max(code, p.Exit)
 		u.Line(p.Rule + ": " + p.Message + "; " + p.Fix)
 	}
+	if len(result.IgnoredSettings) > 0 {
+		u.Line("notice: Docker contexts are not read; ignored " + strings.Join(result.IgnoredSettings, ", ") + "; the engine is selected by DOCKER_HOST alone")
+	}
 	if approvalReport != nil && approvalReport.Status != "matching" {
 		u.Line("Review with itos container approve")
 	}
 	if withJSON {
 		u.JSON(struct {
-			Approval    *approval.Report  `json:"approval,omitempty"`
-			Schema      int               `json:"schema"`
-			Scope       string            `json:"scope,omitempty"`
-			OK          bool              `json:"ok"`
-			Problems    []any             `json:"problems"`
-			Inspection  inspectionReport  `json:"inspection"`
-			Manifest    *manifestReport   `json:"manifest,omitempty"`
-			Credentials []credentialGrant `json:"credentials,omitempty"`
+			Approval        *approval.Report  `json:"approval,omitempty"`
+			Schema          int               `json:"schema"`
+			Scope           string            `json:"scope,omitempty"`
+			OK              bool              `json:"ok"`
+			Problems        []any             `json:"problems"`
+			Inspection      inspectionReport  `json:"inspection"`
+			Manifest        *manifestReport   `json:"manifest,omitempty"`
+			Credentials     []credentialGrant `json:"credentials,omitempty"`
+			IgnoredSettings []string          `json:"ignored_engine_settings,omitempty"`
 			credentialWarningReport
-		}{approvalReport, 1, scope, inspection.Ready && code == 0, problems, inspection, manifest, requested, warningReport(warnings)})
+		}{approvalReport, 1, scope, inspection.Ready && code == 0, problems, inspection, manifest, requested, result.IgnoredSettings, warningReport(warnings)})
 	} else {
 		if inspection.Ready {
 			_, _ = fmt.Fprintln(u.Stdout, "inspection ready")

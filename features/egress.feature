@@ -361,7 +361,6 @@ Feature: Run through the approved egress proxy
       | version | api  |
       | 27.5.1  | 1.47 |
       | 28.0.0  | 1.47 |
-      | unknown | 1.48 |
 
   # Slice-78, the refusal review the owner accepted on 2026-12-02 (docs/charter.md,
   # "Refusal review, accepted 2026-12-02"; docs/decisions/STANDING.md:18). It drops a
@@ -397,7 +396,7 @@ Feature: Run through the approved egress proxy
   # in docs/CLI.md, docs/CONFIG.md and docs/architecture/arc42.md's readiness row to
   # say the release string is not read and API 1.48 is the floor. The implementer
   # may commit freely in its workspace; the host makes the landing commits.
-  @wip @slice-78 @ID-EGRESS-21 @local-engine-fixture @linux
+  @slice-78 @ID-EGRESS-21 @local-engine-fixture @linux
   Scenario Outline: Egress readiness accepts any Docker release string once the negotiated API is 1.48 or newer
     Given an approval checkout and isolated host state
     And an egress-capable local Engine API fixture

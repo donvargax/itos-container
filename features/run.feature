@@ -733,7 +733,7 @@ Feature: Run invocation refusals
   # nonzero exit). A fix that removes only alternateSelection still fails there, at
   # the session store's identity() refusal before registration. The implementer may
   # commit freely in its workspace; the host makes the landing commits.
-  @wip @slice-78 @ID-RUN-20 @local-engine-fixture
+  @slice-78 @ID-RUN-20 @local-engine-fixture
   Scenario Outline: Run goes on with DOCKER_HOST while Docker context, TLS and API variables are set
     Given an approval checkout and isolated host state
     And a local owned foreground Engine API fixture

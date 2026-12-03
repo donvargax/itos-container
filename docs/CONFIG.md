@@ -324,10 +324,10 @@ changing a name does not. Stored records must satisfy their profile's exact shap
 Doctor reports the engine product without refusing its name, including an empty name
 from distro Moby. Native Linux Docker is the runtime evidence target, not a product-name
 requirement. Product is absent from approval settings and fingerprints; the identity,
-API, OS/architecture and egress release requirements stay in force.
+API and OS/architecture requirements stay in force.
 
 Run accepts valid version 2 policies, including offline requests. Allowlist readiness
-requires native Docker >=28.0 with negotiated API >=1.48, the installed regular static
+requires native Docker with negotiated API >=1.48 (the release string is not read), the installed regular static
 Linux amd64 controller outside the checkout, and this cached proxy image:
 
 `docker.io/library/busybox@sha256:5624bb6777cf469b1fb50ae3f981b15d2715ee2fffaf20b9998cfb7843726835`

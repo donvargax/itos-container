@@ -40,7 +40,7 @@ func Diagnostic(issue Issue) Problem {
 	case EngineRemote:
 		p.Rule, p.Message, p.Fix = "engine.remote", "Remote engine transports are unsupported", "select a host-owned local Unix socket"
 	case EngineSelection:
-		p.Rule, p.Exit, p.Message, p.Fix = "engine.selection", 2, "Engine selection is unsupported", "use only DOCKER_HOST=unix:///absolute/socket without context, TLS or API overrides"
+		p.Rule, p.Exit, p.Message, p.Fix = "engine.selection", 2, "Engine selection is unsupported", "use only DOCKER_HOST=unix:///absolute/socket, or leave it unset for unix:///var/run/docker.sock"
 	case EngineUntrusted:
 		p.Rule, p.Message, p.Fix = "engine.untrusted", "Engine socket belongs to the checkout", "select a host-owned socket outside the checkout"
 	case EngineUnavailable:

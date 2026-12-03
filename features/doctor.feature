@@ -297,27 +297,6 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | checkout-owned socket             | doctor.engine.untrusted  | 1    |
       | outside alias to checkout socket  | doctor.engine.untrusted  | 1    |
 
-  # A named context is refused even alongside DOCKER_HOST, so inspection cannot
-  # silently inspect a different daemon than the host user's Docker selection.
-  # DOCKER_API_VERSION is also refused: the supported SDK negotiates the API.
-  @slice-3 @ID-DOCTOR-10 @local-engine-fixture
-  Scenario Outline: Refuse alternate engine configuration without loading host credentials
-    Given a doctor checkout
-    And a local Engine API fixture
-    And marker fixtures at Docker context and credential-helper locations
-    When itos-container runs with "doctor --json" and the environment "<setting>"
-    Then its JSON output has a doctor problem "doctor.engine.selection" with exit 2
-    And the Engine API journal is empty
-    And no executable marker was created
-
-    Examples:
-      | setting                     |
-      | DOCKER_CONTEXT=remote       |
-      | DOCKER_CONTEXT=default      |
-      | DOCKER_TLS_VERIFY=1         |
-      | DOCKER_CERT_PATH=/unused    |
-      | DOCKER_API_VERSION=1.24     |
-
   # Slice-78, the refusal review the owner accepted on 2026-12-02 (docs/charter.md,
   # "Refusal review, accepted 2026-12-02"; docs/decisions/STANDING.md:18). It drops a
   # refusal and adds no guard, so it needs no threat model (STANDING.md:31).
@@ -412,7 +391,7 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
   # and its comment. The fix also updates docs/CLI.md's doctor section and
   # docs/CONFIG.md where they describe engine selection. The implementer may commit
   # freely in its workspace; the host makes the landing commits.
-  @wip @slice-78 @ID-DOCTOR-35 @local-engine-fixture
+  @slice-78 @ID-DOCTOR-35 @local-engine-fixture
   Scenario Outline: Inspect through DOCKER_HOST while Docker context, TLS and API variables are set
     Given a doctor checkout
     And a local Engine API fixture
@@ -440,7 +419,7 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
   # The plain report: the whole stderr message, its "itos-container: " prefix
   # coming from cli.UI.Line once. The second row gives the names in reverse to show
   # the fixed order.
-  @wip @slice-78 @ID-DOCTOR-36 @local-engine-fixture
+  @slice-78 @ID-DOCTOR-36 @local-engine-fixture
   Scenario Outline: Say in plain doctor which Docker variables were not read
     Given a doctor checkout
     And a local Engine API fixture
@@ -460,7 +439,7 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
   # their own rule and exit, and the report still names DOCKER_CONTEXT. A remote
   # DOCKER_HOST is now refused as doctor.engine.remote, which the context variable
   # used to mask. Nothing reaches the fixture's socket.
-  @wip @slice-78 @ID-DOCTOR-37 @local-engine-fixture
+  @slice-78 @ID-DOCTOR-37 @local-engine-fixture
   Scenario Outline: Report the unread Docker variables beside a refusal before or at engine selection
     Given a doctor checkout
     And a local Engine API fixture
