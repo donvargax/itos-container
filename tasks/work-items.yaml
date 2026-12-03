@@ -3590,3 +3590,21 @@ items:
       why the call times out within seconds of launch and fix the product or the fixture without
       weakening the assertions.
     refs: [features/anchors.feature]
+  - id: bug-21
+    title: ID-HOME-31 fails with run.cleanup-temporary after OpenCode exits 0
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: bug
+    why: >
+      Engine shard (offline) failed on main at 1e5662a, a registry-only commit,
+      https://github.com/donvargax/itos-container/actions/runs/47047685973 (2026-12-03): in
+      ID-HOME-31, OpenCode reaches only its approved fake provider, the workload printed done and
+      exited 0, but the product returned 75 with run.cleanup-temporary on intents/<id>/<id>.json:
+      owned run could not be completed, use the same effective project: itos container stop. The
+      previous and next main commits passed the shard. A run whose workload succeeded should not
+      fail at removing its own intent temporary; this is also the first observed failure in the
+      intent-temporary area that slice-59 and slice-60 were parked for lacking. Each rerun costs a
+      saturated runner. Find the cause and fix it without weakening the scenario.
+    refs: [features/harness-home.feature]
