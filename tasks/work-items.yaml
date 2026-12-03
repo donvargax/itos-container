@@ -3135,3 +3135,15 @@ items:
       Approved for later by the person, 2026-12-02: it comes back before the first run on an
       untrusted or free provider. Runs on trusted providers keep the existing token for now, and
       nothing from it goes into slice-65 or copy mode.
+  - id: slice-71
+    title: Doctor and run report the engine product instead of refusing it; only a measured capability failure refuses
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Native Linux Docker from a distribution package reports an empty product name, so doctor, run
+      and recovery refuse an engine that works. The owner decided on 2026-12-02 that no engine is
+      refused by its product name: doctor reports the product, still names Docker Desktop, Rancher
+      Desktop and Podman, and refuses only a capability the run needs that fails on the host.
