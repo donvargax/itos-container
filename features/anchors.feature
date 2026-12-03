@@ -458,6 +458,186 @@ Feature: Recover owned checkout mount anchors
       | create    |
       | start     |
 
+  # bug-20: ID-ANCHORS-10 and -11 fail when the launch controller exits 75 on a limit
+  # within seconds of launch. This block is the item's whole spec. It adds no scenario,
+  # ID or step phrase: the product behaves as specified, and the defect is in the harness
+  # that runs it. The two scenarios above and every other scenario keep every word.
+  # bug-20 is a registry bug, and itos.yaml's ledger takes only T- IDs, so its rules
+  # live here, beside the rows it repairs.
+  #
+  # Evidence. Main eacc6f1, run 47049706075 attempt 1: ID-ANCHORS-10 example 01 failed
+  # with "launch exit=75 after 1.59s, rule=run.call-timeout, operation=session
+  # registration", and the rerun passed. Docs-only head bb24e22, run 47060607201
+  # attempts 1 and 2: in ID-ANCHORS-11 example 01, the wait for the held reply of
+  # uncertain startup ended because the controller exited 75 after 2.7 s. Attempt 3
+  # passed, and main passed the same shard at 3e436db. Each failure ran on a loaded
+  # runner. The engine fixture's product has a 1 s call limit and a 3 s startup limit
+  # (engineCallBudget and engineStartupBudget in features/engine_budgets_test.go).
+  #
+  # Cause found. Every native anchor process (run, status and stop) starts through
+  # recoveryStartConfigured (features/recovery_native_fixture_test.go). It runs under
+  # the durability observer, recoveryTraceSource in features/recovery_trace_test.go,
+  # with SLICE_17_ACCESS_TRACE=1. The observer resumes its tracee with PTRACE_SYSCALL,
+  # so every system call of every product thread stops twice and waits for the
+  # observer's single thread. Yet the observer records only fsync, six signal calls
+  # and nine path calls. The drafter measured this on an idle Linux amd64
+  # workstation, using the observer's own source and go1.27.4. 200,000 getppid
+  # calls took 18 ms bare and 2.64 s traced; 20 file fsyncs took about 0.19 s either
+  # way. A prototype that stopped only at fsync, through a seccomp filter, ran the
+  # same child in 15 ms with 68 stops and saw all 20 fsyncs. So the observer
+  # multiplies the cost of every call it does not record, and on a loaded runner
+  # each stop also waits for scheduling. These runs do not show whether that was
+  # the whole overrun, so rule 3 prints the fsync share for the next failure.
+  #
+  # Settled limits kept. This item follows features/README.md's operating rule:
+  # nobody raises the call or barrier limit, bypasses durable publication or
+  # retries the launch. It also follows q-65: no budget, limit or assertion changes.
+  # engineCallBudget, engineStartupBudget, anchorsBarrierLimit, the product, every
+  # scenario and every assertion stay as they are. The fix is in the harness only.
+  #
+  # Rule 1: the observer stops its tracee only at the calls it records. These are:
+  # - fsync, always, at entry and at exit. It is journaled as now: only when it
+  #   returns 0 for a descriptor under the state root.
+  # - kill, tkill, tgkill, pidfd_send_signal, setsid and setpgid, only when
+  #   SLICE_11_SIGNAL_TRACE names a log, at entry.
+  # - open, stat, lstat, readlink, openat, openat2, newfstatat, statx and
+  #   readlinkat, only when SLICE_17_ACCESS_TRACE=1, at entry.
+  # ptrace still reports its signal-delivery, clone, fork, vfork, exec and exit
+  # stops. Every other call runs without a stop. The mechanism is settled: a
+  # seccomp-BPF filter loads the architecture and returns SECCOMP_RET_ALLOW for
+  # any but AUDIT_ARCH_X86_64. It returns SECCOMP_RET_TRACE for the numbers above
+  # and SECCOMP_RET_ALLOW for every other number. PTRACE_O_TRACESECCOMP and
+  # PTRACE_O_TRACEEXEC join today's options. Today's observer compares Orig_rax
+  # with amd64 numbers only, so the filter sees exactly what it sees now. A tracee
+  # is resumed with PTRACE_CONT. The one exception is an fsync's seccomp stop: it is
+  # resumed with PTRACE_SYSCALL, which reaches that call's exit stop, where the
+  # observer reads the result.
+  # The filter cannot be installed on the observer itself: a SECCOMP_RET_TRACE call
+  # with no tracer fails with ENOSYS. exec.Cmd cannot install it either, because it
+  # runs no code between fork and exec. So the observer starts its own executable,
+  # /proc/self/exe, under today's SysProcAttr (Ptrace and CLONE_UNTRACED). That
+  # child gets the argument --slice-11-stub, followed by the observer's fourth and
+  # later arguments. The stub works on one locked OS thread. It sets
+  # PR_SET_NO_NEW_PRIVS and installs the filter with seccomp(SECCOMP_SET_MODE_FILTER)
+  # and no flags. It then execve's the product: the path exec.LookPath gives for its
+  # first product argument, argv from that argument on, with its environment and
+  # standard streams unchanged. On any failure the stub exits 96, and the observer
+  # returns that as its child's status.
+  # The observer journals nothing, logs no signal call and writes no PID file before
+  # the exec stop of the stub's PID. It resumes earlier stops unrecorded, then
+  # writes the PID file at the exec stop; from then on that PID is the product's.
+  # It never detaches a tracee, because a detached tracee would get ENOSYS from
+  # every filtered call. PTRACE_O_EXITKILL stays. A traced process already gains
+  # nothing from a set-ID program, and the product runs none, so NO_NEW_PRIVS
+  # changes nothing the product can see. These stay as they are: the arguments, the
+  # journal format apart from rule 3's field, the exit statuses (the child's,
+  # 128 plus a signal, and 96 for the observer's own failure) and the signal log's
+  # line format.
+  # golang.org/x/sys stays at v0.49.0, the version go.mod pins (line 21). The
+  # header above says v0.48.0; that is slice-18's baseline and is left as it is.
+  # v0.49.0 has every name used: SYS_SECCOMP, SECCOMP_SET_MODE_FILTER,
+  # SECCOMP_RET_TRACE, SECCOMP_RET_ALLOW, PR_SET_NO_NEW_PRIVS, AUDIT_ARCH_X86_64,
+  # PTRACE_O_TRACESECCOMP, PTRACE_EVENT_SECCOMP, PTRACE_O_TRACEEXEC,
+  # PTRACE_EVENT_EXEC, the BPF_ opcodes, SockFilter, SockFprog and Prctl. The
+  # drafter's prototype built against it. No dependency, version, tool or
+  # workflow changes.
+  #
+  # Rule 2: when SLICE_11_STOP_COUNT names a path, the observer counts each Wait4
+  # that returns a stopped tracee. The count runs from the stub's first stop until
+  # the last tracee is reaped. Before exiting, the observer writes the count in
+  # decimal, without a newline, to a new 0600 file at that path, opened with
+  # O_EXCL. If it cannot write the file, it exits 96. When the variable is unset it
+  # writes nothing. Only the regression below sets the variable; no fixture does.
+  #
+  # Rule 3: the anchor diagnostics print the launch controller's fsync time. Each
+  # journaled fsync event gains a field, Started. Started is the observer's clock
+  # when it sees that call's entry stop, read before it reads the descriptor. At
+  # stays the exit stop's time, read before it lists a directory. recoverySync
+  # gains the same field. anchorRecoveryDiagnostics, in
+  # features/anchors_native_diagnostics_test.go, keeps today's first line. That
+  # line takes one of these forms:
+  # - "launch pending", for a recorded controller that has not been collected yet;
+  # - "launch exit=<code> elapsed=<duration> rule=<rule> operation=<operation>",
+  #   for a recorded controller that has been collected;
+  # - "launch exit=<code> rule=<rule> operation=<operation>", for the plain anchor
+  #   fixture, whose controller is the offline run's and does not run under the
+  #   observer;
+  # - no line, when none of these applies.
+  # A recorded controller is w.recovery.run. recoveryStartConfigured starts it and
+  # gives it a journal path. It counts as collected once its done channel is
+  # closed, including after the fixture has killed it. Only after the second form,
+  # and directly after it, the diagnostics print one more line:
+  #   launch fsyncs completed=<n> total=<d> longest=<d> longest-started=<d>
+  # To build it, the formatter reads that controller's journal once and keeps the
+  # events whose Access is empty. These are the fsyncs that returned 0 for a
+  # descriptor under the state root, the only fsyncs the observer journals. n is
+  # their number. An event's duration is its At minus its Started. total is the sum
+  # of the durations, and longest is the largest one; on a tie, the first in
+  # journal order wins. longest-started is that event's Started minus the
+  # controller's started time, the origin the arrival offsets already use. Each
+  # duration is rounded with Round(time.Microsecond) and printed with Duration's
+  # String, for example 0s, 350µs or 710.35ms. Started and At come from JSON, which
+  # keeps the wall clock only, so these differences are wall-clock differences.
+  # When n is 0 the line reads
+  # "launch fsyncs completed=0 total=0s longest=0s longest-started=none".
+  # The line reads "launch fsyncs unavailable" in any of these cases: the journal
+  # path is empty; the file is missing, unreadable or larger than 16 MiB; a line
+  # does not decode; or an fsync event has a zero Started, a zero At, or an At
+  # before its Started. The line never prints a path, an inode, a file name or file
+  # content. The pending, plain and no-line cases print no fsync line.
+  #
+  # Checks. All of them live under features/ and need no engine:
+  # - TestRecoveryTrace/unobserved-calls. recoveryTraceControl gains a mode, busy,
+  #   that makes 20,000 getppid calls and then runs the success sequence. It runs
+  #   under the observer with SLICE_11_STOP_COUNT set and both trace variables
+  #   unset. The child's exit 7 and its output are kept, recoveryDurableFile
+  #   accepts record.json, and the count is at most 2,000. Today's observer stops
+  #   at least twice per getppid, so it fails at that bound.
+  # - TestRecoveryTrace/filtered-calls. A mode, observed, sends itself SIGCONT with
+  #   kill, reads /proc/self/status, then runs the success sequence. With
+  #   SLICE_11_SIGNAL_TRACE set and SLICE_17_ACCESS_TRACE=1, three things must hold:
+  #   the signal log holds kill(<pid>, 18) for the PID in the PID file, the journal
+  #   holds a proc-read event for /proc/self/status, and record.json is durable.
+  #   With neither variable set, the journal holds no proc-read event and
+  #   record.json is still durable. Today's observer passes this check; it is there
+  #   so the filter keeps each class.
+  # - TestAnchorRecoveryBarrierDiagnostics/launch_fsyncs, beside testAnchorLaunchLine.
+  #   The test writes the journals itself, for a collected controller started at
+  #   time.Unix(100, 0). Offsets below are from that start.
+  #   (a) Three fsyncs, with (Started, At) at +100 ms/+110 ms, +500 ms/+1.2 s and
+  #   +1.3 s/+1.30035 s, plus one proc-read event. The second line must be
+  #   "launch fsyncs completed=3 total=710.35ms longest=700ms longest-started=500ms".
+  #   (b) Two 5 ms fsyncs, starting at +20 ms and +40 ms: longest-started=20ms.
+  #   (c) An empty journal: the completed=0 line.
+  #   (d) The unavailable line for each of: an empty path, a missing file, a
+  #   malformed line, a zero Started, an At before its Started, and a file of
+  #   16 MiB plus one byte.
+  #   (e) A pending controller and the plain fixture: no "launch fsyncs" anywhere.
+  #   (f) Event paths, inodes, data and file names that hold anchorPrivate never
+  #   appear in the output.
+  #   Today this check fails at the second line.
+  # The commands are
+  #   go test ./features -run '^TestRecoveryTrace$/^(success|unsynced|parent-before-file|failed-file-sync|controller-death|unobserved-calls|filtered-calls)$' -v
+  #   go test ./features -run '^TestAnchorRecoveryBarrierDiagnostics$' -v
+  # Each new subtest must show as passing in the -v output. The existing subtests
+  # of both tests keep passing unchanged, nested-signal-tracer included; that one
+  # needs strace, as it does today. Start files are recovery_trace_test.go,
+  # recovery_trace_contract_test.go, anchors_native_diagnostics_test.go and
+  # anchors_barrier_diagnostics_regression_test.go. There is no fake: the checks
+  # run the observer on local child processes.
+  #
+  # Red first. First commit the three regressions, together with rule 2's count in
+  # today's observer and recoverySync's new Started field. With that commit,
+  # unobserved-calls fails at the 2,000 bound and launch_fsyncs fails at the second
+  # line. Then commit rules 1 and 3. Native evidence comes from the next CI engine
+  # shards: ID-ANCHORS-09 to -13 and the lifecycle, recovery and harness-home rows
+  # that use the observer must all pass unchanged. That shows the fix keeps those
+  # rows working, not that the flake is gone. If either failure recurs after this
+  # lands, it goes to the coordinator with its fsync line, under the README rule.
+  # The implementer may commit freely in its workspace, and the host makes the
+  # landing commits. Every commit is a test commit for bug-20, under features/
+  # only, with no product, workflow, go.mod or scenario change.
+
   # Remove the worker normally, but block product volume deletion so the first
   # stop retains a retry. Only AFTER independent full-ID absence may the trusted
   # CI fixture remove that original volume and create a same-named foreign local
