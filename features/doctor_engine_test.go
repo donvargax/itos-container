@@ -48,6 +48,7 @@ type doctorAPI struct {
 	version, info, image     map[string]any
 	imageStatus              int
 	failure                  string
+	holdInfo                 bool
 	trap                     *httptest.Server
 	trapConnections          atomic.Int64
 	paused                   bool
@@ -152,7 +153,7 @@ func (a *doctorAPI) serveEngine(out http.ResponseWriter, r *http.Request) {
 	}
 	path := doctorRequestPath(r.URL.Path)
 	a.mu.Lock()
-	failure := a.failure
+	failure, holdInfo := a.failure, a.holdInfo
 	var data any
 	switch path {
 	case "/version":
@@ -171,7 +172,7 @@ func (a *doctorAPI) serveEngine(out http.ResponseWriter, r *http.Request) {
 		http.Error(out, "fixture encoding failed", 500)
 		return
 	}
-	if (path == "/_ping" && failure == "never completes ping") || (path == "/info" && failure == "never completes info") || (strings.HasPrefix(path, "/images/") && failure == "never completes the image response") {
+	if (path == "/_ping" && failure == "never completes ping") || (path == "/info" && failure == "never completes info") || (strings.HasPrefix(path, "/images/") && failure == "never completes the image response") || (path == "/info" && holdInfo) {
 		select {
 		case <-r.Context().Done():
 		case <-a.release:
