@@ -3537,3 +3537,18 @@ items:
       (docs/plans/container-pilot.md:114-115, :319-322, AC-38, AC-40, docs/CONFIG.md:153) change
       with this item. See docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [docs/plans/container-pilot.md, docs/charter.md]
+  - id: slice-95
+    title: In-container devcontainer.json hooks run inside the sandbox before the command
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: [slice-38]
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02, Dev Container part 2, lower priority, with
+      slice-38's exec in a running session. The worker starts, the hooks run in the spec's order
+      with remoteEnv under the same isolation and egress, then the command; the approval holds the
+      hook text, and hook time does not count against the 120-second start limit. One trial of
+      devcontainer set-up on a hardened worker comes before the spec. See docs/charter.md "Refusal
+      review, accepted 2026-12-02".
+    refs: [docs/plans/container-pilot.md, docs/charter.md]
