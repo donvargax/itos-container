@@ -276,6 +276,13 @@ func (w *world) doctorObservation(observation string) error {
 	case "server architecture arm64":
 		a.version["Arch"] = "arm64"
 		a.info["Architecture"] = "aarch64"
+	case "server and image architecture arm64", "server, info and image architecture arm64":
+		a.version["Arch"] = "arm64"
+		a.info["Architecture"] = "aarch64"
+		if observation == "server, info and image architecture arm64" {
+			a.info["Architecture"] = "arm64"
+		}
+		a.image["Architecture"] = "arm64"
 	case "version and info disagree on platform":
 		a.info["Architecture"] = "aarch64"
 	default:
