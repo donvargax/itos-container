@@ -9,6 +9,14 @@ coordinator made. A change to a line is the person's, and it replaces the line.
 
 ## The person's calls
 
+- Proof of concept first: "every project starts without any security work in place, as a
+  PoC, and once we have something working we start the lock down". Lock-down starts only once
+  the product works end to end, for its real use, on the person's machine; until then no new
+  guard, check, lock-down or sandbox is briefed or accepted. For itos-container, basic
+  isolation is what has to work. 2026-12-02. `tasks/phase-1.yaml`, T-110.
+- A threat model is needed only when a guard is added: "why do we need a threat model for
+  something that doesn't even apply…". Work that adds no guard needs none, and drafters do
+  not ask for one. 2026-12-02. `tasks/phase-1.yaml`, T-110.
 - Measure first, lock down later. Threat models start from a cheap baseline: one container
   per project, running as non-root with all capabilities dropped, no path back to the
   person's own network, open outbound internet, and GitHub tokens scoped to one repository
