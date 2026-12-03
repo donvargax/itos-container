@@ -144,4 +144,5 @@ func (w *world) doctorSteps(sc *godog.ScenarioContext) {
 		return nil
 	})
 	w.doctorRuntimeSteps(sc)
+	w.doctorProductSteps(sc)
 }

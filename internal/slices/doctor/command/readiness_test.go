@@ -57,6 +57,37 @@ func TestUnknownReadinessFailureCannotSucceed(t *testing.T) {
 	}
 }
 
+func TestReadinessReportsEngineProductAndEscapesPlainText(t *testing.T) {
+	for _, withJSON := range []bool{false, true} {
+		var stdout, stderr bytes.Buffer
+		product := "Custom\nEngine\t\"edition\""
+		result := port.Result{Ready: true, Engine: &port.EngineIdentity{
+			Endpoint: "unix:///engine.sock", ID: "engine-A", APIVersion: "1.56",
+			OS: "linux", Architecture: "amd64", Product: product,
+		}}
+		if code := presentReadiness(&cli.UI{Stdout: &stdout, Stderr: &stderr}, result, withJSON, nil); code != 0 {
+			t.Fatal(code, stderr.String())
+		}
+		if withJSON {
+			var body struct {
+				Inspection struct{ Engine map[string]any }
+			}
+			if err := json.Unmarshal(stdout.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			want := map[string]any{"endpoint": "unix:///engine.sock", "id": "engine-A", "api_version": "1.56", "os": "linux", "architecture": "amd64", "product": product}
+			if !reflect.DeepEqual(body.Inspection.Engine, want) {
+				t.Fatalf("engine = %#v, want %#v", body.Inspection.Engine, want)
+			}
+		} else {
+			want := "inspection ready\nengine: unix:///engine.sock (engine-A; product: Custom\\nEngine\\t\\\"edition\\\")\nruntime isolation is not established\n"
+			if stdout.String() != want {
+				t.Fatalf("plain inspection = %q, want %q", stdout.String(), want)
+			}
+		}
+	}
+}
+
 func TestReadyDoctorOmitsCredentialFailureGrantList(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	r := &porttest.Readiness{Result: port.Result{

@@ -10286,3 +10286,15 @@
     in docs/decisions/STANDING.md, drafters ask for threat-model approval on capability work
     that adds no guard and hold it behind lock-down. This entry is the record the two lines cite.
     Docs only.
+- id: T-111
+  type: docs
+  title: Record the first real headless Claude Code smoke run, and close stdin in the documented claude -p line
+  why: >
+    On 2026-12-02 the owner ran the slice-65 smoke check from docs/proof/slice-65-claude-smoke.md
+    with the controller at eddb558 on a native Linux Moby 29.9.2 engine (product unknown):
+    approve at a terminal, then the documented claude -p run against api.anthropic.com. It
+    exited 0 with stdout OK, status showed the claude-token grant and a complete cleanup, and the
+    allowlist needed no further host. The proof file still says it has not been run, so its
+    record table is filled in, without the token or any output that holds it. Claude Code -p
+    printed only a warning that no stdin data arrived in 3 seconds, so the documented line gains
+    < /dev/null to skip that wait. Docs only.

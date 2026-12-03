@@ -146,6 +146,16 @@ there is no TLS interception or fallback route. Missing proxy images name the ex
 `docker pull` command; doctor, approve and run never acquire an image. The private
 proxy entry point is hidden from help and completion.
 
+## Engine product reporting
+
+Ordinary doctor reports `inspection.engine.product` in JSON and
+`engine: <endpoint> (<id>; product: <product>)` in plain output. It names Docker
+Desktop, Rancher Desktop and Podman when the product or operating-system observation
+names them. Otherwise it reports the trimmed product name, or `unknown` for an empty
+name, including distro Moby. A product name never refuses doctor, run or recovery;
+daemon identity, API, OS/architecture and the egress release requirements still apply.
+The product enters no approval fingerprint. Reporting it establishes no runtime support.
+
 ## Implemented run
 
 `itos container run -- <command> [arguments...]` requires a nonempty executable after
