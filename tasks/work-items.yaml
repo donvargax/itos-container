@@ -3138,8 +3138,8 @@ items:
   - id: slice-71
     title: Doctor and run report the engine product instead of refusing it; only a measured capability failure refuses
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: []
     kind: slice
     why: >
