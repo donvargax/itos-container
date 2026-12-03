@@ -10,7 +10,7 @@ import (
 	"github.com/cucumber/godog"
 )
 
-var credentialRunIDs = []string{"@ID-CREDRUN-08", "@ID-CREDRUN-09", "@ID-CREDRUN-10", "@ID-CREDRUN-11", "@ID-CREDRUN-12"}
+var credentialRunIDs = []string{"@ID-CREDRUN-08", "@ID-CREDRUN-09", "@ID-CREDRUN-10", "@ID-CREDRUN-11", "@ID-CREDRUN-12", "@ID-CREDRUN-15"}
 
 func testCredentialRunRedInventory(t *testing.T, include []shardEntry) {
 	t.Helper()
@@ -24,8 +24,8 @@ func testCredentialRunRedInventory(t *testing.T, include []shardEntry) {
 			t.Fatal(err)
 		}
 		if entry.Shard == "egress" {
-			if selection.count != 10 || selection.skip != "" || !slices.Equal(selection.ids, credentialRunIDs) {
-				t.Errorf("egress must select ten credential run rows and five IDs: count=%d ids=%v skip=%q", selection.count, selection.ids, selection.skip)
+			if selection.count != 11 || selection.skip != "" || !slices.Equal(selection.ids, credentialRunIDs) {
+				t.Errorf("egress must select eleven credential run rows and six IDs: count=%d ids=%v skip=%q", selection.count, selection.ids, selection.skip)
 			}
 		} else if selection.count != 0 || !strings.Contains(selection.skip, "other engine shard") {
 			t.Errorf("shard %s must leave credential run rows to egress: count=%d skip=%q", entry.Shard, selection.count, selection.skip)
@@ -86,7 +86,33 @@ func TestCredentialRunNativeStepsDefined(t *testing.T) {
 			}
 		}
 	}
-	if rows != 10 || steps != 121 {
-		t.Fatalf("checked %d rows and %d steps, expected 10 rows and 121 steps", rows, steps)
+	if rows != 11 || steps != 131 {
+		t.Fatalf("checked %d rows and %d steps, expected 11 rows and 131 steps", rows, steps)
+	}
+
+	// The engine rows are inventoried here and run in CI. Execute the local
+	// approval-help scenario here as well, against the product under test.
+	root, err := moduleRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin, err := build(root, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	options.ShowStepDefinitions = false
+	options.Tags = "@ID-CREDRUN-18"
+	options.Strict = true
+	output.Reset()
+	suite.ScenarioInitializer = func(sc *godog.ScenarioContext) { initializeScenario(sc, root, bin) }
+	selected, err := suite.RetrieveFeatures()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(selected) != 1 || len(selected[0].Pickles) != 1 {
+		t.Fatal("expected one approval-help scenario")
+	}
+	if code := suite.Run(); code != 0 {
+		t.Fatalf("approval-help scenario exited %d\n%s", code, output.String())
 	}
 }

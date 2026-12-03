@@ -95,6 +95,8 @@ func Diagnostic(issue Issue) Problem {
 		}
 	case HomeHarnessGated:
 		p.Rule, p.Message, p.Fix = "home_harness", "Home harness is not accepted by this command yet", "omit home.harness to run, or review what it requests with doctor and approve"
+	case CredentialKindGated:
+		p.Rule, p.Message, p.Fix = "credential_kind", "Credential kind is not accepted by this command yet", "remove the github-token request to run; GitHub credentials stay on the host"
 	case HomeStorage:
 		p.Rule, p.Message, p.Fix = "home_storage", "Home storage is unsupported", "use home.storage volume, or omit home"
 	default:

@@ -70,6 +70,8 @@ const (
 	HomeHarness
 	// HomeHarnessGated is a valid home.harness the command cannot act on yet.
 	HomeHarnessGated
+	// CredentialKindGated is a valid credential kind the command refuses to act on.
+	CredentialKindGated
 )
 
 // Issue locates one failure using decoded path components. Version is the

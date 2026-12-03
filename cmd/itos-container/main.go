@@ -179,7 +179,7 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 		c.Run.Approval = approvaldomain.Preflight{Service: service, Local: service.Readiness.(approvalport.StagedReadiness), Canonical: approvalcanonical.JSON{}}
 		c.Run.Snapshots = approvaldisk.Snapshots{Store: service.Store.(approvaldisk.Store), Records: approvalcanonical.JSON{}}
 		runner, _ := sessionServices(service)
-		c.Run.Runner = runner
+		c.Run.Runner = credentialRunner{Runner: runner, state: readinesssource.SelectedState(os.Getenv("XDG_STATE_HOME"), os.Getenv("HOME")), codec: sessioncodec.JSON{Approval: approvalcanonical.JSON{}, Parser: jsonc.Parser{}}}
 		interrupts, release := signals.Capture(context.Background(), c.Run.TTY)
 		defer release()
 		c.Run.Context = interrupts
@@ -225,7 +225,10 @@ func sessionServices(service approvaldomain.Service) (sessiondomain.Runner, sess
 	engine := sessiondocker.Engine{Readiness: docker.Engine{}, Selection: source.Input.Host, Executable: proxyExecutable}
 	refusals := sessiondisk.RefusalLog{Store: store, Storage: approvaldisk.Registry{Store: protected}}
 	homes := homeServices(service)
-	return sessiondomain.Runner{Homes: &homes, Refusals: refusals, Store: store, Registry: registry, Engine: engine, Entropy: sessionentropy.Random{}, Workspace: &sessiondisk.Workspace{}}, sessiondomain.Recovery{Homes: &homes, Refusals: refusals, Registry: registry, Engine: engine}
+	stager := sessiondisk.Credentials{OS: runtime.GOOS}
+	runner := sessiondomain.Runner{Homes: &homes, Refusals: refusals, Store: store, Registry: registry, Engine: engine, Entropy: sessionentropy.Random{}, Workspace: &sessiondisk.Workspace{},
+		Credentials: stager, StagingEntropy: sessionentropy.Random{}}
+	return runner, sessiondomain.Recovery{Homes: &homes, Refusals: refusals, Registry: registry, Engine: engine, Credentials: stager}
 }
 
 func homeServices(service approvaldomain.Service) sessiondomain.Homes {
@@ -329,9 +332,9 @@ func approvalServices(command string, in io.Reader, out, errout io.Writer) (appr
 	}
 	credentialSources := readinesssource.Credentials{FS: &readinessdisk.CredentialFiles{}, Checkout: checkout, Account: accountLookup, Input: readinessport.CredentialInput{Root: root, State: readinesssource.SelectedState(os.Getenv("XDG_STATE_HOME"), os.Getenv("HOME")), UID: int64(os.Geteuid()), OS: runtime.GOOS, Architecture: runtime.GOARCH}}
 	source := inspection.Readiness{Inspector: readiness.Inspector{
-		AllowVersion3: command == "doctor" || command == "approve",
-		Sources:       credentialSources,
-		Executables:   readinessexecutable.Program{}, ProxyImage: approvalcanonical.ProxyImage,
+		AllowVersion3: command == "doctor" || command == "approve" || command == "run", Run: command == "run",
+		Sources:     credentialSources,
+		Executables: readinessexecutable.Program{}, ProxyImage: approvalcanonical.ProxyImage,
 		Checkout: checkout, Policy: policyyaml.Source{Files: disk.Files{OpenRoot: checkout.OpenRoot}}, Names: policyidna.Names{},
 		Files: manifestdisk.Files{OpenRoot: checkout.OpenRoot}, Parser: jsonc.Parser{}, References: reference.References{}, Engine: docker.Engine{},
 		Digests: readinessreference.Digests{},

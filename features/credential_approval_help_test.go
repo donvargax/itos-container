@@ -8,6 +8,15 @@ import (
 )
 
 func (w *world) credentialApprovalHelpSteps(sc *godog.ScenarioContext) {
+	sc.Step(`^approval help states "([^"]*)"$`, func(statement string) error {
+		return w.credentialApprovalHelpContains(statement)
+	})
+	sc.Step(`^approval help does not state "([^"]*)"$`, func(statement string) error {
+		if strings.Contains(strings.Join(strings.Fields(w.stdout), " "), statement) {
+			return fmt.Errorf("approval help still states %q", statement)
+		}
+		return nil
+	})
 	sc.Step(`^approval help gives every specified credential disclosure and the version 3 delivery warning$`, func() error {
 		return w.credentialApprovalHelpContains(credentialDisclosure...)
 	})
@@ -37,7 +46,7 @@ var credentialDisclosure = []string{
 	"Workload output and traffic are not redacted.",
 	"The worker can send credential bytes to any allowed host.",
 	"A refused hostname can contain credential bytes and is kept in proxy and host refusal logs; credential absence from those logs is not established.",
-	"Credential delivery is not available in this increment; run still refuses version 3 before manifest, engine or host state access.",
+	"Run delivers an approved claude-token as a read-only file at /run/itos-container/credentials/claude-token; it refuses github-token, because GitHub credentials stay on the host.",
 }
 
 // Help wrapping is presentation, not a different consent rule. Check complete

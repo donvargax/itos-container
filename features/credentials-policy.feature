@@ -50,12 +50,10 @@ Feature: Named credential requests and read-only source inspection
   # introduce doctor --credentials-only, scope "credentials", for policy plus
   # source metadata only. --policy-only and --manifest-only keep their existing
   # scopes and never inspect host sources. The three flags are mutually exclusive.
-  # This adds no approval or delivery: ordinary doctor, approve and run still
-  # refuse a valid version 3 with policy.version at /version, exit 2, before the
-  # manifest, source inspection, engine or state publication. Invalid version 3
-  # reports its own policy problems first. The gate's fix names doctor --policy-only
-  # and doctor --credentials-only. Slice-30 owns lifting doctor/approve's gate,
-  # binding grants and preventing run before delivery. Never accept version 3 as
+  # This adds no approval or delivery. Slice-30 lifted doctor's and approve's
+  # version-3 gate and slice-65 lifted run's (credentials-run.feature);
+  # ID-CREDENTIALS-13, which proved the run gate, is retired and its ID stays
+  # unused. Invalid version 3 reports its own policy problems first. Never accept version 3 as
   # an offline approval by dropping credentials. Preserve any sibling version-2 gate.
   #
   # The new mode parses policy first, then observes sources using the effective
@@ -649,32 +647,8 @@ Feature: Named credential requests and read-only source inspection
   # All new native metadata scenarios are Linux-only, non-engine; no privileged
   # chown, host mount, real source or production test switch is needed for setup.
   # Native positive fixtures use /var/tmp on a filesystem named by q-64, retaining
-  # the real root-owned sticky ancestor. Slice-30 supersedes
-  # the doctor/approve gate rows with credentials-approval.feature admission cases.
-
-  @slice-29 @ID-CREDENTIALS-13 @linux
-  Scenario Outline: valid version 3 remains gated from run
-    Given a private credential inspection fixture
-    And credential source "token" has layout "private regular file"
-    And the credential fixture requests these sources:
-      | kind         | source |
-      | claude-token | token  |
-    And the credential fixture keeps "<grants>" grants
-    And the credential fixture manifest is absent
-    And credential inspection effects are snapshotted
-    When itos-container runs with "doctor --policy-only --json"
-    Then it exits with code 0
-    When itos-container runs with "<command>"
-    Then the credential fixture command reports exactly "policy.version" at "/version" with exit 2
-    And its error output says "doctor --policy-only"
-    And its error output says "doctor --credentials-only"
-    And credential inspection has no side effects or helper execution
-    And the engine recorder has no connections
-
-    Examples:
-      | grants    | command                                                                                       |
-      | requested | run -- credential-fixture-never-executed                                                      |
-      | none      | run -- credential-fixture-never-executed                                                      |
+  # the real root-owned sticky ancestor. Slice-65 retired
+  # ID-CREDENTIALS-13's run gate rows.
 
   @slice-29 @ID-CREDENTIALS-14
   Scenario Outline: invalid version 3 reports its policy problem before any later inspection
