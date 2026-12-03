@@ -73,12 +73,11 @@ jobs:
           repository=127.0.0.1:5000/claude-e2e
           docker build --tag "$repository:smoke" "$SMOKE_ROOT/image"
           docker push "$repository:smoke"
-          curl --fail --silent --show-error \
-            --header 'Accept: application/vnd.docker.distribution.manifest.v2+json' \
-            --output "$SMOKE_ROOT/image/manifest.json" \
-            "http://127.0.0.1:5000/v2/claude-e2e/manifests/smoke"
-          digest="sha256:$(sha256sum "$SMOKE_ROOT/image/manifest.json" | cut -d ' ' -f 1)"
-          image="$repository@$digest"
+          docker pull "$repository:smoke"
+          # The registry may hold an OCI index rather than a docker-v2 manifest, so take the
+          # digest Docker records for the pushed image instead of hashing a fetched manifest.
+          image=$(docker image inspect --format '{{index .RepoDigests 0}}' "$repository:smoke")
+          [[ $image == "$repository@sha256:"* ]]
           docker pull "$image"
           printf 'CLAUDE_IMAGE=%s\n' "$image" >> "$GITHUB_ENV"
           printf 'Claude Code version: 2.1.334; image: %s\n' "$image"
