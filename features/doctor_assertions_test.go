@@ -200,23 +200,6 @@ func (w *world) doctorMetadataProblem(path string, exit int) error {
 	}
 	return fmt.Errorf("missing inspected image metadata subject at %q\n%s", path, w.report())
 }
-func (w *world) doctorIndependentProblems() error {
-	if err := w.doctorProblem("doctor.image.digest", 1); err != nil {
-		return err
-	}
-	if err := w.doctorProblem("doctor.image.platform", 1); err != nil {
-		return err
-	}
-	obj, err := w.doctorJSON()
-	if err != nil {
-		return err
-	}
-	p := obj["problems"].([]any)
-	if len(p) != 2 || p[0].(map[string]any)["rule"] != "doctor.image.digest" || p[1].(map[string]any)["rule"] != "doctor.image.platform" {
-		return fmt.Errorf("independent problems not in digest/platform order\n%s", w.report())
-	}
-	return nil
-}
 func (w *world) doctorProblemSubject(key, expected string) error {
 	obj, err := w.doctorJSON()
 	if err != nil {
@@ -368,8 +351,9 @@ func (w *world) doctorAllowedJournal(allowImage bool) error {
 	if w.doctor.engine == nil {
 		return nil
 	} // unavailable socket has no responder
-	for _, r := range w.doctor.engine.requests() {
-		if !doctorAllowedRequest(r, w.doctor.image, allowImage) && !w.egressProxyInspection(r, allowImage) {
+	requests := w.doctor.engine.requests()
+	for i, r := range requests {
+		if !doctorAllowedAfter(requests[:i], r, w.doctor.image, allowImage) && !w.egressProxyInspection(r, allowImage) {
 			return fmt.Errorf("forbidden API attempt: %+v", r)
 		}
 	}
@@ -443,6 +427,24 @@ func (w *world) doctorNoCanary() error {
 		if w.doctor.snapshot[path] != contents && strings.Contains(contents, doctorCanary) {
 			return fmt.Errorf("synthetic canary persisted at %s", path)
 		}
+	}
+	return nil
+}
+
+func (w *world) doctorIndependentProblems() error {
+	if err := w.doctorProblem("doctor.image.digest", 1); err != nil {
+		return err
+	}
+	if err := w.doctorProblem("doctor.image.platform", 1); err != nil {
+		return err
+	}
+	obj, err := w.doctorJSON()
+	if err != nil {
+		return err
+	}
+	p := obj["problems"].([]any)
+	if len(p) != 2 || p[0].(map[string]any)["rule"] != "doctor.image.digest" || p[1].(map[string]any)["rule"] != "doctor.image.platform" {
+		return fmt.Errorf("independent problems not in digest/platform order\n%s", w.report())
 	}
 	return nil
 }

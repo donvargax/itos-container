@@ -75,17 +75,17 @@ func TestCredentialAdmissionWithoutAnObserverFailsBeforeEffects(t *testing.T) {
 	}
 }
 
-func TestRepositoryDigestIdentity(t *testing.T) {
+func TestRepoDigestsDoNotSelectWorkerReadiness(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		requested  string
 		candidates []string
-		ready      bool
 	}{
-		{"normalized", "canonical", []string{"other", "normalized"}, true},
-		{"different repository", "canonical", []string{"other"}, false},
-		{"invalid observation", "canonical", []string{"invalid"}, false},
-		{"invalid request", "", []string{"invalid"}, false},
+		{"normalized", "canonical", []string{"other", "normalized"}},
+		{"different repository", "canonical", []string{"other"}},
+		{"invalid observation", "canonical", []string{"invalid"}},
+		{"invalid request", "", []string{"invalid"}},
+		{"none", "canonical", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			i, input, engine, _ := fixture()
@@ -94,11 +94,8 @@ func TestRepositoryDigestIdentity(t *testing.T) {
 			image.RepoDigests = tc.candidates
 			engine.Session.Images[porttest.Reference] = image
 			result := i.Inspect(input)
-			if result.Ready != tc.ready || result.Image.Reference != porttest.Reference || !reflect.DeepEqual(engine.Session.ImageReads, []string{porttest.Reference}) {
-				t.Fatalf("digest identity or original reference lost: %#v", result)
-			}
-			if !tc.ready && !reflect.DeepEqual(result.Issues, []port.Issue{{Kind: port.ImageDigest, Subject: porttest.Reference}}) {
-				t.Fatalf("digest refusal = %#v", result.Issues)
+			if !result.Ready || len(result.Issues) != 0 || result.Image.Reference != porttest.Reference || !reflect.DeepEqual(engine.Session.ImageReads, []string{porttest.Reference}) {
+				t.Fatalf("RepoDigests refused the image or the original reference was lost: %#v", result)
 			}
 		})
 	}
@@ -214,7 +211,7 @@ func TestIndependentImageDefectsAndUnusableImage(t *testing.T) {
 			}
 			switch kind {
 			case "independent":
-				want := []port.Issue{{Kind: port.ImageDigest, Subject: porttest.Reference}, {Kind: port.ImagePlatform, Subject: porttest.Reference}}
+				want := []port.Issue{{Kind: port.ImagePlatform, Subject: porttest.Reference}}
 				if !reflect.DeepEqual(result.Issues, want) {
 					t.Fatalf("issues = %#v", result.Issues)
 				}
@@ -376,5 +373,66 @@ func TestInspectionAndApprovalReadACodexHarnessAndReserveItsName(t *testing.T) {
 	}
 	if got.Ready || got.Manifest == nil || !reflect.DeepEqual(got.Manifest.Issues, []manifest.Issue{{Kind: manifest.Reserved, Path: []string{"containerEnv", "Codex_Home"}}}) {
 		t.Fatalf("CODEX_HOME is not reserved: %#v", got.Manifest)
+	}
+}
+
+func TestImageLookupByIDOnlyAfterNotFound(t *testing.T) {
+	id := "sha256:" + strings.Repeat("a", 64)
+	for _, tc := range []struct {
+		name      string
+		prepare   func(*porttest.Session)
+		digests   porttest.Digests
+		reads     []string
+		issue     port.Failure
+		ready     bool
+		imageID   string
+		reference string
+	}{
+		{"found by reference", func(*porttest.Session) {}, nil, []string{porttest.Reference}, port.None, true, "sha256:" + strings.Repeat("b", 64), porttest.Reference},
+		{"found by ID", func(s *porttest.Session) {
+			image := s.Images[porttest.Reference]
+			image.RepoDigests = nil
+			delete(s.Images, porttest.Reference)
+			s.Images[id] = image
+		}, nil, []string{porttest.Reference, id}, port.None, true, "sha256:" + strings.Repeat("b", 64), porttest.Reference},
+		{"missing under both", func(s *porttest.Session) { delete(s.Images, porttest.Reference) }, nil, []string{porttest.Reference, id}, port.ImageMissing, false, "", ""},
+		{"reference without a usable digest", func(s *porttest.Session) { delete(s.Images, porttest.Reference) }, porttest.Digests{}, []string{porttest.Reference}, port.ImageMissing, false, "", ""},
+		{"digest that is no image ID", func(s *porttest.Session) { delete(s.Images, porttest.Reference) }, porttest.Digests{porttest.Reference: "worker@sha256:short"}, []string{porttest.Reference}, port.ImageMissing, false, "", ""},
+		{"other failure of the reference", func(s *porttest.Session) { s.ImageFailure = port.ImageInspect }, nil, []string{porttest.Reference}, port.ImageInspect, false, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			i, input, engine, _ := fixture()
+			tc.prepare(engine.Session)
+			if tc.digests != nil {
+				i.Digests = tc.digests
+			}
+			result := i.Inspect(input)
+			if result.Ready != tc.ready || !reflect.DeepEqual(engine.Session.ImageReads, tc.reads) {
+				t.Fatalf("ready %v, reads %v: %#v", result.Ready, engine.Session.ImageReads, result)
+			}
+			if tc.issue != port.None && !reflect.DeepEqual(result.Issues, []port.Issue{{Kind: tc.issue, Subject: porttest.Reference}}) {
+				t.Fatalf("issues = %#v", result.Issues)
+			}
+			if tc.ready && (result.Image.Reference != tc.reference || result.Image.ID != tc.imageID) {
+				t.Fatalf("image = %#v", result.Image)
+			}
+		})
+	}
+}
+
+func TestSecondImageLookupFailureKeepsItsClassification(t *testing.T) {
+	i, input, engine, _ := fixture()
+	delete(engine.Session.Images, porttest.Reference)
+	first := true
+	// The fake answers the first read from its map; fail only the second.
+	engine.Session.AfterImage = func() {
+		if first {
+			first = false
+			engine.Session.ImageFailure = port.EngineTimeout
+		}
+	}
+	result := i.Inspect(input)
+	if result.Ready || len(result.Issues) == 0 || result.Issues[0].Kind != port.EngineTimeout || !reflect.DeepEqual(engine.Session.ImageReads, []string{porttest.Reference, "sha256:" + strings.Repeat("a", 64)}) {
+		t.Fatalf("second lookup failure = %#v reads %v", result.Issues, engine.Session.ImageReads)
 	}
 }

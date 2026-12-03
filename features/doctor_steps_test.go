@@ -108,7 +108,6 @@ func (w *world) doctorSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^its JSON inspection outcome is "([^"]*)" with exit (\d+)$`, w.doctorOutcome)
 	sc.Step(`^its JSON output reports an inspected image metadata problem at "([^"]*)" with exit (\d+)$`, w.doctorMetadataProblem)
 	sc.Step(`^its JSON effective manifest matches the checkout request without metadata merging$`, w.doctorEffective)
-	sc.Step(`^its JSON output lists doctor.image.digest and doctor.image.platform in that order with exit 1 each$`, w.doctorIndependentProblems)
 	sc.Step(`^its standard output names the checkout, engine identity and requested image digest$`, func() error {
 		for _, value := range []string{w.doctor.checkout, w.doctor.engineID, w.doctor.image} {
 			if !strings.Contains(w.stdout, value) {
@@ -143,6 +142,9 @@ func (w *world) doctorSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+	w.imagePinSteps(sc)
 	w.doctorRuntimeSteps(sc)
 	w.doctorProductSteps(sc)
+
+	sc.Step(`^its JSON output lists doctor.image.digest and doctor.image.platform in that order with exit 1 each$`, w.doctorIndependentProblems)
 }
