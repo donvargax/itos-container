@@ -2,6 +2,24 @@
 phases:
   1: null
 queue:
+  - slice-72
+  - slice-73
+  - slice-74
+  - slice-75
+  - slice-76
+  - slice-77
+  - slice-78
+  - slice-79
+  - slice-80
+  - slice-81
+  - slice-82
+  - slice-83
+  - slice-84
+  - slice-85
+  - slice-86
+  - slice-87
+  - slice-89
+  - slice-90
   - slice-70
   - T-100
   - bug-17
