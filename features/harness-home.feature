@@ -1321,6 +1321,112 @@ Feature: An approved persistent home for one checkout's harness
     And each startup-service name receives 403 without an upstream dial or a fixture receipt while its independent control succeeds
     And the product returns the observed workload exit and confirms its worker, proxy and both networks absent while the home remains
 
+  # bug-21. ID-HOME-31 failed once on main at 1e5662a (run 47047685973,
+  # 2026-12-03): the stand-in printed done and exited 0, and run returned 75
+  # with run.cleanup-temporary naming the protected intent
+  # intents/<project>/<token>.json. That path is the diagnostic's reference to
+  # the session's protected intent, not a temporary file, and "temporary" is the
+  # transient cleanup classification (internal/slices/run/command/command.go).
+  # The intent temporaries slice-59 and slice-60 hold are not involved. The
+  # diagnostic names no cleanup operation and the job log is token-gated, so the
+  # cause below is read from the code at 3160bf1. It was not observed.
+  #
+  # Cause. The engine tier builds the product with a 1-second call limit
+  # (features/engine_budgets_test.go). Run removes each owned resource with one
+  # request and then inspects it once. That covers the worker (cleanupRun in
+  # internal/engine/session/domain/run.go), the proxy and both networks
+  # (releaseEgressResource in egress_recovery.go). If the engine has not
+  # answered the removal within the call limit, the call is abandoned. The
+  # daemon keeps removing: a container shows status "removing" and a network
+  # stays listed. The single inspection then sees the resource still present
+  # and reports Incomplete, which becomes run.cleanup-temporary, though most of
+  # the 29-second cleanup total is unused. ID-HOME-31's proxy also has legs on
+  # the fixture networks, so its removal does more work than other rows'. On a
+  # loaded runner that can pass one second, as bug-20's 1.59 s
+  # run.call-timeout shows. The 10-second product limit has the same gap under
+  # heavier load.
+  #
+  # Rule:
+  # - After run's own single removal request for an owned worker, proxy, egress
+  #   network or internal network, the engine may give no answer (its reply was
+  #   lost, or the call reached its limit) or answer success. Either way, while
+  #   full-ID inspection still observes that owned resource, run inspects it
+  #   again by full ID. It waits at least 100 ms between inspections and stops
+  #   when the resource is absent or at the cleanup deadline (the teardown total
+  #   less its final reporting second). A container in Docker's "removing" status
+  #   counts as still present here, not as an unknown state. Each inspection is a
+  #   finite call under the existing call limit.
+  # - Absence observed in time is an ordinary confirmed removal. Cleanup goes on
+  #   to the next resource, the workload's exit stands and nothing is reported.
+  #   A resource still present at the deadline gives run.cleanup-temporary (75)
+  #   with the registered stop retry, as today.
+  # - The removal request is never repeated: decision 0017 retries no timed-out
+  #   mutation. No other engine call is added.
+  # - Results stay as today when the engine answers the removal with an error.
+  #   That keeps ID-OFFLINE-28's "worker removal fails and full ID remains" row
+  #   immediate. They also stay when inspection is unavailable (that row's
+  #   "absence remain unknown") or observes a changed or foreign resource.
+  #   Recovery's stop uses the same cleanup code and gains the same wait.
+  # - Budgets do not change: no product limit, engine-tier seam value, call
+  #   limit or teardown total. ID-HOME-31 and its assertions stay as they are
+  #   and remain the native evidence. A rerun that passes is not evidence of the
+  #   fix.
+  #
+  # Rows. The egress local Engine API fixture
+  # (features/egress_local_engine_test.go) gains one fault, scoped to the named
+  # resource. Its DELETE closes the connection without sending a reply. The
+  # resource stays inspectable for 500 ms, a container with State.Status
+  # "removing", Running false and Pid 0. After that the fixture finishes the
+  # removal exactly as its ordinary DELETE does, appending to its removal order.
+  # Every other request is served as in ID-EGRESS-02, which is this row's
+  # fault-free control and is unchanged. The proxy row's removal follows its log
+  # copy, as the fixture already requires. No home is involved: home
+  # reconciliation removes nothing and is not the suspected step. The row lives
+  # here, beside the scenario it explains. The last Then refuses a product that
+  # treats a lost reply as success without seeing absence. It also refuses a
+  # product that repeats the removal.
+  #
+  # Expected red, from reading 3160bf1 (a prediction, not executed evidence):
+  # every row fails at the first Then. Run exits 75 with run.cleanup-temporary
+  # on stderr, because the single inspection after the lost reply still
+  # observes the resource, giving Incomplete in cleanupRun or
+  # releaseEgressResource.
+  #
+  # Step handoff: the Givens, the When and the first and last Then are existing
+  # definitions from ID-EGRESS-02 and ID-EGRESS-10. The fault Given and the
+  # removal Then are new. Definitions go alone in a red test commit with @wip
+  # kept. Run the row locally with @wip temporarily removed. It needs no real
+  # engine.
+  #
+  # Architecture: the change stays in the shared session engine. The docker
+  # adapter's RemoveRun and RemoveNetwork (internal/engine/session/docker) tell
+  # an engine error answer apart from no answer or success. The port, the
+  # porttest fake and their shared contract follow, and no slice changes. No
+  # new package, dependency or service. If arc42's "Bounded operations" or
+  # "Recovery" text describes the single post-removal inspection, record a
+  # decision naming that section in the same pull request.
+  #
+  # The implementer may commit freely in its own workspace; the host makes the
+  # landing commits and handles itos, submission, publication and review.
+  @wip @bug-21 @ID-HOME-32 @local-engine-fixture @linux
+  Scenario Outline: A removal the engine finishes after its reply is lost still completes cleanup
+    Given an approval checkout and isolated host state
+    And an egress-capable local Engine API fixture
+    And the checkout requests the allowlist "provider.example"
+    And a seeded matching approval at generation "1"
+    And the egress fixture loses the reply to its one removal of the "<resource>" and finishes that removal 500 ms later
+    When itos-container runs with "run -- fixture-workload '' 'two words' --json"
+    Then the local egress run completes the owned worker with the exact literal argv and exit zero
+    And the egress fixture received one removal request per owned resource and inspected the "<resource>" by full ID until it was absent, with no absent record or later cleanup request before that
+    And the local egress journal confirms ordered ownership verification readiness and complete owned cleanup
+
+    Examples:
+      | resource         |
+      | worker           |
+      | proxy            |
+      | egress network   |
+      | internal network |
+
   # Controller death cannot supply retry output: use the independently captured
   # protected registration, then explicitly invoke fresh status and stop.
   @slice-34 @ID-HOME-15 @engine
