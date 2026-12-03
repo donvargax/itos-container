@@ -3176,3 +3176,14 @@ items:
       unsafe or was substituted. The message names neither the path whose identity changed nor what
       to do, so the person cannot repair it without reading the code. The diagnostic must name the
       mismatched path and the fix, such as moving the stale state tree aside.
+  - id: T-110
+    title: "STANDING.md records the person's 2026-12-02 calls: proof of concept first, and a threat model only when a guard is added"
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: task
+    why: >
+      Drafters count only repository text as the person's record, so without these lines they keep
+      asking for threat-model approval on work that adds no guard, and they hold capability work
+      behind lock-down the person has put after the first end-to-end proof.
