@@ -3367,3 +3367,16 @@ items:
       outside the credential slices, and the slice-65 model trusts the host's sources. Read the file
       once. Low urgency. See docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/credentials-approval.feature, features/credentials-run.feature, docs/charter.md]
+  - id: slice-84
+    title: Credential staging no longer requires /dev/shm to be a memory filesystem
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02: drop run.credential-unavailable for staging
+      (internal/engine/session/disk/credentials.go:29-39, :381-384). The owner's 2026-11-30 list of
+      things to drop names tmpfs-only staging. Low urgency: /dev/shm is a memory filesystem on a
+      normal Linux host. See docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [docs/charter.md]
