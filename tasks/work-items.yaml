@@ -3218,3 +3218,18 @@ items:
       presets; runs on free or untrusted providers use presets the same way, since a preset is only
       a list. See docs/charter.md "Open network for the existing providers, 2026-12-02".
     refs: [docs/charter.md, docs/CONFIG.md]
+  - id: slice-74
+    title: A run prints the hosts the proxy blocked when it ends
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      The owner, 2026-12-02, with open network for the existing providers: print the blocked hosts
+      at the end of a run. Today the proxy writes each refusal to the session's
+      egress-refusals.jsonl, and the person finds a missing host only by reading that file after a
+      failed run. When the worker exits, run prints each distinct refused host and port, with its
+      reason and count, on stderr after the workload's own output, and nothing when there were none.
+      See docs/charter.md "Open network for the existing providers, 2026-12-02".
+    refs: [docs/charter.md, docs/CLI.md]
