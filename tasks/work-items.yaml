@@ -3151,8 +3151,8 @@ items:
   - id: bug-18
     title: Feature tests write a coordination catalog into the real account's fixed state anchor instead of their own
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: []
     kind: bug
     why: >
