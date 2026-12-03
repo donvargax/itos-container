@@ -10274,3 +10274,15 @@
     day that a platform-standard secret adds no guard and needs no threat model, because GitHub
     withholds secrets from forks; the job adds no guard of its own. The existing fake-endpoint tiers
     stay as they are.
+- id: T-110
+  type: docs
+  title: "STANDING.md records the person's 2026-12-02 calls: proof of concept first, and a threat model only when a guard is added"
+  why: >
+    On 2026-12-02 the person made two calls that drafters cannot see, because they count only
+    repository text. First, proof of concept first, in their words: "every project starts
+    without any security work in place, as a PoC, and once we have something working we start
+    the lock down". Second, a threat model is needed only when a guard is added, in their words:
+    "why do we need a threat model for something that doesn't even apply…". Without these lines
+    in docs/decisions/STANDING.md, drafters ask for threat-model approval on capability work
+    that adds no guard and hold it behind lock-down. This entry is the record the two lines cite.
+    Docs only.
