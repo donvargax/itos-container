@@ -363,6 +363,55 @@ Feature: Run through the approved egress proxy
       | 28.0.0  | 1.47 |
       | unknown | 1.48 |
 
+  # Slice-78, the refusal review the owner accepted on 2026-12-02 (docs/charter.md,
+  # "Refusal review, accepted 2026-12-02"; docs/decisions/STANDING.md:18). It drops a
+  # refusal and adds no guard, so it needs no threat model (STANDING.md:31).
+  # doctor.egress-engine no longer reads the daemon's release string: Docker's
+  # Version field takes suffixes (28.3.3-ce, -rc.N, +dfsg1) and may be absent. The
+  # only engine prerequisite for an allowlist is the negotiated API, 1.48 or newer,
+  # parsed as today by apiNumber; an unknown or malformed API still refuses. The
+  # rows 27.5.1/1.47 and 28.0.0/1.47 of ID-EGRESS-06 keep that floor. The real check
+  # stays the post-create verification of the internal, gateway-less network, which
+  # this slice does not touch. egressVersion in
+  # internal/engine/readiness/domain/egress.go becomes the API test alone. The
+  # problem's rule, exit 3, subject DOCKER_HOST and fix text stay as they are ("use
+  # native Docker 28.0 or newer with negotiated API 1.48 or newer": 28.0 is the
+  # release that brings API 1.48), so ID-EGRESS-06's guidance step is unchanged.
+  # Approve and run share the same inspection and stop refusing these releases too;
+  # only ordinary doctor is exercised here.
+  #
+  # Steps all exist: "the egress fixture advertises Docker "…" with negotiated API
+  # "…"" (egressDaemon) sets /version's Version, its Engine component and /info's
+  # ServerVersion to the text, or removes them for "unknown", and the ping and
+  # /version ApiVersion to the API; the rest are ID-EGRESS-04's.
+  # Red first: today each row is refused as doctor.egress-engine, exit 3, so it fails
+  # at its first Then, "doctor reports ready only after inspecting both pinned images
+  # and the installed static executable" (the JSON result is not ready).
+  # Landing: ID-EGRESS-06's "unknown | 1.48" row is live and contradicts this rule;
+  # the scenario-moves gate forbids changing it in the test commit, so the fix
+  # commit deletes that row. The fix also updates the "Docker 28.0 or newer" wording
+  # in docs/CLI.md, docs/CONFIG.md and docs/architecture/arc42.md's readiness row to
+  # say the release string is not read and API 1.48 is the floor. The implementer
+  # may commit freely in its workspace; the host makes the landing commits.
+  @wip @slice-78 @ID-EGRESS-21 @local-engine-fixture @linux
+  Scenario Outline: Egress readiness accepts any Docker release string once the negotiated API is 1.48 or newer
+    Given an approval checkout and isolated host state
+    And an egress-capable local Engine API fixture
+    And the checkout requests the allowlist "api.example.com"
+    And the egress fixture advertises Docker "<version>" with negotiated API "<api>"
+    When ordinary doctor inspects the egress request in plain and JSON modes
+    Then doctor reports ready only after inspecting both pinned images and the installed static executable
+    And both doctor outputs report the same independently calculated allowlist candidate with approval missing
+    And no engine mutation or image acquisition was attempted
+    And the approval checkout and host state are unchanged
+
+    Examples:
+      | version      | api  |
+      | 28.3.3-ce    | 1.48 |
+      | 29.1.0-rc.1  | 1.52 |
+      | 28.5.1+dfsg1 | 1.51 |
+      | unknown      | 1.48 |
+
   # A wrong-architecture executable cannot itself run the CLI. Reach the actual
   # observation adapter with ELF fixture bytes and the same readiness contract,
   # not a flag to make the product pretend its own executable has another shape.
