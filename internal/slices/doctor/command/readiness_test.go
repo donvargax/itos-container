@@ -173,3 +173,35 @@ func TestPlainReadinessRetainsRequestedCredentialsOnFailure(t *testing.T) {
 		t.Fatalf("missing source lost its diagnostic: %s", stderr.String())
 	}
 }
+
+func TestReadinessReportsIgnoredDockerVariablesWithoutChangingTheOutcome(t *testing.T) {
+	const notice = "itos-container: notice: Docker contexts are not read; ignored DOCKER_CONTEXT, DOCKER_API_VERSION; the engine is selected by DOCKER_HOST alone\n"
+	for _, withJSON := range []bool{false, true} {
+		var stdout, stderr bytes.Buffer
+		result := port.Result{Ready: true, IgnoredSettings: []string{"DOCKER_CONTEXT", "DOCKER_API_VERSION"}}
+		if code := presentReadiness(&cli.UI{Stdout: &stdout, Stderr: &stderr}, result, withJSON, nil); code != 0 {
+			t.Fatal(code, stderr.String())
+		}
+		if !strings.Contains(stderr.String(), notice) || strings.Count(stderr.String(), "notice:") != 1 {
+			t.Fatalf("stderr = %q", stderr.String())
+		}
+		if withJSON {
+			var body struct {
+				OK       bool
+				Ignored  []string `json:"ignored_engine_settings"`
+				Problems []any
+			}
+			if err := json.Unmarshal(stdout.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if !body.OK || len(body.Problems) != 0 || !reflect.DeepEqual(body.Ignored, result.IgnoredSettings) {
+				t.Fatalf("body = %#v", body)
+			}
+		}
+	}
+	var stdout, stderr bytes.Buffer
+	presentReadiness(&cli.UI{Stdout: &stdout, Stderr: &stderr}, port.Result{Ready: true}, true, nil)
+	if strings.Contains(stdout.String(), "ignored_engine_settings") || strings.Contains(stderr.String(), "notice:") {
+		t.Fatalf("nothing set but reported: %q %q", stdout.String(), stderr.String())
+	}
+}

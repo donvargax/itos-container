@@ -462,3 +462,23 @@ func TestRegistryIntentSaveRejectsFailedReopenAndPreservesRetry(t *testing.T) {
 		})
 	}
 }
+
+func TestRegistryDiscoveryIgnoresDockerContextVariables(t *testing.T) {
+	for _, set := range []bool{false, true} {
+		m := newRegistryFixture(t)
+		m.seed()
+		if set {
+			in := &m.registry.Store.Input
+			in.Context, in.TLSVerify, in.CertPath, in.APIVersion = "remote", "1", "/unused", "1.24"
+		}
+		ids, failure := m.registry.List(t.Context())
+		if failure != "" || !reflect.DeepEqual(ids, []string{m.record.ID}) {
+			t.Fatal("variables changed discovery", set, ids, failure)
+		}
+		entry, failure := m.registry.Open(t.Context(), m.record.ID, false)
+		if failure != "" || entry == nil {
+			t.Fatal("variables changed opening", set, failure)
+		}
+		entry.Close()
+	}
+}
