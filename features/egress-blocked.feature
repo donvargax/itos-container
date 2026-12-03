@@ -98,15 +98,42 @@ Feature: A run prints the destinations its proxy blocked
   # Settled architecture (docs/architecture.md "Slices"; AGENTS.md).
   # - session port: port.RefusalReport gains Blocked []BlockedDestination with
   #   Destination, Reason string and Count int. RefusalCopy.Commit returns it
-  #   with the tally of the lines this copy stored. Only a Commit with an empty
-  #   Outcome carries a tally.
+  #   with the tally of the lines this copy stored, only when Commit's second
+  #   return value, its port.Outcome, is empty. A report whose own Outcome
+  #   field is refusal-log-gap still carries the tally (Rule 3).
+  #   port.RecoveryResult gains Blocked []BlockedDestination, the run-only
+  #   carrier. RecoveryEntry and RecoveryFailure do not change.
   # - session domain: one pure function turns decoded (event, target, port,
   #   reason) values into the sorted tally under Rule 1. The domain imports no
-  #   encoding/json (.golangci.yml's domain allowlist). stopAndCopyProxy
-  #   (internal/engine/session/domain/egress_copy.go) copies the committed
-  #   report's Blocked into the run's report every time, not only on a gap.
-  #   Result.RefusalLog then carries it into RunResult, which run already
-  #   receives.
+  #   encoding/json (.golangci.yml's domain allowlist). The shipped build sets
+  #   Registry (cmd/itos-container/main.go), so run tears down through
+  #   registeredRun and Recovery.stop, and the tally reaches run this way:
+  #   1. stopAndCopyProxy (internal/engine/session/domain/egress_copy.go)
+  #      copies the committed report's Blocked into the egressRecoveryState
+  #      report after every successful Commit, not only on a gap. On this
+  #      path that report is Recovery.stop's local report (recovery.go).
+  #   2. Recovery.stop sets its returned RecoveryResult's Blocked from that
+  #      local report, beside today's refusal-log-gap RecoveryFailure.
+  #   3. recoveryCleanup (egress_recovery.go) sets report.Blocked from the
+  #      result's Blocked when that is non-empty, and never clears it. Its gap
+  #      branch sets Outcome and Gaps and keeps Blocked, instead of replacing
+  #      the whole report as today.
+  #   4. registeredRun passes both stop calls' results through recoveryCleanup
+  #      into result.RefusalLog, as today. The stop that released the proxy
+  #      supplies the tally: normally the second call (remove true), and the
+  #      first only when it released an uncreated session's resources. The
+  #      other call's empty Blocked leaves the tally as it is, so a later stop
+  #      never overwrites a tally with an empty one. A tally from a committed
+  #      copy stays when a later cleanup step fails, and run prints it before
+  #      its run.cleanup-* line. RunResult embeds Result, so run receives
+  #      RefusalLog.Blocked with no further change.
+  #   5. Recovery.Stop fills the field too, and status leaves it empty. The
+  #      stop and status commands and session presentation's Print read only
+  #      Entries and Failures, so `stop --json`, `status --json` and their
+  #      plain output do not change, and neither prints a list.
+  #   The unregistered path (a Runner without Registry, whose run.go call to
+  #   s.Cleanup keeps only .Outcome) is unchanged and carries no tally. No
+  #   shipped assembly uses it.
   # - session disk: refusalCopy (internal/engine/session/disk/refusals.go)
   #   decodes each line it stores, ready excluded as today, with encoding/json
   #   into the record's fields, passes them to the domain function, and returns
