@@ -10298,3 +10298,13 @@
     record table is filled in, without the token or any output that holds it. Claude Code -p
     printed only a warning that no stdin data arrived in 3 seconds, so the documented line gains
     < /dev/null to skip that wait. Docs only.
+- id: T-112
+  type: ci
+  title: The real-harness e2e job takes the Claude Code image digest from Docker, not a hand-hashed docker-v2 manifest
+  why: >
+    The first dispatched run of the real-harness e2e job failed before reaching Claude: after the
+    image was pushed to the throwaway registry, fetching its manifest with the docker-v2 Accept
+    header returned 404. The runner's Docker keeps images in the containerd store and pushes an
+    OCI index, so there is no docker-v2 manifest to hash. The owner's local smoke took the digest
+    Docker itself reports after push and pull; the job now does the same with docker image
+    inspect RepoDigests, so the image reference is the one the registry holds.
