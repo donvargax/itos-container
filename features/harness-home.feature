@@ -1332,41 +1332,62 @@ Feature: An approved persistent home for one checkout's harness
   # cause below is read from the code at 3160bf1. It was not observed.
   #
   # Cause. The engine tier builds the product with a 1-second call limit
-  # (features/engine_budgets_test.go). Run removes each owned resource with one
-  # request and then inspects it once. That covers the worker (cleanupRun in
-  # internal/engine/session/domain/run.go), the proxy and both networks
+  # (features/engine_budgets_test.go). The product builds its Runner with a
+  # Registry (cmd/itos-container/main.go), so Runner.Run takes registeredRun
+  # and its teardown calls Recovery.stop (registered_run.go). That removes the
+  # worker with one port.Connection.Remove (recovery.go; the docker adapter's
+  # connection.Remove in internal/engine/session/docker/engine.go) and then
+  # inspects it once with inspectSession. It removes the proxy and both
+  # networks with one RemoveRun or RemoveNetwork each, then inspects once
   # (releaseEgressResource in egress_recovery.go). If the engine has not
-  # answered the removal within the call limit, the call is abandoned. The
-  # daemon keeps removing: a container shows status "removing" and a network
-  # stays listed. The single inspection then sees the resource still present
-  # and reports Incomplete, which becomes run.cleanup-temporary, though most of
-  # the 29-second cleanup total is unused. ID-HOME-31's proxy also has legs on
-  # the fixture networks, so its removal does more work than other rows'. On a
+  # answered the removal within the call limit, the call is abandoned and its
+  # answer discarded. The daemon keeps removing: a container shows status
+  # "removing" and a network stays listed. The single inspection then sees the
+  # resource still present. inspectSession calls any status other than
+  # running, created or exited unknown, and egress inspection treats it the
+  # same way. Either gives Incomplete, which becomes run.cleanup-temporary,
+  # though most of the 29-second cleanup total is unused. ID-HOME-31's proxy
+  # also has legs on the fixture networks, so its removal does more work than
+  # other rows'. On a
   # loaded runner that can pass one second, as bug-20's 1.59 s
   # run.call-timeout shows. The 10-second product limit has the same gap under
   # heavier load.
   #
   # Rule:
-  # - After run's own single removal request for an owned worker, proxy, egress
-  #   network or internal network, the engine may give no answer (its reply was
+  # - After the product's own single removal request for an owned worker
+  #   (Recovery.stop), proxy, egress network or internal network
+  #   (releaseEgressResource), the engine may give no answer (its reply was
   #   lost, or the call reached its limit) or answer success. Either way, while
-  #   full-ID inspection still observes that owned resource, run inspects it
-  #   again by full ID. It waits at least 100 ms between inspections and stops
-  #   when the resource is absent or at the cleanup deadline (the teardown total
-  #   less its final reporting second). A container in Docker's "removing" status
-  #   counts as still present here, not as an unknown state. Each inspection is a
-  #   finite call under the existing call limit.
+  #   full-ID inspection still observes that owned resource, the product
+  #   inspects it again by full ID. It waits at least 100 ms between
+  #   inspections. It stops when the resource is absent or at the deadline of
+  #   the context the cleanup runs under. For run, that is the teardown total
+  #   less its final reporting second. For a standalone itos container stop, it
+  #   is Recovery.Stop's 30-second context. Each inspection is a finite call
+  #   under the existing call limit. Each repeat reuses inspectSession or
+  #   inspectEgressResource unchanged, so each one runs that function's
+  #   existing authority checks (Validate and the engine Check) again. That
+  #   catches a replaced daemon. No other engine call is added.
+  # - Only in an inspection that follows the product's own removal request, a
+  #   container in Docker's "removing" status with Running false and PID 0
+  #   counts as still present. Before any removal it stays an unknown state
+  #   giving Incomplete, as today: inspectSession's first inspection in
+  #   Recovery.stop, and the egress cases in
+  #   TestEgressRecoveryKeepsUnexpectedProxyStatesRetryable, its "removing" row
+  #   included, do not change. A network still listed with no endpoints counts
+  #   as present. Any other observation during the wait ends it with today's
+  #   result for that observation: Changed is Refused; Unavailable, a running
+  #   resource, a network with endpoints and any other unknown state are
+  #   Incomplete.
   # - Absence observed in time is an ordinary confirmed removal. Cleanup goes on
   #   to the next resource, the workload's exit stands and nothing is reported.
   #   A resource still present at the deadline gives run.cleanup-temporary (75)
   #   with the registered stop retry, as today.
   # - The removal request is never repeated: decision 0017 retries no timed-out
-  #   mutation. No other engine call is added.
-  # - Results stay as today when the engine answers the removal with an error.
-  #   That keeps ID-OFFLINE-28's "worker removal fails and full ID remains" row
-  #   immediate. They also stay when inspection is unavailable (that row's
-  #   "absence remain unknown") or observes a changed or foreign resource.
-  #   Recovery's stop uses the same cleanup code and gains the same wait.
+  #   mutation.
+  # - Results stay as today, after one inspection, when the engine answers the
+  #   removal with an error or when no request was sent. That keeps
+  #   ID-OFFLINE-28's "worker removal fails and full ID remains" row immediate.
   # - Budgets do not change: no product limit, engine-tier seam value, call
   #   limit or teardown total. ID-HOME-31 and its assertions stay as they are
   #   and remain the native evidence. A rerun that passes is not evidence of the
@@ -1389,22 +1410,52 @@ Feature: An approved persistent home for one checkout's harness
   # Expected red, from reading 3160bf1 (a prediction, not executed evidence):
   # every row fails at the first Then. Run exits 75 with run.cleanup-temporary
   # on stderr, because the single inspection after the lost reply still
-  # observes the resource, giving Incomplete in cleanupRun or
-  # releaseEgressResource.
+  # observes the resource. That gives Incomplete in Recovery.stop for the
+  # worker (inspectSession's unknown "removing" state) and in
+  # releaseEgressResource for the proxy and the networks.
   #
   # Step handoff: the Givens, the When and the first and last Then are existing
   # definitions from ID-EGRESS-02 and ID-EGRESS-10. The fault Given and the
   # removal Then are new. Definitions go alone in a red test commit with @wip
   # kept. Run the row locally with @wip temporarily removed. It needs no real
-  # engine.
+  # engine. Domain tests with the porttest fake cover the branches that have no
+  # row: the 100 ms spacing, a resource still present at the deadline, Changed
+  # or Unavailable during the wait, and an error answer giving one inspection.
   #
-  # Architecture: the change stays in the shared session engine. The docker
-  # adapter's RemoveRun and RemoveNetwork (internal/engine/session/docker) tell
-  # an engine error answer apart from no answer or success. The port, the
-  # porttest fake and their shared contract follow, and no slice changes. No
-  # new package, dependency or service. If arc42's "Bounded operations" or
-  # "Recovery" text describes the single post-removal inspection, record a
-  # decision naming that section in the same pull request.
+  # Architecture: the change stays in the shared session engine
+  # (internal/engine/session domain, port, porttest and docker), and no slice
+  # changes. The port's Remove (port/session.go), RemoveRun (port/run.go) and
+  # RemoveNetwork (port/egress.go) return what the engine answered. There are
+  # three answers: success; no answer; and error answer or not sent. The docker
+  # adapters are connection.Remove (engine.go), runConnection.RemoveRun
+  # (run.go) and runConnection.RemoveNetwork (egress.go). Each reports a nil
+  # error as success. A context error, or an error the moby client marks with
+  # client.IsErrConnectionFailed, is no answer. Any other error is an error
+  # answer, which is the client's error built from an engine status reply.
+  # A changed pin or a non-hex network ID sends nothing and reports not sent.
+  # The finite wrappers (finiteConnection.Remove in finite.go and RemoveNetwork
+  # in finite_egress.go) report no answer when connectionCall gives up, and
+  # otherwise pass on the inner answer. RemoveRun has no finite wrapper and
+  # passes through the embedded connection. The porttest fakes map their
+  # existing removal faults so the domain tests' meanings and speed stay the
+  # same:
+  # - memory Remove, the proxy's removeProxy and RemoveNetwork with a
+  #   cancelled context or a replaced engine report not sent;
+  # - memory Following "still present" reports an error answer;
+  # - RemoveNetwork's EgressFault "<kind> remove" (porttest/egress.go) reports
+  #   an error answer;
+  # - an ordinary removal reports success.
+  # The test implementers of these methods in cmd/itos-container
+  # (offline_observer_test.go, anchor_recovery_contract_test.go and
+  # lifecycle_local_contract_test.go) pass on the inner answer. The shared
+  # port contract asserts each fake's and adapter's answers. cleanupRun
+  # (run.go, reached only without a Registry) and the unstarted
+  # Service.cleanup (session.go) keep their single inspection. They ignore the
+  # new answer and gain no wait, because the product reaches neither on this
+  # path. No new package, dependency or service. If arc42's
+  # "Bounded operations" or "Recovery" text describes the single post-removal
+  # inspection, record a decision naming that section in the same pull
+  # request.
   #
   # The implementer may commit freely in its own workspace; the host makes the
   # landing commits and handles itos, submission, publication and review.
