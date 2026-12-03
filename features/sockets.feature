@@ -83,7 +83,7 @@ Feature: Checkout Unix sockets have an explicit milestone boundary
   # engine refusal leaves no Landlock query, no member and no sockets problem,
   # as there is no cascaded image problem today. It runs inside doctor's
   # existing five-second engine inspection bound. A detection that bound
-  # cancels reports the existing doctor.engine.timeout with exit 75. Doctor
+  # cancels reports unknown (slice-79). Doctor
   # persists nothing about the selection.
   #
   # Output: a confirmed selection adds /inspection/checkout_sockets, exactly
@@ -99,20 +99,9 @@ Feature: Checkout Unix sockets have an explicit milestone boundary
   # the line and the rules below. docs/security.md says the report is not
   # enforcement.
   #
-  # A typed detection failure omits the member, sets ok and inspection.ready
-  # false and adds one problem, listed after any image problems; the process
-  # exit is the highest problem exit, as ID-DOCTOR-19 settles. Each problem has
-  # rule, exit, message, fix and the flat string subject field, fixed as follows:
-  #   ABIQuery, ABIInvalid  doctor.sockets.kernel    exit 75  field landlock_abi
-  #   RuntimeInspect        doctor.sockets.runtimes  exit 75  field runtimes
-  #   RuntimeRegistration   doctor.sockets.runsc     exit 1   field runtimes.runsc
-  # Exit 1 is used because a runsc that permits host sockets, or that cannot
-  # be identified, is a host configuration doctor does not support. Messages
-  # carry no errno text, daemon text or runtime arguments. Unsupported and
-  # NoProbe cannot reach a correctly assembled doctor on Linux amd64: the
-  # earlier doctor.host.unsupported refusal and cmd's assembly rule them out,
-  # and unit tests cover them as doctor.sockets.kernel exit 75. Doctor's help
-  # names backend detection under exits 1 and 75. In this slice the backend
+  # A detection that does not finish, whatever its typed failure, reports
+  # {"backend":"unknown"} and the plain line "checkout socket backend: unknown"
+  # and adds no problem (slice-79, ID-SOCKETS-07 and -08). In this slice the backend
   # enters no fingerprint, approval record, review or run decision; approve,
   # run and status are unchanged (slice-43 to slice-45).
   #
@@ -170,30 +159,6 @@ Feature: Checkout Unix sockets have an explicit milestone boundary
       | ABI 9  | runc only      | checkout socket backend: landlock                             |
       | ABI 8  | runc and runsc | checkout socket backend: gvisor                               |
       | ABI 8  | runc only      | checkout socket backend: neither; late host sockets reachable |
-
-  # A failure never carries a backend. EPERM with runsc registered shows a
-  # kernel failure stops detection before the fallback could choose gVisor.
-  @slice-42 @ID-SOCKETS-06 @local-engine-fixture
-  Scenario Outline: Doctor refuses to name a backend it could not detect
-    Given a doctor checkout
-    And a local Engine API fixture
-    And the kernel answers the Landlock version query with "<answer>"
-    And the fixture daemon reports the runtime inventory "<inventory>"
-    When itos-container runs with "doctor --json"
-    Then its JSON output has a doctor problem "<rule>" with exit <exit>
-    And the problem identifies the field "<field>"
-    And its JSON inspection reports no checkout socket backend
-    And doctor asked the kernel for its Landlock ABI once and made no other Landlock call
-    And no engine mutation or image acquisition was attempted
-    And the checkout and host control state are unchanged
-
-    Examples:
-      | answer | inventory                    | rule                    | exit | field          |
-      | EPERM  | runc and runsc               | doctor.sockets.kernel   | 75   | landlock_abi   |
-      | ABI 0  | runc and runsc               | doctor.sockets.kernel   | 75   | landlock_abi   |
-      | ABI 8  | missing inventory            | doctor.sockets.runtimes | 75   | runtimes       |
-      | ABI 8  | runsc permitting host sockets | doctor.sockets.runsc    | 1    | runtimes.runsc |
-      | ENOSYS | unidentified runsc           | doctor.sockets.runsc    | 1    | runtimes.runsc |
 
   # Slice-79: doctor reports a backend it could not detect as unknown instead of
   # failing. Authority: docs/charter.md, "Refusal review, accepted 2026-12-02",
@@ -346,7 +311,7 @@ Feature: Checkout Unix sockets have an explicit milestone boundary
   # Scope. Approve, run and status are unchanged, and the backend still enters
   # no fingerprint or approval record. The implementer may commit freely in its
   # workspace; the host makes the landing commits.
-  @wip @slice-79 @ID-SOCKETS-07 @local-engine-fixture
+  @slice-79 @ID-SOCKETS-07 @local-engine-fixture
   Scenario Outline: Doctor reports a backend it could not detect as unknown and stays ready
     Given a doctor checkout
     And a local Engine API fixture
@@ -373,7 +338,7 @@ Feature: Checkout Unix sockets have an explicit milestone boundary
       | ENOSYS | unidentified runsc            |
       | ABI 8  | inventory never answered      |
 
-  @wip @slice-79 @ID-SOCKETS-08 @local-engine-fixture
+  @slice-79 @ID-SOCKETS-08 @local-engine-fixture
   Scenario Outline: Plain doctor names an undetected backend unknown and stays ready
     Given a doctor checkout
     And a local Engine API fixture

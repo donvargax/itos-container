@@ -37,7 +37,7 @@ type inspectionReport struct {
 	Checkout *checkoutReport `json:"checkout,omitempty"`
 	Engine   *engineReport   `json:"engine,omitempty"`
 	Image    *imageReport    `json:"image,omitempty"`
-	// CheckoutSockets is the confirmed backend; a failed detection omits it.
+	// CheckoutSockets is the detected backend, or unknown when detection did not finish.
 	CheckoutSockets *socketsReport `json:"checkout_sockets,omitempty"`
 }
 type readinessProblem = port.Problem
@@ -98,12 +98,6 @@ func present(u *cli.UI, result port.Result, withJSON bool, approvalReport *appro
 	}
 	if sockets != nil {
 		inspection.CheckoutSockets = sockets.report
-		if p := sockets.problem; p != nil {
-			inspection.Ready = false
-			problems = append(problems, *p)
-			code = max(code, p.Exit)
-			u.Line(p.Message + "; " + p.Fix)
-		}
 	}
 	var requested []credentialGrant
 	if result.Credentials != nil && len(result.Credentials.Issues) > 0 {
@@ -159,7 +153,7 @@ func present(u *cli.UI, result port.Result, withJSON bool, approvalReport *appro
 		if i := inspection.Image; i != nil {
 			_, _ = fmt.Fprintf(u.Stdout, "image: %s (%s)\n", printable(i.Reference), printable(i.ID))
 		}
-		if sockets != nil && sockets.report != nil {
+		if sockets != nil {
 			_, _ = fmt.Fprintln(u.Stdout, sockets.line)
 		}
 		if approvalReport != nil {
