@@ -2,10 +2,20 @@
 
 Status: Passed on 2026-12-02; the result is recorded below.
 
-This is the person's one real-harness check of headless Claude Code with an approved
-setup-token. It is not CI evidence: CI proves delivery with a stand-in and a fake endpoint,
-never `api.anthropic.com`. Never paste the token, or any command output that holds it,
-into this file, an issue or a commit.
+This records the person's real-harness check of headless Claude Code with an approved
+setup-token. Never paste the token, or any command output that holds it, into this file,
+an issue or a commit.
+
+## CI tiers
+
+The fast CI tiers prove delivery with a stand-in and a fake endpoint. The separate
+[Headless Claude Code E2E workflow](../../.github/workflows/e2e-claude.yml), job
+`Real headless Claude Code`, runs the documented command against `api.anthropic.com`
+on pushes to `main`, nightly at 03:23 UTC and on manual dispatch, never on pull requests.
+It uses the `CLAUDE_CODE_OAUTH_TOKEN` Actions secret. When the secret is unset, the first
+step prints a skip notice and the job passes without running the smoke check. The job
+prints status and any session egress refusal log even after a failed run; a refusal
+names the host that needs review. It does not retry with a wider allowlist.
 
 ## Prerequisites
 
