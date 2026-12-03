@@ -500,6 +500,26 @@ Feature: Run invocation refusals
       | image response has no Config      | doctor.image.inspect   | 75   | requested image          |
       | metadata requests containerUser   | manifest.metadata      | 2    | /0/containerUser         |
 
+  # Slice-80 (rule in doctor.feature above ID-DOCTOR-35): an approval for a Linux
+  # arm64 engine and image carries a run through preflight, the frozen snapshot
+  # and owned foreground execution, as ID-RUN-06 does for amd64. The arm64 Given
+  # is approval.feature's ID-APPROVAL-71 Given; it follows the foreground fixture
+  # so it changes that fixture's responses, and precedes the seed so the seed
+  # carries arm64. Today this fails at the first Then: run reports
+  # doctor.engine.platform in preflight and starts nothing.
+  @wip @slice-80 @ID-RUN-20 @local-engine-fixture @linux
+  Scenario: An approved Linux arm64 engine and image reach owned foreground execution
+    Given an approval checkout and isolated host state
+    And a local owned foreground Engine API fixture
+    And the selected Engine API fixture reports Linux arm64 for the engine and every cached image
+    And a seeded matching approval at generation "1"
+    And the run preflight files are snapshotted
+    When itos-container runs with "run -- git status"
+    Then run completes the inspected owned foreground worker with exit zero
+    And the protected run snapshot is exactly the independently calculated approval at generation "1"
+    And the local foreground journal contains only inspections and owned worker operations
+    And no inspection helper sentinel was executed
+
   # Existing readiness detects these races, but run loses their diagnostic.
   @slice-8 @ID-RUN-12 @local-engine-fixture @linux
   Scenario Outline: Run refuses identity substitution during inspection before freezing

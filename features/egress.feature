@@ -423,6 +423,24 @@ Feature: Run through the approved egress proxy
       | linux arm64                      |
       | a declared image volume          |
 
+  # Slice-80 (rule in doctor.feature above ID-DOCTOR-35): with the engine, the
+  # worker image and the proxy image all Linux arm64, the proxy image matches the
+  # engine, but the controller built for this amd64 runner cannot run in the proxy
+  # on that engine. The arm64 Given is approval.feature's ID-APPROVAL-71 Given,
+  # placed before the seed. Today this fails at the first Then: each command
+  # reports doctor.engine.platform with exit 1.
+  @wip @slice-80 @ID-EGRESS-21 @local-engine-fixture @linux
+  Scenario: An arm64 engine refuses an amd64 controller as its egress proxy executable
+    Given an approval checkout and isolated host state
+    And an egress-capable local Engine API fixture
+    And the checkout requests the allowlist "api.example.com"
+    And the selected Engine API fixture reports Linux arm64 for the engine and every cached image
+    And a seeded matching approval at generation "1"
+    When doctor approve and run inspect that egress request
+    Then the egress prerequisite reports "doctor.egress-executable" with exit 3 and guidance to use the installed release outside the checkout
+    And no engine mutation or image acquisition was attempted
+    And the approval checkout and host state are unchanged
+
   # Report the grant of this session even after the current request changes.
   @slice-27 @ID-EGRESS-09 @local-engine-fixture @linux
   Scenario Outline: Status discloses the frozen grant and its handshake and log limits
