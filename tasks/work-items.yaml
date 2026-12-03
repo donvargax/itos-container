@@ -5,6 +5,8 @@ queue:
   - slice-72
   - slice-73
   - slice-74
+  - bug-20
+  - bug-21
   - slice-75
   - slice-76
   - slice-77
