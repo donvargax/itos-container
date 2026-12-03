@@ -3271,7 +3271,7 @@ items:
     title: A checkout past the hard-link scan's entry, depth or time cap gets a warning, not a refusal
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
