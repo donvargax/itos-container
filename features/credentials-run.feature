@@ -545,6 +545,170 @@ Feature: Deliver the approved Claude token to one owned run
   # No local mutation or whole-features race run. The implementer may commit
   # freely in its own workspace; the host makes the landing commits and handles
   # itos, submission, publication and review.
+  #
+  # ===== Slice-84's rules =====
+  #
+  # Authority: the refusal review the person accepted on 2026-12-02 (docs/
+  # charter.md, "Refusal review, accepted 2026-12-02"; STANDING.md:18-25) drops
+  # run.credential-unavailable for staging, and the person's 2026-11-30 line had
+  # already put tmpfs-only staging outside the credential slices (docs/
+  # charter.md:148). The work removes a check and adds no guard, so it needs no
+  # threat model (STANDING.md:31-33). Scenarios: ID-CREDRUN-19 and
+  # ID-CREDRUN-20 below. No new dependency.
+  #
+  # Rule A, staging no longer checks the filesystem type. Today
+  # sessiondisk.Credentials.base() (internal/engine/session/disk/
+  # credentials.go:29-39, :381-384) answers "not ok" unless statfs("/dev/shm")
+  # reports the tmpfs magic 0x01021994. Stage then returns
+  # port.CredentialUnavailable before any effect or publication, so run leaves
+  # through owned cleanup with rule run.credential-unavailable (exit 75 by
+  # internal/slices/run/command/command.go's default branch, read from the code,
+  # not executed). Observe and Remove go through heldDirectory, which calls
+  # base() too, so run's own cleanup, status and stop answer staging "unknown"
+  # and credential-unavailable on such a host. After the work base() answers
+  # "/dev/shm" whenever the OS value is "linux", whatever filesystem holds it,
+  # and Stage, Observe and Remove behave there exactly as they do on tmpfs
+  # today: the same directory name, a 0700 directory and 0400 files owned by
+  # the host UID, the same descriptor and identity checks, the same unlink after
+  # the start wait and the same cleanup. Nothing else moves. The staging root
+  # stays /dev/shm, with no setting, environment variable or fallback location.
+  # A non-Linux OS value still answers unavailable. A /dev/shm that cannot be
+  # opened still answers credential-unavailable through openRoot. The tmpfs
+  # hook field, credentialTmpfs and credentialFilesystem (credentials_linux.go,
+  # credentials_other.go) are deleted once nothing uses them; credentialNoFollow
+  # and credentialDirectory stay. The feat commit drops the tests that asserted
+  # the refusal, since they specify the removed behaviour: the "non-tmpfs" fault
+  # of the fake (internal/engine/session/port/porttest/credentials.go) and of
+  # the shared contract's fault list (porttest/credential_contract.go), the
+  # "non-tmpfs" row of TestCredentialStagingRefusals and diskCredentialFixture's
+  # "non-tmpfs" fault (internal/engine/session/disk), and the "production root"
+  # case of TestCredentialStagingFilesystemSelection, which it replaces with a
+  # check that a zero Credentials with OS "linux" selects exactly "/dev/shm"
+  # through base(). The "unavailable filesystem" case, a staging root that does
+  # not exist, stays and still expects credential-unavailable with no effect.
+  #
+  # Rule B, the consent text stops promising memory. CredentialStaging in
+  # internal/engine/approval/port/credentials.go becomes exactly "Each run
+  # copies the current source bytes to private staging under /dev/shm,
+  # memory-backed on a normal Linux host but not checked, retains the copy for
+  # that worker, and drops it at teardown; the original source is never
+  # written." It appears where the old sentence did (approve review, matching
+  # approve, approve --help); status still omits it. Without this the person
+  # would consent to "memory-backed staging" that run no longer verifies. The
+  # feat commit also updates credentialDisclosure[1] in features/
+  # credential_approval_help_test.go and the quoted sentence in
+  # credentials-approval.feature's header comment to this text, so the live
+  # CREDAPPROVAL rows keep passing on the specified sentence. The approval
+  # fingerprint and canonical settings do not change, so no new consent is
+  # requested for an existing approval.
+  #
+  # Rule C, documents. The feat commit makes these changes:
+  # - docs/CONFIG.md: "prospective memory-backed copying" becomes "prospective
+  #   copying into private staging under `/dev/shm`"; "in private memory-backed
+  #   staging" becomes "in private staging under `/dev/shm` (memory-backed on a
+  #   normal Linux host; run does not check its filesystem)".
+  # - docs/CLI.md: "memory-backed staging retained for that worker until
+  #   teardown" becomes "private staging under `/dev/shm` (memory-backed on a
+  #   normal Linux host, not checked) retained for that worker until teardown".
+  # - docs/security.md: "into memory-backed staging retained until that
+  #   worker's teardown" becomes "into private staging under `/dev/shm` retained
+  #   until that worker's teardown", and the paragraph gains the sentence "Run
+  #   does not check that `/dev/shm` is a memory filesystem (refusal review,
+  #   2026-12-02); where it is disk-backed, the staged copy sits on that disk
+  #   until teardown removes it."
+  # - docs/architecture/arc42.md: in "### Credential run" step 2, "Require tmpfs
+  #   by `statfs`, directory mode `0700`" becomes "Require directory mode
+  #   `0700`", and "Host swap remains a limit." becomes "Host swap, or a
+  #   disk-backed `/dev/shm`, remains a limit; the filesystem type is not
+  #   checked."; in the Deployment view row "Host `/dev/shm` staging", "tmpfs
+  #   verified" becomes "filesystem type not checked (memory-backed on a normal
+  #   Linux host)". Because arc42 changes, the same feat commit adds a decision
+  #   record under docs/decisions/ with the next free number (0044 on this
+  #   tree), naming both arc42 sections, recording the person's 2026-12-02 drop,
+  #   and saying it supersedes decision 0025's sentence "Confirm with `statfs`
+  #   that `/dev/shm` is tmpfs or delivery is unavailable."; docs/decisions/
+  #   README.md lists it if it lists the others. Decision 0025's text is history
+  #   and stays. docs/plans/ is unchanged.
+  #
+  # Rule D, ID-CREDRUN-19's fixture. No agent and no local host may change a
+  # mount, and the product cannot be told to stage anywhere else (rule A), so
+  # the only way to give the product a disk-backed /dev/shm without touching the
+  # runner's own /dev/shm, which the egress shard's other credential rows need
+  # as tmpfs, is a private mount namespace made through the runner's sudo. sudo
+  # is allowed only under doctorRealGuard (the CI engine tier), so the row is
+  # @engine although its engine is the local owned foreground Engine API
+  # fixture: dockerd lives in the host mount namespace and could not see a
+  # namespace-private staging path, and that fixture is the existing local
+  # engine that completes an owned run. Its new Given, after the reused ones:
+  # - makes one fixture directory D under /var/tmp, on the runner's disk
+  #   filesystem, owned by root with mode 1777 like /dev/shm, through
+  #   isolationSudo-style calls: sudo -n, the fixed PATH and LANG environment,
+  #   fixed host tools only (install, mount, unshare, nsenter, setpriv, env or
+  #   equivalents), no shell and no checkout program;
+  # - makes a mount namespace that persists for the scenario (for example
+  #   unshare --mount=<file> --propagation private on a private bind of a
+  #   fixture directory) and bind-mounts D at /dev/shm inside it only;
+  # - checks its own setup with a fixed host tool run in that namespace, never
+  #   the product: /dev/shm there is a root-owned sticky directory whose statfs
+  #   type is not tmpfs, and the host's /dev/shm is still tmpfs. A failed check
+  #   returns an error at this Given (T-93): a fixture blocker, never red
+  #   evidence;
+  # - registers cleanup that unmounts, removes the namespace file and D, and
+  #   runs after the Thens have read D.
+  # Its new When launches exactly the product binary and argv that "itos-
+  # container runs with" would, with the same environment (coverage variables
+  # included, so the engine tier's per-ID coverage check still finds counters),
+  # working directory and pipes, inside that namespace as the runner's own
+  # non-root UID, GID and groups (for example sudo -n nsenter --mount=<file>
+  # setpriv --reuid --regid --init-groups env -i <the environment> <binary>
+  # run -- fixture-workload). It records exit, stdout and stderr as "itos-
+  # container runs with" does, and registers the product's own process, not
+  # sudo's, with the local fixture's peer map, so the create check finds the
+  # frozen argv. It has a bounded deadline like the other local run steps.
+  # The local fixture gains what an owned credential run needs and nothing
+  # more: its inspection reports each requested read-only bind as materialized
+  # (Type bind, the requested Source and Destination, RW false), as dockerd
+  # does; it accepts the schema-4 intent record; and when it answers the create
+  # it captures, before replying, from D's side (D/itos-container-<hex>/
+  # claude-token, read as the runner): the SHA-256 of the file's bytes, its
+  # mode, link count and owner, its directory's mode and owner, and D's statfs
+  # type. No existing check of the fixture is relaxed. "Binds only that run's
+  # staged Claude file" reads the journaled create body: besides the checkout
+  # anchor volume, HostConfig.Mounts holds exactly one entry, of Type bind,
+  # ReadOnly true, Target /run/itos-container/credentials/claude-token and
+  # Source "/dev/shm/itos-container-<32 lowercase hex>/claude-token", whose
+  # directory equals the credentials directory in that run's intent record.
+  # "The source's exact bytes" means the captured SHA-256 equals the hash of
+  # the fixture's approved private claude source, final bytes included; the
+  # harness hashes it, never the product; the captured
+  # statfs type is not tmpfs; mode 0400 regular with one link and mode 0700
+  # directory, both owned by the host UID. "No staging remains"
+  # means D holds no itos-container-* entry after run returns, and the host's
+  # own /dev/shm holds no entry with that run's staging name at any point the
+  # fixture looked (before the When and after it).
+  #
+  # Where each row fails today. 19's Givens and When complete (the When records
+  # run's refusal); it fails at "run completes the inspected owned foreground
+  # worker with exit zero", because run refuses at staging with
+  # run.credential-unavailable, a nonzero exit, and the fixture saw no create.
+  # 20 passes "it exits with code 0" and fails at "approval help states", as
+  # help still prints the memory-backed sentence. These are expected failures,
+  # not executed evidence. 19 is engine-tier: its red comes from a
+  # coordinator-dispatched red_scenarios CI run or at landing on the published
+  # red commit. 20 is local: run it with @wip removed only in a throwaway edit.
+  #
+  # Step handoff. Reused unchanged: "a credential approval checkout with
+  # private synthetic sources", "a local owned foreground Engine API fixture",
+  # "the credential approval request is ... on ...", "a seeded matching
+  # approval at generation ...", "run completes the inspected owned foreground
+  # worker with exit zero", "it never prompts or records approval",
+  # "itos-container runs with ...", "it exits with code ...", "approval help
+  # states ..." and "approval help does not state ...". New: 19's last Given,
+  # its When and its three new Thens. The test commit adds @ID-CREDRUN-19 to
+  # credentialRunIDs and updates testCredentialRunRedInventory to twelve rows
+  # and seven IDs and TestCredentialRunNativeStepsDefined's row and step
+  # counts by 19's one row and its eleven steps. The implementer may commit freely in
+  # its own workspace; the host makes the landing commits.
 
   # Rule 2. Both written requests put github-token at index 0 (the fixture
   # writes it first), so both rows name /credentials/0/kind. Run's preflight path
@@ -607,6 +771,15 @@ Feature: Deliver the approved Claude token to one owned run
     And approval help states "Run delivers an approved claude-token as a read-only file at /run/itos-container/credentials/claude-token; it refuses github-token, because GitHub credentials stay on the host."
     And approval help does not state "run still refuses version 3"
 
+  # Slice-84, rule B: once run stops checking /dev/shm's filesystem, the old
+  # "memory-backed staging" sentence would be a promise run no longer keeps.
+  @wip @slice-84 @ID-CREDRUN-20
+  Scenario: Approval help no longer promises memory-backed credential staging
+    When itos-container runs with "approve --help"
+    Then it exits with code 0
+    And approval help states "Each run copies the current source bytes to private staging under /dev/shm, memory-backed on a normal Linux host but not checked, retains the copy for that worker, and drops it at teardown; the original source is never written."
+    And approval help does not state "copies the current source bytes to memory-backed staging"
+
   # Real mount acceptance and cooperative provisioning absence, including a
   # nonempty ordinary refusal log in the allowlist row under q-56's limit.
   @slice-65 @ID-CREDRUN-08 @engine @linux
@@ -630,6 +803,24 @@ Feature: Deliver the approved Claude token to one owned run
       | offline   | 0    | network none with no proxy or refusal log                                   |
       | offline   | 17   | network none with no proxy or refusal log                                   |
       | allowlist | 0    | successful controlled TLS and an ordinary denied hostname in all log copies |
+
+  # Slice-84, rule A, with rule D's fixture. @engine only because the private
+  # mount namespace needs the CI runner's sudo; the engine is the local owned
+  # foreground fixture, which never executes the workload. ID-CREDRUN-08 stays
+  # the native proof on an ordinary tmpfs /dev/shm.
+  @wip @slice-84 @ID-CREDRUN-19 @engine @linux
+  Scenario: Run stages the approved Claude token when the host's /dev/shm is on a disk filesystem
+    Given a credential approval checkout with private synthetic sources
+    And a local owned foreground Engine API fixture
+    And the credential approval request is "claude" on "offline"
+    And a seeded matching approval at generation "2"
+    And a private mount namespace for the product has a root-owned sticky /dev/shm on the runner's disk filesystem while the host's own /dev/shm stays tmpfs
+    When itos-container runs with "run -- fixture-workload" inside that mount namespace as the host user
+    Then run completes the inspected owned foreground worker with exit zero
+    And it never prompts or records approval
+    And the create request binds only that run's staged Claude file under /dev/shm read-only at the fixed Claude path
+    And when the engine answered create the staged file on the disk-backed /dev/shm held the source's exact bytes as one mode-0400 link in a mode-0700 directory owned by the host UID
+    And no staging directory remains on the disk-backed /dev/shm and none appeared on the host's own /dev/shm
 
   # Rules 5 and 6: the headline. The stand-in (see "Fixtures added by
   # slice-65") plays the harness: its argv is rule 6's line with $0 =
