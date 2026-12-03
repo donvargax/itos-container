@@ -998,6 +998,177 @@ Feature: An approved persistent home for one checkout's harness
       | root mode is not 0700                     |
       | home reference belongs to another project |
 
+  # ======================================================================
+  # Slice-82: a retained home whose top directory mode drifted is set back
+  # to 0700, not refused. Rows ID-HOME-32 to 34.
+  #
+  # Authority. The person's refusal review, accepted 2026-12-02
+  # (docs/charter.md, "Refusal review, accepted 2026-12-02";
+  # docs/decisions/STANDING.md:18-25). It drops run.home-refused for the
+  # home's mode. The worker runs as the approved non-root UID and owns
+  # /home/itos, so a workload that ran `chmod 755 ~` made every later run of
+  # that checkout refuse, and the only way out (a consented reset) discarded
+  # the home. The home is the workload's own data. The review classes this
+  # as a drop that adds no guard, so it needs no threat model. Slice-34's
+  # rows and decisions above stay, apart from the supersessions listed
+  # below.
+  #
+  # Rule 1, what drift is. The run's first top-directory check (the one right
+  # after the worker is created, today Homes.verify with initialize true in
+  # internal/engine/session/domain/registered_run.go) reads the top directory
+  # as today: the engine path stat and the archive's first header. Mode drift
+  # is a top directory that passes every other check today: a directory with
+  # no link target, header type directory named itos, and UID and GID equal
+  # to the approved ones. Only its permission bits or its setuid, setgid or
+  # sticky bits differ from exactly 0700, in either the path stat or the
+  # header. Every other mismatch keeps its current outcome and gets no
+  # repair: a wrong owner or group, a non-directory, a link target or a
+  # wrong header name stay run.home-refused (1). Owner and group stay
+  # refused because a worker without CAP_CHOWN cannot cause them, so they do
+  # not come from the workload's own use of its home.
+  # Rule 2, the repair. On drift, run sends exactly one archive copy to the
+  # unstarted, durably owned worker. It is the initialization copy slice-34
+  # already makes: PUT archive at path /home/itos, copyUIDGID true, one
+  # directory header "/" with mode 0700 and the approved numeric UID and GID,
+  # no body, no other entry. It never copies recursively, follows a link,
+  # reads, writes or removes anything inside the home, or uses a root helper,
+  # shell or image entrypoint. Run then reads the top directory again. If it
+  # is now exactly 0700 with the approved owner, the run goes on as for an
+  # undrifted home. If it is still not, the run reports run.home-refused (1)
+  # with no second copy and no start. If the copy call fails, the run
+  # reports run.home-unavailable (75) with no start, as a failed
+  # initialization does (ID-HOME-06). Either failure leaves session
+  # resources removed or retained with the exact stop retry, as for any
+  # failed startup. The home is never removed, replaced or allocated again.
+  # Rule 3, where. Only that first check repairs. The final check just before
+  # start (Homes.verify with initialize false) repairs nothing and still
+  # refuses any drift it sees: the worker has not run between the two
+  # checks, so a change there is not the workload's. The domain test
+  # TestHomeChangedRootBeforeFinalStartRefuses stays unchanged. Status, stop,
+  # status --homes and home management never repair. A generation that is
+  # not yet initialized keeps slice-34's initialization path.
+  # Rule 4, records and output. The protected scope record is unchanged in
+  # bytes: the generation stays retained and initialized, and the repair
+  # publishes nothing. Run prints nothing about the repair. Its stdout stays
+  # the workload's, and its stderr and exit equal an undrifted run's.
+  # Decided here, 2026-12-03, not by the person: a notice line was left out
+  # to add no new output format. slice-90's refusal log does not apply,
+  # since this is no longer a refusal.
+  # Rule 5, budgets. The extra archive read and copy count against the
+  # existing 10 s call and 120 s startup budgets. No budget, retry or
+  # dependency is added.
+  #
+  # Supersessions, in the feat commit (the scenario-moves gate lets live
+  # scenarios change only in a feat or fix commit):
+  #  - ID-HOME-07: drop the "root mode is not 0700" row. Drop its case in
+  #    homeReuseDefect (cmd/itos-container/home_lifecycle_contract_test.go)
+  #    and its homeLocalCases entry (home_cases_test.go). Replaced by
+  #    ID-HOME-32. The "root owner differs from approved UID GID" row stays
+  #    and still proves no copy, since noHomeMutation counts "initialize".
+  #  - ID-HOME-18: drop the "owned with unsafe worker root mode" row, its
+  #    case in homeResetContract (home_management_contract_test.go) and its
+  #    homeLocalCases entry. Its run before consent now succeeds. Reset of a
+  #    usable home stays covered by "present with a retained marker".
+  #  - This file's header: the runtime decision "Reuse requires the root
+  #    still to be a directory with the approved owner/mode; refuse a
+  #    mismatch without recursive chmod/chown" and the management decision
+  #    "Owned bad root metadata ... may not be repaired for reuse without
+  #    that consent" each gain "except a mode-only drift of the top
+  #    directory, which run sets back to 0700 (slice-82)".
+  #  - Unit and contract tests that use mode 0777 as a refused retained
+  #    root at the first check change to an owner mismatch, or become
+  #    repair cases: internal/engine/session/domain/home_test.go's "mode"
+  #    fault and terminal_launch_outcome_test.go's "home" case. The shared
+  #    porttest home contract (home_contract.go) gains a drift case that runs
+  #    against the memory fake and the docker adapter.
+  #  - Docs. docs/CONFIG.md's "Harness home request" gains one sentence
+  #    saying a drifted top-directory mode is set back to 0700 before start,
+  #    and a wrong owner still refuses. Decision 0030 gains a short slice-82
+  #    amendment. arc42's "0700" rows stay true.
+  #
+  # Code. internal/engine/session/domain/home.go (verify),
+  # internal/engine/session/port/home.go (how VerifyHomeRoot reports drift
+  # apart from other refusals is the implementer's choice),
+  # internal/engine/session/docker/home.go (VerifyHomeRoot,
+  # InitializeHome) and the memory fake porttest/home.go. No slice imports
+  # another, and only cmd assembles. No new package, library or service:
+  # reuse pinned moby client v0.6.2/api v1.56.1 and Go's archive/tar.
+  #
+  # Step handoff. ID-HOME-32 and 33 are local rows like ID-HOME-07. Their
+  # Givens and the shared When are NEW phrases bound in
+  # harness_home_local_steps_test.go: each Given records its text, and the
+  # When runs TestHomeLocalContract with SLICE_34_HOME_CASE and
+  # SLICE_34_HOME_GIVEN. Their Thens are NEW phrases bound to that file's
+  # contract-passed check. Add HOME-32 and HOME-33 to runHomeLocalCase in
+  # the red test commit; the assertions live there, through both backends.
+  # Their homeLocalCases entries, one per example row, join in the feat
+  # commit. TestHomeLocalContract run without SLICE_34_HOME_CASE iterates
+  # homeLocalCases, so it stays green at the red commit. The memory fake's HomeRoot.Mode holds unix
+  # bits, so 01700 and 02700 are literal. The SDK fixture
+  # (home_sdk_fixture_test.go) must report special bits as a daemon does:
+  # Go's os.ModeSticky or os.ModeSetgid in the path stat's FileMode, and
+  # c_ISVTX (01000) or c_ISGID (02000) in the tar header. Today it passes
+  # raw unix bits into os.FileMode. Its "." skip and an "ignore the copy"
+  # fault model the copy that changes nothing. A copy fault uses the
+  # existing "initialize" fault. The re-drift row changes the mode at the
+  # final check, as TestHomeChangedRootBeforeFinalStartRefuses does through
+  # the memory engine's HomeBefore hook; the SDK fixture needs the same
+  # hook. Givens only seed fixtures and never assert. Every product run is
+  # captured in When and judged in Then. Add the definitions and contract
+  # cases alone in the red test commit with @wip kept. These rows are
+  # non-engine, so their red and green runs are local with @wip lifted.
+  # ID-HOME-34 is an @engine row; its red and green are CI-only, by
+  # dispatch. Its notes sit above it.
+  #
+  # Expected red, from reading main at 89566775 (predictions, not executed
+  # evidence), always at the first Then, never in a Given or When:
+  #  - ID-HOME-32: Homes.verify gets HomeRefused from VerifyHomeRoot for the
+  #    drifted root and run exits 1 with run.home-refused and no copy, so
+  #    "the drifted run sets the home's top directory back ..." fails.
+  #  - ID-HOME-33: the drifted control is refused the same way, so the first
+  #    Then fails on every row. The "repair copy fails" row would also report
+  #    run.home-refused with no copy, not run.home-unavailable.
+  #  - ID-HOME-34: the second product run exits 1 with run.home-refused, so
+  #    "the second run is not refused ..." fails.
+  #
+  # The implementer may commit freely in its own workspace; the host makes
+  # the landing commits and handles itos, submission, publication and review.
+  @wip @slice-82 @ID-HOME-32 @local-engine-fixture
+  Scenario Outline: A retained home whose top directory mode drifted is set back to 0700 before the worker starts
+    Given a retained home fixture whose top directory has the approved owner and mode "<mode>" and an independent undrifted home control
+    When fresh run controllers reuse both homes through both local backends
+    Then the drifted run sets the home's top directory back to mode 0700 with exactly one archive copy before its worker starts and exits 0 like the undrifted control
+    And the home keeps its volume, owner, protected scope record bytes and contents, the undrifted control sends no archive copy, and the drifted run's stdout, stderr and exit equal the control's
+
+    Examples:
+      | mode |
+      | 0755 |
+      | 0777 |
+      | 0750 |
+      | 0500 |
+      | 0000 |
+      | 1700 |
+      | 2700 |
+
+  # Each row runs beside a drifted control with the approved owner, which
+  # must be set back and exit 0. A product that still refuses every drift
+  # therefore fails every row. "copies" counts archive copies (PUT archive)
+  # sent for the defective run's worker.
+  @wip @slice-82 @ID-HOME-33 @local-engine-fixture
+  Scenario Outline: A home whose top directory cannot be set back is never started
+    Given a retained home fixture whose top directory has condition "<condition>" and an independent drifted home control with the approved owner
+    When fresh run controllers reuse both homes through both local backends
+    Then the defective run reports <rule> with exit <exit> after <copies> archive copies and no start while the drifted control is set back to 0700 and exits 0
+    And no home is allocated, removed or replaced, the retained home's volume, protected scope record and contents stay intact, and session resources are removed or retained with the exact stop retry
+
+    Examples:
+      | condition                                                    | rule                 | exit | copies |
+      | owner differs from the approved UID with mode 0755           | run.home-refused     | 1    | 0      |
+      | group differs from the approved GID with mode 0777           | run.home-refused     | 1    | 0      |
+      | mode 0755 and the repair copy fails                          | run.home-unavailable | 75   | 1      |
+      | mode 0755 and the repair copy changes nothing                | run.home-refused     | 1    | 1      |
+      | mode 0755 set back and then 0777 again at the final check    | run.home-refused     | 1    | 1      |
+
   @slice-34 @ID-HOME-08 @local-engine-fixture
   Scenario Outline: Home boundary inspection precedes every worker start
     Given a home launch fixture whose worker inspection has "<defect>" and an independent correct home control
@@ -1281,6 +1452,26 @@ Feature: An approved persistent home for one checkout's harness
     Then each later worker reads only its own retained home marker from a different owned volume
     And neither worker can read the other home or the synthetic host-home sentinel and a same-home read control succeeds
     And cleanup preserves both checkout edits and both homes while removing both sessions
+
+  # Slice-82's native row; its rules sit above ID-HOME-32. The Given is
+  # ID-HOME-13's existing step. The When is NEW: the slice-34 probe gains a
+  # mode that writes its home marker, prints its report and then runs
+  # os.Chmod on $HOME to 0755 before it reads stdin. A second fresh run
+  # uses the probe's existing read mode. The harness records the home
+  # volume's name and CreatedAt through the engine after each run. The
+  # probe's report already carries Mode, RootUID and RootGID, read with
+  # Lstat at its start. The last Then is ID-HOME-13's existing step. Its
+  # definition must accept these two runs without changing what it asserts
+  # for ID-HOME-13. Add ID-HOME-34 to TestHomeNativeStepDefinitions's
+  # selected IDs and raise its step count. Only the 0755 drift is proven on
+  # a real engine; the special-bit rows are local evidence only.
+  @wip @slice-82 @ID-HOME-34 @engine
+  Scenario: A workload that loosens its own home does not block the next run
+    Given a CI home checkout with a cached approved image for the actual non-root controller UID GID and isolated host-home sentinels
+    When a first product run writes a home marker and sets its own home to mode 0755 and a second fresh product run reads the home
+    Then the second run is not refused and its probe reports the approved IDs, a writable /home/itos owned by them with mode 0700 and the first run's home marker
+    And both runs exit 0 and the home volume keeps the name and creation time it had after the first run
+    And host-home sentinels and checkout ownership stay unchanged and both workers and anchors are absent while the home remains
 
   # Slice-41's native rows. The first assertion needs the absent harness
   # request; output, exit, retained data, egress and cleanup are regression
