@@ -3175,7 +3175,7 @@ items:
     title: The real-harness e2e job takes the Claude Code image digest from Docker, not a hand-hashed docker-v2 manifest
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: task
     why: >
