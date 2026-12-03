@@ -15,7 +15,8 @@ requiring passing runtime evidence before any support claim. A policy can reques
 exact host-name egress allowlist and named credential grants. Doctor and approve inspect
 their prerequisites; run uses the matching approved list through an owned CONNECT proxy
 on port 443. Named credential requests, metadata inspection and approval are implemented;
-run retains its credential gate. Credential delivery/accounts, network Git, LAN ingress, Compose and other
+run delivers an approved `claude-token` as a read-only file and refuses `github-token`. GitHub token
+delivery, network Git, LAN ingress, Compose and other
 platforms are deferred. Describing later pilot commands here does not authorize their
 implementation or settle an open security decision. Real-engine scenarios run only in CI;
 agents never receive the Docker socket.
@@ -429,10 +430,25 @@ session <id> warning credential.filesystem "<path>" on "<filesystem>": credentia
 session <id> warning credential.filesystem: <n> more filesystem warnings omitted
 ```
 
-Credential delivery is not available in this increment; run still refuses version 3
-before manifest, engine or host state access, including with an approval or no grants.
-File-only scopes accept its requests without inspecting the named host files. No token
-is delivered and no real credential use is authorized by these observations.
+Run delivers an approved `claude-token` and refuses `github-token`; see
+[Headless Claude Code](#headless-claude-code). File-only scopes accept its requests
+without inspecting the named host files.
+
+### Headless Claude Code
+
+Run Claude Code headless with the approved setup-token, from a checkout whose version-3
+policy lists one `claude-token` grant and an allowlist naming the Anthropic hosts:
+
+```sh
+itos container run -- /bin/sh -c 'set -e; CLAUDE_CODE_OAUTH_TOKEN="$(cat /run/itos-container/credentials/claude-token)"; export CLAUDE_CODE_OAUTH_TOKEN; exec "$0" "$@"' claude -p "<prompt>"
+```
+
+The workload, not the controller, reads the file and exports the variable Claude Code
+reads headless. `$(...)` strips every trailing newline, and `set -e` stops before the
+harness starts if the read fails. The token never appears in the container's
+configuration, records, status or logs. The image is the manifest's digest-pinned image,
+and the allowlist must name the Anthropic hosts. The person's smoke record is
+[slice-65-claude-smoke.md](proof/slice-65-claude-smoke.md).
 
 ## Names, help and arguments
 

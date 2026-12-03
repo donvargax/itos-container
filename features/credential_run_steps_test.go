@@ -11,6 +11,7 @@ import (
 )
 
 func (w *world) credentialRunSteps(sc lifecycleStepRegistrar) {
+	w.claudeStandInSteps(sc)
 	w.credentialRunRecoverySteps(sc)
 	sc.Step(`^a CI Claude checkout with a private synthetic source and matching "([^"]*)" approval$`, w.credentialRunSingle)
 	sc.Step(`^the cooperative credential probe and every marker detector have independent positive controls$`, w.credentialRunControls)

@@ -387,7 +387,7 @@ milestone stages. Several extend doctor; slice-4 adds approve and approval inspe
 | slice-29 — credential requests and metadata inspection | T-47 and slice-25 (both landed; registry dependency edge remains coordinator-owned) | Version 3's closed source requests, policy/manifest parsing and the separate credentials-only doctor scope. Shared readiness uses bounded checkout inventory and state mount projections, with concurrent-write and retained-history controls alongside descendant/file-alias refusals. Synthetic CLI and fake/disk observation contracts exercise this increment; downstream admission remains gated. No Codex kind until T-47 question 1 is answered. Ordinary doctor, approve and run retain the version-3 gate; slice-30 owns approval integration. [Decision 0027](../decisions/0027-credential-source-inspection.md) reconciles T-47's source rule and increment table. |
 | slice-30 — proposed credential approval | slice-29 and slice-26 | Canonical grants, profiles, review, status and q-52's terminal rule; help and `docs/security.md`. Delivery remains gated. |
 | T-48 — implemented session credential seam, unbound | T-47 and slice-29's state-side exclusion decision | Staging and recovery port, fake, adapter and shared contract, including lost start acknowledgement after mount acquisition. Bind-mounted Codex file half waits on question 1. |
-| slice-31 — proposed Claude token delivery | slice-30 and T-48 | CI-only synthetic proof of approved read-only copies, project separation, absence checks and uncertain-start cleanup; refusal-log absence waits on question 6 and logging specs. |
+| slice-65 — Claude token delivery | T-48 and slice-61 | CI-only synthetic proof of approved read-only copies, project separation, absence checks and uncertain-start cleanup; refusal-log absence waits on question 6 and logging specs. |
 | slice-32 — blocked Codex sharing | slice-30 and T-48; T-47 question 1 | No Codex kind or delivery until the person answers the atomic-replacement incompatibility and amends the charter as needed. |
 | slice-33 — proposed GitHub token delivery | slice-31 | Reuse staging with a distinct grant; workload exports `GH_TOKEN` from its fixed file. CI-only synthetic proof includes uncertain start and, after question 6, the hostname-marker probe. |
 
@@ -910,10 +910,10 @@ offline entries omit it. Slice-28 adds native failure and log-reporting proof.
 
 ### Credential run
 
-**Proposed**, under [T-47](../decisions/0025-credentials-passed-in.md), not runtime
-evidence. Slice-31 owns `claude-token` and slice-33 `github-token`, using T-48's shared
-session seam. Codex has no kind or delivery pending question 1. The person's question 5
-must be answered before any real credential is used, including a smoke check.
+Implemented for `claude-token` by slice-65, with CI evidence from
+ID-CREDRUN-08 to 10 and 15 to 18; the real-harness smoke check is the
+person's ([proof](../proof/slice-65-claude-smoke.md)). Run refuses `github-token`
+because GitHub credentials stay on the host. Codex delivery is slice-66's.
 
 T-48 implements steps 2–5 at the shared session seam, tested with an in-memory
 filesystem/engine, temporary staging roots and a local Engine API fixture. It reuses
@@ -1137,7 +1137,7 @@ identity, and version-only edits remain `/policy/version`. A valid historical ta
 changed permission rather than corrupt history. Status projects only the validated frozen
 grants, with the exact array in JSON and session-labeled plain disclosure through a
 cmd-supplied display callback; no current policy, active approval or source read supplies
-a grant. Run still refuses all version-3 requests before manifest/engine/state access.
+a grant. Run admits version 3: `claude-token` is delivered and `github-token` refused.
 [Decision 0029](../decisions/0029-credential-approval.md) records this integration and
 supersedes decision 0027's read-only cross-pin comparison gap and length-message note.
 [Slice-4's specification](../../features/approval.feature) now fixes the canonical

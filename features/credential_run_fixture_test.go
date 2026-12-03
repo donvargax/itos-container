@@ -29,8 +29,8 @@ const credentialRunTarget = "/run/itos-container/credentials/claude-token"
 type credentialRunPlan struct {
 	Nonce, Target string
 	Forbidden     []string
-	Child         json.RawMessage
-	Detached      bool `json:",omitempty"`
+	Child         json.RawMessage `json:",omitempty"`
+	Detached      bool            `json:",omitempty"`
 }
 
 type credentialRunFixture struct {
@@ -49,6 +49,8 @@ type credentialRunFixture struct {
 	rotatedInfo                                       os.FileInfo
 	sourceAfterRotation                               string
 	later                                             *credentialRunProcess
+	claudePlan                                        credentialRunPlan
+	claudeControlNonce                                string
 	recovery                                          credentialRunRecovery
 }
 
