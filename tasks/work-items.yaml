@@ -5,6 +5,8 @@ queue:
   - slice-72
   - slice-73
   - slice-74
+  - bug-20
+  - bug-21
   - slice-75
   - slice-76
   - slice-77
@@ -3223,7 +3225,7 @@ items:
     title: "An allowlist can name ecosystem presets: anthropic, openai, go, npm, pypi and github"
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
@@ -3569,3 +3571,42 @@ items:
       devcontainer set-up on a hardened worker comes before the spec. See docs/charter.md "Refusal
       review, accepted 2026-12-02".
     refs: [docs/plans/container-pilot.md, docs/charter.md]
+  - id: bug-20
+    title: ID-ANCHORS-10 and -11 fail when the controller exits 75 on an engine call timeout within seconds of launch
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: bug
+    why: >
+      Engine shard (other) failed three times on 2026-12-03 on trees that pass it elsewhere.
+      ID-ANCHORS-10 (example 01) on main at eacc6f1,
+      https://github.com/donvargax/itos-container/actions/runs/47049706075 attempt 1: launch exit=75
+      after 1.59s, rule=run.call-timeout, operation=session registration; the rerun passed.
+      ID-ANCHORS-11 (example 01) on a docs-only pull request head bb24e22,
+      https://github.com/donvargax/itos-container/actions/runs/47060607201 attempts 1 and 2: anchor
+      recovery wait for the held reply of uncertain startup ended without it, controller exited 75
+      after 2.7s; attempt 3 passed, and main passed the same shard at 3e436db. All three ran on a
+      loaded runner, so an engine call that overruns its 10-second limit (or an earlier deadline)
+      under load fails the scenario before its assertion. Each rerun costs a saturated runner. Find
+      why the call times out within seconds of launch and fix the product or the fixture without
+      weakening the assertions.
+    refs: [features/anchors.feature]
+  - id: bug-21
+    title: ID-HOME-31 fails with run.cleanup-temporary after OpenCode exits 0
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: bug
+    why: >
+      Engine shard (offline) failed on main at 1e5662a, a registry-only commit,
+      https://github.com/donvargax/itos-container/actions/runs/47047685973 (2026-12-03): in
+      ID-HOME-31, OpenCode reaches only its approved fake provider, the workload printed done and
+      exited 0, but the product returned 75 with run.cleanup-temporary on intents/<id>/<id>.json:
+      owned run could not be completed, use the same effective project: itos container stop. The
+      previous and next main commits passed the shard. A run whose workload succeeded should not
+      fail at removing its own intent temporary; this is also the first observed failure in the
+      intent-temporary area that slice-59 and slice-60 were parked for lacking. Each rerun costs a
+      saturated runner. Find the cause and fix it without weakening the scenario.
+    refs: [features/harness-home.feature]
