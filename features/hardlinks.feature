@@ -633,6 +633,261 @@ Feature: Refuse checkout files that share writable host inodes
   # positive control rules out rejecting all checkouts or a nonworking probe.
   # Preserve adjacent doctor/approval/run and foreground recovery scenarios.
 
+  # Slice-76 makes the scan's entry, depth and time caps soft: passing one
+  # prints a warning, and the scan goes on to the end. It supersedes the
+  # "Exhaustion cannot establish safety" paragraph above and HARDLINK-10 and 11
+  # below. Authority: the person's "Refusal review, accepted 2026-12-02" in
+  # docs/charter.md and the soft-caps line in docs/decisions/STANDING.md. It
+  # drops a refusal and adds no guard, so it needs no threat model. A checkout
+  # with node_modules can pass 100,000 entries.
+  #
+  # Rule. The link scan's three caps keep their values and their check points
+  # (MetadataEntryLimit 100,000, MetadataDepthLimit 64, MetadataBudget 10 s),
+  # but reaching one no longer refuses. A scan has "passed":
+  # - the entry cap when it counts more than 100,000 entries. The scan refuses
+  #   today where it would count entry 100,001;
+  # - the depth cap when it descends into a directory at depth 65 or deeper
+  #   (root depth 0);
+  # - the time cap when one of its deadline checks, made at today's points
+  #   between filesystem calls, finds 10 seconds gone since that scan began.
+  # The scan then goes on with the same rules: it still reads at most 128
+  # entries per batch, pins and identity-checks every directory, follows no
+  # symlink and skips only .git/objects' link counts (slice-67). It refuses
+  # doctor.checkout.hardlink for a multiply linked file anywhere, the part
+  # past a cap included. An unreadable directory still refuses
+  # doctor.checkout.unavailable (exit 3), and a replaced one doctor.checkout.changed.
+  # A failure to open a directory past the depth cap, such as running out
+  # of file descriptors, is that refusal, not a cap. No scan is pruned and no
+  # partial scan is accepted. The credential scan's own use of these
+  # constants (internal/engine/readiness/domain/credentials.go) is unchanged.
+  #
+  # Every full scan has its own count, depth and deadline, as today: each
+  # Inspect and each Unchanged. Applies to every link scan, so the rechecks
+  # after engine inspection, at registration, at intent publication and at
+  # create and start never refuse for a cap either.
+  #
+  # The record of caps passed belongs to the pin. The Checkout port gains a
+  # read of the caps passed by every full scan since the last Pin (a method on
+  # port.Checkout or an optional interface the domain asserts; the implementer
+  # picks the smaller change). Pin, successful or not, clears the record to
+  # none. Inspect and Unchanged each add the caps their own scan passed, as a
+  # set union, also when that scan then ends in any refusal. Unchanged never
+  # re-pins: readiness's recheck after engine inspection is Unchanged on the
+  # pin Inspect used, so the record then holds both scans' caps, each named
+  # once. Close does not clear it. The disk adapter, the porttest Checkout
+  # fake and readiness's bounded wrapper (budget.go) provide the read. The
+  # wrapper reads through the same gate and call budget as its other
+  # checkout calls. If run's budget has already ended the inspection, the
+  # read reports none.
+  #
+  # The readiness domain copies that record into its Result at every return
+  # after a successful Pin, whatever the outcome: ready, a policy, manifest,
+  # credential, host, checkout, engine or image refusal, a false check, or the
+  # recheck's doctor.checkout.changed. A failed Pin scanned nothing, so it
+  # copies none. A passed cap never changes Ready, problems, exit codes, JSON
+  # envelopes, the approval fingerprint or any record.
+  #
+  # Output. When the result's record is not empty, the command prints exactly
+  # one line on stderr through the CLI's Line (prefix "itos-container: "):
+  #   itos-container: warning checkout.scan-cap "<root>": the hard-link scan passed <caps> and went on to the end
+  # <root> is the selected checkout root as the hard-link problem's subject
+  # shows it, quoted as Go's %q quotes it. <caps> is the passed caps in
+  # this order: "the 100000-entry cap", "the depth-64 cap",
+  # "the 10-second cap". Two or three are joined by ", ".
+  # One formatter in the readiness port (beside CredentialWarningLines) builds
+  # the line and returns nothing for an empty record.
+  # - doctor (ordinary mode only; file-only, credentials-only and sockets
+  #   output make no scan) prints it for its one inspection. Its JSON stdout is
+  #   unchanged: the warning goes to stderr only, in plain and JSON modes.
+  # - approve prints it once for the union of the review inspection and the
+  #   inspection after consent, at the point where it prints credential
+  #   warnings, whatever the result: matching, declined, approve.changed
+  #   or any refusal. Its JSON stdout is unchanged.
+  # - run prints it once, as soon as its preflight readiness inspection
+  #   returns, before any other line run writes and before any engine
+  #   mutation. It therefore comes before every preflight or approval
+  #   refusal, every later refusal (run.ownership-refused included), every
+  #   cleanup diagnostic and all workload output. If the command ends before
+  #   that inspection returns (run.call-timeout, run.startup-timeout or an
+  #   interruption), it prints none. The session engine's later scans report
+  #   nothing.
+  # Doctor and approve print the line at any position among their stderr
+  # lines; scenarios check its text and count, not its position.
+  #
+  # Limit. Run's ten-second limit on each finite call (decision 0017;
+  # STANDING.md, "each finite call is capped at ten seconds") is unchanged.
+  # A run scan slower than that still ends the run as it does today. So
+  # run's time warning is reachable only in principle; doctor and approve
+  # have no such limit and scan on.
+  #
+  # Tests below the features. Shared contract cases, run against the porttest
+  # fake and the disk adapter: a fresh pin reports none; Inspect of a layout
+  # past the depth cap is admitted and reports depth; Unchanged after an edit
+  # that adds such a chain reports depth when Inspect reported none; a second
+  # Pin reports none again; a scan that refuses doctor.checkout.hardlink past
+  # the cap still reports depth. The fake gets settable caps for its Inspect
+  # scans and, separately, for its Unchanged scans. Adapter tests with real
+  # files, the existing injected clock and no sleeps cover the exact
+  # boundaries: 100,000 entries none and 100,001 entries; deepest directory
+  # 64 none and 65; a clock before the deadline none, and at and after it
+  # time; a scan going on past each cap to a hard link or an unreadable
+  # directory below it. Domain tests use the fake. They cover the copy on
+  # each return path, the union of a cap only the recheck passed, and none
+  # after a failed Pin. Formatter tests cover each cap alone, all seven
+  # combinations, quoting and the empty record. Approve and run tests cover
+  # one line from two inspections and run's line before a preflight refusal.
+  # No dependency, setting, environment variable or production test switch.
+  #
+  # Existing scenarios. HARDLINK-12's run row already requires an empty stderr,
+  # so it shows that no warning appears under the caps.
+  #
+  # Steps reused unchanged: "an approval checkout and isolated host state", "a
+  # local owned foreground Engine API fixture", "a seeded matching approval at
+  # generation", "the checkout enumeration fixture exceeds the ... budget",
+  # "the hard-link fixture files are checkpointed", "the hard-link fixture
+  # invokes ... with valid arguments", "the hard-link command reports ... with
+  # exit ...", "the hard-link observations prove the two names shared an inode
+  # before invocation", "the Engine API journal is empty", "no endpoint
+  # connection was attempted", "the hard-link fixture trees and link
+  # relationships are unchanged", "... runs and the checkout exceeds the depth
+  # budget before its image response" (it checkpoints again after its edit)
+  # and "the checkout budget action reached the image barrier".
+  #
+  # New steps:
+  # - "the hard-link command is otherwise admitted with the original matching
+  #   approval": on a copy of the recorded result, drop every stderr line that
+  #   begins with "itos-container: warning checkout.scan-cap ", with its line
+  #   ending. Then apply hardlinkAdmitted's checks for the command
+  #   (doctor: doctorReady, approvalCandidate, approvalStatus("matching");
+  #   approve: approvalSuccess; run: localOfflineSuccess, whose stderr must
+  #   then be empty) and approvalRecordUnchanged. The recorded result is not
+  #   changed.
+  # - "the hard-link command printed exactly one scan-cap warning, naming the
+  #   "<cap>" cap": stderr holds exactly one line containing "scan-cap". It
+  #   equals "itos-container: warning checkout.scan-cap " + strconv.Quote(the
+  #   checkout root) + ": the hard-link scan passed " + <text> + " and went on
+  #   to the end", where "entries" gives "the 100000-entry cap" and "depth"
+  #   gives "the depth-64 cap".
+  # - "the hard-link checkout is unchanged": hardlinkTree of the checkout,
+  #   skipping the closed directory when there is one, equals the latest
+  #   checkpoint's entries under the checkout, in every recorded field. Host
+  #   state is left out, because an admitted run or approve may add
+  #   protected records.
+  # - "the hard-link fixture puts "<entry>" at the bottom of a directory chain
+  #   past the depth budget": make <checkout>/slice-76-deep (depth 1) and 64
+  #   nested directories named "d" below it, each 0700, so the deepest is at
+  #   depth 65. In that deepest directory, "a file linked outside" does what
+  #   "the hard-link fixture links "<path>" to an "outside" name with mode
+  #   "0600"" does, with <path> "slice-76-deep/<64 d>/file". "an unreadable
+  #   directory" does what hardlinkHidden does, at
+  #   "slice-76-deep/<64 d>/closed/nested/file": it links that file outside,
+  #   sets the closed directory, records its known entries, registers a
+  #   cleanup that restores 0700, then sets closed to 0000. It does not
+  #   checkpoint; the next Given does.
+  #
+  # Retiring the superseded rows. Live scenarios change only in a feat or fix
+  # commit, so this spec leaves them as they are. The feat commit that makes
+  # HARDLINK-16 to 18 live also:
+  # - deletes HARDLINK-10 (replaced by 16 and 17) and HARDLINK-11 (replaced by
+  #   18), and the budget step definitions only they use;
+  # - deletes HARDLINK-15's "directory chain past the depth budget" row, which
+  #   is now admitted with a warning, and its fixture case; the unreadable and
+  #   alternates rows stay;
+  # - amends the "Enumeration is bounded" comment above HARDLINK-01. It also
+  #   amends slice-67's "counts every entry against the 100,000-entry and
+  #   depth-64 budgets and the 10-second deadline" to say the caps warn.
+  #   It does the same for decision 0013's bounded-traversal and slice-67
+  #   paragraphs, through a new "Caps warn since slice-76" section; for
+  #   arc42's checkout-port paragraph ("Exhaustion refuses safety"); and for
+  #   the comment above the limits in internal/engine/readiness/port/credentials.go,
+  #   which now refuse only for the credential scan;
+  # - adds the warning line and its meaning to docs/CLI.md beside the
+  #   credential.filesystem warning.
+  # No other live scenario, step or assertion changes. STANDING.md's line
+  # "traversal is bounded to ... 100,000 entries, depth 64 and 10 seconds"
+  # is the person's to reword; this spec does not edit it.
+  #
+  # Red-first handoff. The implementer may commit freely in its own workspace;
+  # the host makes the landing commits. Commit the new step definitions red in
+  # a test commit while these stay @wip. Run them locally with @wip lifted;
+  # all are @local-engine-fixture and none needs a real engine. Then implement
+  # and show green. Before the work each fails at a behavior assertion, never
+  # in setup or at an undefined step:
+  # - 16 at "the hard-link command is otherwise admitted ...": every row
+  #   refuses with doctor.checkout.unavailable, exit 3, at the cap;
+  # - 17's linked-file rows at "the hard-link command reports
+  #   "doctor.checkout.hardlink" with exit 1": the depth cap refuses with
+  #   doctor.checkout.unavailable, exit 3, before the scan reaches the file.
+  #   Its unreadable rows pass that step today, also with unavailable at the
+  #   cap, and fail at "the hard-link command printed exactly one scan-cap
+  #   warning ...", since nothing prints a warning today;
+  # - 18 at "the hard-link command is otherwise admitted ...": the recheck
+  #   refuses with doctor.checkout.changed, exit 1.
+  @wip @slice-76 @ID-HARDLINK-16 @linux @local-engine-fixture
+  Scenario Outline: A checkout past the scan's entry or depth cap is admitted with one warning naming the cap
+    Given an approval checkout and isolated host state
+    And a local owned foreground Engine API fixture
+    And a seeded matching approval at generation "1"
+    And the checkout enumeration fixture exceeds the "<cap>" budget
+    And the hard-link fixture files are checkpointed
+    When the hard-link fixture invokes "<command>" with valid arguments
+    Then the hard-link command is otherwise admitted with the original matching approval
+    And the hard-link command printed exactly one scan-cap warning, naming the "<cap>" cap
+    And the hard-link checkout is unchanged
+
+    Examples:
+      | command | cap     |
+      | doctor  | entries |
+      | doctor  | depth   |
+      | approve | depth   |
+      | run     | entries |
+      | run     | depth   |
+
+  # The scan goes on past the cap: a shared inode or an unreadable directory
+  # below it still refuses, and the warning is printed with the refusal.
+  @wip @slice-76 @ID-HARDLINK-17 @linux @local-engine-fixture
+  Scenario Outline: Past the depth cap the scan still refuses what it finds, and still warns
+    Given an approval checkout and isolated host state
+    And a local owned foreground Engine API fixture
+    And a seeded matching approval at generation "1"
+    And the hard-link fixture puts "<entry>" at the bottom of a directory chain past the depth budget
+    And the hard-link fixture files are checkpointed
+    When the hard-link fixture invokes "<command>" with valid arguments
+    Then the hard-link command reports "<rule>" with exit <code>
+    And the hard-link command printed exactly one scan-cap warning, naming the "depth" cap
+    And the Engine API journal is empty
+    And no endpoint connection was attempted
+    And the hard-link fixture trees and link relationships are unchanged
+
+    Examples:
+      | command | entry                   | rule                        | code |
+      | doctor  | a file linked outside   | doctor.checkout.hardlink    | 1    |
+      | approve | a file linked outside   | doctor.checkout.hardlink    | 1    |
+      | run     | a file linked outside   | doctor.checkout.hardlink    | 1    |
+      | doctor  | an unreadable directory | doctor.checkout.unavailable | 3    |
+      | run     | an unreadable directory | doctor.checkout.unavailable | 3    |
+
+  # The first scan passes no cap. The chain added at the image barrier is
+  # passed only by the recheck, on the same pin, so the warning shows that
+  # the recheck's caps reach the output. Run's later scans (registration,
+  # intent publication, create and start) pass the same chain without refusing.
+  @wip @slice-76 @ID-HARDLINK-18 @linux @local-engine-fixture
+  Scenario Outline: A recheck that passes the depth cap keeps the command admitted and warns
+    Given an approval checkout and isolated host state
+    And a local owned foreground Engine API fixture
+    And a seeded matching approval at generation "1"
+    And the hard-link fixture files are checkpointed
+    When "<command>" runs and the checkout exceeds the depth budget before its image response
+    Then the hard-link command is otherwise admitted with the original matching approval
+    And the checkout budget action reached the image barrier
+    And the hard-link command printed exactly one scan-cap warning, naming the "depth" cap
+    And the hard-link checkout is unchanged
+
+    Examples:
+      | command |
+      | doctor  |
+      | run     |
+
   @slice-20 @ID-HARDLINK-10 @linux @local-engine-fixture
   Scenario Outline: Checkout enumeration refuses excessive size or depth before side effects
     Given an approval checkout and isolated host state
