@@ -108,7 +108,7 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
   # Output decisions: --json and inherited ITOS_JSON=1 produce exactly one schema-1
   # object, ok and problems (empty on success), plus an inspection object. It holds
   # checkout {root, device, inode, git_device, git_inode}, engine {endpoint, id,
-  # api_version, os, architecture}, image {reference, id, os, architecture}, and
+  # api_version, os, architecture, product}, image {reference, id, os, architecture}, and
   # ready, which describes ONLY these inspection checks. Device/inode values are
   # decimal strings, not lossy JSON numbers. Never emit run_ready or approved=true.
   # Facts not inspected are omitted, never invented. Plain output names the same
@@ -334,9 +334,9 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | a socket without listener |
       | permission denied         |
 
-  # Supported inspection target: host Linux amd64, native Docker Engine Community
-  # or Enterprise, server OS linux and architecture amd64 (x86_64 from /info is
-  # normalized to amd64). Desktop, Rancher, Podman and unknown products are refused.
+  # Inspection requires host Linux amd64, server OS linux and architecture amd64
+  # (x86_64 from /info is normalized to amd64). Product names are reported, not
+  # refused; runtime support requires evidence independently of these names.
   # Require a nonempty /info ID and mutually compatible SDK/server API ranges.
   # SDK negotiation must not silently bypass an incompatible server minimum.
   @slice-3 @ID-DOCTOR-12 @local-engine-fixture
@@ -352,19 +352,14 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | empty daemon ID                          | doctor.engine.identity     |
       | server maximum below SDK minimum         | doctor.engine.api          |
       | server minimum above SDK maximum         | doctor.engine.api          |
-      | Docker Desktop product                   | doctor.engine.unsupported  |
-      | Rancher Desktop product                  | doctor.engine.unsupported  |
-      | Podman product                           | doctor.engine.unsupported  |
-      | unknown product                          | doctor.engine.unsupported  |
       | server OS windows                        | doctor.engine.platform     |
       | server architecture arm64                | doctor.engine.platform     |
       | version and info disagree on platform    | doctor.engine.platform     |
 
-  # Slice-71 replaces the product examples of ID-DOCTOR-12 in its fix commit;
-  # identity, API and OS/architecture refusals above remain unchanged. Product is
+  # Identity, API and OS/architecture refusals above remain unchanged. Product is
   # an observation, never an approval binding or runtime-support claim. The full
   # reporting and diagnostic-retirement contract is docs/plans/engine-product-reporting.md.
-  @wip @slice-71 @ID-DOCTOR-31 @local-engine-fixture
+  @slice-71 @ID-DOCTOR-31 @local-engine-fixture
   Scenario Outline: Report the observed engine product without refusing its name
     Given a doctor checkout
     And a local Engine API fixture
@@ -386,7 +381,7 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | Docker Engine - Community  | Podman              | Podman                     |
       | unknown engine             | Debian GNU/Linux 12 | unknown engine             |
 
-  @wip @slice-71 @ID-DOCTOR-32 @local-engine-fixture
+  @slice-71 @ID-DOCTOR-32 @local-engine-fixture
   Scenario Outline: Name the engine product in the plain inspection line
     Given a doctor checkout
     And a local Engine API fixture
@@ -405,7 +400,7 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | Podman Engine             | Debian GNU/Linux 12 | Podman                    |
       | unknown engine            | Debian GNU/Linux 12 | unknown engine            |
 
-  @wip @slice-71 @ID-DOCTOR-33 @local-engine-fixture
+  @slice-71 @ID-DOCTOR-33 @local-engine-fixture
   Scenario Outline: Inspect native Linux distro Moby with an empty product name
     Given a doctor checkout
     And a native Linux Moby 29.9.2 Engine API fixture
@@ -746,7 +741,7 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
     And the engine recorder observed only inspection requests
     And engine resources, checkout files and host control state are unchanged
 
-  @wip @slice-71 @ID-DOCTOR-34 @engine
+  @slice-71 @ID-DOCTOR-34 @engine
   Scenario: Report the native CI engine product from actual inspection
     Given a CI-only doctor checkout and a preloaded native Docker worker fixture
     And a read-only engine request recorder and a snapshot of engine resources

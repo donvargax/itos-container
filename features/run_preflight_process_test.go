@@ -192,7 +192,7 @@ func (w *world) runProblem(rule string, code int, subject string) error {
 	causes := map[string][]string{
 		"policy.missing": {"policy", "create"}, "policy.network_mode": {"offline", "use"}, "manifest.missing": {"manifest", "create"}, "manifest.unsupported": {"supported", "remove"}, "manifest.duplicate": {"repeated", "once"},
 		"approval.identity.mismatch": {"effective host UID", "omit"}, "doctor.checkout.path": {"checkout", "use"}, "doctor.checkout.changed": {"changed", "inspect again"}, "doctor.engine.changed": {"changed", "inspecting again"},
-		"doctor.engine.identity": {"identity", "engine"}, "doctor.engine.unsupported": {"engine", "Docker"}, "doctor.engine.platform": {"linux", "amd64"}, "doctor.image.missing": {"image", "host"}, "doctor.image.digest": {"digest", "image"}, "doctor.image.platform": {"linux", "amd64"}, "doctor.image.inspect": {"image", "host operator"}, "manifest.metadata": {"metadata", "strict JSON"},
+		"doctor.engine.identity": {"identity", "engine"}, "doctor.engine.platform": {"linux", "amd64"}, "doctor.image.missing": {"image", "host"}, "doctor.image.digest": {"digest", "image"}, "doctor.image.platform": {"linux", "amd64"}, "doctor.image.inspect": {"image", "host operator"}, "manifest.metadata": {"metadata", "strict JSON"},
 		"run.snapshot.unsafe": {"unsafe", "state"}, "run.snapshot.invalid": {"invalid", "state"},
 	}
 	for _, word := range causes[rule] {

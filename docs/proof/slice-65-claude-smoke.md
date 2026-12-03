@@ -9,7 +9,9 @@ into this file, an issue or a commit.
 
 ## Prerequisites
 
-- Linux amd64 with native Docker, and `itos container` built from the slice-65 commit.
+- Linux amd64 with native Docker, and `itos container` built with slice-65 and slice-71.
+  A distro Moby server with an empty product name reports `unknown`; the name is not a
+  prerequisite. Identity, API, platform and egress requirements still apply.
 - A worker image that holds Claude Code. Record its version below. Name the image by
   digest in the manifest's `image` field, for example `registry.example/claude@sha256:<digest>`.
 - A checkout whose manifest (`.devcontainer/devcontainer.json`) names that image.

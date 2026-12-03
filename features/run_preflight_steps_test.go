@@ -185,8 +185,6 @@ func (w *world) runEngineObservation(observation string) error {
 		r.imageObservation = true
 	case "missing daemon ID":
 		a.info["ID"] = ""
-	case "unsupported engine product":
-		a.version["Platform"] = map[string]string{"Name": "Podman Engine"}
 	case "engine reports linux arm64":
 		a.version["Arch"] = "arm64"
 		a.info["Architecture"] = "aarch64"

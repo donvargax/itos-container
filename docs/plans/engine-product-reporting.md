@@ -68,4 +68,15 @@ the reporting/readiness Then: Community and Enterprise lacked the JSON product;
 Community plain output lacked the product suffix; the other names and both Moby
 rows were refused as `doctor.engine.unsupported`. There were no undefined steps.
 The focused existing readiness checks reported `Go test: 30 passed in 8 packages`.
-Native-engine ID-DOCTOR-34 remains unrun, awaiting the CI red dispatch.
+The coordinator confirmed native-engine red in
+[CI run 47010074328](https://github.com/donvargax/itos-container/actions/runs/47010074328),
+dispatched with `red_scenarios=@ID-DOCTOR-34`. The other engine shard failed at its
+first Then, `its JSON engine product agrees with the native CI engine observations`,
+with `expected inspection.engine.product "Docker Engine - Community", got <nil>`.
+
+The implementation retires the product-only failure and diagnostic, keeps the
+approval canonical record unchanged, and makes ID-DOCTOR-31/32/33/34 live. The
+local doctor/run selection (ID-DOCTOR-01/02/12/31/32/33 and ID-RUN-11) passed;
+the scoped readiness, presentation, recovery and runtime-lookup checks reported
+`Go test: 76 passed in 11 packages`. Two existing canonical-record checks passed.
+Native-engine green and changed-code proof remain CI's responsibility.
