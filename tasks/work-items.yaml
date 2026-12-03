@@ -3147,3 +3147,16 @@ items:
       and recovery refuse an engine that works. The owner decided on 2026-12-02 that no engine is
       refused by its product name: doctor reports the product, still names Docker Desktop, Rancher
       Desktop and Podman, and refuses only a capability the run needs that fails on the host.
+  - id: T-109
+    title: A real-harness end-to-end CI job runs headless Claude Code through itos-container on push to main, nightly and on dispatch
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: task
+    why: >
+      The fast tiers use a fake endpoint, so nothing in CI proves a real Claude Code run through the
+      product works. The owner asked on 2026-12-02 for a job that runs the documented claude -p call
+      with a real setup-token from the CLAUDE_CODE_OAUTH_TOKEN Actions secret against
+      api.anthropic.com and asserts exit 0 and OK; it never runs on pull_request and is skipped, not
+      failed, when the secret is unset.
