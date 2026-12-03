@@ -1257,7 +1257,12 @@ Feature: Review and record approval of exact settings
   # It also stores S in the approval world, so approvalOracle derives the expected
   # record path from S instead of the environment (on this and every later oracle
   # recomputation), and sets the credential world's state to S/itos-container when
-  # one exists.
+  # one exists. Its last act, in every row, is what approvalUnsafe does last
+  # (features/approval_fixture_test.go:390-393): rerun approvalOracle, then
+  # approvalCapture. So approval.before (the credential tree in ID-APPROVAL-75,
+  # where the request step captured it before any link existed) already holds the
+  # layout's directories and links, and "credential inspection is read-only"
+  # compares the product's effect against that tree, not a stale one.
   #   XDG_STATE_HOME is a link: dir H/state-target; link H/state-link ->
   #     H/state-target (absolute); XDG_STATE_HOME=H/state-link. S=R(H)/state-target.
   #   an ancestor of XDG_STATE_HOME is a link: dirs H/real-parent and
