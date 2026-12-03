@@ -3626,7 +3626,7 @@ items:
     title: The real-harness e2e job pins its locally built Claude Code image by image ID, without a throwaway registry
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: task
     why: >
