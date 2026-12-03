@@ -3190,8 +3190,8 @@ items:
   - id: T-111
     title: Record the first real headless Claude Code smoke run, and close stdin in the documented claude -p line
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: []
     kind: task
     why: >
