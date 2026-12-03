@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,6 +25,22 @@ func (w *world) approvalNetworkSteps(sc *godog.ScenarioContext) {
 			}
 		}
 		return w.approvalNetworkRequest(2, list)
+	})
+	sc.Step(`^the checkout (?:then )?requests the allowlist entries "([^"]*)" whose effective names are "([^"]*)"$`, func(entries, names string) error {
+		effective := strings.Fields(names)
+		if len(effective) == 0 || !sort.StringsAreSorted(effective) {
+			return fmt.Errorf("fixture names must be sorted and nonempty")
+		}
+		for i, name := range effective {
+			if strings.Trim(name, "abcdefghijklmnopqrstuvwxyz0123456789-.") != "" || (i > 0 && name == effective[i-1]) {
+				return fmt.Errorf("noncanonical fixture name %q", name)
+			}
+		}
+		written := strings.Fields(entries)
+		if len(written) == 0 {
+			return fmt.Errorf("fixture entries must be nonempty")
+		}
+		return w.approvalNetworkRequestAs(2, written, effective)
 	})
 	sc.Step(`^the checkout (?:then )?requests offline at policy version "([^"]*)"$`, func(v string) error {
 		n, err := strconv.Atoi(v)
@@ -92,11 +109,18 @@ func (w *world) approvalNetworkSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the host state is unchanged$`, w.approvalHostUnchanged)
 }
 
+var goPresetNames = []string{"proxy.golang.org", "sum.golang.org"}
+
 func approvalLongName(last int) string {
 	return strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." + strings.Repeat("c", 63) + "." + strings.Repeat("d", last)
 }
 
 func (w *world) approvalNetworkRequest(version int, names []string) error {
+	return w.approvalNetworkRequestAs(version, names, names)
+}
+
+// approvalNetworkRequestAs writes entries to the policy as given; names is what the oracle expects.
+func (w *world) approvalNetworkRequestAs(version int, entries, names []string) error {
 	w.approval.policyVersion, w.approval.allow = version, names
 	// Ordinary review now observes the proxy prerequisites too. Keep explicit
 	// egress fault fixtures intact; only extend the earlier review fixture.
@@ -105,7 +129,7 @@ func (w *world) approvalNetworkRequest(version int, names []string) error {
 			return err
 		}
 	}
-	if err := w.approvalNetworkFile(names); err != nil {
+	if err := w.approvalNetworkFile(entries); err != nil {
 		return err
 	}
 	if err := w.approvalOracle(); err != nil {
@@ -144,6 +168,20 @@ func (w *world) approvalNetworkEdit(edit string) error {
 			return err
 		}
 		return os.WriteFile(path, []byte(strings.Replace(string(b), "version: 2\n", "version: 2.0\n", 1)), 0600)
+	case edit == "replace the names with the go preset":
+		if !slices.Equal(names, goPresetNames) {
+			return fmt.Errorf("the go preset replaces another list: %v", names)
+		}
+		return w.approvalNetworkFile([]string{"go"})
+	case edit == "write the go preset beside its own names":
+		if !slices.Equal(names, goPresetNames) {
+			return fmt.Errorf("the go preset repeats another list: %v", names)
+		}
+		return w.approvalNetworkFile(append([]string{"go"}, names...))
+	case edit == "add the npm preset":
+		a.allow = append(slices.Clone(names), "registry.npmjs.org")
+		sort.Strings(a.allow)
+		return w.approvalNetworkFile(append(slices.Clone(names), "npm"))
 	case strings.HasPrefix(edit, "add the host name "):
 		names = append(names, strings.TrimPrefix(edit, "add the host name "))
 	case strings.HasPrefix(edit, "remove the host name "):

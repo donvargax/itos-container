@@ -56,6 +56,9 @@ func TestAllowlistDiagnostics(t *testing.T) {
 		if got.Rule != tc.rule || got.Message != tc.message || got.Exit != 2 || got.Fix == "" || got.File != "itos-container.yaml" || got.Path != "/network/allow/3" {
 			t.Errorf("Diagnostic(%v) = %#v", tc.kind, got)
 		}
+		if tc.kind == port.HostName && !strings.Contains(got.Fix, "one of the presets anthropic, github, go, npm, openai or pypi") {
+			t.Errorf("the host name fix names no presets: %q", got.Fix)
+		}
 		if strings.Contains(got.Fix, "version 1") {
 			t.Errorf("a version 2 fix names version 1: %q", got.Fix)
 		}

@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 
@@ -224,6 +225,92 @@ func TestRepresentationOfVersionDecidesTheSchema(t *testing.T) {
 		got := domain.Inspect(&porttest.Source{Value: root}, nil)
 		if got.Policy != nil || !reflect.DeepEqual(got.Issues, []port.Issue{{Kind: port.Version, Path: []string{"version"}}}) {
 			t.Fatalf("got %#v", got)
+		}
+	}
+}
+
+func expanded(t *testing.T, entries ...string) ([]string, []port.Issue, *porttest.Names) {
+	t.Helper()
+	names := identity("api.example.com", "proxy.golang.org", "sum.golang.org", "registry.npmjs.org", "go", "npm")
+	got := domain.Inspect(&porttest.Source{Value: version2(allowlist(entries...))}, names)
+	if got.Policy == nil {
+		return nil, got.Issues, names
+	}
+	return got.Policy.Network.Allow, got.Issues, names
+}
+
+func TestPresetsStandForTheirPinnedNames(t *testing.T) {
+	want := map[string][]string{
+		"anthropic": {"api.anthropic.com"},
+		"github": {
+			"api.github.com", "codeload.github.com", "github.com", "objects.githubusercontent.com",
+			"raw.githubusercontent.com", "release-assets.githubusercontent.com",
+		},
+		"go":     {"proxy.golang.org", "sum.golang.org"},
+		"npm":    {"registry.npmjs.org"},
+		"openai": {"api.openai.com", "auth.openai.com", "chatgpt.com"},
+		"pypi":   {"files.pythonhosted.org", "pypi.org"},
+	}
+	if got := domain.PresetNames(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("presets = %v, want %v", got, want)
+	}
+	for preset, hosts := range want {
+		got, issues, names := expanded(t, preset)
+		if !reflect.DeepEqual(got, hosts) || len(issues) != 0 || len(names.Calls) != 0 {
+			t.Errorf("%s: got %v, %v, calls %v", preset, got, issues, names.Calls)
+		}
+	}
+}
+
+// A release must not ship a preset name that an approval record would refuse.
+func TestEveryPresetNameIsACanonicalHost(t *testing.T) {
+	presets := domain.PresetNames()
+	for _, name := range []string{"anthropic", "github", "go", "npm", "openai", "pypi"} {
+		if len(presets[name]) == 0 {
+			t.Errorf("preset %s names no host", name)
+		}
+	}
+	for preset, hosts := range presets {
+		if !sort.StringsAreSorted(hosts) {
+			t.Errorf("%s is not in ascending order: %v", preset, hosts)
+		}
+		for _, host := range hosts {
+			if !domain.ValidCanonicalHost(host) || strings.ToLower(host) != host || strings.HasSuffix(host, ".") {
+				t.Errorf("%s names %q, which is not canonical", preset, host)
+			}
+		}
+	}
+}
+
+func TestPresetsMergeWithWrittenNames(t *testing.T) {
+	for _, entries := range [][]string{
+		{"proxy.golang.org", "go"}, {"go", "proxy.golang.org"}, {"go", "proxy.golang.org", "sum.golang.org"},
+	} {
+		got, issues, _ := expanded(t, entries...)
+		if want := []string{"proxy.golang.org", "sum.golang.org"}; !reflect.DeepEqual(got, want) || len(issues) != 0 {
+			t.Errorf("%v: got %v, %v", entries, got, issues)
+		}
+	}
+	got, _, _ := expanded(t, "npm", "api.example.com", "go")
+	if want := []string{"api.example.com", "proxy.golang.org", "registry.npmjs.org", "sum.golang.org"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestRepeatedPresetIsRefusedAtItsLaterEntry(t *testing.T) {
+	for entries, index := range map[string]string{"go,go": "1", "npm,go,npm": "2", "proxy.golang.org,go,proxy.golang.org": "2"} {
+		_, issues, _ := expanded(t, strings.Split(entries, ",")...)
+		if want := []port.Issue{issue(port.HostDuplicate, "network", "allow", index)}; !reflect.DeepEqual(issues, want) {
+			t.Errorf("%s: got %v, want %v", entries, issues, want)
+		}
+	}
+}
+
+func TestOnlyAnExactPresetNameIsAPreset(t *testing.T) {
+	for _, entry := range []string{"Go", "GITHUB", "npm.", " openai", "anthropic ", "golang", "node", "npm,pypi", "preset:go", ""} {
+		got := domain.Inspect(&porttest.Source{Value: version2(allowlist("go", entry))}, identity())
+		if got.Policy != nil || !reflect.DeepEqual(got.Issues, []port.Issue{issue(port.HostName, "network", "allow", "1")}) {
+			t.Errorf("%q: got %#v", entry, got)
 		}
 	}
 }

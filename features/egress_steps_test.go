@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -246,6 +247,11 @@ func (w *world) egressSpelling(spelling string) error {
 			names[i], names[j] = names[j], names[i]
 		}
 		return w.egressPolicy("# the same request, reordered\n" + egressAllowlistPolicy(names, " # unchanged"))
+	case "the go preset":
+		if !slices.Equal(names, goPresetNames) {
+			return fmt.Errorf("the go preset names another approved list: %v", names)
+		}
+		return w.egressPolicy(egressAllowlistPolicy([]string{"go"}, ""))
 	case "API.Example.COM. and BÜCHER.example":
 		if len(names) != 2 || names[0] != "api.example.com" || names[1] != "xn--bcher-kva.example" {
 			return fmt.Errorf("the respelling names another approved list: %v", names)
