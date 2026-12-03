@@ -105,10 +105,10 @@ func TestRepositoryDigestIdentity(t *testing.T) {
 }
 
 func TestPrerequisitesStopBeforeEngine(t *testing.T) {
-	for _, name := range []string{"darwin", "windows", "arm64", "root", "policy", "manifest", "context", "tls", "cert", "api"} {
+	for _, name := range []string{"darwin", "windows", "arm64", "root", "policy", "manifest"} {
 		t.Run(name, func(t *testing.T) {
 			i, input, e, c := fixture()
-			want := port.EngineSelection
+			want := port.None
 			switch name {
 			case "darwin", "windows":
 				input.OS = name
@@ -125,18 +125,14 @@ func TestPrerequisitesStopBeforeEngine(t *testing.T) {
 			case "manifest":
 				i.Files.(*manifestfake.Files).Data = nil
 				want = port.None
-			case "context":
-				input.Context = "default"
-			case "tls":
-				input.TLSVerify = "1"
-			case "cert":
-				input.CertPath = "/unused"
-			case "api":
-				input.APIVersion = "1.44"
 			}
+			input.Context = "remote"
 			result := i.Inspect(input)
 			if result.Ready || e.Opens != 0 || c.Opened {
 				t.Fatalf("unsafe prerequisite: %#v, %#v, %#v", result, e, c)
+			}
+			if !reflect.DeepEqual(result.IgnoredSettings, []string{"DOCKER_CONTEXT"}) {
+				t.Fatalf("prerequisite refusal lost the ignored settings: %#v", result.IgnoredSettings)
 			}
 			if want != port.None && (len(result.Issues) != 1 || result.Issues[0].Kind != want) {
 				t.Fatalf("issues = %#v, want %v", result.Issues, want)
@@ -145,6 +141,50 @@ func TestPrerequisitesStopBeforeEngine(t *testing.T) {
 				t.Fatal("unsupported host acquired checkout identity")
 			}
 		})
+	}
+}
+
+func TestDockerContextVariablesAreRecordedNotRead(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		set   func(*port.Input)
+		names []string
+	}{
+		{"none", func(*port.Input) {}, nil},
+		{"context", func(in *port.Input) { in.Context = "default" }, []string{"DOCKER_CONTEXT"}},
+		{"tls", func(in *port.Input) { in.TLSVerify = "1" }, []string{"DOCKER_TLS_VERIFY"}},
+		{"cert", func(in *port.Input) { in.CertPath = "/unused" }, []string{"DOCKER_CERT_PATH"}},
+		{"api", func(in *port.Input) { in.APIVersion = "1.44" }, []string{"DOCKER_API_VERSION"}},
+		{"all in fixed order", func(in *port.Input) {
+			in.APIVersion, in.CertPath, in.TLSVerify, in.Context = "1.44", "/unused", "1", "remote"
+		}, []string{"DOCKER_CONTEXT", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH", "DOCKER_API_VERSION"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			i, input, e, _ := fixture()
+			tc.set(&input)
+			result := i.Inspect(input)
+			if !result.Ready || e.Opens != 1 || !reflect.DeepEqual(result.IgnoredSettings, tc.names) {
+				t.Fatalf("result = %#v, opens %d, want names %v", result, e.Opens, tc.names)
+			}
+		})
+	}
+}
+
+func TestIgnoredSettingsAreRecordedBeforeAnyRefusal(t *testing.T) {
+	i, input, e, c := fixture()
+	input.Context = "remote"
+	c.Failure = port.CheckoutPath
+	result := i.Inspect(input)
+	if result.Ready || e.Opens != 0 || !reflect.DeepEqual(result.IgnoredSettings, []string{"DOCKER_CONTEXT"}) {
+		t.Fatalf("early refusal lost the report: %#v", result)
+	}
+	i, input, _, _ = fixture()
+	i.AllowVersion3 = true
+	input.Context = "remote"
+	input.Root = strings.Repeat("a", 4096)
+	result = i.Inspect(input)
+	if len(result.Issues) != 1 || result.Issues[0].Kind != port.CheckoutRoot || !reflect.DeepEqual(result.IgnoredSettings, []string{"DOCKER_CONTEXT"}) {
+		t.Fatalf("root refusal lost the report: %#v", result)
 	}
 }
 
