@@ -10308,3 +10308,15 @@
     OCI index, so there is no docker-v2 manifest to hash. The owner's local smoke took the digest
     Docker itself reports after push and pull; the job now does the same with docker image
     inspect RepoDigests, so the image reference is the one the registry holds.
+- id: T-113
+  type: docs
+  title: "The charter and STANDING.md record the owner's 2026-12-02 calls: the accepted refusal review and open network for existing providers"
+  why: >
+    On 2026-12-02 the owner accepted every recommendation of a read-only review of the
+    product's refusals, with Dev Container support after other features, and allowed an open
+    network mode for harness runs on the existing providers, Anthropic and OpenAI, private
+    addresses included. Drafters read the charter and STANDING.md and send back a proposal that
+    contradicts a line, and the current text still says no path back to the owner's own network
+    and egress restricted to approved Anthropic hosts. The charter gains the two calls under
+    "Settled by the person", and STANDING.md gains a line for each and updates the lines they
+    change. Docs only.
