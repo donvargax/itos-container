@@ -202,10 +202,6 @@ func (w *world) credentialWarningAdmissionSteps(sc *godog.ScenarioContext) {
 				node.Links = 2
 			case "owner UID 1001":
 				node.UID = 1001
-			case "an alias inside the checkout":
-				alias := node
-				alias.Path, alias.MountID = "/checkout/alias", 1
-				o.Nodes[alias.Path] = alias
 			}
 			o.Nodes[source] = node
 		}

@@ -69,10 +69,9 @@ func TestCredentialMappingMustNotChangeBetweenObservations(t *testing.T) {
 	}
 }
 
-// The worker's non-recursive bind exposes a checkout directory that a host
-// submount hides from inventory. Only its coordinate places the source there.
-func TestCredentialCheckoutCoordinateNeedsTheSameDevice(t *testing.T) {
-	for device, rule := range map[uint64]string{1: "credential.location", 7: ""} {
+// A source whose coordinate lies in the checkout is accepted, on any device.
+func TestCredentialCheckoutCoordinateIsNotComparedWithSource(t *testing.T) {
+	for device, rule := range map[uint64]string{1: "", 7: ""} {
 		f, c, grants := credentialDomainFixture()
 		credentialOnMount(f, 2, "/vault", "/vault/token")
 		rows := []port.CredentialMount{credentialRootRow, {ID: 2, Device: device, Root: "/checkout/private", Point: "/vault", Filesystem: "ext4"}}
@@ -100,11 +99,11 @@ func TestCredentialLocationInEitherObservation(t *testing.T) {
 
 // A protected root reached through a mount whose row places it elsewhere is
 // known only by its pinned identity. No coordinate puts the source in the
-// tree, and inventory lists a checkout's entries, never the root itself. The
-// account state is the second reserved root, so each one must be compared.
-// The same row over a directory of its own names an independent file.
+// tree. The account state is the second reserved root, so each one must be
+// compared. The checkout is not protected state and is not compared. The same
+// row over a directory of its own names an independent file.
 func TestCredentialProtectedRootIdentityNeedsNoCoordinate(t *testing.T) {
-	for root, rule := range map[string]string{"/checkout": "credential.location", "/state": "credential.location", "/fixed": "credential.location", "": ""} {
+	for root, rule := range map[string]string{"/checkout": "", "/state": "credential.location", "/fixed": "credential.location", "": ""} {
 		f, c, grants := credentialDomainFixture()
 		fixed := f.Nodes["/state"]
 		fixed.Path, fixed.Inode = "/fixed", 90
@@ -379,25 +378,6 @@ func TestCredentialInspectionReleasesEveryHandle(t *testing.T) {
 	}
 }
 
-// Inventory holds a child's pin only while it visits that child. A checkout
-// of many entries fits the handle budget of a checkout with one.
-func TestCredentialInventoryHoldsOneChildAtATime(t *testing.T) {
-	fits := func(entries, limit int) bool {
-		f, c, grants := credentialDomainFixture()
-		f.CheckoutEntries, f.HandleLimit = entries, limit
-		return len(credentialInspect(c, grants).Issues) == 0
-	}
-	limit := 1
-	for !fits(1, limit) {
-		if limit++; limit > 64 {
-			t.Fatal("no handle budget up to 64 fits a checkout with one entry")
-		}
-	}
-	if !fits(300, limit) {
-		t.Fatalf("300 entries need more than one entry's %d handles", limit)
-	}
-}
-
 func TestCredentialAncestorRule(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -547,9 +527,9 @@ func TestCredentialBoundaryPathLength(t *testing.T) {
 	}
 }
 
-// An inventory is complete only when every batch was read, bounded and made of
-// plain entry names. These entries would open if they were tried.
-func TestCredentialInventoryRefusesWhatItCannotTrust(t *testing.T) {
+// No checkout inventory is read, so entries the checkout could not report
+// truthfully change nothing and the checkout is never enumerated.
+func TestCredentialCheckoutEntriesAreNeverRead(t *testing.T) {
 	batch := func(done, ok bool, names ...string) map[string][]porttest.CredentialBatch {
 		return map[string][]porttest.CredentialBatch{"/checkout": {{Names: names, Done: done, OK: ok}}}
 	}
@@ -576,8 +556,8 @@ func TestCredentialInventoryRefusesWhatItCannotTrust(t *testing.T) {
 			n.Path, n.Inode = tc.node, 80
 			f.Nodes[n.Path] = n
 		}
-		if got := credentialInspect(c, grants); !reflect.DeepEqual(got.Issues, credentialIssue("credential.unavailable")) {
-			t.Fatalf("%s: %#v", tc.name, got.Issues)
+		if got := credentialInspect(c, grants); len(got.Issues) != 0 || f.Calls["checkout traversal"] != 0 {
+			t.Fatalf("%s: %#v %v", tc.name, got.Issues, f.Calls)
 		}
 	}
 }

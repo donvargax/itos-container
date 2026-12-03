@@ -339,3 +339,26 @@ func TestRecordHomeRequiresExactTypedOwnership(t *testing.T) {
 		t.Fatal(f)
 	}
 }
+
+func TestFrozenEveryAllowlistProfileCarriesTheEgressNames(t *testing.T) {
+	for _, tc := range []struct {
+		profile string
+		want    string
+	}{
+		{"offline-v1", ""}, {"offline-credentials-v1", ""}, {"offline-home-v1", ""},
+		{"allowlist-v1", "a.test\nb.test"}, {"allowlist-credentials-v1", "a.test\nb.test"},
+		{"allowlist-home-v1", "a.test\nb.test"}, {"allowlist-credentials-home-v1", "a.test\nb.test"},
+	} {
+		b, _, _ := sf.Fixture()
+		data, err := json.Marshal(map[string]any{"profile": tc.profile, "policy": map[string]any{"network": map[string]any{"allow": []string{"a.test", "b.test"}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Frozen.Settings = string(data)
+		r := ap.Record{Candidate: ap.Candidate{Project: b.Frozen.Project, Fingerprint: b.Frozen.Fingerprint, Canonical: string(data), UID: b.UID, GID: b.GID}, Generation: b.Frozen.Generation}
+		got, failure := JSON{Approval: af.FrozenRecords{Values: map[ap.Frozen]ap.Record{b.Frozen: r}}}.Frozen(b.Frozen)
+		if failure != "" || got.Egress.Names != tc.want {
+			t.Errorf("profile %s: egress names %q (%s), want %q", tc.profile, got.Egress.Names, failure, tc.want)
+		}
+	}
+}

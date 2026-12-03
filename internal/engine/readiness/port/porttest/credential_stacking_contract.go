@@ -65,7 +65,6 @@ func credentialStackingContract(t Reporter, observe func(*CredentialFiles, []pol
 			n := f.Nodes["/vault/token"]
 			n.Path = "/checkout/token"
 			f.Nodes[n.Path] = n
-			rule = "credential.location"
 		case "source symlink":
 			n := f.Nodes["/vault/token"]
 			n.Mode = 0120777

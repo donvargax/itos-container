@@ -33,6 +33,8 @@ type credentialRunReport struct {
 	TokenEnv, MarkerInArgsOrEnv   bool
 	Child                         egressProbeReport
 	ChildError                    string
+	Status                        int
+	Reply, Proxy                  string
 }
 
 func (r credentialRunReport) hasFile(hash string) bool {
@@ -79,6 +81,7 @@ type credentialRunProcess struct {
 	plan                                    credentialRunPlan
 	first, read, final                      credentialRunReport
 	observed                                *egressObserved
+	bearerReceipts                          []egressReceipt
 	workerRaw, proxyRaw                     json.RawMessage
 	session                                 string
 	staging, retainedLog                    string
@@ -93,7 +96,11 @@ func (p *credentialRunProject) start(index int) (*credentialRunProcess, error) {
 	if index < 1 || index > len(p.plans) {
 		return nil, errors.New("credential run plan was not prepared in Given")
 	}
-	plan := p.plans[index-1]
+	argv := []string{"/workspace/credrun-probe", "/workspace/" + credentialPlanName(index)}
+	return p.startCredentialRun(p.plans[index-1], argv)
+}
+
+func (p *credentialRunProject) startCredentialRun(plan credentialRunPlan, argv []string) (*credentialRunProcess, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	run := &credentialRunProcess{ctx: ctx, cancel: cancel, done: make(chan struct{}), exit: -1, plan: plan}
 	approval, err := os.ReadFile(p.w.approval.record)
@@ -102,7 +109,7 @@ func (p *credentialRunProject) start(index int) (*credentialRunProcess, error) {
 		return nil, err
 	}
 	run.approvalBefore = approval
-	cmd := exec.CommandContext(ctx, p.w.bin, "run", "--", "/workspace/credrun-probe", "/workspace/"+credentialPlanName(index))
+	cmd := exec.CommandContext(ctx, p.w.bin, append([]string{"run", "--"}, argv...)...)
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = p.w.doctor.checkout, p.w.env(), &run.out, &run.diagnostic
 	cmd.WaitDelay = time.Second
 	run.input, err = cmd.StdinPipe()
@@ -336,6 +343,14 @@ func credentialRunFailure(r *credentialRunProcess, detail string) error {
 		diagnostic := r.diagnostic.bytes()
 		if bytes.Contains(diagnostic, []byte("policy.version")) && bytes.Contains(diagnostic, []byte("/version")) {
 			rule = "policy.version at /version"
+		}
+		if rule == "unreported" && len(bytes.TrimSpace(diagnostic)) != 0 {
+			// Run's own diagnostics hold no credential bytes; keep the first lines only.
+			shown := bytes.TrimSpace(diagnostic)
+			if len(shown) > 400 {
+				shown = shown[:400]
+			}
+			rule = "stderr: " + strings.ReplaceAll(string(shown), "\n", " | ")
 		}
 		return fmt.Errorf("%s: run exited %d (%s)", detail, r.exit, rule)
 	default:

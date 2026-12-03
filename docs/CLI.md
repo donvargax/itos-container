@@ -15,7 +15,8 @@ requiring passing runtime evidence before any support claim. A policy can reques
 exact host-name egress allowlist and named credential grants. Doctor and approve inspect
 their prerequisites; run uses the matching approved list through an owned CONNECT proxy
 on port 443. Named credential requests, metadata inspection and approval are implemented;
-run retains its credential gate. Credential delivery/accounts, network Git, LAN ingress, Compose and other
+run delivers an approved `claude-token` as a read-only file and refuses `github-token`. GitHub token
+delivery, network Git, LAN ingress, Compose and other
 platforms are deferred. Describing later pilot commands here does not authorize their
 implementation or settle an open security decision. Real-engine scenarios run only in CI;
 agents never receive the Docker socket.
@@ -144,6 +145,16 @@ Linux amd64 controller outside the checkout. The proxy is owned beside the worke
 there is no TLS interception or fallback route. Missing proxy images name the exact
 `docker pull` command; doctor, approve and run never acquire an image. The private
 proxy entry point is hidden from help and completion.
+
+## Engine product reporting
+
+Ordinary doctor reports `inspection.engine.product` in JSON and
+`engine: <endpoint> (<id>; product: <product>)` in plain output. It names Docker
+Desktop, Rancher Desktop and Podman when the product or operating-system observation
+names them. Otherwise it reports the trimmed product name, or `unknown` for an empty
+name, including distro Moby. A product name never refuses doctor, run or recovery;
+daemon identity, API, OS/architecture and the egress release requirements still apply.
+The product enters no approval fingerprint. Reporting it establishes no runtime support.
 
 ## Implemented run
 
@@ -344,14 +355,14 @@ Configuration validity supplies neither host readiness nor approval.
 `doctor --credentials-only` parses policy and observes requested host source metadata
 without reading credential contents, requiring a manifest, executing helpers, contacting
 an engine or recording approval. It accepts policy versions 1, 2 and 3; no credentials
-means an empty result with no source, checkout-inventory or mount-table calls. The
+means an empty result with no source or mount-table calls. The
 three explicit inspection scopes cannot be combined. JSON selection follows `ITOS_JSON`
 and explicit `--no-json`, as with the other doctor modes.
 
 The policy is the effective root's: absolute `ITOS_ROOT` when set, otherwise the working
 directory, as ordinary doctor resolves it. This mode pins that root, reads
 `itos-container.yaml` only through the pin and holds it until the sources are observed, so
-the requests and the checkout they are excluded from belong to one tree. A working directory
+the requests and the checkout boundary belong to one tree. A working directory
 that differs from `ITOS_ROOT` is never read. A root that cannot be pinned refuses before any
 policy is read with `doctor.checkout.root` (2), `doctor.checkout.unavailable` (3),
 `doctor.checkout.path` (1) or `doctor.checkout.changed` (1), its `path` the root as given and
@@ -429,10 +440,25 @@ session <id> warning credential.filesystem "<path>" on "<filesystem>": credentia
 session <id> warning credential.filesystem: <n> more filesystem warnings omitted
 ```
 
-Credential delivery is not available in this increment; run still refuses version 3
-before manifest, engine or host state access, including with an approval or no grants.
-File-only scopes accept its requests without inspecting the named host files. No token
-is delivered and no real credential use is authorized by these observations.
+Run delivers an approved `claude-token` and refuses `github-token`; see
+[Headless Claude Code](#headless-claude-code). File-only scopes accept its requests
+without inspecting the named host files.
+
+### Headless Claude Code
+
+Run Claude Code headless with the approved setup-token, from a checkout whose version-3
+policy lists one `claude-token` grant and an allowlist naming the Anthropic hosts:
+
+```sh
+itos container run -- /bin/sh -c 'set -e; CLAUDE_CODE_OAUTH_TOKEN="$(cat /run/itos-container/credentials/claude-token)"; export CLAUDE_CODE_OAUTH_TOKEN; exec "$0" "$@"' claude -p "<prompt>"
+```
+
+The workload, not the controller, reads the file and exports the variable Claude Code
+reads headless. `$(...)` strips every trailing newline, and `set -e` stops before the
+harness starts if the read fails. The token never appears in the container's
+configuration, records, status or logs. The image is the manifest's digest-pinned image,
+and the allowlist must name the Anthropic hosts. The person's smoke record is
+[slice-65-claude-smoke.md](proof/slice-65-claude-smoke.md).
 
 ## Names, help and arguments
 

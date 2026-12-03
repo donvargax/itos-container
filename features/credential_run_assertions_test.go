@@ -421,6 +421,10 @@ func (f *credentialRunFixture) scanTranscript(surface string, result *homeNative
 }
 
 func (w *world) credentialRunSurfaces() error {
+	return w.scanCredentialRunSurfaces(true)
+}
+
+func (w *world) scanCredentialRunSurfaces(requireRefusal bool) error {
 	f := w.credentialRun
 	if !f.controlled || len(f.journal.snapshot()) == 0 {
 		return errors.New("marker controls or engine journal are missing")
@@ -482,7 +486,7 @@ func (w *world) credentialRunSurfaces() error {
 				}
 			}
 			if f.egress != nil {
-				if !json.Valid(r.proxyRaw) || len(r.proxyOut) == 0 || len(r.retained) == 0 {
+				if !json.Valid(r.proxyRaw) || requireRefusal && (len(r.proxyOut) == 0 || len(r.retained) == 0) {
 					return errors.New("proxy inspect or log capture is missing")
 				}
 				for name, data := range map[string][]byte{"proxy inspect": r.proxyRaw, "proxy stdout": r.proxyOut, "proxy stderr": r.proxyErr, "retained refusal log": r.retained} {

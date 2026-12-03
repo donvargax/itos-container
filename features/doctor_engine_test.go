@@ -270,16 +270,6 @@ func (w *world) doctorObservation(observation string) error {
 	case "server minimum above SDK maximum":
 		a.version["ApiVersion"] = "9.99"
 		a.version["MinAPIVersion"] = "9.98"
-	case "Docker Desktop product":
-		a.version["Platform"] = map[string]string{"Name": "Docker Desktop"}
-		a.info["OperatingSystem"] = "Docker Desktop"
-	case "Rancher Desktop product":
-		a.version["Platform"] = map[string]string{"Name": "Rancher Desktop"}
-		a.info["OperatingSystem"] = "Rancher Desktop"
-	case "Podman product":
-		a.version["Platform"] = map[string]string{"Name": "Podman Engine"}
-	case "unknown product":
-		a.version["Platform"] = map[string]string{"Name": "unknown engine"}
 	case "server OS windows":
 		a.version["Os"] = "windows"
 		a.info["OSType"] = "windows"

@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -37,9 +38,9 @@ type config struct {
 // receipt is one thing the endpoint saw. A conn receipt is written when a TCP
 // connection closes: how many bytes arrived on it, and whether TLS completed.
 type receipt struct {
-	Kind, Name, Nonce, Remote string
-	Bytes                     int64
-	Handshake                 bool
+	Kind, Name, Nonce, Remote, Hash string
+	Bytes                           int64
+	Handshake                       bool
 }
 
 type recorder struct {
@@ -151,6 +152,19 @@ func serve(dir string) error {
 		record.add(receipt{Kind: "redirect", Name: r.TLS.ServerName, Nonce: r.URL.Query().Get("n"), Remote: r.RemoteAddr})
 		out.Header().Set("Connection", "close")
 		http.Redirect(out, r, cfg.Redirect, http.StatusFound)
+	})
+	// A bearer receipt keeps only the SHA-256 of the presented value, never the value.
+	mux.HandleFunc("/v1/messages", func(out http.ResponseWriter, r *http.Request) {
+		out.Header().Set("Connection", "close")
+		value, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if r.Method != http.MethodPost || !found || value == "" {
+			record.add(receipt{Kind: "bearer-missing", Name: r.TLS.ServerName, Nonce: r.URL.Query().Get("n"), Remote: r.RemoteAddr, Handshake: r.TLS.HandshakeComplete})
+			out.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		sum := sha256.Sum256([]byte(value))
+		record.add(receipt{Kind: "bearer", Name: r.TLS.ServerName, Nonce: r.URL.Query().Get("n"), Remote: r.RemoteAddr, Hash: hex.EncodeToString(sum[:]), Handshake: r.TLS.HandshakeComplete})
+		_, _ = fmt.Fprint(out, cfg.Nonce)
 	})
 	listener, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {

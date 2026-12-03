@@ -1,0 +1,150 @@
+name: Headless Claude Code E2E
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  claude:
+    name: Real headless Claude Code
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      REGISTRY_NAME: claude-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Skip when the setup-token secret is unset
+        id: token
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [[ -z $CLAUDE_CODE_OAUTH_TOKEN ]]; then
+            printf '::notice::CLAUDE_CODE_OAUTH_TOKEN is unset; skipping the real Claude Code smoke check.\n'
+            printf 'present=false\n' >> "$GITHUB_OUTPUT"
+          else
+            printf 'present=true\n' >> "$GITHUB_OUTPUT"
+            printf 'SMOKE_ROOT=%s/claude-e2e\nXDG_STATE_HOME=%s/claude-e2e/state\n' \
+              "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ steps.token.outputs.present == 'true' }}
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: ${{ steps.token.outputs.present == 'true' }}
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: donvargax/itos@ba19f5b59555a2032211a6513f91ea40232347d4 # v8.49.0
+        if: ${{ steps.token.outputs.present == 'true' }}
+      - name: Install the static controller outside the checkout
+        if: ${{ steps.token.outputs.present == 'true' }}
+        run: |
+          mkdir -p "$SMOKE_ROOT/bin" "$XDG_STATE_HOME"
+          CGO_ENABLED=0 go build -trimpath -o "$SMOKE_ROOT/bin/itos-container" ./cmd/itos-container
+          printf '%s\n' "$SMOKE_ROOT/bin" >> "$GITHUB_PATH"
+      - name: Build and cache a digest-pinned Claude Code image
+        if: ${{ steps.token.outputs.present == 'true' }}
+        env:
+          DOCKER_BUILDKIT: '0'
+        run: |
+          # Proxy pin: approval/canonical.ProxyImage; refusals: $XDG_STATE_HOME/itos-container/sessions/<lookup>/<session>/egress-refusals.jsonl.
+          docker pull docker.io/library/busybox@sha256:5624bb6777cf469b1fb50ae3f981b15d2715ee2fffaf20b9998cfb7843726835
+          registry=docker.io/library/registry@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373 # registry:2.8.3
+          docker pull "$registry"
+          docker run --detach --rm --name "$REGISTRY_NAME" \
+            --publish 127.0.0.1:5000:5000 --tmpfs /var/lib/registry "$registry"
+          curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 \
+            http://127.0.0.1:5000/v2/
+          mkdir -p "$SMOKE_ROOT/image"
+          cat > "$SMOKE_ROOT/image/Dockerfile" <<'DOCKERFILE'
+          FROM node:22-bookworm-slim
+          RUN npm install -g @anthropic-ai/claude-code@2.1.334
+          ENTRYPOINT []
+          CMD []
+          DOCKERFILE
+          repository=127.0.0.1:5000/claude-e2e
+          docker build --tag "$repository:smoke" "$SMOKE_ROOT/image"
+          docker push "$repository:smoke"
+          docker pull "$repository:smoke"
+          # The registry may hold an OCI index rather than a docker-v2 manifest, so take the
+          # digest Docker records for the pushed image instead of hashing a fetched manifest.
+          image=$(docker image inspect --format '{{index .RepoDigests 0}}' "$repository:smoke")
+          [[ $image == "$repository@sha256:"* ]]
+          docker pull "$image"
+          printf 'CLAUDE_IMAGE=%s\n' "$image" >> "$GITHUB_ENV"
+          printf 'Claude Code version: 2.1.334; image: %s\n' "$image"
+      - name: Prepare a fresh checkout and credential source
+        if: ${{ steps.token.outputs.present == 'true' }}
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          umask 077
+          mkdir -m 0700 "$SMOKE_ROOT/credentials"
+          printf '%s' "$CLAUDE_CODE_OAUTH_TOKEN" > "$SMOKE_ROOT/credentials/claude-token"
+          git init --initial-branch=main "$SMOKE_ROOT/checkout"
+          mkdir "$SMOKE_ROOT/checkout/.devcontainer"
+          jq -n --arg image "$CLAUDE_IMAGE" '{image: $image}' \
+            > "$SMOKE_ROOT/checkout/.devcontainer/devcontainer.json"
+          cat > "$SMOKE_ROOT/checkout/itos-container.yaml" <<POLICY
+          version: 3
+          manifest: .devcontainer/devcontainer.json
+          network:
+            mode: allowlist
+            allow: [api.anthropic.com]
+          credentials:
+            - kind: claude-token
+              source: $SMOKE_ROOT/credentials/claude-token
+          POLICY
+      - name: Doctor and terminal approval through itos
+        if: ${{ steps.token.outputs.present == 'true' }}
+        run: |
+          cd "$SMOKE_ROOT/checkout"
+          itos container doctor
+          printf 'y\n' | script -qec 'itos container approve' /dev/null
+      - name: Run the documented headless command and assert OK
+        if: ${{ steps.token.outputs.present == 'true' }}
+        run: |
+          cd "$SMOKE_ROOT/checkout"
+          set +e
+          # Expand the token read inside the worker, never on the host.
+          # shellcheck disable=SC2016
+          stdout=$(itos container run -- /bin/sh -c 'set -e; CLAUDE_CODE_OAUTH_TOKEN="$(cat /run/itos-container/credentials/claude-token)"; export CLAUDE_CODE_OAUTH_TOKEN; exec "$0" "$@"' claude -p "Reply with the single word OK." < /dev/null)
+          result=$?
+          set -e
+          printf 'exit: %s\nstdout:\n%s\n' "$result" "$stdout"
+          test "$result" -eq 0
+          trimmed=$(sed 's/^[[:space:]]*//;s/[[:space:]]*$//' <<< "$stdout")
+          [[ $trimmed == *OK* ]]
+      - name: Show status and egress refusals
+        if: ${{ always() && steps.token.outputs.present == 'true' }}
+        run: |
+          result=0
+          if command -v itos-container >/dev/null && [[ -d $SMOKE_ROOT/checkout/.git ]]; then
+            (cd "$SMOKE_ROOT/checkout" && itos container status) || result=$?
+          else
+            printf '::notice::Status unavailable: controller or smoke checkout was not prepared.\n'
+          fi
+          if [[ -d $XDG_STATE_HOME/itos-container/sessions ]]; then
+            find "$XDG_STATE_HOME/itos-container/sessions" -type f -name egress-refusals.jsonl \
+              -print -exec cat {} \;
+          else
+            printf 'No session egress refusal log was created.\n'
+          fi
+          exit "$result"
+      - name: Remove the token source
+        if: ${{ always() && steps.token.outputs.present == 'true' }}
+        run: rm -f "$SMOKE_ROOT/credentials/claude-token"
+      - name: Remove the throwaway registry
+        if: ${{ always() && steps.token.outputs.present == 'true' }}
+        run: |
+          if docker container inspect "$REGISTRY_NAME" >/dev/null 2>&1; then
+            docker container rm --force "$REGISTRY_NAME"
+          fi

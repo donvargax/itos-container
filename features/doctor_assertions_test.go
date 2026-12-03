@@ -149,9 +149,13 @@ func (w *world) doctorIdentifies() error {
 		return err
 	}
 	inspection := obj["inspection"].(map[string]any)
+	product := "Docker Engine - Community"
+	if w.doctor.real != nil {
+		product = w.doctor.real.serverProduct
+	}
 	expected := map[string]any{
 		"checkout": result.checkout,
-		"engine":   map[string]any{"endpoint": result.endpoint, "id": result.daemon, "api_version": w.doctor.api, "os": "linux", "architecture": "amd64"},
+		"engine":   map[string]any{"endpoint": result.endpoint, "id": result.daemon, "api_version": w.doctor.api, "os": "linux", "architecture": "amd64", "product": product},
 		"image":    map[string]any{"reference": w.doctor.image, "id": w.doctor.imageID, "os": "linux", "architecture": "amd64"},
 	}
 	for field, value := range expected {

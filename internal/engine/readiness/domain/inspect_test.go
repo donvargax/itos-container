@@ -159,8 +159,6 @@ func TestEngineAndImageFailures(t *testing.T) {
 		{"api", port.EngineAPI, func(e *porttest.Engine, _ *porttest.Checkout) { e.Session.VersionData.Minimum = "1.57" }},
 		{"info", port.EngineTimeout, func(e *porttest.Engine, _ *porttest.Checkout) { e.Session.InfoFailure = port.EngineTimeout }},
 		{"identity", port.EngineIdentityMissing, func(e *porttest.Engine, _ *porttest.Checkout) { e.Session.InfoData.ID = " " }},
-		{"product", port.EngineUnsupported, func(e *porttest.Engine, _ *porttest.Checkout) { e.Session.VersionData.Product = "Podman" }},
-		{"desktop", port.EngineUnsupported, func(e *porttest.Engine, _ *porttest.Checkout) { e.Session.InfoData.OperatingSystem = "Docker Desktop" }},
 		{"platform", port.EnginePlatform, func(e *porttest.Engine, _ *porttest.Checkout) { e.Session.VersionData.OS = "windows" }},
 		{"image", port.ImageMissing, func(e *porttest.Engine, _ *porttest.Checkout) { e.Session.Images = nil }},
 		{"socket", port.EngineChanged, func(e *porttest.Engine, _ *porttest.Checkout) { e.Session.Changed = true }},
@@ -288,9 +286,42 @@ func TestRecoveryEngineValidationRequiresCompatibleAPI(t *testing.T) {
 		}
 	}
 	foreign := healthy.InfoData
-	foreign.OperatingSystem = "Docker Desktop"
-	if failure := ValidateEngine(healthy.VersionData, foreign); failure != port.EngineUnsupported {
-		t.Fatal("compatible API bypassed native engine validation", failure)
+	foreign.OS = "windows"
+	if failure := ValidateEngine(healthy.VersionData, foreign); failure != port.EnginePlatform {
+		t.Fatal("compatible API bypassed engine platform validation", failure)
+	}
+}
+
+func TestEngineProductsAreReportedWithoutRefusingReadinessOrRecovery(t *testing.T) {
+	for _, tc := range []struct{ product, operatingSystem, want string }{
+		{"Docker Engine - Community", "Linux", "Docker Engine - Community"},
+		{"Docker Engine - Enterprise", "Linux", "Docker Engine - Enterprise"},
+		{"unknown engine", "Linux", "unknown engine"},
+		{"  Custom Engine \t", "Linux", "Custom Engine"},
+		{"", "Debian GNU/Linux 12", "unknown"},
+		{" \t\n", "Linux", "unknown"},
+		{"DOCKER DESKTOP", "Linux", "Docker Desktop"},
+		{"RANCHER", "Linux", "Rancher Desktop"},
+		{"Podman Engine", "Linux", "Podman"},
+		{"Docker Engine - Community", "docker desktop", "Docker Desktop"},
+		{"Docker Engine - Community", "RANCHER DESKTOP", "Rancher Desktop"},
+		{"Docker Engine - Community", "PODMAN", "Podman"},
+		{"Podman Engine", "Docker Desktop", "Docker Desktop"},
+		{"Podman Engine", "Rancher Desktop", "Rancher Desktop"},
+		{"docker", "desktop", "docker"},
+	} {
+		t.Run(tc.product+"/"+tc.operatingSystem, func(t *testing.T) {
+			i, input, e, _ := fixture()
+			e.Session.VersionData.Product = tc.product
+			e.Session.InfoData.OperatingSystem = tc.operatingSystem
+			got := i.Inspect(input)
+			if !got.Ready || len(got.Issues) != 0 || got.Engine == nil || got.Engine.Product != tc.want {
+				t.Fatalf("product %q on %q: inspection = %#v, engine = %#v, want product %q", tc.product, tc.operatingSystem, got, got.Engine, tc.want)
+			}
+			if failure := ValidateEngine(e.Session.VersionData, e.Session.InfoData); failure != port.None {
+				t.Fatalf("product %q on %q refused recovery: %v", tc.product, tc.operatingSystem, failure)
+			}
+		})
 	}
 }
 
@@ -329,29 +360,6 @@ func codexFixture() (Inspector, port.Input, *porttest.Engine, *manifestfake.File
 	}}}
 	files := i.Files.(*manifestfake.Files)
 	return i, input, e, files
-}
-
-func TestRunRefusesACodexHarnessBeforeTheManifestAndTheEngine(t *testing.T) {
-	i, input, engine, files := codexFixture()
-	got := i.Inspect(input)
-	want := []policy.Issue{{Kind: policy.HomeHarnessGated, Path: []string{"home", "harness"}, Version: 1}}
-	if got.Ready || got.Policy == nil || got.Policy.Policy != nil || !reflect.DeepEqual(got.Policy.Issues, want) || got.Manifest != nil || len(files.Reads) != 0 || engine.Opens != 0 {
-		t.Fatalf("run was not gated: %#v, reads %v, opens %d", got, files.Reads, engine.Opens)
-	}
-	// A version 3 file keeps its own refusal ahead of the Codex gate.
-	i.Policy = &policyfake.Source{Value: policy.Value{Kind: policy.Object, Fields: map[string]policy.Value{
-		"version": {Kind: policy.Number, Number: policy.Decimal{Coefficient: "3", Exponent: "0"}}, "manifest": {Kind: policy.String, Text: "worker.json"},
-		"home": {Kind: policy.Object, Fields: map[string]policy.Value{"storage": {Kind: policy.String, Text: "volume"}, "harness": {Kind: policy.String, Text: "codex"}}},
-	}}}
-	got = i.Inspect(input)
-	if got.Policy == nil || !reflect.DeepEqual(got.Policy.Issues, []policy.Issue{{Kind: policy.Version, Path: []string{"version"}, Version: 3}}) {
-		t.Fatalf("version 3 gate lost: %#v", got.Policy)
-	}
-	// A request without the harness is not gated.
-	i, input, _, _ = fixture()
-	if got = i.Inspect(input); !got.Ready {
-		t.Fatalf("a request without the harness is gated: %#v", got)
-	}
 }
 
 func TestInspectionAndApprovalReadACodexHarnessAndReserveItsName(t *testing.T) {

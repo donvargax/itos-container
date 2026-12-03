@@ -120,3 +120,7 @@
   scenarios:
     - id: "@ID-HOME-01"
       why: closed home policy validation and unchanged omitted-home defaults without state or engine access
+- file: credentials-run.feature
+  scenarios:
+    - id: "@ID-CREDRUN-16"
+      why: run's github-token refusal through the real binary, with an empty engine journal, the exact diagnostic and no state change

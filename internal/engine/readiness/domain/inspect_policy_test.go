@@ -72,3 +72,55 @@ func TestReviewInspectionAdmitsVersion2WithoutSkippingPrerequisites(t *testing.T
 		})
 	}
 }
+
+func version3Credentials(kinds ...string) policy.Value {
+	value := version2(nil)
+	value.Fields["version"] = policy.Value{Kind: policy.Number, Number: policy.Decimal{Coefficient: "3", Exponent: "0"}}
+	items := make([]policy.Value, len(kinds))
+	for i, kind := range kinds {
+		items[i] = policy.Value{Kind: policy.Object, Fields: map[string]policy.Value{
+			"kind":   {Kind: policy.String, Text: kind},
+			"source": {Kind: policy.String, Text: "/synthetic/" + kind},
+		}}
+	}
+	value.Fields["credentials"] = policy.Value{Kind: policy.Array, Items: items}
+	return value
+}
+
+func TestRunRefusesGitHubTokenAtItsWrittenIndexBeforeAnyObservation(t *testing.T) {
+	for name, tc := range map[string]struct {
+		kinds []string
+		index string
+	}{"first": {[]string{"github-token"}, "0"}, "second": {[]string{"claude-token", "github-token"}, "1"}} {
+		t.Run(name, func(t *testing.T) {
+			i, input, engine, _ := fixture()
+			i.AllowVersion3, i.Run = true, true
+			i.Policy = &policyfake.Source{Value: version3Credentials(tc.kinds...)}
+			r := i.Inspect(input)
+			want := []policy.Issue{{Kind: policy.CredentialKindGated, Path: []string{"credentials", tc.index, "kind"}, Version: 3}}
+			if r.Ready || r.Credentials != nil || r.Manifest != nil || engine.Opens != 0 || r.Policy == nil || r.Policy.Policy != nil || !reflect.DeepEqual(r.Policy.Issues, want) {
+				t.Fatalf("run did not refuse the GitHub request: %#v", r)
+			}
+		})
+	}
+}
+
+func TestRunKeepsTheCodexHomeGateAndOnlyRun(t *testing.T) {
+	codex := version2(nil)
+	codex.Fields["home"] = policy.Value{Kind: policy.Object, Fields: map[string]policy.Value{
+		"storage": {Kind: policy.String, Text: "volume"}, "harness": {Kind: policy.String, Text: "codex"},
+	}}
+	i, input, engine, _ := fixture()
+	i.Run = true
+	i.Policy = &policyfake.Source{Value: codex}
+	r := i.Inspect(input)
+	want := []policy.Issue{{Kind: policy.HomeHarnessGated, Path: []string{"home", "harness"}, Version: 2}}
+	if r.Ready || engine.Opens != 0 || r.Policy == nil || !reflect.DeepEqual(r.Policy.Issues, want) {
+		t.Fatalf("run opened a Codex selection: %#v", r)
+	}
+	i, input, _, _ = fixture()
+	i.Policy = &policyfake.Source{Value: codex}
+	if r := i.Inspect(input); r.Policy == nil || len(r.Policy.Issues) != 0 {
+		t.Fatalf("a command that is not run was gated: %#v", r)
+	}
+}
