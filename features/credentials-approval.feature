@@ -536,6 +536,30 @@ Feature: Review and remember credential grants without delivering them
     And it exits with code 0
     And credential observations read no source data and leak no synthetic marker
 
+  # Slice-83 (rules in credentials-run.feature, "Slice-83's rules"): approve
+  # observes the sources once, for the review. Its re-inspection after consent
+  # re-reads the settings, so the grant edits of ID-CREDAPPROVAL-11 still
+  # refuse, but it observes no source. These are ID-CREDAPPROVAL-11's three
+  # source rows, which the feat commit drops from 11. The person approved the
+  # reviewed grant; run makes its own observation before it stages anything.
+  # Fails today at "the sole active approval is the exact candidate at
+  # generation "1" in protected host state": the after-consent observation sees
+  # the change, approve reports approve.changed with exit 1 and publishes nothing.
+  @wip @slice-83 @ID-CREDAPPROVAL-41 @local-engine-fixture
+  Scenario Outline: A source changed after the review does not stop the reviewed approval
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "claude" on "offline"
+    When the credential terminal review is displayed then the fixture applies "<edit>" before answering yes
+    Then the sole active approval is the exact candidate at generation "1" in protected host state
+    And it exits with code 0
+    And credential observations read no source data and leak no synthetic marker
+
+    Examples:
+      | edit                            |
+      | make claude-a group-readable    |
+      | remove claude-a                 |
+      | replace claude-a with a symlink |
+
   @slice-30 @ID-CREDAPPROVAL-26 @local-engine-fixture
   Scenario: Removing the last grant restores the offline fingerprint route for the current request
     Given a credential approval checkout with private synthetic sources
@@ -1234,6 +1258,32 @@ Feature: Review and remember credential grants without delivering them
       | command               |
       | doctor --json         |
       | bare terminal approve |
+
+  # Slice-83 (rules in credentials-run.feature, "Slice-83's rules"): readiness
+  # observes the sources once, before engine contact, and makes no second
+  # observation after engine inspection. The same fixture as ID-CREDAPPROVAL-13,
+  # which the feat commit retires, now gives the candidate of that one
+  # observation. Approval binds kinds and paths, never mode, so the candidate is
+  # the one ID-CREDAPPROVAL-14 calculates. The approve row also needs approve's
+  # after-consent inspection to observe no source (ID-CREDAPPROVAL-41). The
+  # Then on the fixture's edit keeps a run that never paused from passing.
+  # Fails today at "credential readiness succeeds with the complete
+  # independently calculated candidate": the observation after engine inspection
+  # reports credential.permissions at /credentials/0/source with exit 1.
+  @wip @slice-83 @ID-CREDAPPROVAL-40 @local-engine-fixture
+  Scenario Outline: A source changed during engine inspection does not change the result of the one observation
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "claude" on "offline"
+    And the fixture will make claude-a group-readable while image inspection is paused
+    When the credential readiness command "<command>" is invoked
+    Then credential readiness succeeds with the complete independently calculated candidate
+    And the fixture made claude-a group-readable while image inspection was paused
+    And no engine mutation or image acquisition was attempted
+
+    Examples:
+      | command                   |
+      | doctor --json             |
+      | terminal approve with yes |
 
   @slice-30 @ID-CREDAPPROVAL-14 @local-engine-fixture
   Scenario Outline: Approval observes metadata without opening or copying credential contents

@@ -545,6 +545,210 @@ Feature: Deliver the approved Claude token to one owned run
   # No local mutation or whole-features race run. The implementer may commit
   # freely in its own workspace; the host makes the landing commits and handles
   # itos, submission, publication and review.
+  #
+  # ===== Slice-83's rules =====
+  #
+  # Authority. The person accepted the refusal review on 2026-12-02 (docs/
+  # charter.md, "Refusal review, accepted 2026-12-02"; docs/decisions/
+  # STANDING.md:18-25). Its drops add no guard, so no threat model is needed.
+  # This item drops the repeat credential-source checks. The person put
+  # host-side inode rechecks outside the credential slices (line 26 above), and
+  # the slice-65 model trusts the host's sources (STANDING.md:138-142). The rule:
+  # each command observes a credential source's metadata once, and run reads its
+  # bytes once, with no repeat inode, device, type, owner, mode, link or size
+  # comparison.
+  #
+  # R1, one observation per command, before engine contact. The shared readiness
+  # Inspector (internal/engine/readiness/domain/inspect.go) observes sources
+  # once, in InspectBeforeEngine's AllowVersion3 block before Engine.Open (today
+  # lines 72-86). The second observation after engine inspection (today lines
+  # 118-124) goes. Its credential.* refusals (credential.unavailable,
+  # .permissions, .links and the rest) and the checkout-pin comparison it makes
+  # (doctor.checkout.changed) no longer happen at that point. The checkout's own
+  # pin and i.Checkout.Unchanged() after engine inspection stay, so a real
+  # checkout substitution is still doctor.checkout.changed. Doctor, approve and
+  # run share this. ID-CREDAPPROVAL-40 proves it.
+  #
+  # R2, approve observes once. Approve re-inspects after terminal consent
+  # (internal/engine/approval/domain/approval.go, Service.Approve). That
+  # re-inspection still re-reads policy, manifest, checkout and engine. Its
+  # candidate comparison, and so approve.changed for an added, removed or
+  # repointed grant and for a changed checkout identity, stays. It observes no
+  # credential source: its readiness result carries the review's credential
+  # observation unchanged, warnings included. The implementer chooses the seam,
+  # for example a field on the readiness Inspector that cmd sets only for
+  # approve's after-consent call, within the reviewed import rules. A
+  # remembered (matching) grant follows the same rule. ID-CREDAPPROVAL-41
+  # proves it.
+  #
+  # R3, run reads once through the observed descriptor. Run's one observation
+  # is its preflight readiness observation (R1). Run keeps that observation's
+  # descriptor for each approved source open until staging, and staging reads
+  # the bytes once through it, by reopening /proc/self/fd/<n> as today. Run
+  # makes no further walk, observation or comparison of the source:
+  #  - sessiondisk.CheckedSources.Revalidate
+  #    (internal/engine/session/disk/credential_sources.go) runs no readiness
+  #    Inspect and has no held-versus-new comparison. It hands Stage the
+  #    descriptors of the preflight observation.
+  #  - Credentials.copy (internal/engine/session/disk/credentials.go, today
+  #    lines 200-215) does no stat of the source before or after its read. It
+  #    compares nothing with the observed node: identity, type, owner, mode,
+  #    links or size.
+  # So a change after the observation never refuses and never reaches the
+  # worker. That covers a mode or link change and a replacement at the path.
+  # A rewrite in place of the same inode is read as it is at staging, as
+  # today. Staging still refuses with run.credential-refused when the reopen or
+  # the read fails, or when the read gives no bytes or more than 65536. Those
+  # are the same 1-to-65536 byte limits readiness states (credential.size), and
+  # they apply to the bytes read, not to a comparison. The staging directory and
+  # file checks (0700, 0400, host UID, one link) concern run's own staging, not
+  # the source, and stay. So do every T-48 publication, unlink and cleanup step.
+  # One way to wire it: run's assembly in cmd/itos-container gives the readiness
+  # Inspector, as its Sources, an adapter that observes through a capturing
+  # CredentialFS (as sourceCapture does today) and keeps the selected source
+  # descriptors. credentialRunner passes that same instance to the Runner. It
+  # must stop building a fresh CheckedSources from the frozen grants, because
+  # that would walk a second time. Frozen grants equal the observed ones, since
+  # a changed grant is run.approval-changed (rule 3 above). Domains and ports
+  # gain no I/O. ID-CREDRUN-19 proves R3. The replacement row shows that staging
+  # reads the observed inode, not the path.
+  #
+  # R4, what stays. Within the one observation nothing changes. That covers
+  # the two bounded mount-table reads and their mapping rule (credential.
+  # unavailable, ID-CREDENTIALS-34), the held-descriptor walk, the
+  # protected-state alias refusals, the slice-61 warnings and the 10-second
+  # deadline. Every credential.* rule still refuses at that observation,
+  # including a group-readable or multiply linked source present before engine
+  # contact (ID-CREDAPPROVAL-12 and the credentials-policy rows). Approval binds
+  # kinds and paths, never contents or identity. Rotation reaches only a later
+  # run (ID-CREDRUN-09).
+  #
+  # Decisions this spec makes. R2 (approve's after-consent inspection) and R3's
+  # held descriptor are the drafter's: the item says "read once per command",
+  # and reading through the observed descriptor drops the comparisons without
+  # adding a second path walk. Warnings now come from the one observation. That
+  # holds for doctor, approve (the review's observation, also after consent) and
+  # the run preflight's Durable.CredentialWarnings, which slice-61's rule 5
+  # copies into the session record.
+  #
+  # Baseline on this tree (the gap a cold reader raised). T-96 has landed:
+  # ID-CREDRUN-11 and 12 are on this tree, @wip @slice-31, with their step
+  # definitions. credentialRunIDs (features/credential_run_definitions_test.go)
+  # holds 08, 09, 10, 11, 12 and 15. testCredentialRunRedInventory expects 11
+  # rows and 6 IDs in the egress shard. TestCredentialRunNativeStepsDefined
+  # expects 11 rows and 131 steps: 08 is 3x13, 09 2x9, 10 12, 15 10, 11 2x13
+  # and 12 2x13. The "7 rows and 4 IDs" and "79 steps" figures in slice-65's
+  # step handoff above are history. The test commit appends "@ID-CREDRUN-19" to
+  # credentialRunIDs, which keeps it sorted. It changes the inventory to 14
+  # rows and 7 IDs, with the message "fourteen credential run rows and seven
+  # IDs". It changes the step check to 14 rows and 158 steps, because 19 has 3
+  # rows of 9 steps. ID-CREDAPPROVAL-40 and 41 are not in that inventory.
+  # credentials-approval.feature has no per-file step-count check.
+  #
+  # Step handoff. Every step of ID-CREDAPPROVAL-40 and 41 exists except one new
+  # Then, "the fixture made claude-a group-readable while image inspection was
+  # paused". credentialApprovalInvoke's barrier branch
+  # (credential_approval_native_helpers_test.go) records that the chmod to 0640
+  # succeeded after w.doctor.engine.reached closed. The Then requires that
+  # record and an lstat of claude-a showing a regular file of mode 0640. 41's
+  # edits are credentialApprovalEdit's existing cases. ID-CREDRUN-19 reuses the
+  # Givens of 08, credentialRunReady, credentialRunFirstHash (it compares with
+  # p.originalSource, the value before the change), credentialRunHardening and
+  # credentialRunExit. It adds one When and two Thens:
+  #  - The When, on projects[0], does this: p.runDoctor() (JSON doctor only, as
+  #    in 15); then f.arm with a new credentialRunFaults option that holds the
+  #    first GET /images/{name}/json the recorder receives after arming. It
+  #    holds the request before forwarding and logs that it was held. Then
+  #    p.start(1) with the probe plan of 08's offline row. On the hold, the
+  #    fixture applies the change and records the result, then releases the
+  #    request. Then f.awaitAndObserve(p, r) and f.finish(p, r, &0), as 08 does
+  #    when the "first" line arrives. The changes:
+  #     "made the source group-readable": one chmod of the source to 0640.
+  #     "given the source a second hard link beside it": one link(2) of the
+  #       source to "<source>.second" in the same private 0700 directory.
+  #     "replaced the source with a different valid private file": a fresh
+  #       synthetic value (like 09's reservation, never the original), written
+  #       mode 0600 to a staging file in that directory, then one rename(2)
+  #       over the source path.
+  #    None of these touches the checkout, so the checkout observer stays
+  #    quiet. If the hold is not reached within the run's startup scope, or the
+  #    change fails, the When returns that error at its own step (T-93). If run
+  #    exits before a "first" line, the When completes with r.first empty and
+  #    the hash Then fails, which is the red.
+  #  - "the recorder held run's first image inspection until the fixture's
+  #    change "<change>" was complete": the fault log shows the hold with the
+  #    change recorded as complete before the request was forwarded.
+  #  - "the source path shows exactly the fixture's change "<change>" and the
+  #    checkout approval and unrelated resources are unchanged": the checkout
+  #    tree, engine resources and approvals as credentialRunUnchanged checks
+  #    them, and the sibling unchanged. For the source, the first row needs the
+  #    original bytes, inode and one link at mode 0600 to 0640. The second needs
+  #    the original bytes, inode and mode with two links, the second being
+  #    "<source>.second". The third needs a different inode, one link and mode
+  #    0600, holding exactly the fresh value.
+  # All three rows are @engine: CI red dispatch and landing only, never the
+  # loop's host. ID-CREDAPPROVAL-40 and 41 are local non-engine rows; run them
+  # with @wip removed only in a throwaway local edit (UID-65534 note above).
+  #
+  # The feat commit makes these supersessions. The scenario-moves gate lets
+  # only feat and fix change a live scenario. Each retired ID stays unused.
+  #  - ID-CREDAPPROVAL-13: delete whole. Replaced by 40. Every step it uses
+  #    is used by another scenario too, so no step registration goes.
+  #  - ID-CREDAPPROVAL-11: drop the rows "remove claude-a", "make claude-a
+  #    group-readable" and "replace claude-a with a symlink", replaced by 41.
+  #    Retitle it "Consent cannot follow changed grants". The three grant rows
+  #    stay and still refuse with approve.changed (R2).
+  #  - ID-CREDAPPROVAL-27: drop its four "after engine inspection" rows and its
+  #    two "after terminal consent" rows. Those checkpoints were the second
+  #    and third source observations, which no longer exist. A real
+  #    substitution there is still caught by Checkout.Unchanged() and by the
+  #    candidate comparison (R1, R2). The six "before engine inspection" and
+  #    credentials-only rows stay. Remove the step code that only the dropped
+  #    checkpoints use.
+  #  - credentials-approval.feature header. Line 32's "Revalidate metadata
+  #    nonetheless." becomes "Metadata is still observed once per command."
+  #    In the readiness paragraph, "Observe before engine access, revalidate
+  #    after engine inspection and repeat inspection after terminal consent,
+  #    including the unchanged-approval path." becomes "Observe once per
+  #    command, before engine access; approve's re-inspection after terminal
+  #    consent re-reads settings but not sources (slice-83)." "A change
+  #    observed after the review" becomes "A settings change observed after
+  #    the review". "At every source observation" becomes "At the source
+  #    observation". "Check before engine access, after engine inspection and
+  #    after consent, also for remembered grants." becomes "Check at that one
+  #    observation, also for remembered grants." In slice-61's rule 3, the
+  #    sentences from "The shared inspector (readiness domain Inspect)
+  #    observes sources twice" to "credentials-only reports its only one."
+  #    become "Each command observes sources once, before Engine.Open
+  #    (slice-83), and reports that observation's warnings; approve's
+  #    after-consent result keeps the review's." In rule 5, "the source
+  #    observation made after engine inspection (rule 3)" becomes "the one
+  #    source observation (rule 3)".
+  #  - Unit and contract tests. Readiness domain tests that expect a second
+  #    observation after engine inspection; approval domain tests of Approve's
+  #    fresh source observation; session disk tests of Revalidate's
+  #    held-versus-new comparison and of copy's node and after-read
+  #    comparisons; and the session porttest credential contract
+  #    (CredentialSourceFixture) change to the rules above. The within-
+  #    observation cases of the readiness porttest contract stay (R4).
+  #  - Docs. Replace the text that describes the repeated observation or the
+  #    staging comparison: docs/CONFIG.md (the paragraph from "Ordinary doctor
+  #    and approve now consume this same observer", and "metadata is still
+  #    revalidated"); docs/CLI.md ("They reuse the metadata observer before
+  #    engine inspection, after inspection and after terminal consent");
+  #    docs/security.md ("Metadata is checked before and after engine
+  #    inspection and after consent"); and arc42 ("Revalidation after engine
+  #    inspection and consent detects a newly shared inode" and "Ordinary
+  #    doctor/approve repeat the observation before engine access, after
+  #    inspection and after consent"). A new decision record (the next free
+  #    number) amends decision 0029's paragraph on the three observations and
+  #    names the arc42 sections it changes (STANDING.md:133). STANDING.md is
+  #    not edited.
+  # Test with go test ./internal/engine/readiness/... ./internal/engine/
+  # approval/... ./internal/engine/session/... ./cmd/itos-container/... and
+  # go test ./features -run '^TestFeatures$' -scenarios='^@ID-CREDAPPROVAL-4[01]$'
+  # with @wip removed locally. The implementer may commit freely in its own
+  # workspace. The host makes the landing commits.
 
   # Rule 2. Both written requests put github-token at index 0 (the fixture
   # writes it first), so both rows name /credentials/0/kind. Run's preflight path
@@ -673,6 +877,34 @@ Feature: Deliver the approved Claude token to one owned run
       | rotation                            |
       | rewriting the private file in place |
       | replacing it with a valid new inode |
+
+  # Slice-83, rule R3. The change lands after run's one observation and before
+  # staging, while the recorder holds run's first image inspection. The worker
+  # still receives the bytes of the inode that observation opened, which are
+  # the original bytes in every row. Like ID-CREDRUN-09, a replacement reaches
+  # only a later run. Fails today at "the worker reports the exact source hash
+  # including final newlines from the fixed Claude path as the non-root host
+  # UID". In the first two rows the second readiness observation, made after
+  # engine inspection, refuses with credential.permissions or credential.links,
+  # exit 1, and no worker exists. In the third row, staging walks the path
+  # again and the worker reports the replacement's hash.
+  @wip @slice-83 @ID-CREDRUN-19 @engine @linux
+  Scenario Outline: Run stages the source its one observation opened, whatever changes before staging
+    Given a CI Claude checkout with a private synthetic source and matching "offline" approval
+    And the cooperative credential probe and every marker detector have independent positive controls
+    When the product inspects with JSON doctor then runs the credential probe with workload exit 0 while the recorder holds run's first image inspection until the fixture has "<change>"
+    Then the native fixture verification passed and JSON doctor reported every readiness check and the Claude source ready
+    And the recorder held run's first image inspection until the fixture's change "<change>" was complete
+    And the worker reports the exact source hash including final newlines from the fixed Claude path as the non-root host UID
+    And native inspection and worker probes show one read-only mode-0400 regular Claude file and all existing hardening
+    And run returns the observed workload exit 0 after confirmed removal of the worker staging and all other owned resources
+    And the source path shows exactly the fixture's change "<change>" and the checkout approval and unrelated resources are unchanged
+
+    Examples:
+      | change                                                 |
+      | made the source group-readable                          |
+      | given the source a second hard link beside it           |
+      | replaced the source with a different valid private file |
 
   @slice-65 @ID-CREDRUN-10 @engine @linux
   Scenario: One project's grant cannot supply another worker or a later no-grant run
