@@ -10259,3 +10259,18 @@
     recovery and HTTP 409 cleanup failures) and is where to compare. First sighting: record further
     runs that fail this row here before deciding whether to change the fixture, the rendezvous or
     the product.
+- id: T-109
+  type: ci
+  title: A real-harness end-to-end CI job runs headless Claude Code through itos-container on push to main, nightly and on dispatch
+  why: >
+    The fast tiers prove Claude delivery against a fake endpoint, so nothing in CI shows a real
+    Claude Code run through the product working end to end. The owner asked on 2026-12-02 for a
+    job on a GitHub-hosted Ubuntu runner with real Docker that installs the controller as the docs
+    say, builds a Claude Code image referenced by digest, writes the CLAUDE_CODE_OAUTH_TOKEN Actions
+    secret to a 0600 file the policy names, approves at a terminal and runs the documented
+    claude -p 'Reply with the single word OK.' against api.anthropic.com, asserting exit 0 and OK.
+    It runs on push to main, nightly and on workflow_dispatch, never on pull_request, and is
+    skipped with a message rather than failed when the secret is unset. The owner decided the same
+    day that a platform-standard secret adds no guard and needs no threat model, because GitHub
+    withholds secrets from forks; the job adds no guard of its own. The existing fake-endpoint tiers
+    stay as they are.
