@@ -326,3 +326,32 @@ func TestImageLookupByIDFollowsOnlyANotFoundReference(t *testing.T) {
 		})
 	}
 }
+
+func TestInspectedImageNamesOnlyAPlainImageInspection(t *testing.T) {
+	cases := []struct {
+		name   string
+		method string
+		target string
+		image  string
+		ok     bool
+	}{
+		{"inspection", http.MethodGet, "/v1.45/images/sha256:abc/json", "sha256:abc", true},
+		{"no images segment", http.MethodGet, "/v1.45/containers/abc/json", "", false},
+		{"no json suffix", http.MethodGet, "/v1.45/images/abc", "", false},
+		{"empty name", http.MethodGet, "/v1.45/images//json", "", false},
+		{"query string", http.MethodGet, "/v1.45/images/abc/json?x=1", "", false},
+		{"other method", http.MethodPost, "/v1.45/images/abc/json", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			request, err := http.NewRequest(tc.method, "http://engine"+tc.target, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			image, ok := inspectedImage(request)
+			if ok != tc.ok || (ok && image != tc.image) {
+				t.Fatalf("inspectedImage = %q, %v; want %q, %v", image, ok, tc.image, tc.ok)
+			}
+		})
+	}
+}
