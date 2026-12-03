@@ -1421,7 +1421,7 @@ Feature: Strict offline sandbox policy
   # its first Then, because run refuses at preflight. All are local: no @engine row, since the
   # proxy itself does not change.
 
-  @wip @slice-73 @ID-POLICY-79
+  @slice-73 @ID-POLICY-79
   Scenario Outline: each preset stands for its pinned host names and runs nothing
     Given the policy file contains:
       """
@@ -1448,7 +1448,7 @@ Feature: Strict offline sandbox policy
 
   # registry.npmjs.org is written before npm, which also stands for it, so the two merge into one
   # line and neither is a duplicate. The respelled name joins the sorted list as slice-25 shows it.
-  @wip @slice-73 @ID-POLICY-80
+  @slice-73 @ID-POLICY-80
   Scenario: plain inspection lists a preset's names merged with written names
     Given the policy file contains:
       """
@@ -1479,7 +1479,7 @@ Feature: Strict offline sandbox policy
 
   # Every row means the go preset's two names. The version 3 row holds that presets are accepted
   # wherever the list is.
-  @wip @slice-73 @ID-POLICY-81
+  @slice-73 @ID-POLICY-81
   Scenario Outline: a preset beside its own names or in another spelling is one effective list
     Given the policy file contains:
       """
@@ -1505,7 +1505,7 @@ Feature: Strict offline sandbox policy
   # The first entry is a real preset, so only the second may be refused: a build that matched
   # presets after case folding or mapping, or by prefix, accepts the second and reports nothing.
   # The defect column only explains each row.
-  @wip @slice-73 @ID-POLICY-82
+  @slice-73 @ID-POLICY-82
   Scenario Outline: only an exact preset name is a preset
     Given the policy file contains:
       """
@@ -1534,7 +1534,7 @@ Feature: Strict offline sandbox policy
 
   # Only the later entry is refused. The last row repeats a written name with a preset that stands
   # for it in between: the written repeat is still refused, and the preset is not.
-  @wip @slice-73 @ID-POLICY-83
+  @slice-73 @ID-POLICY-83
   Scenario Outline: a repeated preset is refused at its later entry
     Given the policy file contains:
       """
@@ -1554,7 +1554,7 @@ Feature: Strict offline sandbox policy
       | npm, pypi, npm                        | /network/allow/2 |
       | proxy.golang.org, go, proxy.golang.org | /network/allow/2 |
 
-  @wip @slice-73 @ID-POLICY-84
+  @slice-73 @ID-POLICY-84
   Scenario: a refused host name's fix names the presets
     Given the policy file contains:
       """
@@ -1573,7 +1573,7 @@ Feature: Strict offline sandbox policy
   # The person consents to names, so the review lists the expanded ones, never the word github.
   # The listing step compares every network.allow line with the oracle's effective names, in
   # order, so a missing, extra or preset-named line fails.
-  @wip @slice-73 @ID-POLICY-85 @local-engine-fixture
+  @slice-73 @ID-POLICY-85 @local-engine-fixture
   Scenario: the approve review shows the host names a preset stands for
     Given an approval checkout and isolated host state
     And the checkout requests the allowlist entries "github api.example.com" whose effective names are "api.example.com api.github.com codeload.github.com github.com objects.githubusercontent.com raw.githubusercontent.com release-assets.githubusercontent.com"
@@ -1586,7 +1586,7 @@ Feature: Strict offline sandbox policy
 
   # An approval of the hand-written names covers the preset that stands for them, so swapping
   # one for the other asks for nothing.
-  @wip @slice-73 @ID-POLICY-86 @local-engine-fixture
+  @slice-73 @ID-POLICY-86 @local-engine-fixture
   Scenario Outline: a preset and its own names keep one approval
     Given an approval checkout and isolated host state
     And the checkout requests the allowlist "proxy.golang.org sum.golang.org"
@@ -1600,7 +1600,7 @@ Feature: Strict offline sandbox policy
       | replace the names with the go preset    |
       | write the go preset beside its own names |
 
-  @wip @slice-73 @ID-POLICY-87 @local-engine-fixture
+  @slice-73 @ID-POLICY-87 @local-engine-fixture
   Scenario: adding a preset needs a new approval that shows its names
     Given an approval checkout and isolated host state
     And the checkout requests the allowlist "api.example.com"
@@ -1612,7 +1612,7 @@ Feature: Strict offline sandbox policy
 
   # Run gives the proxy the frozen expanded list. The approval was recorded for the hand-written
   # names, so a run that let the preset reach the proxy, or asked again, fails.
-  @wip @slice-73 @ID-POLICY-88 @local-engine-fixture @linux
+  @slice-73 @ID-POLICY-88 @local-engine-fixture @linux
   Scenario: a run with a preset uses the approved names without new consent
     Given an approval checkout and isolated host state
     And an egress-capable local Engine API fixture

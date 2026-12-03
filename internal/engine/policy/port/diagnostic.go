@@ -73,7 +73,7 @@ func Diagnostic(issue Issue) Problem {
 	case Path:
 		p.Rule, p.Message, p.Fix = "path", "Manifest path is invalid", "use a relative slash-separated path without empty or dot components, drives, backslashes or controls"
 	case HostName:
-		p.Rule, p.Message, p.Fix = "host_name", "Host name is not a full DNS name", "use a full DNS host name such as api.example.com, without a wildcard, address, port, URL or space"
+		p.Rule, p.Message, p.Fix = "host_name", "Host name is not a full DNS name", "use a full DNS host name such as api.example.com, or one of the presets anthropic, github, go, npm, openai or pypi, without a wildcard, address, port, URL or space"
 	case HostDuplicate:
 		p.Rule, p.Message, p.Fix = "host_duplicate", "Host name repeats an earlier entry", "list each host name once"
 	case AllowEmpty:
