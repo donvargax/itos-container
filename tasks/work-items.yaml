@@ -3491,3 +3491,17 @@ items:
       host-effect key from being reported as plain ignored. Compose keys keep refusing. See
       docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/manifest.feature, docs/CONFIG.md, docs/charter.md]
+  - id: slice-92
+    title: devcontainer.json may name its image by tag, and the approve review shows the tag and the image ID it resolves to
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02, Dev Container step zero, a show-in-review
+      row: manifest.image refuses anything but name@sha256 (ID-MANIFEST-09 and -10;
+      internal/engine/manifest/domain/manifest.go:34-36, :46-50). Accept a tag; the review shows the
+      tag and the image ID it has now, and the approval pins that ID, so a later change of the ID
+      needs a new approval. See docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [features/manifest.feature, docs/charter.md]
