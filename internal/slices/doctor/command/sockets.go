@@ -78,7 +78,7 @@ func detectable(result port.Result) bool {
 	}
 	for _, issue := range result.Issues {
 		switch issue.Kind {
-		case port.ImageMissing, port.ImageInspect, port.ImageDigest, port.ImagePlatform, port.ImageUser, port.EgressImage, port.EgressImageMissing:
+		case port.ImageMissing, port.ImageInspect, port.ImagePlatform, port.ImageUser, port.EgressImage, port.EgressImageMissing:
 		default:
 			return false
 		}

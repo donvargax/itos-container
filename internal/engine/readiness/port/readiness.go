@@ -33,7 +33,6 @@ const (
 	EngineChanged
 	ImageMissing
 	ImageInspect
-	ImageDigest
 	ImagePlatform
 	ImageUser
 	// EgressExecutable refuses the controller's own program as the proxy's:
