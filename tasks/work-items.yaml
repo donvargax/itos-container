@@ -3148,3 +3148,18 @@ items:
       with a real setup-token from the CLAUDE_CODE_OAUTH_TOKEN Actions secret against
       api.anthropic.com and asserts exit 0 and OK; it never runs on pull_request and is skipped, not
       failed, when the secret is unset.
+  - id: bug-18
+    title: Feature tests write a coordination catalog into the real account's fixed state anchor instead of their own
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: bug
+    why: >
+      Local feature runs set XDG_STATE_HOME to a temporary tree, but the approval control's fixed
+      anchor is the account home's .local/state/itos-container, which XDG_STATE_HOME cannot move.
+      Runs on a developer machine therefore enrolled their temporary state trees in the real
+      account's catalog, and a run from a different mount view recorded ancestors that no longer
+      match the host. The next real doctor or approve on that account then fails with
+      approval.state.path until the person renames the tree by hand. Tests must use an account home
+      of their own so they never touch the real one.
