@@ -10320,3 +10320,15 @@
     and egress restricted to approved Anthropic hosts. The charter gains the two calls under
     "Settled by the person", and STANDING.md gains a line for each and updates the lines they
     change. Docs only.
+- id: T-114
+  type: ci
+  title: The real-harness e2e job pins its locally built Claude Code image by image ID, without a throwaway registry
+  why: >
+    The e2e job started a throwaway local registry and pushed its freshly built Claude Code
+    image there only so that the image would carry a registry digest in RepoDigests, which
+    doctor required. Slice-75 dropped that requirement under the owner's 2026-12-02 refusal
+    review: a locally built image is pinned by writing its image ID after its name in
+    devcontainer.json, and doctor finds it by that ID when the reference itself is not found.
+    The job now builds the image, reads its image ID from docker image inspect and writes
+    claude-e2e@<image ID>, so the registry, its push and pull and its removal step go. The
+    dispatched run also gives native-engine evidence for slice-75's image-ID lookup.

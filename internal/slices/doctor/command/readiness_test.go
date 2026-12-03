@@ -16,12 +16,17 @@ import (
 )
 
 func TestOrdinaryDoctorUsesReadinessAndPreservesDiagnostics(t *testing.T) {
+	for kind := port.Failure(0); kind < 64; kind++ {
+		if readinessDiagnostic(port.Issue{Kind: kind, Subject: "requested"}).Rule == "doctor.image.digest" {
+			t.Fatalf("failure %d still reports the retired RepoDigests refusal", kind)
+		}
+	}
 	for _, withJSON := range []bool{false, true} {
 		var stdout, stderr bytes.Buffer
 		r := &porttest.Readiness{Result: port.Result{
 			Policy:   &policy.Result{Issues: []policy.Issue{{Kind: policy.Unreadable}}},
 			Manifest: &manifest.Result{Path: "worker.json", Issues: []manifest.Issue{{Kind: manifest.Missing}}},
-			Issues:   []port.Issue{{Kind: port.ImageDigest, Subject: "requested"}, {Kind: port.EngineTimeout, Subject: "DOCKER_HOST"}},
+			Issues:   []port.Issue{{Kind: port.ImagePlatform, Subject: "requested"}, {Kind: port.EngineTimeout, Subject: "DOCKER_HOST"}},
 		}}
 		c := CLI{Readiness: r, JSON: withJSON}
 		if code := c.Run(&cli.UI{Stdout: &stdout, Stderr: &stderr}); code != 75 || r.Reads != 1 {
@@ -166,5 +171,37 @@ func TestPlainReadinessRetainsRequestedCredentialsOnFailure(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), `credential.missing "itos-container.yaml/credentials/0/source": Credential source is absent;`) {
 		t.Fatalf("missing source lost its diagnostic: %s", stderr.String())
+	}
+}
+
+func TestReadinessReportsIgnoredDockerVariablesWithoutChangingTheOutcome(t *testing.T) {
+	const notice = "itos-container: notice: Docker contexts are not read; ignored DOCKER_CONTEXT, DOCKER_API_VERSION; the engine is selected by DOCKER_HOST alone\n"
+	for _, withJSON := range []bool{false, true} {
+		var stdout, stderr bytes.Buffer
+		result := port.Result{Ready: true, IgnoredSettings: []string{"DOCKER_CONTEXT", "DOCKER_API_VERSION"}}
+		if code := presentReadiness(&cli.UI{Stdout: &stdout, Stderr: &stderr}, result, withJSON, nil); code != 0 {
+			t.Fatal(code, stderr.String())
+		}
+		if !strings.Contains(stderr.String(), notice) || strings.Count(stderr.String(), "notice:") != 1 {
+			t.Fatalf("stderr = %q", stderr.String())
+		}
+		if withJSON {
+			var body struct {
+				OK       bool
+				Ignored  []string `json:"ignored_engine_settings"`
+				Problems []any
+			}
+			if err := json.Unmarshal(stdout.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if !body.OK || len(body.Problems) != 0 || !reflect.DeepEqual(body.Ignored, result.IgnoredSettings) {
+				t.Fatalf("body = %#v", body)
+			}
+		}
+	}
+	var stdout, stderr bytes.Buffer
+	presentReadiness(&cli.UI{Stdout: &stdout, Stderr: &stderr}, port.Result{Ready: true}, true, nil)
+	if strings.Contains(stdout.String(), "ignored_engine_settings") || strings.Contains(stderr.String(), "notice:") {
+		t.Fatalf("nothing set but reported: %q %q", stdout.String(), stderr.String())
 	}
 }

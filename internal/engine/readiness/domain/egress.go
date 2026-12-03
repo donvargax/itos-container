@@ -1,27 +1,16 @@
 package domain
 
 import (
-	"strconv"
-	"strings"
-
 	manifest "github.com/donvargax/itos-container/internal/engine/manifest/port"
 	"github.com/donvargax/itos-container/internal/engine/readiness/port"
 )
 
-// The version is a prerequisite, never a substitute for post-create verification.
+// The negotiated API is a prerequisite, never a substitute for post-create
+// verification. The release string takes suffixes and may be absent, so it is
+// not read.
 func egressVersion(v port.Version) bool {
-	parts := strings.Split(v.Release, ".")
-	if len(parts) != 3 {
-		return false
-	}
-	for _, part := range parts {
-		if !decimal(part) {
-			return false
-		}
-	}
-	major, err := strconv.ParseUint(parts[0], 10, 32)
 	api, ok := apiNumber(v.Negotiated)
-	return err == nil && major >= 28 && ok && api >= 48
+	return ok && api >= 48
 }
 
 func (i Inspector) inspectProxy(r *port.Result, session port.Session) {
@@ -32,7 +21,7 @@ func (i Inspector) inspectProxy(r *port.Result, session port.Session) {
 		} else {
 			failure = port.EgressImage
 		}
-	} else if !image.ConfigPresent || !validImageID(image.ID) || image.Volumes || len(i.imageIssues(image, manifest.Settings{Image: i.ProxyImage})) != 0 {
+	} else if !image.ConfigPresent || !validImageID(image.ID) || image.Volumes || !i.attests(image, i.ProxyImage) || len(i.imageIssues(image, manifest.Settings{Image: i.ProxyImage})) != 0 {
 		failure = port.EgressImage
 	}
 	if failure != port.None {
