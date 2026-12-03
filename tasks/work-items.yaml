@@ -12,7 +12,6 @@ queue:
   - slice-66
   - slice-40
   - slice-36
-  - slice-68
   - slice-28
 items:
   - id: T-1
@@ -3035,16 +3034,9 @@ items:
     title: Credential inspection no longer refuses a source that aliases the checkout; protected-state alias refusals stay
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      The person, 2026-12-01, approving the queue audit: drop slice-29's checkout-alias refusals and
-      their scenario rows (around credentials-policy.feature:845-848 and 893-897). By the approved
-      T-105 threat model they stop no attack: the workload already has the checkout read-write. The
-      refusals for a source that aliases protected control state, or crosses a mount into it, trace
-      to T-105 and stay unchanged. Scenarios first: a source aliasing a checkout descendant is
-      accepted, and the protected-state rows still refuse.
     refs: [features/credentials-policy.feature]
   - id: slice-69
     title: Run and doctor accept a linked worktree by also mounting its common git directory
