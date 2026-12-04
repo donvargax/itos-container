@@ -3218,6 +3218,13 @@ items:
       allowlist. It replaces the slice-65 threat model's egress line for those runs. See
       docs/charter.md "Open network for the existing providers, 2026-12-02".
     refs: [docs/charter.md, features/egress.feature]
+    deferred: >
+      TestHiddenProxyRefusesOpenWithAnyName must bound its run() call (context or deadline) and fail
+      with an assertion if the refusal doesn't come, so a stub that drops the refusal fails red in
+      seconds. Without the bound, the red run reaches the real proxy serve loop and hangs until the
+      run is stopped, five times so far. Decision 0044 is taken by slice-80 (arm64): the
+      open-network decision needs the next free number. Resume once this note can reach the
+      implementer of the retake.
   - id: slice-73
     title: "An allowlist can name ecosystem presets: anthropic, openai, go, npm, pypi and github"
     phase: 1
