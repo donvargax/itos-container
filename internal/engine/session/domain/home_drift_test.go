@@ -126,3 +126,22 @@ func TestHomeDriftAtFinalCheckIsNotRepaired(t *testing.T) {
 		t.Fatalf("final check repaired or started: %+v, %d copies", result, x.copies())
 	}
 }
+
+// Verification never creates a home scope: a scope that is gone is refused
+// and stays gone, for the check before start and the final check alike.
+func TestHomeVerificationDoesNotCreateMissingScope(t *testing.T) {
+	for _, initialize := range []bool{true, false} {
+		x := domainHomeFixture()
+		g := x.seed()
+		entry := x.session(t, &g, "owned")
+		c, _ := x.engine.OpenRun(t.Context(), x.b)
+		defer c.Close()
+		delete(x.store.Scopes, x.store.Scope(x.b))
+		if got := x.h.verify(t.Context(), entry, c, initialize); got != port.HomeRefused {
+			t.Fatalf("verify with initialize %v got %q", initialize, got)
+		}
+		if len(x.store.Scopes) != 0 {
+			t.Fatal("verification created a scope", x.store.Scopes)
+		}
+	}
+}
