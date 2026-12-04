@@ -108,13 +108,15 @@ func TestHomeFreshRootChangedAfterInitializationRefuses(t *testing.T) {
 }
 
 // Only the first check repairs: a drift found by the final check just before
-// start is refused with no further copy.
+// start is refused with no further copy. The first check reads the root twice
+// when it repairs, so the drift is introduced on the third read, the final
+// check's own.
 func TestHomeDriftAtFinalCheckIsNotRepaired(t *testing.T) {
 	x, g := driftedHomeFixture(0777)
 	roots := 0
 	x.engine.HomeBefore = func(event string) {
 		if event == "root" {
-			if roots++; roots == 2 {
+			if roots++; roots == 3 {
 				r := x.engine.Roots[g.Name]
 				r.Mode = 0755
 				x.engine.Roots[g.Name] = r
@@ -124,6 +126,9 @@ func TestHomeDriftAtFinalCheckIsNotRepaired(t *testing.T) {
 	result := x.run(t)
 	if result.Outcome != port.HomeRefused || result.Started || x.copies() != 1 {
 		t.Fatalf("final check repaired or started: %+v, %d copies", result, x.copies())
+	}
+	if roots != 3 {
+		t.Fatalf("final check did not read the root once after the repair: %d reads", roots)
 	}
 }
 
