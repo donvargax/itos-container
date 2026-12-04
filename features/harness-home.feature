@@ -301,6 +301,9 @@ Feature: An approved persistent home for one checkout's harness
   # baseline failures below are source-based predictions, not executed red evidence.
 
   # Policy and approval. All rows fail first because home is currently unknown.
+  # Smoke: closed home policy validation and unchanged omitted-home defaults without state or engine
+  # access
+  @smoke
   @slice-34 @ID-HOME-01
   Scenario Outline: Policy accepts only the explicit volume home request
     Given a home policy fixture using version <version> and no credential grants
@@ -593,7 +596,7 @@ Feature: An approved persistent home for one checkout's harness
   # or resolver rewrite. Fake provider TLS uses in-memory ephemeral keys.
   # ID-HOME-31's startup-service name is refused by the proxy before any dial;
   # its independent control is a fixture alias, never a real host. This file
-  # is already in the offline shard and features/smoke.yaml; ID-HOME-31 needs the
+  # is already in the offline shard and the smoke set; ID-HOME-31 needs the
   # egress fixtures inside that shard, within its time limit. Non-engine red runs
   # are local; every @engine red and green run is CI-only, by dispatch.
   #

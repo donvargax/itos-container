@@ -247,6 +247,9 @@ Feature: An explicitly selected terminal for an owned foreground run
 
   # Invocation selection. Baseline rejects the new wrapper flag; the first
   # positive TTY assertion distinguishes that from the unchanged plain control.
+  # Smoke: explicit terminal selection, literal argv, raw output and restoration through the local
+  # engine recorder
+  @smoke
   @slice-37 @ID-RUNTTY-01 @linux @local-engine-fixture
   Scenario Outline: TTY selection is explicit even when streams are terminals
     Given a local terminal-run fixture with terminal stdin and terminal stdout
