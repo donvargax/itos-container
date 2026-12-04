@@ -3373,7 +3373,7 @@ items:
     title: Credential staging no longer requires /dev/shm to be a memory filesystem
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
