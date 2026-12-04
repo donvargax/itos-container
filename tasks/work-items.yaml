@@ -3343,7 +3343,7 @@ items:
     title: A retained harness home whose top directory mode drifted is set back, not refused
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
@@ -3373,7 +3373,7 @@ items:
     title: Credential staging no longer requires /dev/shm to be a memory filesystem
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
