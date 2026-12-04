@@ -3224,7 +3224,7 @@ items:
     title: "An allowlist can name ecosystem presets: anthropic, openai, go, npm, pypi and github"
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
