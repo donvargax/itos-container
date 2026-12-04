@@ -3579,7 +3579,7 @@ items:
     title: ID-HOME-31 fails with run.cleanup-temporary after OpenCode exits 0
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: bug
     why: >
@@ -3620,3 +3620,10 @@ items:
     depends_on: []
     kind: task
     refs: [.github/workflows/e2e-claude.yml, features/image-pin.feature]
+  - id: T-115
+    title: The smoke set is the scenarios tagged @smoke, read by itos 8.50.0, in place of features/smoke.yaml
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task

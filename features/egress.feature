@@ -418,6 +418,10 @@ Feature: Run through the approved egress proxy
   # A wrong-architecture executable cannot itself run the CLI. Reach the actual
   # observation adapter with ELF fixture bytes and the same readiness contract,
   # not a flag to make the product pretend its own executable has another shape.
+  # Smoke: the file's only live scenario until the allowlist run is built, and fast with no engine;
+  # the proxy executable rule and its ELF adapter admit the static control and refuse each unsafe
+  # delivery. Choose the run through the proxy in its place once that is live
+  @smoke
   @slice-27 @ID-EGRESS-07 @linux
   Scenario Outline: Proxy executable observations refuse unsafe delivery
     Given an egress executable contract with a static Linux amd64 control and defect "<defect>"

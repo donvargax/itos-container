@@ -200,6 +200,9 @@ Feature: Recover owned checkout mount anchors
   # All controller leases are absent: pending rows are stop candidates with the
   # exact retry, and the complete row is not a candidate and has retry null.
   # Today the first Then fails: no anchor observation exists in the public result.
+  # Smoke: fresh read-only status accounts independently for worker and anchor cleanup while
+  # preserving legacy sessions through both local backends
+  @smoke
   @slice-18 @ID-ANCHORS-01 @linux
   Scenario Outline: Status distinguishes retained anchors from completed cleanup
     Given an anchor recovery fixture with phase "<phase>" worker "<worker>" volume "<volume>" completion "<completion>" and observed exit "<exit>"

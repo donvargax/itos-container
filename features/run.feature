@@ -77,6 +77,9 @@ Feature: Run invocation refusals
   # refusal and fix directs removal of both --json and ITOS_JSON=1. Allow additive
   # fields per CLI.md, but no other stdout or second document. Wording is human
   # guidance, not byte-for-byte JSON serialization. Stderr stays separate.
+  # Smoke: run refuses wrapper and inherited JSON before any startup effects and keeps workload
+  # flags separate
+  @smoke
   @ID-RUN-03 @slice-7
   Scenario Outline: Run refuses wrapper and inherited JSON with redirected streams
     When itos-container runs with "<arguments>" and the environment "ITOS_JSON=<inherited>"

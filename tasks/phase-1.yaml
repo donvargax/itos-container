@@ -10332,3 +10332,14 @@
     The job now builds the image, reads its image ID from docker image inspect and writes
     claude-e2e@<image ID>, so the registry, its push and pull and its removal step go. The
     dispatched run also gives native-engine evidence for slice-75's image-ID lookup.
+- id: T-115
+  type: build
+  title: The smoke set is the scenarios tagged @smoke, read by itos 8.50.0, in place of features/smoke.yaml
+  why: >
+    itos 8.50.0 can select the smoke set by a tag (tests.<key>.smoke.tag), and itos-cc 0.54.0
+    reads it from @smoke tags rather than features/smoke.yaml. The project pins itos 8.50.0 and
+    sets tests.scenario.smoke to tag "@smoke" with every_file kept. Each scenario that
+    features/smoke.yaml named carries @smoke, with the list's reason as a comment above the tag,
+    and the list file goes. The rule is unchanged: every feature file with a live scenario has
+    at least one smoke scenario, now checked from the tags by itos tests smoke check and
+    itos-cc tests smoke check. features/README.md describes the tag in place of the file.
