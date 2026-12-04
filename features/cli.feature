@@ -6,6 +6,9 @@ Feature: The command line
   a stamp from the dev version of a build without one. A usage failure is exit 2 and
   names what was wrong in words a person reads, never kong's own such as "EOL".
 
+  # Smoke: --version, the one call every build answers, the binary built, stamped and run in one
+  # step
+  @smoke
   @ID-CLI-01 @count-cli
   Scenario: --version prints the version stamped at build
     When itos-container runs with "--version"

@@ -95,7 +95,7 @@ func TestHomeCancellationKeepsFullGraceAndRetainsState(t *testing.T) {
 }
 
 func TestHomeRunLifecycleAndFaults(t *testing.T) {
-	for _, fault := range []string{"fresh", "retained", "no service", "store unavailable", "store unsafe", "intent publication", "owned publication", "initialized publication", "create", "inspect", "initialize", "missing", "foreign", "mode", "claim", "pending", "deleted", "entropy"} {
+	for _, fault := range []string{"fresh", "retained", "no service", "store unavailable", "store unsafe", "intent publication", "owned publication", "initialized publication", "create", "inspect", "initialize", "missing", "foreign", "drift", "owner", "claim", "pending", "deleted", "entropy"} {
 		t.Run(fault, func(t *testing.T) {
 			x := domainHomeFixture()
 			want := port.HomeUnavailable
@@ -136,9 +136,14 @@ func TestHomeRunLifecycleAndFaults(t *testing.T) {
 					o := x.engine.Homes[g.Name]
 					o.Created = "replacement"
 					x.engine.Homes[g.Name] = o
-				case "mode":
+				case "drift":
 					r := x.engine.Roots[g.Name]
-					r.Mode = 0777
+					r.Mode = 0755
+					x.engine.Roots[g.Name] = r
+					want = ""
+				case "owner":
+					r := x.engine.Roots[g.Name]
+					r.GID = "42"
 					x.engine.Roots[g.Name] = r
 				case "claim":
 					s.Generations[0].Claims = []port.HomeClaim{{Session: strings.Repeat("b", 64)}}

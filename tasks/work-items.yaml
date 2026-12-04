@@ -7,14 +7,11 @@ queue:
   - slice-74
   - bug-20
   - bug-21
-  - slice-75
   - slice-76
   - slice-77
-  - slice-78
-  - slice-79
+  - slice-96
   - slice-80
   - slice-81
-  - slice-82
   - slice-83
   - slice-84
   - slice-85
@@ -2962,7 +2959,7 @@ items:
   - id: T-100
     title: Report changed-code mutation findings without failing the item
     phase: 1
-    owner: null
+    owner: donvargax
     status: todo
     depends_on: []
     kind: task
@@ -3019,8 +3016,8 @@ items:
   - id: T-105
     title: Real bind aliases of checkout and protected-state descendants, and file and directory mount crossings, through credential inspection in the namespace tier
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: [T-104]
     kind: task
   - id: T-106
@@ -3149,7 +3146,7 @@ items:
     title: Feature tests write a coordination catalog into the real account's fixed state anchor instead of their own
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: bug
     why: >
@@ -3164,7 +3161,7 @@ items:
     title: approval.state.path names the path that failed and how to repair it
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: bug
     why: >
@@ -3205,7 +3202,7 @@ items:
     title: network.mode open lets a harness run on Anthropic or OpenAI reach any host on port 443, private addresses included
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
@@ -3256,16 +3253,9 @@ items:
     title: Doctor no longer needs a registry digest in the image's RepoDigests; the approval's image ID stays the pin
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: drop doctor.image.digest (ID-DOCTOR-16,
-      internal/engine/readiness/domain/image.go:37-42). A locally built image has no RepoDigests, so
-      the smoke run and the CI e2e job start a throwaway registry only to satisfy it. The pin it was
-      meant to give already exists: approval binds the image ID and run creates the worker from that
-      ID and refuses another (internal/engine/session/docker/run.go:63-72). See docs/charter.md
-      "Refusal review, accepted 2026-12-02".
     refs: [features/doctor.feature, docs/charter.md]
   - id: slice-76
     title: A checkout past the hard-link scan's entry, depth or time cap gets a warning, not a refusal
@@ -3300,38 +3290,23 @@ items:
     title: Doctor accepts Docker release strings with suffixes and ignores Docker context variables, keeping the API check
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02. Drop doctor.egress-engine's release-string
-      test (ID-EGRESS-06, internal/engine/readiness/domain/egress.go:12-25): 28.3.3-ce fails it, and
-      the real check is the internal, gateway-less network after create. Keep the API 1.48 floor.
-      Drop doctor.engine.selection's environment part (ID-DOCTOR-10,
-      internal/engine/readiness/domain/inspect.go:102-104, :145-155): DOCKER_CONTEXT,
-      DOCKER_TLS_VERIFY, DOCKER_CERT_PATH and DOCKER_API_VERSION are the owner's environment; report
-      that contexts are not read and go on with DOCKER_HOST. See docs/charter.md "Refusal review,
-      accepted 2026-12-02".
     refs: [features/doctor.feature, features/egress.feature, docs/charter.md]
   - id: slice-79
     title: Doctor reports an unread Landlock level or an unknown runsc runtime as unknown instead of failing
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: drop doctor.sockets.kernel, .runtimes and
-      .runsc failures (ID-SOCKETS-06; internal/slices/doctor/command/sockets.go:25-35,
-      internal/engine/checkoutsockets/docker/runtimes.go:128-140). No run uses the answer, since
-      Landlock and gVisor are deferred, so doctor must not fail on a backend no run enforces. Report
-      unknown. See docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/sockets.feature, docs/charter.md]
   - id: slice-80
     title: Linux arm64 controllers, engines, images and approvals are no longer refused for their architecture
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
@@ -3347,7 +3322,7 @@ items:
     title: A symbolic link in the state path or the account home's path is resolved once instead of refused
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
@@ -3360,15 +3335,9 @@ items:
     title: A retained harness home whose top directory mode drifted is set back, not refused
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: drop run.home-refused for the home's mode
-      (ID-HOME-08, ID-HOME-18; internal/engine/session/docker/home.go:75-97). A workload that ran
-      chmod 755 ~ makes every later run refuse, and the only way out discards the home. The home is
-      the workload's own data: set the mode back to 0700, owned by the host user. Low urgency. See
-      docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/harness-home.feature, docs/charter.md]
   - id: slice-83
     title: Credential sources are read once per command, without repeat inode, mode, size or link compares
@@ -3596,7 +3565,7 @@ items:
     title: ID-HOME-31 fails with run.cleanup-temporary after OpenCode exits 0
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: bug
     why: >
@@ -3610,3 +3579,44 @@ items:
       intent-temporary area that slice-59 and slice-60 were parked for lacking. Each rerun costs a
       saturated runner. Find the cause and fix it without weakening the scenario.
     refs: [features/harness-home.feature]
+  - id: slice-96
+    title: Fresh status and stop resolve symbolic links in the effective root once, so a run started from a linked path is found and stopped from that path
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: [slice-77]
+    kind: slice
+    why: >
+      Slice-77 lets doctor, approve and run accept a checkout under a linked /home or ~/src by
+      resolving the effective root once (refusal review, accepted by the owner 2026-12-02). Recovery
+      still locates a session by the lexically cleaned path (decision 0012), so status or stop from
+      the linked path a run was started from computes a different index and does not find it. The
+      owner settled on 2026-12-03, in answer to a hold on slice-77, that fresh status and stop
+      resolve the root once the same way: only lstat and readlink on the path's components, never
+      opening or listing the checkout, and a component that cannot be resolved kept as written, so a
+      worker that hides its checkout still cannot block recovery. The slice adds a recovery scenario
+      in which status and stop from the linked path find and clean up the session, and a decision
+      record amending 0012 and its STANDING.md line. It removes a refusal and adds no guard.
+    refs: [features/recovery.feature, docs/decisions/0012-recovery-without-checkout-access.md, docs/decisions/STANDING.md]
+  - id: T-114
+    title: The real-harness e2e job pins its locally built Claude Code image by image ID, without a throwaway registry
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+    refs: [.github/workflows/e2e-claude.yml, features/image-pin.feature]
+  - id: T-115
+    title: The smoke set is the scenarios tagged @smoke, read by itos 8.50.0, in place of features/smoke.yaml
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+  - id: T-116
+    title: The project pins itos 8.50.2, which refuses a push with no matching upstream instead of pushing to the default branch
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task

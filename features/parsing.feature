@@ -212,6 +212,9 @@ Feature: Bounded policy parsing
   # the comment contains apparent YAML syntax; neither consumes nesting.
   # Existing sentinel/snapshot Givens leave helper executables, a manifest and
   # observations in the scratch checkout/isolated host state, never real tools.
+  # Smoke: doctor refuses unfinished excessive nesting without effects and still accepts literal
+  # YAML data
+  @smoke
   @slice-5 @ID-PARSING-04
   Scenario: early parsing refusal is read-only and leaves literal YAML data usable
     Given the policy file has 33 unclosed "sequences" flow collections in the "first document"

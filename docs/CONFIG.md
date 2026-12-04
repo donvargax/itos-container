@@ -324,10 +324,10 @@ changing a name does not. Stored records must satisfy their profile's exact shap
 Doctor reports the engine product without refusing its name, including an empty name
 from distro Moby. Native Linux Docker is the runtime evidence target, not a product-name
 requirement. Product is absent from approval settings and fingerprints; the identity,
-API, OS/architecture and egress release requirements stay in force.
+API and OS/architecture requirements stay in force.
 
 Run accepts valid version 2 policies, including offline requests. Allowlist readiness
-requires native Docker >=28.0 with negotiated API >=1.48, the installed regular static
+requires native Docker with negotiated API >=1.48 (the release string is not read), the installed regular static
 Linux amd64 controller outside the checkout, and this cached proxy image:
 
 `docker.io/library/busybox@sha256:5624bb6777cf469b1fb50ae3f981b15d2715ee2fffaf20b9998cfb7843726835`
@@ -391,7 +391,7 @@ or normalization. The dependencies' licenses are in THIRD_PARTY_NOTICES.md.
 
 | Field | Request and default |
 | --- | --- |
-| `image` | Required pinned string; no implicit image or approval comparison. |
+| `image` | Required pinned string; no implicit image or approval comparison. The digest may be a locally built image's ID (`worker@sha256:<image ID>`): doctor looks it up by that ID only when the engine does not know the reference, and its RepoDigests are never read. |
 | `name` | Nonempty display string without ASCII controls; omitted means null. |
 | `workspaceFolder` | `/workspace`, or an existing real checkout subdirectory below it; default `/workspace`. |
 | `containerEnv` | Literal string values under valid, nonreserved names; default `{}`. |
@@ -679,6 +679,10 @@ it never allocates storage. This request grants neither networking nor credentia
 and does not lift version-3 run restrictions. The worker receives `HOME=/home/itos`,
 `TMPDIR=/tmp` and fixed XDG config, data, state and cache paths beneath that home.
 Image defaults cannot redirect them. `/tmp` remains a separate executable tmpfs.
+
+A retained home whose top directory mode drifted, for example after the workload
+ran `chmod 755 ~`, is set back to `0700` before the worker starts. Only the mode
+bits are repaired; a wrong owner or group still refuses the run.
 
 The protected catalog is fixed at
 `<account home>/.local/state/itos-container/homes`, independent of `HOME` and
