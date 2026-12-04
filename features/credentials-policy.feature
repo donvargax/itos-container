@@ -409,7 +409,6 @@ Feature: Named credential requests and read-only source inspection
       | token              |
       | ./token            |
       | ../token           |
-      | '~/token'          |
       | '$HOME/token'      |
       | ' /vault/token'    |
       | /                  |
@@ -485,7 +484,7 @@ Feature: Named credential requests and read-only source inspection
   # JSON reports exactly these problems:"). Before the work 69 fails at its first
   # "it exits with code 0" (policy.credential_source, exit 2); 70 fails at its
   # positive control's "it exits with code 0" for the same reason.
-  @wip @slice-86 @ID-CREDENTIALS-69
+  @slice-86 @ID-CREDENTIALS-69
   Scenario Outline: policy-only inspection accepts a source under ~/ and shows it as written
     Given the policy file contains:
       """
@@ -507,7 +506,7 @@ Feature: Named credential requests and read-only source inspection
       | ~/.config/itos-container/claude |
       | ~/ñ sources/~/$HOME/token       |
 
-  @wip @slice-86 @ID-CREDENTIALS-70
+  @slice-86 @ID-CREDENTIALS-70
   Scenario Outline: the path after ~/ keeps the literal source rules
     Given the policy file contains:
       """
@@ -2050,7 +2049,7 @@ Feature: Named credential requests and read-only source inspection
   #   ```
   # The implementer may commit freely in its own workspace; the host makes the
   # landing commits and handles itos, submission, publication and review.
-  @wip @slice-86 @ID-CREDENTIALS-71 @linux
+  @slice-86 @ID-CREDENTIALS-71 @linux
   Scenario: credential inspection replaces ~/ with the account home, not HOME
     Given a private credential inspection fixture
     And credential source "token" is a private regular file at "sources/claude" under the credential fixture account home
@@ -2071,7 +2070,7 @@ Feature: Named credential requests and read-only source inspection
     And credential inspection has no side effects or helper execution
     And the engine recorder has no connections
 
-  @wip @slice-86 @ID-CREDENTIALS-72 @linux
+  @slice-86 @ID-CREDENTIALS-72 @linux
   Scenario: an account home that cannot be looked up is the shared boundary refusal, not a source problem
     Given a private credential inspection fixture
     And credential source "token" is a private regular file at "sources/claude" under the credential fixture account home
@@ -2086,7 +2085,7 @@ Feature: Named credential requests and read-only source inspection
     And credential inspection has no side effects or helper execution
     And the engine recorder has no connections
 
-  @wip @slice-86 @ID-CREDENTIALS-73 @linux
+  @slice-86 @ID-CREDENTIALS-73 @linux
   Scenario: the expanded source keeps the inclusive 4095-byte bound
     Given a private credential inspection fixture
     And the credential fixture account home lies at a real path of exactly 4000 bytes
@@ -2111,7 +2110,7 @@ Feature: Named credential requests and read-only source inspection
     And its standard output says "4095 UTF-8 bytes after ~/ is replaced by the account home"
     And the engine recorder has no connections
 
-  @wip @slice-86 @ID-CREDENTIALS-74 @local-engine-fixture @linux
+  @slice-86 @ID-CREDENTIALS-74 @local-engine-fixture @linux
   Scenario: ordinary doctor's credential candidate carries the expanded sources
     Given a credential approval checkout with private synthetic sources
     And the credential approval sources lie under the account home
@@ -2124,7 +2123,7 @@ Feature: Named credential requests and read-only source inspection
     And it exits with code 0
     And credential inspection is read-only with no publication or source data access
 
-  @wip @slice-86 @ID-CREDENTIALS-75 @local-engine-fixture @linux
+  @slice-86 @ID-CREDENTIALS-75 @local-engine-fixture @linux
   Scenario: the approve review shows and records the expanded source
     Given a credential approval checkout with private synthetic sources
     And the credential approval sources lie under the account home
@@ -2135,7 +2134,7 @@ Feature: Named credential requests and read-only source inspection
     And the sole active approval is the exact candidate at generation "1" in protected host state
     And credential consent writes only approval state and reads no source data
 
-  @wip @slice-86 @ID-CREDENTIALS-76 @local-engine-fixture @linux
+  @slice-86 @ID-CREDENTIALS-76 @local-engine-fixture @linux
   Scenario: rewriting approved absolute sources as ~/ to the same files keeps the approval
     Given a credential approval checkout with private synthetic sources
     And the credential approval sources lie under the account home
@@ -2150,7 +2149,7 @@ Feature: Named credential requests and read-only source inspection
 
   # The forced digest change makes run refuse after its read-only inspection, so
   # the refusal's pointer list shows whether the grant matched; nothing is created.
-  @wip @slice-86 @ID-CREDENTIALS-77 @local-engine-fixture @linux
+  @slice-86 @ID-CREDENTIALS-77 @local-engine-fixture @linux
   Scenario: run admits a ~/ source that expands to the approved path
     Given a credential approval checkout with private synthetic sources
     And the credential approval sources lie under the account home

@@ -44,7 +44,8 @@ func (CLI) Help() string {
 		"      1  unsupported or changed checkout, host, engine or image, or control state that is\n" +
 		"         unsafe, invalid or exposed to a worker checkout; unsafe credential source metadata or location\n" +
 		"      2  invalid policy or command line, or invalid selected manifest, or a state location that\n" +
-		"         is relative or not valid UTF-8 (approval.state.location)\n" +
+		"         is relative or not valid UTF-8 (approval.state.location), or a credential source\n" +
+		"         over 4095 UTF-8 bytes once ~/ is replaced by the account home (credential.path)\n" +
 		"      3  policy cannot be read, or another required local resource is unavailable,\n" +
 		"         including the account home or retained control state;\n" +
 		"         missing credential source or unavailable credential evidence\n" +
