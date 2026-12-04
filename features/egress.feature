@@ -315,17 +315,29 @@ Feature: Run through the approved egress proxy
   # for the existing providers, 2026-12-02"; docs/decisions/STANDING.md:12-17): harness
   # runs on the existing providers, which hold the owner's token, may reach any host on
   # port 443, private addresses and the owner's own network included. Free or untrusted
-  # providers keep the exact allowlist. The person approved this slice's threat model on
-  # 2026-12-04 with these corrections, which the rules below follow as settled:
+  # providers keep the exact allowlist. On 2026-12-04 the person approved this scope as
+  # the owner's recorded call, adding no guard, so no threat model is needed
+  # (STANDING.md:31-33). The person's corrections are settled, and the rules below
+  # follow them:
   #
   # 1. Policy. network.mode open is a version-3 mode and takes no allow key. Versions 1
   #    and 2 keep refusing it as policy.network_mode, as today (a retained version keeps
   #    its written meaning; ID-POLICY-21 and -75 stay). In version 3, open with allow
   #    present is policy.allow_offline at /network/allow, as beside offline, and version
   #    3's policy.network_mode fix becomes "use offline, allowlist or open mode".
+  #    Versions 1 and 2 keep "use offline mode" and "use offline or allowlist mode".
+  #    Held by TestOpenNetworkAtVersion3 (policy domain: open with the claude grant
+  #    passes; open with allow is allow_offline; versions 1 and 2 refuse open) and
+  #    TestOpenNetworkDiagnostics (policy port: each version's network_mode fix and the
+  #    network_open texts).
   # 2. Which runs may use open. A version-3 policy with mode open must hold a
   #    claude-token grant and no grant of any other kind (OpenAI's kind joins when Codex
-  #    delivery lands; any later kind is refused open until it is added here). A policy
+  #    delivery lands; any later kind is refused open until it is added here). The same
+  #    holds for a provider key delivered by any other route, whatever the policy's
+  #    shape: when slice-40 or a later item delivers an OpenCode Go key, through
+  #    home.harnesses or otherwise, a policy requesting that delivery is refused open
+  #    with this rule until this rule names it. Today home.harnesses [opencode] delivers
+  #    no key, so it does not change the decision. A policy
   #    with no credential grant does NOT get open: the owner, 2026-12-02, a run without a
   #    token means a free provider, which keeps the exact allowlist. A policy holding a
   #    github-token keeps the allowlist too (run already refuses github-token,
@@ -346,13 +358,38 @@ Feature: Run through the approved egress proxy
   #    {mode:"open"} with no allow member, and the same pinned proxy image as
   #    allowlist-v1. Switching between allowlist and open changes /policy/network/allow,
   #    /policy/network/mode and /profile, so run refuses run.approval-changed until fresh
-  #    terminal consent. Bare approve's review and plain doctor print this exact line in
-  #    place of the allowlist's "This profile grants network..." line and its name list:
-  #      This profile grants open network: the worker can reach any host on port 443, private addresses included, through an owned proxy by CONNECT.
-  #    Plain doctor prints "open-v1: CONNECT to any host on port 443 without TLS
-  #    interception; isolated internal network" and the proxy image line in place of the
-  #    allowlist-v1 line and its network.allow lines. The allowlist's other disclosure
-  #    lines are not printed for open.
+  #    terminal consent. Open mode needs the same readiness as allowlist: doctor inspects
+  #    the pinned proxy image and the installed static executable.
+  #    What the person reads for an open profile, exactly:
+  #    a. The restriction line (bare approve's review, approve's plain report) is the
+  #       allowlist's with one network text. Where the allowlist's says "internal
+  #       network with no route out", open's says "internal network; route out only
+  #       through an owned proxy to any host on port 443". So, with the claude grant:
+  #         open-credentials-v1: checkout-only host directory mount at /workspace plus read-only credential files under /run/itos-container/credentials; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; internal network; route out only through an owned proxy to any host on port 443; no ports or hooks; ephemeral tmpfs; pids limit 4096
+  #       It never says "network none".
+  #    b. The open disclosure takes the place of the allowlist's whole disclosure (its
+  #       "This profile grants network..." line, network.allow lines and four limit
+  #       lines), wherever that prints today: in bare approve's review and in approve's
+  #       plain report. It is the restriction line, then this line, then rule 7's
+  #       three limitation lines in order:
+  #         This profile grants open network: the worker can reach any host on port 443, private addresses included, through an owned proxy by CONNECT.
+  #    c. The credential lines print as for an allowlist profile, both network lines
+  #       included and unchanged: "The worker can send credential bytes to any allowed
+  #       host." (in open mode every host on 443 is allowed) and the refused-hostname log
+  #       line. Then the version-3 delivery line, as today.
+  #    d. With home.harnesses [opencode], the provider line reads "A provider is
+  #       reachable through the open network: any host on port 443." in place of "A
+  #       provider is reachable only through the approved allowlist.", in the review and
+  #       in plain doctor alike. The offline line is unchanged.
+  #    e. Plain doctor prints no restriction line, as today. In place of its allowlist
+  #       block ("allowlist-v1: CONNECT on port 443 ...", the network.allow lines and the
+  #       proxy image line, all after the approval's requested lines), it prints:
+  #         open-v1: CONNECT to any host on port 443 without TLS interception; isolated internal network
+  #         This profile grants open network: the worker can reach any host on port 443, private addresses included, through an owned proxy by CONNECT.
+  #         proxy image: <the pinned proxy reference>
+  #    Held by ID-EGRESS-23 and by TestOpenNetworkDisclosure (approval presentation:
+  #    a to d for the review and the plain report, with and without OpenCode, and no
+  #    "network none" or "approved allowlist" text).
   # 4. Port 443 only stays (the owner's call). Any other port is refused as port.
   # 5. The proxy in open mode. The worker, networks and proxy launch are the allowlist's
   #    (T-40, decision 0028) with one difference: the proxy's Cmd is exactly
@@ -361,14 +398,26 @@ Feature: Run through the approved egress proxy
   #    - a CONNECT to any name splitTarget reads as plain passes the head check; the
   #      proxy dials the name as given, and the first ClientHello's SNI must equal that
   #      name byte for byte, as today;
-  #    - a CONNECT to a dotted IPv4 address passes the head check and the proxy dials
-  #      that address; the first ClientHello passes with any SNI or none;
-  #    - a bracketed IPv6 literal stays refused as literal-ip, since the proxy dials
-  #      IPv4 only, and an AAAA-only name stays refused as address;
+  #    - a CONNECT to an IPv4 address in plain dotted-decimal form passes the head check
+  #      and the proxy dials that address; the first ClientHello passes with any SNI or
+  #      none. Plain means what Go's netip.ParseAddr accepts as IPv4: four decimal
+  #      octets of 0 to 255, with no leading zero;
+  #    - every other host the literal check reads as an address stays refused as
+  #      literal-ip: an octet over 255 (999.1.1.1), a leading zero (010.0.0.1), and a
+  #      bracketed IPv6 literal, since the proxy dials IPv4 only. An AAAA-only name
+  #      stays refused as address;
   #    - the special-purpose address table (internal/engine/egress/tcp/dial.go) is not
   #      applied: private, loopback, link-local and the host's own network are dialled;
   #    - non-TLS bytes, ECH (0xfe0d), malformed heads and non-CONNECT methods are refused
   #      exactly as today. Allowlist mode is unchanged in every respect.
+  #    Ports. egress port.Proxy keeps Serve(ctx, names) unchanged and gains
+  #    ServeOpen(ctx context.Context) error, with the same ready record, failures and
+  #    log. The egress domain gains an open judge beside Allowlist, whose zero value
+  #    refuses, with the head rule above and a hello rule taking the CONNECT host. The
+  #    porttest fake and the shared contract cover ServeOpen. The session engine passes
+  #    the frozen mode to the proxy launch. Held by TestOpenJudge (egress domain: every
+  #    head and hello case in this rule, 999.1.1.1 and 010.0.0.1 included) and by
+  #    ID-EGRESS-25.
   # 6. Destination log. In open mode only, each connection whose ClientHello passed
   #    writes one record to the same log stream as the refusals, before the first tunnel
   #    byte is spliced, so the session's egress-refusals.jsonl holds it beside them:
@@ -377,6 +426,9 @@ Feature: Run through the approved egress proxy
   #    in that field order, with no method, reason, SNI or payload. Passed records are
   #    not counted toward LogLimit (20,000 refused or upstream-failed records), which is
   #    unchanged here; slice-85 owns that limit. No new cap is added (caps are soft).
+  #    egress port gains Event "passed" and a Record field Address ("address", left out
+  #    when empty) after Reason; Log.Stamp keeps a passed record's target, port and
+  #    address only. Held by TestOpenJudge's log cases and by ID-EGRESS-25.
   # 7. Frozen session and status. The session record keeps the frozen mode with the
   #    proxy config ID, so recovery and status read open from the original snapshot;
   #    allowlist records keep their meaning. Status's sessions[].egress object for an
@@ -385,7 +437,9 @@ Feature: Run through the approved egress proxy
   #      Open network: the proxy passes CONNECT to any host name or IPv4 address on port 443, private addresses included.
   #      No TLS interception: a CONNECT to a name needs a first ClientHello whose SNI is that name; a CONNECT to an address needs only a ClientHello.
   #      The proxy logs each passed destination and each refusal, but a stored log is no proof that every record was kept: a log that ends early reads as a complete one.
-  #    Hold this with a session port or cmd test; no scenario here.
+  #    The frozen session port.EgressGrant gains the open mode, valid with no names, and
+  #    its Disclosure gives that object. Held by TestOpenEgressDisclosure (session port);
+  #    no scenario here.
   #
   # Out of scope: presets (slice-73), printing blocked hosts (slice-74), the log limit
   # (slice-85), Codex delivery (slice-66), and any guard or scenario beyond these rules.
@@ -400,40 +454,72 @@ Feature: Run through the approved egress proxy
   # empty", "run refuses approval "..." with exit ... and names "..."", "its error
   # output says "..."", "its standard output is empty", "it never prompts or records
   # approval", "credential inspection is read-only with no publication or source data
-  # access", "run preflight has changed no checkout or host state" and, for 25, "a CI
-  # Claude checkout with a private synthetic source and matching "..." approval".
-  # Extended: "the credential approval request is "..." on "..."" (and the CI Claude
-  # checkout Given) accept the network "open": the policy gets network {mode: open} and
-  # no allow, the egress fixture is set up as for allowlist, and the approval oracle
-  # yields rule 3's open profile; for requests rule 2 refuses it must not fail the step.
-  # New: every other step in 22 to 25. The ID-EGRESS-25 Given for private endpoints
-  # reuses ID-EGRESS-17's private-range alias fixture and its after-barrier proxy
-  # attachment; "<private-ipv4>" is that endpoint's address, and the alias name resolves
-  # only to it. Its log Then reads the session's protected egress-refusals.jsonl copy.
+  # access", "run preflight has changed no checkout or host state", "the review before
+  # its prompt says, in this order:", "the review before its prompt does not say
+  # "..."" and, for 25, "a CI Claude checkout with a private synthetic source and
+  # matching "..." approval", "the private endpoint's independent control succeeds
+  # before and after the worker attempt" and "the product confirms owned cleanup
+  # without changing the fixture endpoints".
+  # Extended: "the credential approval request is "..." on "..."" accepts the network
+  # "open": the policy gets network {mode: open} and no allow, the local egress fixture
+  # is set up as for allowlist, and the approval oracle yields rule 3's open profile;
+  # for requests rule 2 refuses it must not fail the step. "a CI Claude checkout with a
+  # private synthetic source and matching "open" approval" takes an open branch beside
+  # its allowlist one: it does not call setupEgress, builds no public endpoint and
+  # writes no default egress child plan (no "refused.example" request, which open
+  # mode would pass). It prepares an egressNative world with no names and empty
+  # endpoint and network maps, for the next Given to fill. ID-EGRESS-25's When writes
+  # the run's plan from its table and starts the run.
+  # New: every other step in 22 to 25. Two of them are "plain doctor says, in this
+  # order:" and "plain doctor does not say "..."", which read the plain doctor result's
+  # standard output like the review steps of the same shape. ID-EGRESS-25's endpoint
+  # Given reuses ID-EGRESS-17's private-range alias fixture, its after-barrier proxy
+  # attachment and its independent controls. Those controls connect from the harness
+  # straight to the endpoint, before the run and after it, never through the proxy, so
+  # they write no log record. "<private-ipv4>" is that endpoint's address, and the alias
+  # name resolves only to it. The log Thens read the session's protected
+  # egress-refusals.jsonl copy, in which the expected records are exactly the table's
+  # rows in order: a passed record for each passing row and a refused one for each
+  # refused row, besides the ready record.
   #
   # Red before the work: version 3 refuses mode open as policy.network_mode at
   # /network/mode (exit 2) in every command today. 22 fails at its first Then (the rule
   # is policy.network_mode, not policy.network_open); 23 at its first Then (doctor is
   # not ready and reports no candidate); 24 at "run refuses approval "changed"" (exit
   # 2 with policy.network_mode, or an unreadable open approval, instead of exit 1
-  # changed); 25 at its first Then (no worker starts). 22 to 24 are non-engine: run them
-  # locally with @wip lifted. 25 is @engine: its red and green come from CI.
+  # changed); 25 at "every passing row completes TLS ..." (run refuses the open policy
+  # with exit 2, so no worker starts; its Givens seed the approval through the oracle,
+  # and its When records the run without judging its exit, which the last Then judges;
+  # the independent-control Then before it passes on the base too). 22 to 24 are
+  # non-engine: run them locally with @wip lifted. 25 is @engine: its red and green
+  # come from CI.
   #
-  # Done when (each fails on the base, where the ID is unknown, and passes once the
-  # feat commit lifts @wip; 25's real verdict is the CI engine shard's):
-  #   go test ./features -count=1 -timeout=20m -scenarios='^@ID-EGRESS-22$'
-  #   go test ./features -count=1 -timeout=20m -scenarios='^@ID-EGRESS-23$'
-  #   go test ./features -count=1 -timeout=20m -scenarios='^@ID-EGRESS-24$'
-  #   go test ./features -count=1 -timeout=20m -scenarios='^@ID-EGRESS-25$'
+  # Done when. Each scenario line fails before the work and passes once the feat commit
+  # lifts @wip; 25's real verdict is the CI engine shard's. Each go test line names a
+  # test the implementer commits red first in the test commit; it fails until the feat
+  # commit.
+  #   ```
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-EGRESS-22)$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-EGRESS-23)$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-EGRESS-24)$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-EGRESS-25)$'
+  #   go test ./internal/engine/policy/domain -run '^TestOpenNetworkAtVersion3$'
+  #   go test ./internal/engine/policy/port -run '^TestOpenNetworkDiagnostics$'
+  #   go test ./internal/engine/approval/presentation -run '^TestOpenNetworkDisclosure$'
+  #   go test ./internal/engine/egress/domain -run '^TestOpenJudge$'
+  #   go test ./internal/engine/session/port -run '^TestOpenEgressDisclosure$'
+  #   ```
   #
   # Landing: the feat commit updates docs/CONFIG.md (network.mode row, the new rule),
-  # docs/CLI.md, docs/schemas/itos-container-v3.schema.json (mode enum adds open; allow
+  # docs/CLI.md, docs/security.md (the egress limits slice-27 put there, with open
+  # mode's), docs/schemas/itos-container-v3.schema.json (mode enum adds open; allow
   # forbidden with open), arc42's egress sections, and records a decision in
   # docs/decisions naming the arc42 sections and STANDING.md:144-150 (missing SNI and
   # listed names) as narrowed for open mode by the owner's 2026-12-02 call; changing a
-  # STANDING line is the person's. No new dependency. The implementer may commit freely
-  # in its workspace; the host makes the landing commits and handles itos, submission,
-  # publication and review.
+  # STANDING line is the person's. The credential help text (CredentialHelp) is
+  # unchanged. No new dependency. The implementer may commit freely in its workspace;
+  # the host makes the landing commits and handles itos, submission, publication and
+  # review.
   @wip @slice-72 @ID-EGRESS-22 @local-engine-fixture @linux
   Scenario Outline: Open network is refused unless the policy's only credential grant is a claude-token
     Given a credential approval checkout with private synthetic sources
@@ -461,10 +547,24 @@ Feature: Run through the approved egress proxy
     And the credential approval request is "claude" on "open"
     When ordinary doctor inspects the egress request in plain and JSON modes
     Then both doctor outputs report the same independently calculated "open-credentials-v1" candidate with approval missing
-    And plain doctor says "This profile grants open network: the worker can reach any host on port 443, private addresses included, through an owned proxy by CONNECT."
-    And plain doctor prints no network.allow line
+    And plain doctor says, in this order:
+      | text                                                                                                                                       |
+      | open-v1: CONNECT to any host on port 443 without TLS interception; isolated internal network                                               |
+      | This profile grants open network: the worker can reach any host on port 443, private addresses included, through an owned proxy by CONNECT. |
+      | proxy image:                                                                                                                               |
+    And plain doctor does not say "network.allow:"
     When bare approve runs at a terminal and receives "y" after the review
-    Then the review before its one y/N prompt says "This profile grants open network: the worker can reach any host on port 443, private addresses included, through an owned proxy by CONNECT."
+    Then the review before its prompt says, in this order:
+      | text                                                                                                                                                          |
+      | no-new-privileges; internal network; route out only through an owned proxy to any host on port 443; no ports or hooks;                                        |
+      | This profile grants open network: the worker can reach any host on port 443, private addresses included, through an owned proxy by CONNECT.                    |
+      | Open network: the proxy passes CONNECT to any host name or IPv4 address on port 443, private addresses included.                                              |
+      | No TLS interception: a CONNECT to a name needs a first ClientHello whose SNI is that name; a CONNECT to an address needs only a ClientHello.                   |
+      | The proxy logs each passed destination and each refusal, but a stored log is no proof that every record was kept: a log that ends early reads as a complete one. |
+      | credentials: claude-token source=                                                                                                                             |
+      | The worker can send credential bytes to any allowed host.                                                                                                     |
+    And the review before its prompt does not say "network none"
+    And the review before its prompt does not say "network.allow:"
     And the sole active approval is the exact candidate at generation "1" in protected host state
 
   # Rule 3: the existing binding, shown for the new mode in both directions.
@@ -810,27 +910,31 @@ Feature: Run through the approved egress proxy
     And the product confirms owned cleanup without changing the fixture endpoints
 
   # Slice-72, rules 4 to 6 (see the slice-72 block above ID-EGRESS-22): ID-EGRESS-17's
-  # private route, now open by the owner's call. Rows run on one worker, each on its own
-  # connection, between successful private.example controls. A passing row completes TLS
-  # with the endpoint's own certificate and exchanges its nonce; a refused row gets the
-  # named refusal: 403 before any dial for port, or closure after 200 with zero upstream
-  # bytes for tls-name. ID-EGRESS-17 itself is unchanged: allowlist mode still refuses.
+  # private route, now open by the owner's call. The worker sends only the table's rows,
+  # in order, each on its own connection; no worker control goes through the proxy. The
+  # endpoint's independent controls connect from the harness straight to it, before
+  # and after the run, and leave no proxy log record. A passing row completes TLS with
+  # the endpoint's own certificate and exchanges its nonce; a refused row gets the named
+  # refusal: 403 before any dial for port, or closure after 200 with zero upstream bytes
+  # for tls-name. The When runs the product once through the egressNative world, as
+  # egressNativeDrive does, so the reused last-run steps read that run. ID-EGRESS-17
+  # itself is unchanged: allowlist mode still refuses.
   @wip @slice-72 @ID-EGRESS-25 @engine @linux
   Scenario: An open-network run reaches a private endpoint by name and by address on 443 and logs each destination
     Given a CI Claude checkout with a private synthetic source and matching "open" approval
     And a proxy-visible private-range TLS endpoint named private.example with independent controls
-    When the product's worker sends these proxy requests between successful private.example controls:
+    When the product's worker sends these proxy requests in order:
       | target              | hello                      | outcome          |
       | private.example:443 | SNI private.example        | passes           |
       | <private-ipv4>:443  | SNI unrelated.example      | passes           |
       | <private-ipv4>:443  | no SNI                     | passes           |
       | private.example:443 | SNI unrelated.example      | refused tls-name |
       | private.example:80  | none, refused before hello | refused port     |
-    Then every passing row completes TLS with the private endpoint's certificate and exchanges its nonce
+    Then the private endpoint's independent control succeeds before and after the worker attempt
+    And every passing row completes TLS with the private endpoint's certificate and exchanges its nonce
     And every refused row gets its named refusal with no upstream bytes
     And the proxy's command is exactly "/itos-container __egress-proxy --open"
-    And the session's protected log holds one passed record per passing row with its target, port 443 and the endpoint's IPv4 address, in order
-    And the session's protected log holds one refused record per refused row with its reason and no passed record for it
+    And after its ready record the session's protected log holds exactly one record per row in table order: passed with the row's target, port 443 and the endpoint's IPv4 address, or refused with the row's reason
     And no log record holds a nonce, an SNI, a payload byte or the credential marker
     And the product returns the observed workload exit and confirms all its owned resources absent
 
