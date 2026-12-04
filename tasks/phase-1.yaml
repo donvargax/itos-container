@@ -10343,3 +10343,14 @@
     and the list file goes. The rule is unchanged: every feature file with a live scenario has
     at least one smoke scenario, now checked from the tags by itos tests smoke check and
     itos-cc tests smoke check. features/README.md describes the tag in place of the file.
+- id: T-116
+  type: build
+  title: The project pins itos 8.50.2, which refuses a push with no matching upstream instead of pushing to the default branch
+  why: >
+    Before itos 8.50.1, a plain itos push on a branch with no upstream, or with an upstream of
+    another name, fell back to origin's default branch and pushed the topic branch there. 8.50.1
+    refuses such a push but gives a landing that means to reach main no explicit target; 8.50.2
+    keeps the landing flow, warning with the target it names, and prints the explicit command
+    when it refuses. The move edits only the pin's version and checksums: neither release adds,
+    removes or renames a config key, so a branch still on 8.50.0 passes its config check after
+    merging main.
