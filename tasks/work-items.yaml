@@ -2,6 +2,7 @@
 phases:
   1: null
 queue:
+  - T-117
   - slice-72
   - slice-73
   - slice-74
@@ -2975,7 +2976,7 @@ items:
     title: Run Codex with the approved host login at CODEX_HOME
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: [slice-65]
     kind: slice
     why: >
@@ -3077,7 +3078,7 @@ items:
     title: "Agent runs work on a copy: a git bundle in, new commits back as a bundle the host imports into a review ref"
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: [slice-65]
     kind: slice
     why: >
@@ -3218,6 +3219,13 @@ items:
       allowlist. It replaces the slice-65 threat model's egress line for those runs. See
       docs/charter.md "Open network for the existing providers, 2026-12-02".
     refs: [docs/charter.md, features/egress.feature]
+    deferred: >
+      TestHiddenProxyRefusesOpenWithAnyName must bound its run() call (context or deadline) and fail
+      with an assertion if the refusal doesn't come, so a stub that drops the refusal fails red in
+      seconds. Without the bound, the red run reaches the real proxy serve loop and hangs until the
+      run is stopped, five times so far. Decision 0044 is taken by slice-80 (arm64): the
+      open-network decision needs the next free number. Resume once this note can reach the
+      implementer of the retake.
   - id: slice-73
     title: "An allowlist can name ecosystem presets: anthropic, openai, go, npm, pypi and github"
     phase: 1
@@ -3249,6 +3257,11 @@ items:
       reason and count, on stderr after the workload's own output, and nothing when there were none.
       See docs/charter.md "Open network for the existing providers, 2026-12-02".
     refs: [docs/charter.md, docs/CLI.md]
+    deferred: >
+      Returns once a commit refusal named by Go package routes back to the implementer. The kept
+      attempt's internal/engine/session/port/porttest imports internal/engine/session/domain from
+      tests, an arrow the architecture check forbids; a retake today would recommit the same tree
+      and be refused again. The next implement turn must drop that import.
   - id: slice-75
     title: Doctor no longer needs a registry digest in the image's RepoDigests; the approval's image ID stays the pin
     phase: 1
@@ -3322,7 +3335,7 @@ items:
     title: A symbolic link in the state path or the account home's path is resolved once instead of refused
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
@@ -3620,3 +3633,26 @@ items:
     status: done
     depends_on: []
     kind: task
+  - id: T-117
+    title: The engine shard check exempts a feature file whose @engine scenarios are all @wip, and requires its shard entry once one is not
+    phase: 1
+    owner: donvargax
+    status: doing
+    depends_on: []
+    kind: task
+    why: >
+      features/engine_shards_test.go fails "feature in no shard" unless every feature file holding
+      an @engine scenario is listed in a .github/workflows/ci.yml engine shard, even when all of
+      those scenarios are @wip. A spec draft may change only feature files, the ledger and docs
+      prose, so a spec that adds a new engine feature file cannot be committed (slice-70 hit this).
+      The owner's call: the repository side moves. The shard check exempts a feature file whose
+      @engine scenarios are all @wip, and the shard entry becomes required at implement, when any of
+      its @engine scenarios is no longer @wip. The real-engine red step must still record its proof:
+      a red dispatch (ITOS_CONTAINER_RED_SCENARIOS) that names a scenario whose file sits in no
+      shard fails, rather than being skipped in every shard and leaving an empty red proof, so the
+      implementer adds the shard entry no later than the red step commit. The other shard rules stay
+      as they are (exactly four shards, no file in two, no unknown or misplaced names, the
+      pending-feature map). Fixtures cover a file with only @wip @engine scenarios and no shard
+      entry passing, the same file with one @wip removed failing, and an unsharded red dispatch
+      failing.
+    refs: [features/engine_shards_test.go]
