@@ -12,7 +12,6 @@ queue:
   - slice-96
   - slice-80
   - slice-81
-  - slice-82
   - slice-83
   - slice-84
   - slice-85
@@ -3203,7 +3202,7 @@ items:
     title: network.mode open lets a harness run on Anthropic or OpenAI reach any host on port 443, private addresses included
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
@@ -3223,7 +3222,7 @@ items:
     title: "An allowlist can name ecosystem presets: anthropic, openai, go, npm, pypi and github"
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
@@ -3336,15 +3335,9 @@ items:
     title: A retained harness home whose top directory mode drifted is set back, not refused
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: drop run.home-refused for the home's mode
-      (ID-HOME-08, ID-HOME-18; internal/engine/session/docker/home.go:75-97). A workload that ran
-      chmod 755 ~ makes every later run refuse, and the only way out discards the home. The home is
-      the workload's own data: set the mode back to 0700, owned by the host user. Low urgency. See
-      docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/harness-home.feature, docs/charter.md]
   - id: slice-83
     title: Credential sources are read once per command, without repeat inode, mode, size or link compares
