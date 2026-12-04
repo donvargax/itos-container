@@ -435,6 +435,333 @@ Feature: Hardened offline foreground run
       | after create before start    | checkout root         |
       | after create before start    | workspace subdirectory |
 
+  # Slice-70: workspace copy mode. `itos container run --copy -- <argv>` runs the
+  # worker on a copy instead of the live checkout: the host writes a git bundle of
+  # the recorded starting commit into a volume the run owns, the worker returns its
+  # new commits as a bundle, and the host fetches that bundle into
+  # refs/itos-container/review/<session-id> without moving HEAD, the working tree,
+  # the index or any other ref. GitHub stays on the host, which alone pushes.
+  # Plain `run` and `run --tty` keep the live checkout mount and every scenario
+  # above and below unchanged; this block adds behaviour only behind --copy.
+  #
+  # Authorities: the item (registry slice-70), docs/charter.md 210-222 and
+  # docs/decisions/STANDING.md 50-53 for the design, and the person's answer of
+  # 2026-12-04 to the slice-70 threat-model hold. That answer: under proof of
+  # concept first (STANDING.md 26-30) slice-70 adds no guard and needs no new threat
+  # model; keep the design itself (no host checkout mount, bundle in, bundle out,
+  # fetch into the review ref, one GOCACHE volume per project, GOMODCACHE
+  # read-only, the hard-link, socket and anchor checks skipped for a copy) and
+  # leave out four guards for separate items after the end-to-end proof: no-hooks
+  # and fsck import settings beyond git's defaults, a single-head and ancestry check
+  # on the returned bundle, a size cap, and the provider-class cache rule. So the
+  # import uses git's defaults, and no scenario asserts those guards or their
+  # absence. The charter's 210-218 text still names the size cap and no-hooks, and
+  # STANDING.md 53 the provider rule; changing those lines is the person's, not this
+  # spec's. No free or untrusted provider can be delivered to a run today (slice-40
+  # is unbuilt), so cache mounts for every copy run contradict no case that exists.
+  # Accepted by the person: returned commits can be hostile and are reviewed before
+  # anything lands; a workload can poison its own project's GOCACHE volume.
+  #
+  # Decisions this spec makes (the drafter's, for review):
+  # - Selection is the run flag --copy, not a new default for plain run: making copy
+  #   the no-flag default would rewrite most live run scenarios. Copy is the default
+  #   for agent runs through the documented agent line: docs/CLI.md's "Headless
+  #   Claude Code" command becomes `itos container run --copy -- ...`. --copy
+  #   combines with --tty without any rule of its own; nothing here tests that pair.
+  #   Doctor and approve do not know the mode and keep every check; approval is
+  #   unchanged and still bound to the checkout (slice-88 owns copy-mode approval).
+  # - Starting commit: the host checkout's HEAD commit, read once before any engine
+  #   connection with the host's own git, run in the host checkout. The bundle holds
+  #   exactly the history reachable from that commit, under HEAD's branch name, or
+  #   under HEAD when detached: no uncommitted or untracked file, no other branch or
+  #   tag. A HEAD with no commit refuses as run.copy-start (exit 1); a host git that
+  #   cannot run refuses as run.copy-git (exit 3). Both precede engine contact,
+  #   snapshot publication and session registration. Submodules and LFS objects are
+  #   not carried; the bundle holds the superproject's history only.
+  # - Worker mounts, in place of the checkout anchor: a run-owned local volume
+  #   itos-container-copy-<operation token> at /workspace (no driver options, so no
+  #   host source); the project's volume itos-container-gocache-<project> at
+  #   /run/itos-container/go/cache, read-write, where <project> is the value of the
+  #   io.itos-container.project label; the host module cache bound read-only at
+  #   /run/itos-container/go/mod; the controller executable bound read-only at
+  #   /itos-container, as the egress proxy already binds it. /tmp, the harness home
+  #   and credential mounts stay as today. The working directory stays the frozen
+  #   workspace. The environment adds GOCACHE and, only with the module cache
+  #   mounted, GOMODCACHE, naming those paths, and GIT_AUTHOR_NAME,
+  #   GIT_AUTHOR_EMAIL, GIT_COMMITTER_NAME and GIT_COMMITTER_EMAIL from the host
+  #   checkout's effective user.name and user.email when set, so an agent's commit
+  #   works with HOME on tmpfs. Labels, hardening and network are unchanged.
+  # - The host module cache is found as Go finds it, without running go: the
+  #   controller's GOMODCACHE when absolute, else the first GOPATH entry plus
+  #   /pkg/mod, else the account home's go/pkg/mod. Mounted only when that path is an
+  #   existing directory; otherwise no mount, no GOMODCACHE and no refusal.
+  # - The GOCACHE volume is created on a project's first copy run with the local
+  #   driver, no options and the labels io.itos-container.kind=gocache and
+  #   io.itos-container.project=<project>, initialised writable for the host UID GID
+  #   as the harness home is; later runs of that project reuse it. Cleanup never
+  #   removes it. The run-owned workspace volume is owned like the anchor volume,
+  #   recorded before use and removed after the worker by run and by stop.
+  # - The worker's PID 1 is the read-only controller executable's hidden command:
+  #   Cmd is "/itos-container", "__copy-worker", "--", then the literal argv with an
+  #   empty entrypoint, as "__egress-proxy" runs the proxy. It builds the repository
+  #   at /workspace from the start bundle, checked out clean at the starting commit
+  #   on that branch, then runs the argv as its child with the same streams,
+  #   relaying signals and reaping orphans, and exits with the child's status (128
+  #   plus the signal when killed). After the child exits it writes its outcome into
+  #   the run-owned volume: a bundle of HEAD's history with the starting commit as
+  #   its only prerequisite when HEAD moved, or "no new commits". The layout of the
+  #   bundles and the outcome inside that volume is the implementer's, outside the
+  #   repository's working tree so `git status` stays clean, and recorded in the
+  #   implementer's decision record. Uncommitted worker edits do not come back.
+  # - Dependency: the helper does its git work in Go with github.com/go-git/go-git/v5
+  #   pinned at v5.19.3, or the newest v5 patch govulncheck accepts, plus its own
+  #   packfile encoder and parser for the bundle's v2 header. Reason: the worker
+  #   image needs no git for the product's own steps, so the existing busybox engine
+  #   fixture (T-20) proves the native row with no fixture image or CI change, and
+  #   no host git ever reads the worker's repository. The workload commits with its
+  #   own tools; agent images carry git. Host-side steps use the host's real git;
+  #   if an itos is linked as git on PATH, resolve git as features/git_test.go does.
+  # - Return: after the worker exits and before its removal, run copies the outcome
+  #   out of the stopped worker through the archive API into the session's protected
+  #   state, then runs `git fetch --no-tags --no-write-fetch-head <bundle>
+  #   <head>:refs/itos-container/review/<session-id>` in the host checkout, with
+  #   git's defaults otherwise, <session-id> being the run's registered public ID.
+  #   It imports whenever a bundle came back, whatever the workload exit. On stderr,
+  #   after the workload's output, run prints exactly one of
+  #   "itos-container: copy returned <40-hex head> as refs/itos-container/review/<session-id>"
+  #   "itos-container: copy returned no new commits"
+  #   or a plain diagnostic: run.copy-return-unavailable when no outcome came back,
+  #   and run.copy-import when the fetch fails, naming the kept bundle's path. Both
+  #   return 75 unless an observed nonzero workload exit wins, as for cleanup. The
+  #   kept bundle is copy-return.bundle beside the session's egress-refusals.jsonl;
+  #   it is deleted after a successful fetch. Status and stop never import.
+  # - Skipped for a copy, at run only: the checkout hard-link scan (0013), the
+  #   checkout socket scan (0019) and the descriptor-backed anchor with its
+  #   post-start identity check (0020). Every other preflight check stays,
+  #   overlapping-checkout admission included.
+  #
+  # Implementer's documentation, beside the code: a decision record for the
+  # helper, the go-git choice and the deferred guards; the pilot contract's
+  # checkout-only mount rule (docs/plans/container-pilot.md, Agreed scope) amended
+  # for copy-mode runs as the charter records; docs/CLI.md's Implemented run and
+  # the agent line; run's help; arc42 where the code shows it wrong. ci.yml stays
+  # unchanged: this file already sits in the offline engine shard. The scenarios
+  # sit here, not in session.feature, because TestSessionStepDefinitions requires a
+  # definition for every session.feature step, @wip included, so new steps there
+  # turn go test ./features red on a spec-only commit. TestOfflineRuntimeStepDefinitions
+  # checks named IDs only. The implementer may commit freely in its workspace; the
+  # host makes the landing commits.
+  #
+  # Fixture and step handoff. Local rows run the product binary against the local
+  # owned foreground Engine API fixture, extended to serve volume create, inspect
+  # and remove, and archive PUT and GET on the unstarted and the stopped worker; its
+  # journal is the evidence. Reused steps: the approval checkout, local fixture and
+  # seeded approval Givens, `itos-container runs with "..."`, "it exits with code N"
+  # and "run makes no engine connection and publishes no approval snapshot or
+  # session"; every other step in this block is new. "a copy-mode git
+  # repository with host-only markers" turns the approval checkout, before the
+  # approval is seeded, into a real repository: branch main with two commits and a
+  # committed workspace subdirectory, user.name and user.email set in its config,
+  # a second branch with one commit holding marker B, then on main an uncommitted
+  # edit to a tracked file holding marker U, an untracked file holding marker T and
+  # an ignored file holding marker I. The checkpoint Given records HEAD, every ref
+  # with its target, FETCH_HEAD's presence and bytes, the index and the working tree
+  # bytes and modes. Return fixtures are built by the harness with its own host git
+  # in a scratch clone of the checkout, never by the product; "two commits on the
+  # starting commit" is a bundle of exactly those two commits on the starting commit
+  # with that commit as its only prerequisite, and "an unreadable bundle" is bytes
+  # git cannot read as a bundle. The fixture serves them at whatever archive path
+  # the product reads, as the helper would write them. Givens only prepare; the
+  # Whens capture early returns; all host-git reads by Thens run after the product.
+  # Each row fails today at its first Then: run rejects the unknown --copy flag with
+  # exit 2 ("itos-container: run: unknown flag --copy") and makes no engine contact,
+  # so no request, bundle or review ref exists, and ID-COPY-07's expected rule and
+  # exit are absent. Undefined steps are not that red. The engine row's red is
+  # recorded in CI with the red_scenarios dispatch at landing (decision 0002).
+  #
+  # Done when, each line failing before the change and passing after it:
+  # ```sh
+  # go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-COPY-01)$'
+  # go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-COPY-02)$'
+  # go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-COPY-03)$'
+  # go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-COPY-04)$'
+  # go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-COPY-05)$'
+  # go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-COPY-06)$'
+  # go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-COPY-07)$'
+  # go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-COPY-08)$'
+  # ```
+  # ID-COPY-08 is @engine: locally that line selects it and skips it, as for every
+  # engine row; its pass is the offline shard's CI run.
+
+  # Rows: the controller's module cache is a fixture directory named by GOMODCACHE,
+  # or GOMODCACHE, GOPATH and the account home's go/pkg/mod all name no directory.
+  @wip @slice-70 @ID-COPY-01 @linux @local-engine-fixture
+  Scenario Outline: A copy run's worker has no host checkout source and gets the Go caches
+    Given an approval checkout and isolated host state
+    And the approval checkout is a copy-mode git repository with host-only markers
+    And a local owned foreground Engine API fixture
+    And a seeded matching approval at generation "1"
+    And the host Go module cache is "<module cache>"
+    And the copy fixture's worker exits 0 and returns "no new commits"
+    When itos-container runs with "run --copy -- /bin/true"
+    Then the copy worker's create request has no host checkout source and mounts a run-owned volume at "/workspace"
+    And the copy worker mounts the controller executable read-only at "/itos-container" and runs "/itos-container __copy-worker --" followed by the literal argv
+    And the copy worker mounts the project's GOCACHE volume at "/run/itos-container/go/cache" with GOCACHE naming it
+    And the copy worker's module cache mount is "<mount>"
+    And the copy worker's environment names the host repository's user.name and user.email as its Git author and committer
+    And it exits with code 0
+    And the copy run reports "the no-new-commits line" on standard error
+
+    Examples:
+      | module cache                            | mount                                                       |
+      | a fixture directory named by GOMODCACHE | read-only at /run/itos-container/go/mod named by GOMODCACHE |
+      | absent                                  | absent with no GOMODCACHE                                   |
+
+  # The bundle is read back with the harness's own git: list-heads, and every object
+  # of a fresh clone made from it searched for the four markers.
+  @wip @slice-70 @ID-COPY-02 @linux @local-engine-fixture
+  Scenario: The start bundle carries only committed history reachable from the checkout's HEAD
+    Given an approval checkout and isolated host state
+    And the approval checkout is a copy-mode git repository with host-only markers
+    And a local owned foreground Engine API fixture
+    And a seeded matching approval at generation "1"
+    And the copy fixture's worker exits 0 and returns "no new commits"
+    And the copy checkout's git state is checkpointed
+    When itos-container runs with "run --copy -- /bin/true"
+    Then the copy run wrote one git bundle into its run-owned workspace volume, owned by the host UID GID, before starting the worker
+    And that bundle's only head is the checkout's HEAD commit under the branch name "main", with no prerequisites
+    And no object in that bundle holds the uncommitted, untracked, ignored or other-branch marker
+    And the copy checkout's git state matches its checkpoint
+
+  # "a new commit on main" commits a new file on the host's checked-out branch and
+  # "a tracked edit" rewrites a tracked file, each while the worker is running,
+  # through a barrier on the fixture's wait reply; the checkpoint is retaken after
+  # that edit and before the reply is released. "none" edits nothing.
+  @wip @slice-70 @ID-COPY-03 @linux @local-engine-fixture
+  Scenario Outline: Returned commits land only in the run's review ref, leaving the host checkout as the person left it
+    Given an approval checkout and isolated host state
+    And the approval checkout is a copy-mode git repository with host-only markers
+    And a local owned foreground Engine API fixture
+    And a seeded matching approval at generation "1"
+    And the copy fixture's worker exits 0 and returns "two commits on the starting commit"
+    And the copy checkout's git state is checkpointed
+    When itos-container runs with "run --copy -- /bin/true" while the fixture makes "<host edit>" in the host checkout before the worker exits
+    Then the host checkout's ref refs/itos-container/review/<session-id> names the returned head, for the run's registered session ID
+    And the copy checkout's git state matches its last checkpoint apart from any review ref
+    And it exits with code 0
+    And the copy run reports "the review ref line" on standard error
+
+    Examples:
+      | host edit             |
+      | none                  |
+      | a new commit on main  |
+      | a tracked edit        |
+
+  # A nonzero workload exit wins over every copy outcome, as over cleanup.
+  @wip @slice-70 @ID-COPY-04 @linux @local-engine-fixture
+  Scenario Outline: The returned outcome is imported or reported, whatever the workload exit
+    Given an approval checkout and isolated host state
+    And the approval checkout is a copy-mode git repository with host-only markers
+    And a local owned foreground Engine API fixture
+    And a seeded matching approval at generation "1"
+    And the copy fixture's worker exits <workload> and returns "<return>"
+    And the copy checkout's git state is checkpointed
+    When itos-container runs with "run --copy -- /bin/true"
+    Then it exits with code <exit>
+    And the copy run reports "<report>" on standard error
+    And the host checkout's review refs are "<review ref>"
+    And the copy checkout's git state matches its last checkpoint apart from any review ref
+    And the copy return bundle is "<kept>" in the session's protected state
+
+    Examples:
+      | return                             | workload | exit | report                                      | review ref        | kept     |
+      | two commits on the starting commit | 0        | 0    | the review ref line                         | the returned head | not kept |
+      | two commits on the starting commit | 3        | 3    | the review ref line                         | the returned head | not kept |
+      | no new commits                     | 0        | 0    | the no-new-commits line                     | none              | not kept |
+      | no outcome                         | 0        | 75   | run.copy-return-unavailable                 | none              | not kept |
+      | no outcome                         | 3        | 3    | run.copy-return-unavailable                 | none              | not kept |
+      | an unreadable bundle               | 0        | 75   | run.copy-import naming the kept bundle path | none              | kept     |
+      | an unreadable bundle               | 3        | 3    | run.copy-import naming the kept bundle path | none              | kept     |
+
+  # <project> is the approval oracle's independently calculated project key, the
+  # value the product puts in io.itos-container.project.
+  @wip @slice-70 @ID-COPY-05 @linux @local-engine-fixture
+  Scenario: One GOCACHE volume per project outlives its runs while each workspace volume goes with its run
+    Given an approval checkout and isolated host state
+    And the approval checkout is a copy-mode git repository with host-only markers
+    And a local owned foreground Engine API fixture
+    And a seeded matching approval at generation "1"
+    And the copy fixture's worker exits 0 and returns "no new commits"
+    When itos-container runs with "run --copy -- /bin/true" twice
+    Then the first copy run created the volume "itos-container-gocache-<project>" with the local driver, no options and the labels kind gocache and project <project>
+    And the second copy run created no GOCACHE volume and mounted the same one
+    And each copy run removed its own workspace volume after its worker and no request removed the GOCACHE volume
+    And both copy runs exit with code 0
+
+  # ID-HARDLINK-06 and ID-SOCKETS-01 stay the live-mount controls: plain run still
+  # refuses these layouts. The hard link is added after the approval is seeded, as
+  # ID-HARDLINK-06 does; the socket is a live listener held by the fixture.
+  @wip @slice-70 @ID-COPY-06 @linux @local-engine-fixture
+  Scenario Outline: A copy run skips the hard-link, socket and anchor checks
+    Given an approval checkout and isolated host state
+    And the approval checkout is a copy-mode git repository with host-only markers
+    And a local owned foreground Engine API fixture
+    And a seeded matching approval at generation "1"
+    And the copy fixture's worker exits 0 and returns "no new commits"
+    And the copy checkout holds "<layout>"
+    When itos-container runs with "run --copy -- /bin/true"
+    Then it exits with code 0
+    And the copy worker's create request has no host checkout source and mounts a run-owned volume at "/workspace"
+    And no checkout anchor volume was created
+
+    Examples:
+      | layout                                           |
+      | a hard link from src/file.txt to an outside name |
+      | a live Unix socket at src/agent.sock             |
+      | a live Unix socket at .git/fsmonitor.sock        |
+
+  # "no commit" re-initialises the checkout's repository with nothing committed;
+  # "no git" gives the product a PATH holding every tool the fixture needs but git.
+  @wip @slice-70 @ID-COPY-07 @linux @local-engine-fixture
+  Scenario Outline: A copy run that cannot record a starting commit stops before any engine contact
+    Given an approval checkout and isolated host state
+    And the approval checkout is a copy-mode git repository with host-only markers
+    And a local owned foreground Engine API fixture
+    And a seeded matching approval at generation "1"
+    And the copy start fixture prepares "<case>"
+    When itos-container runs with "run --copy -- /bin/true"
+    Then run reports "<rule>" with exit <exit> on standard error and an empty standard output
+    And run makes no engine connection and publishes no approval snapshot or session
+
+    Examples:
+      | case      | rule           | exit |
+      | no commit | run.copy-start | 1    |
+      | no git    | run.copy-git   | 3    |
+
+  # Native end-to-end proof on the cached busybox fixture image (T-20); the image
+  # has no git, so the product's own steps need none. The Given builds a static
+  # trusted copy probe and commits it into the disposable checkout, which is a
+  # copy-mode git repository with host-only markers, and points the product's
+  # GOMODCACHE at a runner-temp directory holding a marker file. The probe prints a
+  # JSON report: /workspace's HEAD and branch, whether its working tree is clean,
+  # whether any file or object holds a host marker, the module cache marker read, the
+  # error of a write into GOMODCACHE, a file written into GOCACHE with its owner,
+  # then the commit it makes on /workspace's HEAD with the go-git module the product
+  # pins, adding one file. Native inspection is read during the run. The harness
+  # removes the GOCACHE volume only after every observation.
+  @wip @slice-70 @ID-COPY-08 @engine
+  Scenario: A native copy run starts from the committed history and returns its commit to the review ref
+    Given a CI copy checkout with the cached image, a committed copy probe, host-only markers and a host module cache marker
+    And the copy checkout's git state is checkpointed
+    When the product runs the committed copy probe with "run --copy"
+    Then the copy probe saw /workspace clean at the starting commit on branch "main" with no host-only marker
+    And the copy probe read the module cache marker, could not write the module cache, and wrote GOCACHE as the host UID GID
+    And native inspection of the copy worker showed no host source for "/workspace" and read-only host binds only for the module cache and the controller executable
+    And the host checkout's ref refs/itos-container/review/<session-id> names the probe's commit, whose only parent is the starting commit
+    And the copy checkout's git state matches its last checkpoint apart from any review ref
+    And it exits with code 0
+    And the copy worker and its workspace volume are absent after product cleanup while the project's GOCACHE volume remains
+
   # Slice-17: close the interval AFTER the final checkout identity check and
   # BEFORE the daemon resolves the worker's source. OFFLINE-05 remains the
   # earlier-check refusal contract; another stat or a pathname comparison does
