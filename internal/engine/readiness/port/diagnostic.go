@@ -40,7 +40,7 @@ func Diagnostic(issue Issue) Problem {
 	case EngineRemote:
 		p.Rule, p.Message, p.Fix = "engine.remote", "Remote engine transports are unsupported", "select a host-owned local Unix socket"
 	case EngineSelection:
-		p.Rule, p.Exit, p.Message, p.Fix = "engine.selection", 2, "Engine selection is unsupported", "use only DOCKER_HOST=unix:///absolute/socket without context, TLS or API overrides"
+		p.Rule, p.Exit, p.Message, p.Fix = "engine.selection", 2, "Engine selection is unsupported", "use only DOCKER_HOST=unix:///absolute/socket, or leave it unset for unix:///var/run/docker.sock"
 	case EngineUntrusted:
 		p.Rule, p.Message, p.Fix = "engine.untrusted", "Engine socket belongs to the checkout", "select a host-owned socket outside the checkout"
 	case EngineUnavailable:
@@ -61,8 +61,6 @@ func Diagnostic(issue Issue) Problem {
 		p.Rule, p.Exit, p.Message, p.Fix = "image.missing", 3, "Requested image is not cached", "ask the host operator to prepare the exact image outside doctor"
 	case ImageInspect:
 		p.Rule, p.Exit, p.Message, p.Fix = "image.inspect", 75, "Cached image inspection was unusable", "have the host operator check the exact cached image and engine health"
-	case ImageDigest:
-		p.Rule, p.Message, p.Fix = "image.digest", "Cached image does not attest the requested repository digest", "ask the host operator to prepare the exact image outside doctor"
 	case ImagePlatform:
 		p.Rule, p.Message, p.Fix = "image.platform", "Cached image platform is incompatible", "prepare the exact requested Linux image for the engine architecture, amd64 or arm64, outside doctor"
 	case ImageUser:

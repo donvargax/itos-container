@@ -287,6 +287,10 @@ func (c *homeConnection) InitializeHome(ctx context.Context, id, uid, gid string
 	if !ok {
 		return port.HomeRefused
 	}
+	if c.home.HomeFault == "ignore copy" {
+		// A copy the engine accepts but applies to nothing.
+		return ""
+	}
 	r.UID, r.GID, r.Mode, r.Directory = uid, gid, 0700, true
 	c.home.Roots[name] = r
 	return ""
@@ -297,8 +301,11 @@ func (c *homeConnection) VerifyHomeRoot(ctx context.Context, id, uid, gid string
 		return port.HomeUnavailable
 	}
 	r, ok := c.home.Roots[c.home.Workers[id]]
-	if !ok || !r.Directory || r.Mode != 0700 || r.UID != uid || r.GID != gid {
+	if !ok || !r.Directory || r.UID != uid || r.GID != gid {
 		return port.HomeRefused
+	}
+	if r.Mode != 0700 {
+		return port.HomeDrifted
 	}
 	return ""
 }

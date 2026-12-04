@@ -650,6 +650,9 @@ Feature: Review and record approval of exact settings
     And the active approval bytes and generation are unchanged
 
   # Deliberate review and optional exact-fingerprint automation.
+  # Smoke: terminal review and explicit consent publish the exact candidate in private temporary
+  # host state without checkout execution or engine mutation
+  @smoke
   @slice-4 @ID-APPROVAL-07 @local-engine-fixture
   Scenario: Review all effective settings before a terminal yes stores approval
     Given an approval checkout and isolated host state

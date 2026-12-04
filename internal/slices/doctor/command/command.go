@@ -37,20 +37,18 @@ func (CLI) Help() string {
 		"    --json prints schema 1, ok, problems, effective data and inspection facts.\n" +
 		"    File-only modes identify their scope as policy or manifest.\n" +
 		"    Ordinary inspection reports the fingerprint and current approval status; runtime isolation remains unproven.\n" +
-		"    It also names the checkout socket backend the host offers (landlock, gvisor or neither);\n" +
-		"    naming a backend is not enforcement.\n" +
+		"    It also names the checkout socket backend the host offers (landlock, gvisor or neither),\n" +
+		"    or unknown when detection could not finish; naming a backend is not enforcement.\n" +
 		"    Exit codes:\n" +
 		"      0  policy validation succeeded; other requested inspections also succeeded\n" +
 		"      1  unsupported or changed checkout, host, engine or image, or control state that is\n" +
-		"         unsafe, invalid or exposed to a worker checkout; unsafe credential source metadata or location;\n" +
-		"         a runsc runtime that cannot be identified as gVisor keeping host sockets unreachable\n" +
+		"         unsafe, invalid or exposed to a worker checkout; unsafe credential source metadata or location\n" +
 		"      2  invalid policy or command line, or invalid selected manifest, or a state location that\n" +
 		"         is relative or not valid UTF-8 (approval.state.location)\n" +
 		"      3  policy cannot be read, or another required local resource is unavailable,\n" +
 		"         including the account home or retained control state;\n" +
 		"         missing credential source or unavailable credential evidence\n" +
-		"      75 engine inspection failed or exceeded five seconds, backend detection included (the\n" +
-		"         kernel's Landlock ABI or the engine's runtime inventory could not be read), or the control-state lock\n" +
+		"      75 engine inspection failed or exceeded five seconds, or the control-state lock\n" +
 		"         was still held after ten seconds (approval.state.busy; retry the same command)\n"
 }
 

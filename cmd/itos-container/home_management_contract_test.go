@@ -109,10 +109,6 @@ func homeResetContract(t *testing.T, condition string) {
 		s := f.scope()
 		s.Generations[0].Stage = "deleted"
 		f.putScope(s)
-	case "owned with unsafe worker root mode":
-		r := f.engine.Roots[g.Name]
-		r.Mode = 0777
-		f.engine.Roots[g.Name] = r
 	case "present with a retained marker":
 	default:
 		t.Fatal(condition)

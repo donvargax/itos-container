@@ -32,14 +32,31 @@ func validImageID(id string) bool {
 	return ok && len(digest) == 64 && strings.Trim(digest, "0123456789abcdef") == ""
 }
 
+// lookupImage inspects the reference. Only when the engine answers it with not
+// found does it inspect once more by the reference's own digest, read as an image
+// ID: a locally built image has no RepoDigests but is pinned by its content ID.
+func (i Inspector) lookupImage(session port.Session, reference string) (port.Image, port.Failure) {
+	image, failure := session.Image(reference)
+	if failure != port.ImageMissing {
+		return image, failure
+	}
+	_, id, ok := strings.Cut(i.Digests.Canonical(reference), "@")
+	if !ok || !validImageID(id) {
+		return image, failure
+	}
+	return session.Image(id)
+}
+
+// attests reports whether the image's RepoDigests hold the reference's digest.
+func (i Inspector) attests(image port.Image, reference string) bool {
+	wanted := i.Digests.Canonical(reference)
+	return wanted != "" && slices.ContainsFunc(image.RepoDigests, func(value string) bool {
+		return i.Digests.Canonical(value) == wanted
+	})
+}
+
 func (i Inspector) imageIssues(image port.Image, request manifest.Settings, engine string) []port.Issue {
 	var issues []port.Issue
-	wanted := i.Digests.Canonical(request.Image)
-	if wanted == "" || !slices.ContainsFunc(image.RepoDigests, func(value string) bool {
-		return i.Digests.Canonical(value) == wanted
-	}) {
-		issues = append(issues, port.Issue{Kind: port.ImageDigest, Subject: request.Image})
-	}
 	if image.OS != "linux" || !port.AcceptedArchitecture(image.Architecture) || image.Architecture != engine {
 		issues = append(issues, port.Issue{Kind: port.ImagePlatform, Subject: request.Image})
 	}

@@ -146,6 +146,9 @@ Feature: Run refuses overlapping worker checkouts
 
   # Sequential admission, with positive controls for both common bad ancestry
   # tests. The different-daemon rows prevent a daemon-scoped admission shortcut.
+  # Smoke: nested launches refuse across one or two daemons while disjoint checkout controls remain
+  # active
+  @smoke
   @slice-16 @ID-OVERLAP-01 @linux
   Scenario Outline: A running checkout excludes its ancestors and descendants
     Given an overlap fixture with descendant "<child>" and "<engines>" local engine fixtures

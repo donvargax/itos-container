@@ -191,9 +191,6 @@ func (w *world) runEngineObservation(observation string) error {
 	case "requested image returns not found":
 		a.imageStatus = 404
 		r.imageObservation = true
-	case "image attests a different digest":
-		a.image["RepoDigests"] = []string{"worker.test/agent@sha256:" + strings.Repeat("c", 64)}
-		r.imageObservation = true
 	case "image reports linux arm64":
 		a.image["Architecture"] = "arm64"
 		r.imageObservation = true

@@ -10320,3 +10320,37 @@
     and egress restricted to approved Anthropic hosts. The charter gains the two calls under
     "Settled by the person", and STANDING.md gains a line for each and updates the lines they
     change. Docs only.
+- id: T-114
+  type: ci
+  title: The real-harness e2e job pins its locally built Claude Code image by image ID, without a throwaway registry
+  why: >
+    The e2e job started a throwaway local registry and pushed its freshly built Claude Code
+    image there only so that the image would carry a registry digest in RepoDigests, which
+    doctor required. Slice-75 dropped that requirement under the owner's 2026-12-02 refusal
+    review: a locally built image is pinned by writing its image ID after its name in
+    devcontainer.json, and doctor finds it by that ID when the reference itself is not found.
+    The job now builds the image, reads its image ID from docker image inspect and writes
+    claude-e2e@<image ID>, so the registry, its push and pull and its removal step go. The
+    dispatched run also gives native-engine evidence for slice-75's image-ID lookup.
+- id: T-115
+  type: build
+  title: The smoke set is the scenarios tagged @smoke, read by itos 8.50.0, in place of features/smoke.yaml
+  why: >
+    itos 8.50.0 can select the smoke set by a tag (tests.<key>.smoke.tag), and itos-cc 0.54.0
+    reads it from @smoke tags rather than features/smoke.yaml. The project pins itos 8.50.0 and
+    sets tests.scenario.smoke to tag "@smoke" with every_file kept. Each scenario that
+    features/smoke.yaml named carries @smoke, with the list's reason as a comment above the tag,
+    and the list file goes. The rule is unchanged: every feature file with a live scenario has
+    at least one smoke scenario, now checked from the tags by itos tests smoke check and
+    itos-cc tests smoke check. features/README.md describes the tag in place of the file.
+- id: T-116
+  type: build
+  title: The project pins itos 8.50.2, which refuses a push with no matching upstream instead of pushing to the default branch
+  why: >
+    Before itos 8.50.1, a plain itos push on a branch with no upstream, or with an upstream of
+    another name, fell back to origin's default branch and pushed the topic branch there. 8.50.1
+    refuses such a push but gives a landing that means to reach main no explicit target; 8.50.2
+    keeps the landing flow, warning with the target it names, and prints the explicit command
+    when it refuses. The move edits only the pin's version and checksums: neither release adds,
+    removes or renames a config key, so a branch still on 8.50.0 passes its config check after
+    merging main.
