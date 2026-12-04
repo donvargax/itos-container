@@ -11,6 +11,7 @@ import (
 
 func (w *world) approvalSteps(sc *godog.ScenarioContext) {
 	w.approvalNetworkSteps(sc)
+	w.approvalLinkSteps(sc)
 	sc.Step(`^an approval checkout and isolated host state$`, w.approvalCheckout)
 	sc.Step(`^a seeded matching approval at generation "([^"]*)"$`, func(g string) error {
 		if err := w.approvalSeed(g, false); err != nil {

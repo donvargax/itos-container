@@ -25,10 +25,22 @@ func TestCredentialAssemblyReservesAccountHome(t *testing.T) {
 		{string(filepath.Separator), "", ""}, {accountHome + "\xff", "", ""},
 	} {
 		input := port.CredentialInput{State: "selected", AccountState: "must not survive failure"}
-		resolved := AccountInput(input, &approvalfake.Account{Home: tc.home, Failure: tc.failure})
+		resolved := AccountInput(input, &approvalfake.Account{Home: tc.home, Failure: tc.failure}, nil)
 		if resolved.AccountState != tc.want || resolved.State != input.State {
 			t.Fatalf("account input %#v: %#v", tc, resolved)
 		}
+	}
+}
+
+func TestCredentialAssemblyResolvesTheAccountStatePath(t *testing.T) {
+	paths := &approvalfake.Paths{Resolved: map[string]string{"/account/.local/state": "/target/state"}}
+	input := port.CredentialInput{OS: "linux", State: "/selected/itos-container"}
+	resolved := AccountInput(input, &approvalfake.Account{Home: "/account"}, paths)
+	if resolved.AccountState != "/target/state/itos-container" || resolved.State != input.State {
+		t.Fatalf("account input %#v", resolved)
+	}
+	if got := AccountInput(input, &approvalfake.Account{Home: "/other"}, paths); got.AccountState != "/other/.local/state/itos-container" {
+		t.Fatalf("unmapped account input %#v", got)
 	}
 }
 

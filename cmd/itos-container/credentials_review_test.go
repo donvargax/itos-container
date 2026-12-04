@@ -94,7 +94,7 @@ func TestCredentialAssemblyReadsPolicyOnlyThroughThePin(t *testing.T) {
 	t.Chdir(working)
 	credentialPolicyFile(t, root, "version: 3\nmanifest: root.json\n")
 	credentialPolicyFile(t, working, "version: 3\nmanifest: working.json\n")
-	policies, sources := credentialInspection(readinessport.CredentialInput{Root: root})
+	policies, sources := credentialInspection(nil, readinessport.CredentialInput{Root: root})
 	unreadable := func(when string) {
 		t.Helper()
 		if got := policies.Inspect(); got.Policy != nil || len(got.Issues) != 1 || got.Issues[0].Kind != policyport.Unreadable {
@@ -111,7 +111,7 @@ func TestCredentialAssemblyReadsPolicyOnlyThroughThePin(t *testing.T) {
 	sources.Close()
 	unreadable("after")
 
-	_, absent := credentialInspection(readinessport.CredentialInput{Root: filepath.Join(root, "absent")})
+	_, absent := credentialInspection(nil, readinessport.CredentialInput{Root: filepath.Join(root, "absent")})
 	want := readinessport.CredentialIssue{Rule: "checkout.unavailable", Index: -1, Subject: filepath.Join(root, "absent")}
 	if refusal := absent.Pin(); len(refusal.Issues) != 1 || refusal.Issues[0] != want {
 		t.Fatalf("absent root: %#v", refusal)
