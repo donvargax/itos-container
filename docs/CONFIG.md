@@ -680,6 +680,10 @@ and does not lift version-3 run restrictions. The worker receives `HOME=/home/it
 `TMPDIR=/tmp` and fixed XDG config, data, state and cache paths beneath that home.
 Image defaults cannot redirect them. `/tmp` remains a separate executable tmpfs.
 
+A retained home whose top directory mode drifted, for example after the workload
+ran `chmod 755 ~`, is set back to `0700` before the worker starts. Only the mode
+bits are repaired; a wrong owner or group still refuses the run.
+
 The protected catalog is fixed at
 `<account home>/.local/state/itos-container/homes`, independent of `HOME` and
 `XDG_STATE_HOME`. Its scope binds checkout identity, UID/GID and the local daemon.

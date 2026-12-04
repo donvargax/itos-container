@@ -166,3 +166,21 @@ retirement. They confer no approval or cleanup authority. Lost protected ownersh
 or irreconcilable engine uncertainty cannot authorize automated reclamation;
 host-administrator intervention is outside this command's guarantee. The tuple and
 Engine-based initialization are design hypotheses until native evidence passes.
+
+## Slice-82 amendment: a drifted top-directory mode is set back
+
+The worker owns `/home/itos`, so a workload that ran `chmod 755 ~` made every
+later run of that checkout refuse with `run.home-refused`, and the only way out,
+a consented reset, discarded the home. The person's refusal review, accepted
+2026-12-02, drops that refusal for the home's mode. Run's first top-directory
+check now treats a directory with the approved owner and group whose permission,
+setuid, setgid or sticky bits differ from exactly `0700` as drift. It sends the
+one initialization copy to the unstarted worker and reads the directory again.
+If it is still not `0700` the run reports `run.home-refused`; if the copy fails
+it reports `run.home-unavailable`. Neither sends a second copy. A wrong owner or
+group, a non-directory, a link target and a wrong header name stay refused: a
+worker without CAP_CHOWN cannot cause them. The final check before start, status,
+stop and home management repair nothing. The repair prints nothing and leaves the
+protected scope record unchanged. The earlier "refuse a mismatch without
+recursive chmod/chown" and "may not be repaired for reuse without that consent"
+decisions stand, except for this mode-only drift of the top directory.

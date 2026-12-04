@@ -23,7 +23,7 @@ func newHome(id string) port.HomeGeneration {
 	return port.HomeGeneration{ID: id, Name: "itos-container-home-" + id, Stage: "awaiting-allocation", Claims: []port.HomeClaim{}}
 }
 func homeFailure(f port.Outcome) port.Outcome {
-	if f == port.Refused || f == port.Unsafe || f == port.Invalid || f == port.HomeRefused {
+	if f == port.Refused || f == port.Unsafe || f == port.Invalid || f == port.HomeRefused || f == port.HomeDrifted {
 		return port.HomeRefused
 	}
 	if f != "" {
@@ -258,7 +258,17 @@ func (h Homes) verify(ctx context.Context, entry port.Session, c port.RunConnect
 			return homeFailure(f)
 		}
 	}
-	if f = hc.VerifyHomeRoot(ctx, r.ContainerID, r.UID, r.GID); f != "" {
+	f = hc.VerifyHomeRoot(ctx, r.ContainerID, r.UID, r.GID)
+	if f == port.HomeDrifted && initialize && g.Initialized {
+		// The workload owns its home and may have loosened the top directory.
+		// The worker has not started, so one initialization copy sets it back;
+		// anything still different afterwards is refused, never copied again.
+		if f = hc.InitializeHome(ctx, r.ContainerID, r.UID, r.GID); f != "" {
+			return homeFailure(f)
+		}
+		f = hc.VerifyHomeRoot(ctx, r.ContainerID, r.UID, r.GID)
+	}
+	if f != "" {
 		return homeFailure(f)
 	}
 	if !g.Initialized {
