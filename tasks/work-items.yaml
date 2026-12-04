@@ -10,7 +10,6 @@ queue:
   - slice-76
   - slice-77
   - slice-96
-  - slice-79
   - slice-80
   - slice-81
   - slice-82
@@ -2962,7 +2961,7 @@ items:
     title: Report changed-code mutation findings without failing the item
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: task
   - id: slice-65
@@ -3148,7 +3147,7 @@ items:
     title: Feature tests write a coordination catalog into the real account's fixed state anchor instead of their own
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: bug
     why: >
@@ -3300,15 +3299,9 @@ items:
     title: Doctor reports an unread Landlock level or an unknown runsc runtime as unknown instead of failing
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: drop doctor.sockets.kernel, .runtimes and
-      .runsc failures (ID-SOCKETS-06; internal/slices/doctor/command/sockets.go:25-35,
-      internal/engine/checkoutsockets/docker/runtimes.go:128-140). No run uses the answer, since
-      Landlock and gVisor are deferred, so doctor must not fail on a backend no run enforces. Report
-      unknown. See docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/sockets.feature, docs/charter.md]
   - id: slice-80
     title: Linux arm64 controllers, engines, images and approvals are no longer refused for their architecture
@@ -3622,6 +3615,13 @@ items:
     refs: [.github/workflows/e2e-claude.yml, features/image-pin.feature]
   - id: T-115
     title: The smoke set is the scenarios tagged @smoke, read by itos 8.50.0, in place of features/smoke.yaml
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+  - id: T-116
+    title: The project pins itos 8.50.2, which refuses a push with no matching upstream instead of pushing to the default branch
     phase: 1
     owner: donvargax
     status: done
