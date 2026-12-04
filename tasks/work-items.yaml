@@ -2961,8 +2961,8 @@ items:
   - id: T-100
     title: Report changed-code mutation findings without failing the item
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: []
     kind: task
   - id: slice-65
@@ -3330,7 +3330,7 @@ items:
     title: A symbolic link in the state path or the account home's path is resolved once instead of refused
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
@@ -3373,7 +3373,7 @@ items:
     title: Credential staging no longer requires /dev/shm to be a memory filesystem
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
@@ -3386,7 +3386,7 @@ items:
     title: The proxy stops recording refusals at its log limit and keeps the run going
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
