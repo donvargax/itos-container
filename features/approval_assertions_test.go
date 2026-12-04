@@ -3,6 +3,7 @@ package features
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 func (w *world) approvalContains(values ...string) error {
@@ -332,7 +334,7 @@ func (w *world) approvalRecordUnchanged() error {
 	return nil
 }
 func (w *world) approvalNoRecord() error {
-	if _, err := os.Lstat(w.approval.record); os.IsNotExist(err) {
+	if _, err := os.Lstat(w.approval.record); approvalAbsent(err) {
 		return w.approvalNoFrozenInput()
 	} else if err != nil {
 		return err
@@ -349,7 +351,7 @@ func (w *world) approvalNoRecord() error {
 func (w *world) approvalNoFrozenInput() error {
 	dir := filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(w.approval.record))), "snapshots", w.approval.project)
 	entries, err := os.ReadDir(dir)
-	if os.IsNotExist(err) {
+	if approvalAbsent(err) {
 		return nil
 	} else if err != nil {
 		return err
@@ -509,4 +511,10 @@ func (w *world) approvalLiteral() error {
 		return fmt.Errorf("literal value was not preserved")
 	}
 	return nil
+}
+
+// approvalAbsent reports a path that names nothing, including one that runs
+// through a link loop or a file.
+func approvalAbsent(err error) bool {
+	return os.IsNotExist(err) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, syscall.ELOOP)
 }

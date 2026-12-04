@@ -23,6 +23,10 @@ func (s Catalog) root(ctx context.Context, uid string) (Store, string, port.Fail
 	if failure != "" || !filepath.IsAbs(home) || home == "/" || !utf8.ValidString(home) {
 		return Store{}, "", "state.unavailable"
 	}
+	home, state := s.Store.account(home)
+	if home == "/" || !utf8.ValidString(home) {
+		return Store{}, "", "state.unavailable"
+	}
 	store := s.Store
 	store.Control = nil
 	ops := store.operations()
@@ -40,7 +44,7 @@ func (s Catalog) root(ctx context.Context, uid string) (Store, string, port.Fail
 		return Store{}, "", "state.unsafe"
 	}
 	ops.lock = func(f *os.File, _ bool) error { return lockContext(ctx, f) }
-	return store, filepath.Join(home, ".local", "state", "itos-container", "homes"), ""
+	return store, filepath.Join(state, "itos-container", "homes"), ""
 }
 func (s Catalog) List(ctx context.Context, uid string) ([]string, port.Failure) {
 	store, root, failure := s.root(ctx, uid)

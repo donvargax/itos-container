@@ -81,6 +81,12 @@ when XDG_STATE_HOME is absent or empty. A relative nonempty XDG_STATE_HOME refus
 does a relative HOME when XDG_STATE_HOME is absent or empty, and a selection whose path is
 not valid UTF-8. Doctor and approve report `approval.state.location` (exit 2); run refuses
 as `run.approval-invalid` (exit 1) before starting resources.
+A symbolic link in the selected path above `itos-container` (XDG_STATE_HOME
+itself, one of its ancestors, or `$HOME/.local`) is resolved once when a command
+starts. State is stored and cataloged at the resolved target, and the links are
+never changed. `itos-container` and everything below it must hold no link, and
+a link that dangles, loops or names a file refuses as `approval.state.path`
+(exit 1).
 Managed directories are owned mode 0700 and records mode 0600. A record with a second
 link is `approval.state.unsafe`, except when the other link is the `.intent-<hex>.tmp`
 file that a controller killed while publishing the record left beside it: that record is
@@ -93,8 +99,9 @@ catalog of every state location selected on the account, so commands keep one co
 exclusion across HOME and XDG_STATE_HOME choices. The account home is the home field of
 the effective UID's local `/etc/passwd` record, never HOME, USER or LOGNAME. The field is
 normalized by path cleaning (`/account/./home/` reads as `/account/home`). The home must
-exist, must not be `/`, must be an absolute path of valid UTF-8 with no symbolic link in it
-(a home reached through `/home -> /var/home` refuses as `approval.state.path`), must be
+exist, must not be `/`, must be an absolute path of valid UTF-8 (a symbolic link in it,
+such as `/home -> /var/home`, or at its `.local` or `.local/state`, is resolved once per
+command and the anchor lives at the resolved target), must be
 owned by that user and must not be writable by group or others (`approval.state.unsafe`
 otherwise); it may be mode 0755 or 0750. XDG_STATE_HOME does not bypass any of this,
 because the anchor is independent of it. An account with no local `/etc/passwd` record,

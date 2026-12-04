@@ -1084,7 +1084,10 @@ Feature: Review and record approval of exact settings
     Examples:
       | layout                                      | failure |
       | XDG_STATE_HOME beneath the checkout          | path    |
-      | a symlinked state ancestor                   | path    |
+      | XDG_STATE_HOME links into the checkout       | path    |
+      | XDG_STATE_HOME is a dangling link            | path    |
+      | XDG_STATE_HOME is a link loop                | path    |
+      | XDG_STATE_HOME links to a regular file       | path    |
       | itos-container is a symlink                  | path    |
       | approvals project directory is a symlink     | path    |
       | current.json is a symlink                   | path    |
@@ -1324,7 +1327,7 @@ Feature: Review and record approval of exact settings
   # Fails today at its first Then: every row exits 1 with approval.state.path. The
   # selected rows fail at Store's no-follow pin; the account rows fail at
   # Control.Begin's pin of the home, or of the catalog under the linked .local.
-  @wip @slice-81 @ID-APPROVAL-74 @local-engine-fixture
+  @slice-81 @ID-APPROVAL-74 @local-engine-fixture
   Scenario Outline: Approval state reached through symbolic links is stored at their resolved target
     Given an approval checkout and isolated host state
     And the host state paths use link layout "<layout>"
@@ -1350,7 +1353,7 @@ Feature: Review and record approval of exact settings
   # cmd must hand it the same resolved paths (rule 6). Fails today at its first Then:
   # the credential boundary's no-follow state walk meets the link and refuses as
   # approval.state.path before a candidate is formed.
-  @wip @slice-81 @ID-APPROVAL-75 @local-engine-fixture
+  @slice-81 @ID-APPROVAL-75 @local-engine-fixture
   Scenario Outline: Credential inspection reads the resolved state paths
     Given a credential approval checkout with private synthetic sources
     And the credential approval request is "both" on "offline"

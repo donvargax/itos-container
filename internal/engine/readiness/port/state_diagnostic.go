@@ -14,7 +14,7 @@ func StateDiagnostic(rule, field string) Problem {
 		p.Field = "state"
 	case "state.path":
 		p.Message = "Approval state path is unsafe or was substituted"
-		p.Fix = "use a stable state tree outside the checkout without symbolic links; the account home's own path must have none either, and XDG_STATE_HOME cannot move that anchor"
+		p.Fix = "use a stable state tree outside the checkout; a symbolic link above itos-container in the selected state path or in the account home's .local/state path is resolved once per command, but no link may lie at or below itos-container, dangle, loop or name a file"
 	case "state.unsafe":
 		p.Message = "Approval state ownership, permissions or file type is unsafe"
 		p.Fix = "have the host user inspect the state; managed directories must be owned mode 0700 and regular records mode 0600"
