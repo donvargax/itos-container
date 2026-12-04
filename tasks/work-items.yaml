@@ -3631,7 +3631,7 @@ items:
     title: The project pins itos 8.50.2, which refuses a push with no matching upstream instead of pushing to the default branch
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: task
     why: >
