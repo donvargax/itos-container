@@ -3256,6 +3256,11 @@ items:
       reason and count, on stderr after the workload's own output, and nothing when there were none.
       See docs/charter.md "Open network for the existing providers, 2026-12-02".
     refs: [docs/charter.md, docs/CLI.md]
+    deferred: >
+      Returns once a commit refusal named by Go package routes back to the implementer. The kept
+      attempt's internal/engine/session/port/porttest imports internal/engine/session/domain from
+      tests, an arrow the architecture check forbids; a retake today would recommit the same tree
+      and be refused again. The next implement turn must drop that import.
   - id: slice-75
     title: Doctor no longer needs a registry digest in the image's RepoDigests; the approval's image ID stays the pin
     phase: 1
