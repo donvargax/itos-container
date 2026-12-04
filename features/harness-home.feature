@@ -69,7 +69,9 @@ Feature: An approved persistent home for one checkout's harness
   #   entrypoint, root helper, shell,
   #   setup hook or host traversal of Docker's mountpoint. Reuse requires the
   #   root still to be a directory with the approved owner/mode; refuse a mismatch
-  #   without recursive chmod/chown, following symlinks or overwriting contents.
+  #   without recursive chmod/chown, following symlinks or overwriting contents,
+  #   except a mode-only drift of the top directory, which run sets back to 0700
+  #   (slice-82).
   #   Reconcile incomplete initialization only when no worker could have started.
   # - Inspect actual mounts, volume identity, root metadata and environment before
   #   start, not merely create arguments. Verify directory kind/mode through
@@ -190,7 +192,9 @@ Feature: An approved persistent home for one checkout's harness
   #   original protected record; old GID/checkout identity need not still be current.
   #   Their original values remain binding. Never trust labels/name alone, read
   #   home contents or follow its root symlinks. Owned bad root metadata may be
-  #   discarded by consent; it may not be repaired for reuse without that consent.
+  #   discarded by consent; it may not be repaired for reuse without that consent,
+  #   except a mode-only drift of the top directory, which run sets back to 0700
+  #   (slice-82).
   # - Under that same scope lock, publish a durable per-generation session claim
   #   before any home allocation/mount can be issued. Claims include protected
   #   original state-root/session references across XDG selections. Release only
@@ -995,7 +999,6 @@ Feature: An approved persistent home for one checkout's harness
       | nonlocal driver                           |
       | nonempty driver options                   |
       | root owner differs from approved UID GID  |
-      | root mode is not 0700                     |
       | home reference belongs to another project |
 
   # ======================================================================
@@ -1133,7 +1136,7 @@ Feature: An approved persistent home for one checkout's harness
   #
   # The implementer may commit freely in its own workspace; the host makes
   # the landing commits and handles itos, submission, publication and review.
-  @wip @slice-82 @ID-HOME-32 @local-engine-fixture
+  @slice-82 @ID-HOME-32 @local-engine-fixture
   Scenario Outline: A retained home whose top directory mode drifted is set back to 0700 before the worker starts
     Given a retained home fixture whose top directory has the approved owner and mode "<mode>" and an independent undrifted home control
     When fresh run controllers reuse both homes through both local backends
@@ -1154,7 +1157,7 @@ Feature: An approved persistent home for one checkout's harness
   # must be set back and exit 0. A product that still refuses every drift
   # therefore fails every row. "copies" counts archive copies (PUT archive)
   # sent for the defective run's worker.
-  @wip @slice-82 @ID-HOME-33 @local-engine-fixture
+  @slice-82 @ID-HOME-33 @local-engine-fixture
   Scenario Outline: A home whose top directory cannot be set back is never started
     Given a retained home fixture whose top directory has condition "<condition>" and an independent drifted home control with the approved owner
     When fresh run controllers reuse both homes through both local backends
@@ -1355,7 +1358,6 @@ Feature: An approved persistent home for one checkout's harness
       | present with a retained marker     | retained marker with exit 0  |
       | missing after external removal     | run.home-refused with exit 1 |
       | deleted by prior consent           | run.home-refused with exit 1 |
-      | owned with unsafe worker root mode | run.home-refused with exit 1 |
 
   @slice-34 @ID-HOME-19 @local-engine-fixture
   Scenario Outline: Explicit deletion reclaims obsolete homes without disabling another scope
@@ -1465,7 +1467,7 @@ Feature: An approved persistent home for one checkout's harness
   # for ID-HOME-13. Add ID-HOME-34 to TestHomeNativeStepDefinitions's
   # selected IDs and raise its step count. Only the 0755 drift is proven on
   # a real engine; the special-bit rows are local evidence only.
-  @wip @slice-82 @ID-HOME-34 @engine
+  @slice-82 @ID-HOME-34 @engine
   Scenario: A workload that loosens its own home does not block the next run
     Given a CI home checkout with a cached approved image for the actual non-root controller UID GID and isolated host-home sentinels
     When a first product run writes a home marker and sets its own home to mode 0755 and a second fresh product run reads the home
