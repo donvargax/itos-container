@@ -3620,3 +3620,15 @@ items:
     depends_on: []
     kind: task
     refs: [.github/workflows/e2e-claude.yml, features/image-pin.feature]
+  - id: T-115
+    title: The smoke set is the scenarios tagged @smoke, read by itos 8.50.0, in place of features/smoke.yaml
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: task
+    why: >
+      itos 8.50.0 and itos-cc 0.54.0 read the smoke set from @smoke tags on the scenarios
+      themselves. A separate list file drifts from the feature files it names and needs its own edit
+      whenever a scenario is added, renamed or made live. A tag sits on the scenario it selects and
+      keeps its reason as a comment beside it.
