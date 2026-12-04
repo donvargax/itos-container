@@ -53,3 +53,31 @@ func localAnchorMount(host map[string]any) []any {
 	}
 	return []any{map[string]any{"Type": "volume", "Name": m["Source"], "Driver": "local", "Destination": "/workspace", "RW": true}}
 }
+
+// localWorkerMounts is the materialized mount list of a create request: the
+// checkout anchor alone, or with the read-only credential binds an owned
+// credential run adds, which the daemon reports with the requested source and
+// destination and no write access.
+func localWorkerMounts(host map[string]any) []any {
+	requested, _ := host["Mounts"].([]any)
+	if len(requested) < 2 {
+		return localAnchorMount(host)
+	}
+	var mounts []any
+	for _, raw := range requested {
+		m := object(raw)
+		if m["Type"] == "bind" {
+			if m["ReadOnly"] != true {
+				return nil
+			}
+			mounts = append(mounts, map[string]any{"Type": "bind", "Source": m["Source"], "Destination": m["Target"], "RW": false})
+			continue
+		}
+		anchor := localAnchorMount(map[string]any{"Mounts": []any{raw}})
+		if anchor == nil {
+			return nil
+		}
+		mounts = append(mounts, anchor...)
+	}
+	return mounts
+}

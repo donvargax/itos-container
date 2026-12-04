@@ -46,6 +46,7 @@ type world struct {
 	doctor              *doctorWorld
 	approval            *approvalWorld
 	credentialRun       *credentialRunFixture
+	diskShm             *diskShmWorld
 	credentialApproval  *credentialApprovalWorld
 	run                 *runWorld
 	session             *sessionWorld

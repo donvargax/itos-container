@@ -95,7 +95,10 @@ func (a *localOfflineAPI) serve(out http.ResponseWriter, r *http.Request) bool {
 			http.Error(out, "intent missing", 400)
 			return true
 		}
-		mounts := localAnchorMount(host)
+		if a.w.diskShm != nil {
+			a.w.diskShm.observe(host)
+		}
+		mounts := localWorkerMounts(host)
 		resource := map[string]any{"Id": id, "Name": "/" + r.URL.Query().Get("name"), "Image": doctorImageID, "Config": body, "HostConfig": host, "Mounts": mounts, "NetworkSettings": map[string]any{"Networks": map[string]any{"none": map[string]any{}}}, "State": map[string]any{"Status": "created", "Running": false, "Pid": 0}}
 		a.created[id], a.resources[id] = resource, resource
 		out.WriteHeader(201)
@@ -326,7 +329,18 @@ func (a *localOfflineAPI) record(token, stage, id string) error {
 		return err
 	}
 	var r map[string]any
-	if json.Unmarshal(data, &r) != nil || len(r) != 15 || r["schema"] != float64(2) || r["stage"] != stage || r["container_id"] != id || r["fingerprint"] != a.w.approval.fingerprint || r["image_id"] != doctorImageID {
+	if json.Unmarshal(data, &r) != nil {
+		return fmt.Errorf("wrong protected intent")
+	}
+	// A credential run writes schema 4 with its staging object; warnings are optional.
+	fields := len(r)
+	for _, optional := range []string{"credential_warnings", "credential_warnings_omitted"} {
+		if _, ok := r[optional]; ok {
+			fields--
+		}
+	}
+	shape := r["schema"] == float64(2) && fields == 15 || r["schema"] == float64(4) && fields == 16 && object(r["credentials"]) != nil
+	if !shape || r["stage"] != stage || r["container_id"] != id || r["fingerprint"] != a.w.approval.fingerprint || r["image_id"] != doctorImageID {
 		return fmt.Errorf("wrong protected intent")
 	}
 	anchor := object(r["anchor"])

@@ -44,42 +44,41 @@ func stageCredentialFixture(t *testing.T, fixture f.CredentialFixture) (port.Rec
 }
 
 func TestCredentialStagingFilesystemSelection(t *testing.T) {
-	for _, location := range []string{"production root", "unavailable filesystem"} {
-		t.Run(location, func(t *testing.T) {
-			fixture := diskCredentialFixture(t, map[string][]byte{"claude-token": []byte("synthetic\n")})
-			s := fixture.Stager.(Credentials)
-			if location == "production root" {
-				s.root = ""
-				s.tmpfs = func(path string) bool {
-					if path != "/dev/shm" {
-						t.Fatal("staging selected a different production root")
-					}
-					return false
-				}
-			} else {
-				s.root = filepath.Join(t.TempDir(), "missing")
-				s.tmpfs = nil
-			}
-			s.before = func(string) { t.Fatal("unavailable staging filesystem caused effects") }
-			if failure := s.Stage(t.Context(), fixture.Intent(), fixture.Sources, func(port.CredentialStaging) port.Outcome {
-				t.Fatal("unavailable staging filesystem published ownership")
-				return ""
-			}); failure != port.CredentialUnavailable {
-				t.Fatal("unavailable staging filesystem was admitted", failure)
-			}
-		})
-	}
+	t.Run("production root", func(t *testing.T) {
+		if root, ok := (Credentials{OS: "linux"}).base(); root != "/dev/shm" || !ok {
+			t.Fatal("zero Linux staging did not select /dev/shm", root, ok)
+		}
+		if _, ok := (Credentials{OS: "windows"}).base(); ok {
+			t.Fatal("non-Linux staging was admitted")
+		}
+	})
+	t.Run("disk-backed root", func(t *testing.T) {
+		fixture := diskCredentialFixture(t, map[string][]byte{"claude-token": []byte("synthetic\n")})
+		if _, fail := stageCredentialFixture(t, fixture); fail != "" {
+			t.Fatal("disk-backed staging root was refused", fail)
+		}
+	})
+	t.Run("unavailable filesystem", func(t *testing.T) {
+		fixture := diskCredentialFixture(t, map[string][]byte{"claude-token": []byte("synthetic\n")})
+		s := fixture.Stager.(Credentials)
+		s.root = filepath.Join(t.TempDir(), "missing")
+		s.before = func(string) { t.Fatal("unavailable staging filesystem caused effects") }
+		if failure := s.Stage(t.Context(), fixture.Intent(), fixture.Sources, func(port.CredentialStaging) port.Outcome {
+			t.Fatal("unavailable staging filesystem published ownership")
+			return ""
+		}); failure != port.CredentialUnavailable {
+			t.Fatal("unavailable staging filesystem was admitted", failure)
+		}
+	})
 }
 func TestCredentialStagingRefusals(t *testing.T) {
-	for _, fault := range []string{"non-tmpfs", "occupied", "directory symlink", "short read", "read error", "short write", "write error", "metadata", "publish", "unsupported"} {
+	for _, fault := range []string{"occupied", "directory symlink", "short read", "read error", "short write", "write error", "metadata", "publish", "unsupported"} {
 		t.Run(fault, func(t *testing.T) {
 			fixture := diskCredentialFixture(t, map[string][]byte{"claude-token": []byte("synthetic\n")})
 			s := fixture.Stager.(Credentials)
 			r := fixture.Intent()
 			publish := func(next port.CredentialStaging) port.Outcome { r.Credentials = next; return "" }
 			switch fault {
-			case "non-tmpfs":
-				s.tmpfs = func(string) bool { return false }
 			case "occupied":
 				if err := os.Mkdir(filepath.Join(s.root, filepath.Base(r.Credentials.Directory)), 0700); err != nil {
 					t.Fatal(err)
@@ -106,6 +105,14 @@ func TestCredentialStagingRefusals(t *testing.T) {
 			fail := s.Stage(t.Context(), r, fixture.Sources, publish)
 			if fail == "" {
 				t.Fatal("unsafe credential preparation succeeded")
+			}
+			want := map[string]port.Outcome{
+				"occupied": port.CredentialRefused, "directory symlink": port.CredentialRefused, "short read": port.CredentialRefused,
+				"read error": port.CredentialRefused, "short write": port.CredentialUnavailable, "write error": port.CredentialUnavailable,
+				"metadata": port.CredentialRefused, "publish": port.IntentWrite, "unsupported": port.CredentialUnavailable,
+			}[fault]
+			if fail != want {
+				t.Fatal("credential preparation failed for a different reason", fail, want)
 			}
 			if r.Credentials.Stage == "owned" {
 				if cleanup := s.Remove(t.Context(), r); cleanup != "" {
@@ -251,7 +258,7 @@ func TestCredentialUnpublishedFileSubstitution(t *testing.T) {
 			s := fixture.Stager.(Credentials)
 			r := fixture.Intent()
 			path := filepath.Join(s.root, filepath.Base(r.Credentials.Directory), "claude-token")
-			retained := filepath.Join(t.TempDir(), "retained")
+			retained := filepath.Join(diskBackedRoot(t), "retained")
 			reached := false
 			fail := s.Stage(t.Context(), r, fixture.Sources, func(next port.CredentialStaging) port.Outcome {
 				if next.Files[0] == "" {
@@ -408,9 +415,17 @@ func TestCredentialNoGrantAllocatesNothing(t *testing.T) {
 	if fail := s.Stage(context.Background(), port.Record{}, nil, func(port.CredentialStaging) port.Outcome { t.Fatal("no-grant publication"); return "" }); fail != "" || len(s.Events) != 0 {
 		t.Fatal("no-grant allocated staging")
 	}
-	disk := Credentials{OS: "linux", root: t.TempDir(), tmpfs: func(string) bool { t.Fatal("no-grant tmpfs observation"); return false }}
+	root := diskBackedRoot(t)
+	disk := Credentials{OS: "linux", root: root}
 	if fail := disk.Stage(t.Context(), port.Record{}, nil, nil); fail != "" {
 		t.Fatal(fail)
+	}
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
+		t.Fatal("no-grant staging wrote to the root", entries, err)
+	}
+	fixture := diskCredentialFixture(t, map[string][]byte{"claude-token": []byte("synthetic\n")})
+	if _, fail := stageCredentialFixture(t, fixture); fail != "" {
+		t.Fatal("granted staging on a disk-backed root was refused", fail)
 	}
 }
 

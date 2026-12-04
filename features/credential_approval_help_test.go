@@ -42,7 +42,7 @@ func (w *world) credentialApprovalHelpSteps(sc *godog.ScenarioContext) {
 
 var credentialDisclosure = []string{
 	"This profile grants credentials. Each listed file will be readable by the worker; approval does not limit the token's provider permissions.",
-	"Each run copies the current source bytes to memory-backed staging, retains the copy for that worker, and drops it at teardown; the original source is never written.",
+	"Each run copies the current source bytes to private staging under /dev/shm, memory-backed on a normal Linux host but not checked, retains the copy for that worker, and drops it at teardown; the original source is never written.",
 	"Workload output and traffic are not redacted.",
 	"The worker can send credential bytes to any allowed host.",
 	"A refused hostname can contain credential bytes and is kept in proxy and host refusal logs; credential absence from those logs is not established.",
