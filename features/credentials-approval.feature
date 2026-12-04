@@ -380,6 +380,9 @@ Feature: Review and remember credential grants without delivering them
 
   # Review content is checked as complete ordered lines before input, not substrings
   # such as "token scope" that would also pass a false claim of restricted scope.
+  # Smoke: terminal review discloses the exact credential grants and exposure limits before consent
+  # publishes only approval state without reading source data
+  @smoke
   @slice-30 @ID-CREDAPPROVAL-05 @local-engine-fixture
   Scenario Outline: A yes follows a complete review of the files and their limits
     Given a credential approval checkout with private synthetic sources

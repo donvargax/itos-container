@@ -587,12 +587,13 @@ area gets a new word and a new file.
 
 ## The smoke set
 
-The smoke set is the list in `smoke.yaml`: the scenarios every push runs, beside the ones its
-commits name. The rule, which `itos tests smoke check scenario` checks:
+The smoke set is the scenarios tagged `@smoke`: the scenarios every push runs, beside the ones
+its commits name. The rule, which `itos tests smoke check scenario` and `itos-cc tests smoke
+check` check:
 
-- **Every feature file with a live scenario has at least one smoke scenario**, listed under the
-  file with the reason it was chosen. A file has more only when the list says why (`more`).
-- Every ID in the list is a live scenario of the file it is listed under.
+- **Every feature file with a live scenario has at least one live scenario tagged `@smoke`.**
+  The tag goes on its own line above the scenario's other tags, under a `# Smoke:` comment
+  saying why that scenario was chosen; a file with more than one says why in that comment.
 - A smoke scenario is fast and central to its file.
 
 So a `feat` that adds a feature file, or makes a `@wip` one live, picks its smoke scenario in the

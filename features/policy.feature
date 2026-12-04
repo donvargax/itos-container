@@ -178,6 +178,9 @@ Feature: Strict offline sandbox policy
     Given policy inspection has isolated host state and a recording engine endpoint
 
   # Missing network data defaults closed, but nothing defaults a policy or version.
+  # Smoke: policy inspection reads the fixed file, supplies offline defaults and returns the
+  # effective policy without engine access
+  @smoke
   @slice-1 @ID-POLICY-01
   Scenario: minimal policy exposes every effective default without approving a run
     Given the policy file contains:
