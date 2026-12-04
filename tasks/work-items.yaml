@@ -3314,7 +3314,7 @@ items:
     title: Linux arm64 controllers, engines, images and approvals are no longer refused for their architecture
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
@@ -3330,7 +3330,7 @@ items:
     title: A symbolic link in the state path or the account home's path is resolved once instead of refused
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
@@ -3357,7 +3357,7 @@ items:
     title: Credential sources are read once per command, without repeat inode, mode, size or link compares
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
@@ -3373,7 +3373,7 @@ items:
     title: Credential staging no longer requires /dev/shm to be a memory filesystem
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
@@ -3616,12 +3616,7 @@ items:
     title: The real-harness e2e job pins its locally built Claude Code image by image ID, without a throwaway registry
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: task
-    why: >
-      Slice-75 lets a locally built image be pinned by writing its image ID after its name in
-      devcontainer.json. The e2e job ran a throwaway registry only to give its image a registry
-      digest, so it now builds the image and pins it by image ID, and a run exercises slice-75's
-      image-ID lookup on the runner's real Docker.
     refs: [.github/workflows/e2e-claude.yml, features/image-pin.feature]
