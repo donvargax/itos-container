@@ -655,16 +655,45 @@ Feature: Deliver the approved Claude token to one owned run
   #   evidence;
   # - registers cleanup that unmounts, removes the namespace file and D, and
   #   runs after the Thens have read D.
-  # Its new When launches exactly the product binary and argv that "itos-
-  # container runs with" would, with the same environment (coverage variables
-  # included, so the engine tier's per-ID coverage check still finds counters),
-  # working directory and pipes, inside that namespace as the runner's own
-  # non-root UID, GID and groups (for example sudo -n nsenter --mount=<file>
-  # setpriv --reuid --regid --init-groups env -i <the environment> <binary>
-  # run -- fixture-workload). It records exit, stdout and stderr as "itos-
-  # container runs with" does, and registers the product's own process, not
-  # sudo's, with the local fixture's peer map, so the create check finds the
-  # frozen argv. It has a bounded deadline like the other local run steps.
+  # The row reuses "the run preflight files are snapshotted" before that
+  # Given, as approval.feature's local owned run row does: it calls runFixture,
+  # so w.run is set and the run takes the local fixture's launch path, not
+  # runDoctor's w.bin.
+  # Its new When launches what startRun launches for a local owned run, never
+  # the product binary w.bin: the session probe assembly w.sessionProbeBinary()
+  # passed through w.egressController, with argv "-test.run=^TestLocalRunCommand$
+  # -test.count=1 -- run -- fixture-workload", the environment w.env() that
+  # "itos-container runs with" passes plus SLICE_17_LOCAL_RUN=1 and
+  # SLICE_17_LOCAL_MOUNT_ROOT=<w.doctor.checkout> (coverage variables included,
+  # so the engine tier's per-ID coverage check still finds counters), working
+  # directory w.doctor.cwd and pipes for stdout and stderr. Only that assembly
+  # replaces the process lookup for the fixture's worker PID and the workspace
+  # stat (cmd/itos-container/local_run_probe_test.go); the real binary would
+  # refuse the fixture's mount. It runs the assembly inside the namespace as
+  # the runner's own non-root UID, GID and groups, with no terminal: sudo -n
+  # nsenter --mount=<file> setpriv --reuid <uid> --regid <gid> --init-groups
+  # env -i <that environment> <assembly> <that argv>.
+  # The product's PID is not sudo's: sudo forks its command (with use_pty a
+  # monitor sits between), and nsenter, setpriv and env exec in place. So the
+  # When holds w.lockLocalAPI() from before Start, as startLocalCommand does,
+  # until the product is registered: it walks /proc/<pid>/task/*/children from
+  # sudo's PID, polling for at most 2 seconds, to the one descendant whose
+  # /proc/<pid>/exe resolves to the assembly's path, sets a.expected[<that
+  # PID>] to ["fixture-workload"] under a.mu, and only then releases the lock.
+  # Every fixture request takes doctor.engine.mu first, so no request from the
+  # product is answered before its PID is registered, and an early create
+  # cannot record "create lost frozen argv". No such descendant within the
+  # bound, or sudo exiting before one is found, returns an error at the When
+  # (T-93): a fixture blocker, never red evidence. sudo -n writes to the shared
+  # stderr only when it does not run its command, which that bound catches.
+  # Its limit is startRun's 8 seconds. Cancelling the command would kill only
+  # sudo, so at the limit the When sends SIGKILL to the registered product PID
+  # itself (it runs as the runner) and then waits for sudo. It records the
+  # result as finishRun and runPreflightProcess do, with the product's PID in
+  # place of sudo's for the observation's pid and journal filter: the
+  # observation joins w.run.results, and w.stdout, w.stderr and w.exit take
+  # the product's output and exit, which sudo passes through because nsenter,
+  # setpriv and env exec.
   # The local fixture gains what an owned credential run needs and nothing
   # more: its inspection reports each requested read-only bind as materialized
   # (Type bind, the requested Source and Destination, RW false), as dockerd
@@ -702,13 +731,15 @@ Feature: Deliver the approved Claude token to one owned run
   # "the credential approval request is ... on ...", "a seeded matching
   # approval at generation ...", "run completes the inspected owned foreground
   # worker with exit zero", "it never prompts or records approval",
-  # "itos-container runs with ...", "it exits with code ...", "approval help
-  # states ..." and "approval help does not state ...". New: 19's last Given,
-  # its When and its three new Thens. The test commit adds @ID-CREDRUN-19 to
-  # credentialRunIDs and updates testCredentialRunRedInventory to twelve rows
-  # and seven IDs and TestCredentialRunNativeStepsDefined's row and step
-  # counts by 19's one row and its eleven steps. The implementer may commit freely in
-  # its own workspace; the host makes the landing commits.
+  # "the run preflight files are snapshotted", "itos-container runs with ...",
+  # "it exits with code ...", "approval help states ..." and "approval help
+  # does not state ...". New: 19's last Given, its When and its three new
+  # Thens. The test commit adds @ID-CREDRUN-19 to credentialRunIDs and updates
+  # testCredentialRunRedInventory to twelve rows and seven IDs and
+  # TestCredentialRunNativeStepsDefined to 12 rows and 143 steps (19 has
+  # twelve). The implementer may commit freely in its own workspace; the host
+  # makes the landing commits and handles itos, submission, publication and
+  # review.
 
   # Rule 2. Both written requests put github-token at index 0 (the fixture
   # writes it first), so both rows name /credentials/0/kind. Run's preflight path
@@ -814,6 +845,7 @@ Feature: Deliver the approved Claude token to one owned run
     And a local owned foreground Engine API fixture
     And the credential approval request is "claude" on "offline"
     And a seeded matching approval at generation "2"
+    And the run preflight files are snapshotted
     And a private mount namespace for the product has a root-owned sticky /dev/shm on the runner's disk filesystem while the host's own /dev/shm stays tmpfs
     When itos-container runs with "run -- fixture-workload" inside that mount namespace as the host user
     Then run completes the inspected owned foreground worker with exit zero
