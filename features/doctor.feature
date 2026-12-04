@@ -124,6 +124,9 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
   # A failed lookup leaves image_metadata checked=false, present=null, unused=[];
   # only a successful image inspection can establish an absent or present label.
 
+  # Smoke: read-only inspection identifies the checkout, local engine and exact cached image without
+  # granting approval
+  @smoke
   @slice-3 @ID-DOCTOR-01 @local-engine-fixture
   Scenario: Inspect a standalone checkout and the exact cached worker image
     Given a doctor checkout
