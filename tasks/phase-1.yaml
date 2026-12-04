@@ -10383,8 +10383,17 @@
     "unknown engine feature" check keeps accepting every file with an @engine pickle, live or @wip.
     That way a shard entry can be added while the file's scenarios are still @wip, at the red step
     commit. To let fixtures add a file without touching the real features folder, engineShardIssues
-    takes its engine inventory as an argument, built by the same reader. The real check passes the
-    inventory read from this folder.
+    takes its engine inventory as an argument, built by the same reader: every file with an @engine
+    pickle, each marked live or exempt. The real check passes the inventory read from this folder.
+
+    The egress pin follows the same rule. Today egressShardFiles adds egress_lifecycle.feature
+    (slice-28's file) to the egress shard's pinned set whenever the inventory has it. From now on
+    the pinned set requires egress_lifecycle.feature when it is a live engine file. While it is
+    exempt, the set accepts the egress shard either naming it or not. With no such file, the set is
+    credentials-run.feature and egress.feature, as today. So a slice-28 spec draft can add an
+    all-@wip egress_lifecycle.feature without touching ci.yml, and its red step commit may name the
+    file in egress before any of its scenarios is live. shardBaseline's egress entry names it only
+    when it is live.
 
     Red dispatch. In an engine shard run (ITOS_CONTAINER_ENGINE_FEATURES set) on a red dispatch,
     selectScenarios refuses before any build or fixture. It refuses when a red ID matches an
@@ -10395,11 +10404,20 @@
     shard", and a red ID of a scenario without @engine is still left to its tier. An unknown ID
     still fails, and so do all the existing refusals.
 
-    The partition is data given to selection, never read from a file at selection time. The real
-    entry point (TestFeatures) supplies the pinned per-shard sets that TestEngineShards already
-    holds equal to ci.yml: shardOfflineFiles, shardLifecycleFiles, shardOtherFiles and
-    egressShardFiles for the current inventory. Pending names stay in the partition. Fixtures
-    supply their own partition. The existing selector fixtures in engine_shards_selector_test.go
+    The partition is data given to selection; selectScenarios never reads a file for it. The real
+    partition is ci.yml's engine-shard matrix: each entry's shard name and its whitespace-separated
+    files, parsed the way readShardWorkflow parses them. Pending names stay in it. It is what each
+    shard's run actually names, including an exempt file that the red step commit adds. A pinned Go
+    set cannot be that: while egress_lifecycle.feature is exempt, ci.yml may name it in egress or
+    not. A partition that disagreed with ci.yml would either refuse a red dispatch the egress shard
+    would run, or skip one that no shard runs. TestEngineShards still holds every entry to its
+    pinned set. Three callers run a red dispatch in a shard over the real features folder, and each
+    passes this real partition. TestFeatures reads it only when it runs an engine shard
+    (ITOS_CONTAINER_ENGINE_FEATURES set) on a red dispatch, and fails there on a read or parse
+    error. TestEngineShards' "home red inventory" subtest and testCredentialRunRedInventory
+    (credential_run_definitions_test.go) already hold ci.yml's include entries and pass them.
+    Shard runs without a red dispatch need no partition and are unchanged, for example
+    testShardPartition and those in engine_pending_test.go. Fixtures supply their own partition. The existing selector fixtures in engine_shards_selector_test.go
     declare a partition that places alpha.feature, beta.feature and future.feature in shards, so
     each of their expected outcomes stays exactly as it is. No workflow, scenario, step
     definition, pendingEngineFeatures entry or product code changes.
@@ -10411,9 +10429,13 @@
     partition rule does not name it. (b) The same file with @wip removed from one @engine
     scenario: the issues contain "feature in no shard: " and the file's name, and the partition rule
     names it. (c) The exempt file named in the other shard: neither "unknown engine feature" nor
-    "feature in no shard" is reported (the other shard's pinned-set issue is expected). Today the
-    test does not exist, so its check fails; and with the current inventory, (a) would fail on
-    "feature in no shard".
+    "feature in no shard" is reported (the other shard's pinned-set issue is expected). (d) The
+    fixture is named egress_lifecycle.feature, and its @engine scenarios are all @wip. In no shard:
+    no issue. Named in the egress shard: no issue, in particular no "shard egress files". With @wip
+    removed from one @engine scenario and the file still not in egress, the issues contain both
+    "feature in no shard: egress_lifecycle.feature" and "shard egress files". Today the test does
+    not exist, so its check fails. With today's code, (a) would also fail on "feature in no shard",
+    and (d)'s exempt file in no shard on "shard egress files".
 
     TestEngineShardRedUnsharded runs selectScenarios over a temporary folder holding a sharded
     engine file, an unsharded file with a @wip @engine scenario, and an unsharded file without
@@ -10423,8 +10445,10 @@
     the partition: that shard selects it, and the other three skip it as "other engine shard". (c)
     A red list of that ID and a sharded file's ID, with the file unsharded again: every shard fails
     as in (a). (d) A red dispatch naming the scenario without @engine: no error, and the shard
-    skips. (e) The partition the real entry point supplies names exactly the files that ci.yml's
-    engine-shard matrix names, shard by shard. Today the test does not exist, so its check fails;
+    skips. (e) The partition the real entry point supplies names exactly the shards and files that
+    ci.yml's engine-shard matrix names, shard by shard. It reads ci.yml itself, so (e) holds in
+    every state of egress_lifecycle.feature: absent, exempt and unnamed, exempt and named in egress,
+    or live. Today the test does not exist, so its check fails;
     and (a) and (c) skip in every shard instead of failing.
 
     TestEngineShards, the selector and red-selection tests and every other features test keep
@@ -10432,11 +10456,16 @@
     line, because go test -run with a name that matches no test exits 0. The grep's status alone
     decides, so the check does not depend on pipefail or on the shell.
 
-    Docs. The doc comments of engineFeatureFiles, engineShardIssues and pendingEngineFeatures say
-    which files must be sharded. features/README.md's Shards paragraph gains one sentence: a file
-    whose @engine scenarios are all @wip may be in no shard until one is live, and a red dispatch
-    naming it fails. The README sits at 48910 of its 49152-byte doc-caps cap, so the cap is never
-    raised. If the sentence does not fit, shorten the same paragraph's own wording.
+    Docs. The doc comments of engineFeatureFiles, engineShardIssues, egressShardFiles and
+    pendingEngineFeatures say which files must be sharded. features/README.md changes in three places.
+    First, the Shards paragraph gains one sentence: a file whose @engine scenarios are all @wip may
+    be in no shard until one is live, and a red dispatch naming it fails. The same paragraph also
+    says egress_lifecycle.feature joins egress once it is live. Second, the sentence on a red list
+    that matches only other shards' rows adds that a red ID in a file no shard names fails instead.
+    Third, TestEngineShards' summary says every live engine feature, not every feature with an
+    engine case, lands in exactly one shard. The README sits at 48910 of its 49152-byte doc-caps cap
+    (tools/bin/doc-caps), and the cap is never raised. Where the text does not fit, shorten the same
+    paragraphs' own wording.
 
     Scope and workflow. Only features/*_test.go and features/README.md change. None of these is a
     proof.code path, so no mutation proof applies. The implementer may commit the two new tests red
