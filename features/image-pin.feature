@@ -26,7 +26,7 @@ Feature: A cached worker image is pinned by its image ID, not by a registry dige
   # `go test ./features` red (see the registry's p2-harness-lists-undefined-wip-steps,
   # and slice-42, which used sockets.feature for the same reason). Once that check
   # skips or selects @wip pickles, these may move beside ID-DOCTOR-15/16. A live
-  # scenario here needs an entry in features/smoke.yaml for this file (pick
+  # scenario here needs one of this file's scenarios tagged @smoke (pick
   # ID-IMAGEPIN-02, the image-ID path), or the scenarios move into doctor.feature
   # in the fix commit. Either is the implementer's choice.
   #
@@ -140,6 +140,9 @@ Feature: A cached worker image is pinned by its image ID, not by a registry dige
   # The locally built image: no RepoDigests, known to the engine by tag and ID only.
   # Fails today at "its JSON inspection identifies ...": doctor stops at
   # doctor.image.missing with exit 3 and never looks the ID up.
+  # Smoke: a locally built image is found by the image ID written after its name, without any
+  # RepoDigests
+  @smoke
   @slice-75 @ID-IMAGEPIN-02 @local-engine-fixture
   Scenario: Find a locally built image by the image ID written after its name
     Given a doctor checkout

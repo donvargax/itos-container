@@ -529,6 +529,9 @@ Feature: Bounded offline lifecycle, cancellation and loss
   # Regression attribution: slice-10 supplies exit-17 precedence and repeat
   # suppression; merged slice-11 supplies the public ID, retained record and stop.
   # Verified at 9ac4f11 by CI run 42297748701; accepted under q-6/q-11.
+  # Smoke: repeated signals preserve the observed workload exit and bounded recovery, then explicit
+  # stop confirms durable owned cleanup in the guarded CI engine tier
+  @smoke
   @slice-12 @ID-LIFECYCLE-11 @engine
   Scenario: Repeated signals during cleanup preserve the workload result and recovery
     Given a CI lifecycle checkout with an exit-17 probe and an unavailable removal barrier

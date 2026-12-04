@@ -668,6 +668,9 @@ Feature: Named credential requests and read-only source inspection
   # before either CLI invocation; its positive control is outside product trees.
   # The selected manifest is absent: successful source inspection must not
   # depend on manifest validation, even when both grants are requested.
+  # Smoke: metadata inspection reports both requests without reading or retaining synthetic token
+  # contents or contacting an engine
+  @smoke
   @slice-29 @ID-CREDENTIALS-16 @linux
   Scenario: metadata inspection shows both grants without reading or retaining either token
     Given a private credential inspection fixture

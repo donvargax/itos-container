@@ -4,8 +4,8 @@ version: 1
 
 # The source project's pin and checksum, copied with its workflow action.
 pin:
-  version: "8.49.0"
-  checksums: "aa9513a6568572e1d103193d9464d5bce57db708d84049cd7313c840369b7c65" # SHA-256 of checksums.txt
+  version: "8.50.0"
+  checksums: "ac178e3f32e8fa4534a9ca3e5a921120bc05d3b67c1e5bf43f69afed2bb47017" # SHA-256 of checksums.txt
 
 ledger:
   files: "tasks/phase-{group}.yaml"
@@ -69,11 +69,12 @@ tests:
       - { command: "go test ./features -count=1 -timeout=20m -scenarios={pattern}", as: pattern }
       - { command: "itos tests smoke run scenario", as: smoke }
     smoke:
-      { file: features/smoke.yaml, every_file: true, add_hint: "add one to features/smoke.yaml" }
+      { tag: "@smoke", every_file: true, add_hint: "tag one scenario of the file @smoke" }
     range_checks:
       # Outside feat and fix, live scenarios only move, unchanged: itos's own rule, judged by
-      # the commit-msg hook and verify, so no commit but a feat or a fix weakens one.
-      - { name: scenario-moves, builtin: moves, except_types: [feat, fix] }
+      # the commit-msg hook and verify, so no commit but a feat or a fix weakens one. The
+      # @smoke tag selects the smoke run, not the scenario, so adding or removing it is no change.
+      - { name: scenario-moves, builtin: moves, except_types: [feat, fix], ignored_tags: ["@smoke"] }
 
 hooks:
   bin: itos
