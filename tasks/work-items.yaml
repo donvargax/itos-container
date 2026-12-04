@@ -3386,7 +3386,7 @@ items:
     title: The proxy stops recording refusals at its log limit and keeps the run going
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
