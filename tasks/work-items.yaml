@@ -3203,7 +3203,7 @@ items:
     title: network.mode open lets a harness run on Anthropic or OpenAI reach any host on port 443, private addresses included
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
