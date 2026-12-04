@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -242,8 +243,8 @@ func (a *homeSDKFixture) serve(w http.ResponseWriter, r *http.Request) {
 			write(observed)
 		case "archive":
 			name := f.engine.Workers[id]
-			root := f.engine.Roots[name]
 			if r.Method == "PUT" {
+				root := f.engine.Roots[name]
 				a.event("initialize")
 				if r.Context().Err() != nil {
 					return
@@ -252,7 +253,11 @@ func (a *homeSDKFixture) serve(w http.ResponseWriter, r *http.Request) {
 					w.WriteHeader(500)
 					return
 				}
-				header, err := tar.NewReader(r.Body).Next()
+				archive := tar.NewReader(r.Body)
+				header, err := archive.Next()
+				if _, extra := archive.Next(); err == nil && extra != io.EOF {
+					a.t.Error("initialization archive holds more than one entry")
+				}
 				if err != nil || header.Typeflag != tar.TypeDir || (header.Name != "." && header.Name != "/") || r.URL.Query().Get("path") != "/home/itos" || r.URL.Query().Get("copyUIDGID") != "true" {
 					a.t.Error("unsafe initialization archive", header, r.URL)
 					w.WriteHeader(400)
@@ -260,7 +265,7 @@ func (a *homeSDKFixture) serve(w http.ResponseWriter, r *http.Request) {
 				}
 				// Moby skips an existing directory's dot entry. A successful
 				// copy reply alone does not prove the metadata was applied.
-				if header.Name == "." {
+				if header.Name == "." || f.engine.HomeFault == "ignore copy" {
 					w.WriteHeader(200)
 					return
 				}
@@ -270,11 +275,18 @@ func (a *homeSDKFixture) serve(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			a.event("root")
+			// The hook above may change the root, as a workload would between checks.
+			root := f.engine.Roots[name]
 			if f.engine.HomeFault == "root unavailable" {
 				w.WriteHeader(500)
 				return
 			}
-			mode := os.FileMode(root.Mode)
+			mode := os.FileMode(root.Mode & 0777)
+			for bit, flag := range map[int]os.FileMode{04000: os.ModeSetuid, 02000: os.ModeSetgid, 01000: os.ModeSticky} {
+				if root.Mode&bit != 0 {
+					mode |= flag
+				}
+			}
 			kind := byte(tar.TypeReg)
 			if root.Directory {
 				mode |= os.ModeDir

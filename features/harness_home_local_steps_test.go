@@ -54,6 +54,8 @@ func (w *world) homeLocalSteps(sc *godog.ScenarioContext) {
 		"a home management fixture with substitution \"<defect>\" and an independent valid owned control",
 		"a home shared across state roots with reference \"<reference>\" and barriers at consent and durable retirement intent",
 		"an unreferenced owned home with management fault \"<fault>\" and independent timely and replacement-volume controls",
+		"a retained home fixture whose top directory has the approved owner and mode \"<mode>\" and an independent undrifted home control",
+		"a retained home fixture whose top directory has condition \"<condition>\" and an independent drifted home control with the approved owner",
 	}, func(text string) error { given = text; return nil })
 	bind([]string{
 		"run attempts each changed request then each independently approved matching request and finally an independently approved re-enabled home",
@@ -75,6 +77,7 @@ func (w *world) homeLocalSteps(sc *godog.ScenarioContext) {
 		"reset and delete receive terminal consent and the substitution is exercised after review and immediately before removal through both local backends",
 		"reset and delete contend with launch then ordinary stop recovers the referenced session and fresh consented management is retried through both local backends",
 		"consented reset and delete encounter the fault and fresh status and consented retries follow through both local backends",
+		"fresh run controllers reuse both homes through both local backends",
 	}, func(string) error {
 		bin, err := w.sessionProbeBinary()
 		if err != nil {
@@ -147,6 +150,10 @@ func (w *world) homeLocalSteps(sc *godog.ScenarioContext) {
 		"fresh status retains the original action ownership and exact home retry and pending retirement refuses new run claims",
 		"after the fault clears retry confirms absence and durable completion without repeated successful removal or more than one successor",
 		"the replacement-volume control is refused before deletion and no expiry permits a late mutation or completion publication",
+		"the drifted run sets the home's top directory back to mode 0700 with exactly one archive copy before its worker starts and exits 0 like the undrifted control",
+		"the home keeps its volume, owner, protected scope record bytes and contents, the undrifted control sends no archive copy, and the drifted run's stdout, stderr and exit equal the control's",
+		"the defective run reports <rule> with exit <exit> after <copies> archive copies and no start while the drifted control is set back to 0700 and exits 0",
+		"no home is allocated, removed or replaced, the retained home's volume, protected scope record and contents stay intact, and session resources are removed or retained with the exact stop retry",
 	}, func(string) error {
 		if result.exit != 0 || !strings.Contains(result.stdout, "--- PASS: TestHomeLocalContract ") {
 			return fmt.Errorf("%s command contract failed at its behavior assertion: exit %d\n%s", id, result.exit, result.stdout)
