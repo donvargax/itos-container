@@ -311,6 +311,183 @@ Feature: Run through the approved egress proxy
     And the local foreground journal contains only inspections and owned worker operations
     And the active approval bytes and generation are unchanged
 
+  # Slice-72: network.mode open. The owner, 2026-12-02 (docs/charter.md, "Open network
+  # for the existing providers, 2026-12-02"; docs/decisions/STANDING.md:12-17): harness
+  # runs on the existing providers, which hold the owner's token, may reach any host on
+  # port 443, private addresses and the owner's own network included. Free or untrusted
+  # providers keep the exact allowlist. The person approved this slice's threat model on
+  # 2026-12-04 with these corrections, which the rules below follow as settled:
+  #
+  # 1. Policy. network.mode open is a version-3 mode and takes no allow key. Versions 1
+  #    and 2 keep refusing it as policy.network_mode, as today (a retained version keeps
+  #    its written meaning; ID-POLICY-21 and -75 stay). In version 3, open with allow
+  #    present is policy.allow_offline at /network/allow, as beside offline, and version
+  #    3's policy.network_mode fix becomes "use offline, allowlist or open mode".
+  # 2. Which runs may use open. A version-3 policy with mode open must hold a
+  #    claude-token grant and no grant of any other kind (OpenAI's kind joins when Codex
+  #    delivery lands; any later kind is refused open until it is added here). A policy
+  #    with no credential grant does NOT get open: the owner, 2026-12-02, a run without a
+  #    token means a free provider, which keeps the exact allowlist. A policy holding a
+  #    github-token keeps the allowlist too (run already refuses github-token,
+  #    ID-CREDRUN-16). Every other case is one new policy problem, decided in the policy
+  #    domain from the file alone, so doctor (--policy-only included), approve and run
+  #    all report it before any credential source or engine is touched:
+  #      rule policy.network_open, path /network/mode, exit 2,
+  #      message "Open network is only for runs whose credentials are a claude-token grant",
+  #      fix "request a claude-token credential and no other kind, or use allowlist mode".
+  #    In plain output that reads "itos-container.yaml/network/mode" and "<message>;
+  #    <fix>", as policy.credential_kind does. For run it also takes the place of
+  #    ID-CREDRUN-16's github-token refusal when mode is open; offline and allowlist
+  #    requests keep ID-CREDRUN-16 unchanged.
+  # 3. Approval. No new approval rule: approval already binds the network settings and a
+  #    network or credential grant needs a real terminal (ID-APPROVAL-45/-47; STANDING.md
+  #    lines 163-169). The canonical settings gain profile open-v1 (with the claude grant,
+  #    open-credentials-v1; with a home, the existing -home- infix), policy.network
+  #    {mode:"open"} with no allow member, and the same pinned proxy image as
+  #    allowlist-v1. Switching between allowlist and open changes /policy/network/allow,
+  #    /policy/network/mode and /profile, so run refuses run.approval-changed until fresh
+  #    terminal consent. Bare approve's review and plain doctor print this exact line in
+  #    place of the allowlist's "This profile grants network..." line and its name list:
+  #      This profile grants open network: the worker can reach any host on port 443, private addresses included, through an owned proxy by CONNECT.
+  #    Plain doctor prints "open-v1: CONNECT to any host on port 443 without TLS
+  #    interception; isolated internal network" and the proxy image line in place of the
+  #    allowlist-v1 line and its network.allow lines. The allowlist's other disclosure
+  #    lines are not printed for open.
+  # 4. Port 443 only stays (the owner's call). Any other port is refused as port.
+  # 5. The proxy in open mode. The worker, networks and proxy launch are the allowlist's
+  #    (T-40, decision 0028) with one difference: the proxy's Cmd is exactly
+  #    ["/itos-container", "__egress-proxy", "--open"], no "--" and no names; the hidden
+  #    handler refuses --open with any name. In open mode:
+  #    - a CONNECT to any name splitTarget reads as plain passes the head check; the
+  #      proxy dials the name as given, and the first ClientHello's SNI must equal that
+  #      name byte for byte, as today;
+  #    - a CONNECT to a dotted IPv4 address passes the head check and the proxy dials
+  #      that address; the first ClientHello passes with any SNI or none;
+  #    - a bracketed IPv6 literal stays refused as literal-ip, since the proxy dials
+  #      IPv4 only, and an AAAA-only name stays refused as address;
+  #    - the special-purpose address table (internal/engine/egress/tcp/dial.go) is not
+  #      applied: private, loopback, link-local and the host's own network are dialled;
+  #    - non-TLS bytes, ECH (0xfe0d), malformed heads and non-CONNECT methods are refused
+  #      exactly as today. Allowlist mode is unchanged in every respect.
+  # 6. Destination log. In open mode only, each connection whose ClientHello passed
+  #    writes one record to the same log stream as the refusals, before the first tunnel
+  #    byte is spliced, so the session's egress-refusals.jsonl holds it beside them:
+  #      {"schema":1,"seq":N,"time":T,"event":"passed","target":"<name or address as
+  #      given>","port":"443","address":"<dialled IPv4, no port>"}
+  #    in that field order, with no method, reason, SNI or payload. Passed records are
+  #    not counted toward LogLimit (20,000 refused or upstream-failed records), which is
+  #    unchanged here; slice-85 owns that limit. No new cap is added (caps are soft).
+  # 7. Frozen session and status. The session record keeps the frozen mode with the
+  #    proxy config ID, so recovery and status read open from the original snapshot;
+  #    allowlist records keep their meaning. Status's sessions[].egress object for an
+  #    open session is {"profile":"open-v1","allow":[],"limitations":[...]} with these
+  #    three strings in order, printed by plain status in place of the allowlist's four:
+  #      Open network: the proxy passes CONNECT to any host name or IPv4 address on port 443, private addresses included.
+  #      No TLS interception: a CONNECT to a name needs a first ClientHello whose SNI is that name; a CONNECT to an address needs only a ClientHello.
+  #      The proxy logs each passed destination and each refusal, but a stored log is no proof that every record was kept: a log that ends early reads as a complete one.
+  #    Hold this with a session port or cmd test; no scenario here.
+  #
+  # Out of scope: presets (slice-73), printing blocked hosts (slice-74), the log limit
+  # (slice-85), Codex delivery (slice-66), and any guard or scenario beyond these rules.
+  #
+  # Steps. Reused as they are: "a credential approval checkout with private synthetic
+  # sources", "an egress-capable local Engine API fixture", "doctor approve and run
+  # inspect that egress request", "ordinary doctor inspects the egress request in plain
+  # and JSON modes", "bare approve runs at a terminal and receives "y" after the review",
+  # "the sole active approval is the exact candidate at generation "..." in protected
+  # host state", "a seeded matching approval at generation "..."", "the run preflight
+  # files are snapshotted", "itos-container runs with "..."", "the Engine API journal is
+  # empty", "run refuses approval "..." with exit ... and names "..."", "its error
+  # output says "..."", "its standard output is empty", "it never prompts or records
+  # approval", "credential inspection is read-only with no publication or source data
+  # access", "run preflight has changed no checkout or host state" and, for 25, "a CI
+  # Claude checkout with a private synthetic source and matching "..." approval".
+  # Extended: "the credential approval request is "..." on "..."" (and the CI Claude
+  # checkout Given) accept the network "open": the policy gets network {mode: open} and
+  # no allow, the egress fixture is set up as for allowlist, and the approval oracle
+  # yields rule 3's open profile; for requests rule 2 refuses it must not fail the step.
+  # New: every other step in 22 to 25. The ID-EGRESS-25 Given for private endpoints
+  # reuses ID-EGRESS-17's private-range alias fixture and its after-barrier proxy
+  # attachment; "<private-ipv4>" is that endpoint's address, and the alias name resolves
+  # only to it. Its log Then reads the session's protected egress-refusals.jsonl copy.
+  #
+  # Red before the work: version 3 refuses mode open as policy.network_mode at
+  # /network/mode (exit 2) in every command today. 22 fails at its first Then (the rule
+  # is policy.network_mode, not policy.network_open); 23 at its first Then (doctor is
+  # not ready and reports no candidate); 24 at "run refuses approval "changed"" (exit
+  # 2 with policy.network_mode, or an unreadable open approval, instead of exit 1
+  # changed); 25 at its first Then (no worker starts). 22 to 24 are non-engine: run them
+  # locally with @wip lifted. 25 is @engine: its red and green come from CI.
+  #
+  # Done when (each fails on the base, where the ID is unknown, and passes once the
+  # feat commit lifts @wip; 25's real verdict is the CI engine shard's):
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@ID-EGRESS-22$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@ID-EGRESS-23$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@ID-EGRESS-24$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@ID-EGRESS-25$'
+  #
+  # Landing: the feat commit updates docs/CONFIG.md (network.mode row, the new rule),
+  # docs/CLI.md, docs/schemas/itos-container-v3.schema.json (mode enum adds open; allow
+  # forbidden with open), arc42's egress sections, and records a decision in
+  # docs/decisions naming the arc42 sections and STANDING.md:144-150 (missing SNI and
+  # listed names) as narrowed for open mode by the owner's 2026-12-02 call; changing a
+  # STANDING line is the person's. No new dependency. The implementer may commit freely
+  # in its workspace; the host makes the landing commits and handles itos, submission,
+  # publication and review.
+  @wip @slice-72 @ID-EGRESS-22 @local-engine-fixture @linux
+  Scenario Outline: Open network is refused unless the policy's only credential grant is a claude-token
+    Given a credential approval checkout with private synthetic sources
+    And an egress-capable local Engine API fixture
+    And the credential approval request is "<request>" on "open"
+    And the run preflight files are snapshotted
+    When doctor approve and run inspect that egress request
+    Then each reports policy problem "policy.network_open" at "/network/mode" with exit 2
+    And each names the fix "request a claude-token credential and no other kind, or use allowlist mode"
+    And none of the three commands sent an Engine API request
+    And credential inspection is read-only with no publication or source data access
+    And it never prompts or records approval
+    And run preflight has changed no checkout or host state
+
+    Examples:
+      | request |
+      | none    |
+      | github  |
+      | both    |
+
+  @wip @slice-72 @ID-EGRESS-23 @local-engine-fixture @linux
+  Scenario: Doctor and the terminal review state that open network reaches any host on port 443
+    Given a credential approval checkout with private synthetic sources
+    And an egress-capable local Engine API fixture
+    And the credential approval request is "claude" on "open"
+    When ordinary doctor inspects the egress request in plain and JSON modes
+    Then both doctor outputs report the same independently calculated "open-credentials-v1" candidate with approval missing
+    And plain doctor says "This profile grants open network: the worker can reach any host on port 443, private addresses included, through an owned proxy by CONNECT."
+    And plain doctor prints no network.allow line
+    When bare approve runs at a terminal and receives "y" after the review
+    Then the review before its one y/N prompt says "This profile grants open network: the worker can reach any host on port 443, private addresses included, through an owned proxy by CONNECT."
+    And the sole active approval is the exact candidate at generation "1" in protected host state
+
+  # Rule 3: the existing binding, shown for the new mode in both directions.
+  @wip @slice-72 @ID-EGRESS-24 @local-engine-fixture @linux
+  Scenario Outline: Switching between allowlist and open needs fresh approval
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "claude" on "<approved>"
+    And a seeded matching approval at generation "3"
+    And the credential approval request is "claude" on "<current>"
+    And the run preflight files are snapshotted
+    When itos-container runs with "run -- fixture-workload"
+    Then the Engine API journal is empty
+    And run refuses approval "changed" with exit 1 and names "itos container approve"
+    And its error output says "run.approval-changed: run approval changed at /policy/network/allow, /policy/network/mode, /profile; use itos container approve"
+    And its standard output is empty
+    And it never prompts or records approval
+    And run preflight has changed no checkout or host state
+
+    Examples:
+      | approved  | current   |
+      | allowlist | open      |
+      | open      | allowlist |
+
   # Read-only readiness and delivery. All fault cases have 02/04 as controls.
   @slice-27 @ID-EGRESS-04 @local-engine-fixture @linux
   Scenario: Doctor describes the executable allowlist profile without granting it
@@ -631,6 +808,31 @@ Feature: Run through the approved egress proxy
     And the private endpoint's independent control succeeds before and after the worker attempt
     And private.example receives 403 with no connection to its private endpoint
     And the product confirms owned cleanup without changing the fixture endpoints
+
+  # Slice-72, rules 4 to 6 (see the slice-72 block above ID-EGRESS-22): ID-EGRESS-17's
+  # private route, now open by the owner's call. Rows run on one worker, each on its own
+  # connection, between successful private.example controls. A passing row completes TLS
+  # with the endpoint's own certificate and exchanges its nonce; a refused row gets the
+  # named refusal: 403 before any dial for port, or closure after 200 with zero upstream
+  # bytes for tls-name. ID-EGRESS-17 itself is unchanged: allowlist mode still refuses.
+  @wip @slice-72 @ID-EGRESS-25 @engine @linux
+  Scenario: An open-network run reaches a private endpoint by name and by address on 443 and logs each destination
+    Given a CI Claude checkout with a private synthetic source and matching "open" approval
+    And a proxy-visible private-range TLS endpoint named private.example with independent controls
+    When the product's worker sends these proxy requests between successful private.example controls:
+      | target              | hello                      | outcome          |
+      | private.example:443 | SNI private.example        | passes           |
+      | <private-ipv4>:443  | SNI unrelated.example      | passes           |
+      | <private-ipv4>:443  | no SNI                     | passes           |
+      | private.example:443 | SNI unrelated.example      | refused tls-name |
+      | private.example:80  | none, refused before hello | refused port     |
+    Then every passing row completes TLS with the private endpoint's certificate and exchanges its nonce
+    And every refused row gets its named refusal with no upstream bytes
+    And the proxy's command is exactly "/itos-container __egress-proxy --open"
+    And the session's protected log holds one passed record per passing row with its target, port 443 and the endpoint's IPv4 address, in order
+    And the session's protected log holds one refused record per refused row with its reason and no passed record for it
+    And no log record holds a nonce, an SNI, a payload byte or the credential marker
+    And the product returns the observed workload exit and confirms all its owned resources absent
 
   @slice-27 @ID-EGRESS-18 @engine @linux
   Scenario: Editing and approving a wider list cannot change the running proxy
