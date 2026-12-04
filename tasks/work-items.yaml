@@ -3078,7 +3078,7 @@ items:
     title: "Agent runs work on a copy: a git bundle in, new commits back as a bundle the host imports into a review ref"
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: [slice-65]
     kind: slice
     why: >
