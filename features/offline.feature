@@ -475,7 +475,10 @@ Feature: Hardened offline foreground run
   #   exactly the history reachable from that commit, under HEAD's branch name, or
   #   under HEAD when detached: no uncommitted or untracked file, no other branch or
   #   tag. A HEAD with no commit refuses as run.copy-start (exit 1); a host git that
-  #   cannot run refuses as run.copy-git (exit 3). Both precede engine contact,
+  #   cannot run refuses as run.copy-git (exit 3). The HEAD read comes right after
+  #   run's invocation checks and before the existing approval preflight
+  #   (domain.PreflightContext, whose readiness inspection already contacts the
+  #   engine), so both refusals precede every approval check, engine contact,
   #   snapshot publication and session registration. Submodules and LFS objects are
   #   not carried; the bundle holds the superproject's history only.
   # - Worker mounts, in place of the checkout anchor: a run-owned local volume
@@ -483,9 +486,15 @@ Feature: Hardened offline foreground run
   #   host source); the project's volume itos-container-gocache-<project> at
   #   /run/itos-container/go/cache, read-write, where <project> is the value of the
   #   io.itos-container.project label; the host module cache bound read-only at
-  #   /run/itos-container/go/mod; the controller executable bound read-only at
-  #   /itos-container, as the egress proxy already binds it. /tmp, the harness home
-  #   and credential mounts stay as today. The working directory stays the frozen
+  #   /run/itos-container/go/mod, the only host bind; and a second run-owned local
+  #   volume itos-container-copytool-<operation token> at
+  #   /run/itos-container/copy-tool, read-write because Docker's archive API refuses
+  #   to write into a read-only volume. Before start the controller archive-PUTs its
+  #   own static executable into that volume as
+  #   /run/itos-container/copy-tool/itos-container, mode 0555, so no host path but
+  #   the module cache is bound into the worker (docs/plans/container-pilot.md,
+  #   Mounts: copy provisioned material into container-managed storage). /tmp, the
+  #   harness home and credential mounts stay as today. The working directory stays the frozen
   #   workspace. The environment adds GOCACHE and, only with the module cache
   #   mounted, GOMODCACHE, naming those paths, and GIT_AUTHOR_NAME,
   #   GIT_AUTHOR_EMAIL, GIT_COMMITTER_NAME and GIT_COMMITTER_EMAIL from the host
@@ -499,11 +508,12 @@ Feature: Hardened offline foreground run
   #   driver, no options and the labels io.itos-container.kind=gocache and
   #   io.itos-container.project=<project>, initialised writable for the host UID GID
   #   as the harness home is; later runs of that project reuse it. Cleanup never
-  #   removes it. The run-owned workspace volume is owned like the anchor volume,
-  #   recorded before use and removed after the worker by run and by stop.
-  # - The worker's PID 1 is the read-only controller executable's hidden command:
-  #   Cmd is "/itos-container", "__copy-worker", "--", then the literal argv with an
-  #   empty entrypoint, as "__egress-proxy" runs the proxy. It builds the repository
+  #   removes it. The run-owned workspace and copy-tool volumes are owned like the
+  #   anchor volume, recorded before use and removed after the worker by run and by
+  #   stop.
+  # - The worker's PID 1 is the copied controller executable's hidden command: Cmd
+  #   is "/run/itos-container/copy-tool/itos-container", "__copy-worker", "--", then
+  #   the literal argv with an empty entrypoint, as "__egress-proxy" runs the proxy. It builds the repository
   #   at /workspace from the start bundle, checked out clean at the starting commit
   #   on that branch, then runs the argv as its child with the same streams,
   #   relaying signals and reaping orphans, and exits with the child's status (128
@@ -543,7 +553,9 @@ Feature: Hardened offline foreground run
   # Implementer's documentation, beside the code: a decision record for the
   # helper, the go-git choice and the deferred guards; the pilot contract's
   # checkout-only mount rule (docs/plans/container-pilot.md, Agreed scope) amended
-  # for copy-mode runs as the charter records; docs/CLI.md's Implemented run and
+  # for copy-mode runs as the charter records: no host checkout mount, run-owned
+  # volumes and the project's GOCACHE volume, and the host GOMODCACHE read-only as
+  # the only host bind; docs/CLI.md's Implemented run and
   # the agent line; run's help; arc42 where the code shows it wrong. ci.yml stays
   # unchanged: this file already sits in the offline engine shard. The scenarios
   # sit here, not in session.feature, because TestSessionStepDefinitions requires a
@@ -560,7 +572,9 @@ Feature: Hardened offline foreground run
   # and "run makes no engine connection and publishes no approval snapshot or
   # session"; every other step in this block is new. "a copy-mode git
   # repository with host-only markers" turns the approval checkout, before the
-  # approval is seeded, into a real repository: branch main with two commits and a
+  # approval is seeded, into a real repository by running git init inside it, so
+  # the checkout root and its .git keep the inodes the approval oracle captured;
+  # branch main with two commits and a
   # committed workspace subdirectory, user.name and user.email set in its config,
   # a second branch with one commit holding marker B, then on main an uncommitted
   # edit to a tracked file holding marker U, an untracked file holding marker T and
@@ -605,7 +619,7 @@ Feature: Hardened offline foreground run
     And the copy fixture's worker exits 0 and returns "no new commits"
     When itos-container runs with "run --copy -- /bin/true"
     Then the copy worker's create request has no host checkout source and mounts a run-owned volume at "/workspace"
-    And the copy worker mounts the controller executable read-only at "/itos-container" and runs "/itos-container __copy-worker --" followed by the literal argv
+    And the copy worker mounts a run-owned volume at "/run/itos-container/copy-tool" that received the controller executable by archive before start, and runs "/run/itos-container/copy-tool/itos-container __copy-worker --" followed by the literal argv
     And the copy worker mounts the project's GOCACHE volume at "/run/itos-container/go/cache" with GOCACHE naming it
     And the copy worker's module cache mount is "<mount>"
     And the copy worker's environment names the host repository's user.name and user.email as its Git author and committer
@@ -695,7 +709,7 @@ Feature: Hardened offline foreground run
     When itos-container runs with "run --copy -- /bin/true" twice
     Then the first copy run created the volume "itos-container-gocache-<project>" with the local driver, no options and the labels kind gocache and project <project>
     And the second copy run created no GOCACHE volume and mounted the same one
-    And each copy run removed its own workspace volume after its worker and no request removed the GOCACHE volume
+    And each copy run removed its own workspace and copy-tool volumes after its worker and no request removed the GOCACHE volume
     And both copy runs exit with code 0
 
   # ID-HARDLINK-06 and ID-SOCKETS-01 stay the live-mount controls: plain run still
@@ -720,8 +734,11 @@ Feature: Hardened offline foreground run
       | a live Unix socket at src/agent.sock             |
       | a live Unix socket at .git/fsmonitor.sock        |
 
-  # "no commit" re-initialises the checkout's repository with nothing committed;
-  # "no git" gives the product a PATH holding every tool the fixture needs but git.
+  # "no commit" points HEAD at an unborn branch with `git symbolic-ref HEAD
+  # refs/heads/copy-unborn`, leaving .git, its inode and every other file in place,
+  # so the seeded approval still matches; "no git" gives the product a PATH holding
+  # every tool the fixture needs but git. The HEAD read precedes the approval
+  # preflight, so either row refuses before any approval check or engine contact.
   @wip @slice-70 @ID-COPY-07 @linux @local-engine-fixture
   Scenario Outline: A copy run that cannot record a starting commit stops before any engine contact
     Given an approval checkout and isolated host state
@@ -756,11 +773,11 @@ Feature: Hardened offline foreground run
     When the product runs the committed copy probe with "run --copy"
     Then the copy probe saw /workspace clean at the starting commit on branch "main" with no host-only marker
     And the copy probe read the module cache marker, could not write the module cache, and wrote GOCACHE as the host UID GID
-    And native inspection of the copy worker showed no host source for "/workspace" and read-only host binds only for the module cache and the controller executable
+    And native inspection of the copy worker showed no host source for "/workspace" and the module cache as its only host bind, read-only
     And the host checkout's ref refs/itos-container/review/<session-id> names the probe's commit, whose only parent is the starting commit
     And the copy checkout's git state matches its last checkpoint apart from any review ref
     And it exits with code 0
-    And the copy worker and its workspace volume are absent after product cleanup while the project's GOCACHE volume remains
+    And the copy worker and its workspace and copy-tool volumes are absent after product cleanup while the project's GOCACHE volume remains
 
   # Slice-17: close the interval AFTER the final checkout identity check and
   # BEFORE the daemon resolves the worker's source. OFFLINE-05 remains the
