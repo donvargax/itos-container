@@ -3627,3 +3627,17 @@ items:
     status: done
     depends_on: []
     kind: task
+  - id: T-116
+    title: The project pins itos 8.50.2, which refuses a push with no matching upstream instead of pushing to the default branch
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: task
+    why: >
+      Before itos 8.50.1, a plain itos push on a branch with no upstream, or one whose upstream has
+      another name, pushed to origin's default branch. On another repository it fast-forwarded main
+      with a topic branch. 8.50.1 refuses such a push but offers no explicit target for a landing
+      that means to reach main; 8.50.2 adds one and keeps the existing landing flow, warning with
+      the target it names. 8.50.2 adds no config key, so open branches on 8.50.0 keep passing their
+      config check after merging main.
