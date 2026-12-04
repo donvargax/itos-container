@@ -10,6 +10,8 @@ Feature: Shell completion
   kong declares. The scripts name this project's own binary. The scenarios ask
   __complete, as a script would, on the three systems; no shell runs in them.
 
+  # Smoke: the hidden completion command answers a new word from kong's model and leaves itself out
+  @smoke
   @ID-COMPL-01 @count-cli
   Scenario: a new word at the top completes to the commands, the hidden one left out
     When itos-container runs with "__complete ''"

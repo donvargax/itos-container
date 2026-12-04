@@ -100,6 +100,9 @@ Feature: Distinguish an unknown foreground exit from completed cleanup
     And observed-exit and forwarding-failure controls retain their specified result precedence
 
   # Retry after probe expiry must not reintroduce zero or discard trailing output.
+  # Smoke: unknown workload exit remains nonzero after concurrent stop exceeds the stdin probe, with
+  # preserved cleanup and drained output
+  @smoke
   @slice-24 @ID-RUNEXIT-02 @linux
   Scenario: Run reports an unknown exit when concurrent stop outlasts the stdin probe
     Given an unknown-exit run fixture with stop completion "after the stdin reconciliation deadline"

@@ -41,6 +41,9 @@ Feature: Checkout Unix sockets have an explicit milestone boundary
   # Then requires the typed refusal and both zero create requests (including
   # failed requests) and zero recorded full worker IDs. Cleanup is bounded and
   # identity checked after all observations, never evidence of product refusal.
+  # Smoke: checkout Unix sockets cause typed refusal before any worker create while preserving host
+  # listeners in the guarded CI engine tier
+  @smoke
   @slice-19 @ID-SOCKETS-01 @engine
   Scenario Outline: Run refuses a checkout containing a Unix socket before creating a worker
     Given a CI socket checkout with a live "<operation>" host socket at "<path>"

@@ -400,6 +400,9 @@ Feature: Inspect and stop owned offline sessions
       | durable absent           | 7       |
 
   # The fault is cleared only after run's result and retained worker are captured.
+  # Smoke: run preserves the observed exit and prints a registered stop retry that completes durable
+  # cleanup through a fresh process without a Docker daemon
+  @smoke
   @slice-11 @ID-RECOVERY-08 @linux
   Scenario Outline: The exact retry printed by run completes interrupted cleanup
     Given a recovery run fixture with observed workload exit <child> and transient removal failure
