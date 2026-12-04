@@ -1244,8 +1244,22 @@ Feature: Review and record approval of exact settings
   #   | XDG_STATE_HOME is a dangling link       | path | link H/dangling -> H/absent, which does not exist |
   #   | XDG_STATE_HOME is a link loop           | path | H/loop-a -> loop-b and H/loop-b -> loop-a, both relative |
   #   | XDG_STATE_HOME links to a regular file  | path | link H/file-link -> H/state-file, a 0600 regular file |
-  # The first row proves rule 5 on a resolved path; the others prove rule 2. They
-  # pass before and after the change, so they are regression rows, not red evidence.
+  # The first row proves rule 5 on a resolved path; the others prove rule 2.
+  # Step-definition change, in the test commit. In the loop and file rows the
+  # record path approvalOracle builds from XDG_STATE_HOME runs through the bad link,
+  # so os.Lstat in approvalNoRecord fails with ELOOP or ENOTDIR, and os.ReadDir in
+  # approvalNoFrozenInput fails the same way. Neither error is os.IsNotExist, so
+  # "no approval record or frozen input is produced" would fail whatever the product
+  # does. Both functions therefore also treat an error for which errors.Is reports
+  # syscall.ENOTDIR or syscall.ELOOP as absence: nothing can exist at a path that
+  # cannot be reached. Any other error still fails the step, and "every existing
+  # state entry and outside target is unchanged" still compares the whole fixture
+  # tree, so a record written anywhere else is still caught.
+  # TestApprovalNoRecordRejectsFrozenInput gains two cases that pass the step: a
+  # record path through a relative two-link loop, and one through a link to a
+  # regular file. Its existing cases keep their outcomes. With that change all four
+  # rows pass before and after the feat change, so they are regression rows, not
+  # red evidence.
   #
   # Fixture, for both scenarios below. H is the fixture's host directory
   # (w.doctor.host, which already holds state, home and account-home, each 0700).
