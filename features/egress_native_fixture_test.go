@@ -32,9 +32,9 @@ import (
 var egressSubnets = map[string][2]string{"public": {"11.22.33.0/24", "fd27:27::/64"}, "private": {"192.168.227.0/24", ""}}
 
 type egressReceipt struct {
-	Kind, Name, Nonce, Remote string
-	Bytes                     int64
-	Handshake                 bool
+	Kind, Name, Nonce, Remote, Hash string
+	Bytes                           int64
+	Handshake                       bool
 }
 
 // egressEndpoint is one trusted TLS service in a fixture container. Its key

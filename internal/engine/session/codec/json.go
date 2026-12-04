@@ -197,7 +197,8 @@ func binding(r approval.Record, f approval.Frozen) port.Binding {
 	b.Home = settings.Home != nil
 	// FrozenRecord has already refused any harness but the approved OpenCode one.
 	b.OpenCode = settings.Home != nil && len(settings.Home.Harnesses) > 0
-	if settings.Profile == "allowlist-v1" || settings.Profile == "allowlist-home-v1" {
+	// Every allowlist profile, with or without credentials or a home, needs the proxy.
+	if strings.HasPrefix(settings.Profile, "allowlist-") {
 		b.Egress.Names = strings.Join(settings.Policy.Network.Allow, "\n")
 	}
 	return b

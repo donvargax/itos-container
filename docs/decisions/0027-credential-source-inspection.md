@@ -229,6 +229,20 @@ increment-scope omission; it does not bring slice-30's approval work forward.
 
 ## Checkout enumeration and state mount projections
 
+> **Amended by slice-68.** The person approved dropping the checkout comparison: the
+> hostile workload already holds the checkout read-write and receives the token, so a
+> source in or aliasing the checkout exposes nothing new (docs/charter.md, "Slice-68
+> threat model"; docs/decisions/STANDING.md). Source observation no longer compares a
+> source or ancestor with the checkout root, its entries or its coordinate subtree, and
+> enumerates no checkout directory, so the 128-entry batches, 100000-entry cap, depth 64
+> and `credential.unavailable` for an incomplete checkout scan no longer apply to it.
+> `credential.location` now means protected state only. The checkout boundary, the shared
+> pin, `approval.state.path` for a checkout inside state and the mapping-must-not-change
+> rule stay. Architecture arc42 rows changed: the readiness and credential-source
+> observation building blocks, the credentials-only doctor row and the credential-metadata
+> evidence row. The paragraphs below describe the checkout comparison as first designed;
+> read them with this amendment.
+
 If `/checkout/private` is bound at `/outside`, `/outside/token` need not have the
 checkout root in its walked ancestry. A bind of `/checkout/private/token` as one file
 also supplies a second path while the file still has one hard link. Root-only ancestor

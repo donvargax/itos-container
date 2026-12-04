@@ -19,10 +19,10 @@ import (
 )
 
 type doctorReal struct {
-	client        *http.Client
-	transport     *http.Transport
-	resources     map[string]string
-	serverVersion string
+	client                       *http.Client
+	transport                    *http.Transport
+	resources                    map[string]string
+	serverVersion, serverProduct string
 }
 
 func (w *world) doctorRuntimeSteps(sc *godog.ScenarioContext) {
@@ -78,6 +78,7 @@ func (w *world) doctorRealCheckout(absent bool) error {
 		return fmt.Errorf("CI fixture is not native Linux amd64 Docker")
 	}
 	real.serverVersion = version.Version
+	real.serverProduct = version.Platform.Name
 	var info struct{ ID, OSType, Architecture, OperatingSystem string }
 	if err := real.read("/info", &info, 200); err != nil {
 		return err

@@ -808,9 +808,8 @@ Feature: An approved persistent home for one checkout's harness
   # Run gate, until slice-55 lifts it: run cannot seed yet, so it never starts a
   # worker for a Codex selection.
   # - Readiness inspection (internal/engine/readiness/domain/inspect.go) refuses
-  #   a valid policy that selects home.harness codex for run only, the same way
-  #   it gates version 3 (AllowVersion3, set for doctor and approve in
-  #   cmd/itos-container/main.go). Doctor and approve opt in; run does not. The
+  #   a valid policy that selects home.harness codex for run only; it is keyed
+  #   on Inspector.Run, set for run only in cmd/itos-container/main.go. The
   #   problem is policy.home_harness, exit 2, file itos-container.yaml, path
   #   /home/harness, message "Home harness is not accepted by this command yet"
   #   and fix "omit home.harness to run, or review what it requests with doctor
@@ -819,9 +818,8 @@ Feature: An approved persistent home for one checkout's harness
   #   and its stdout is empty.
   # - Run's order is unchanged around the gate: its argv and JSON refusals,
   #   the checkout pin, then the policy's own problems (a malformed policy
-  #   reports those and never the gate), then the version 3 gate (a version 3
-  #   file reports policy.version at /version, exit 2, with or without the
-  #   harness), then the Codex gate, then the manifest (so a CODEX_HOME key is
+  #   reports those and never the gate), then run's github-token refusal
+  #   (credentials-run.feature, rule 2), then the Codex gate, then the manifest (so a CODEX_HOME key is
   #   not reported under the gate), approval state and comparison, and the
   #   engine. The gate does not depend on approval: with no approval, a
   #   matching approval or an approval without the harness, run reports the

@@ -10414,3 +10414,76 @@
     recovery and HTTP 409 cleanup failures) and is where to compare. First sighting: record further
     runs that fail this row here before deciding whether to change the fixture, the rendezvous or
     the product.
+- id: T-109
+  type: ci
+  title: A real-harness end-to-end CI job runs headless Claude Code through itos-container on push to main, nightly and on dispatch
+  why: >
+    The fast tiers prove Claude delivery against a fake endpoint, so nothing in CI shows a real
+    Claude Code run through the product working end to end. The owner asked on 2026-12-02 for a
+    job on a GitHub-hosted Ubuntu runner with real Docker that installs the controller as the docs
+    say, builds a Claude Code image referenced by digest, writes the CLAUDE_CODE_OAUTH_TOKEN Actions
+    secret to a 0600 file the policy names, approves at a terminal and runs the documented
+    claude -p 'Reply with the single word OK.' against api.anthropic.com, asserting exit 0 and OK.
+    It runs on push to main, nightly and on workflow_dispatch, never on pull_request, and is
+    skipped with a message rather than failed when the secret is unset. The owner decided the same
+    day that a platform-standard secret adds no guard and needs no threat model, because GitHub
+    withholds secrets from forks; the job adds no guard of its own. The existing fake-endpoint tiers
+    stay as they are.
+- id: T-110
+  type: docs
+  title: "STANDING.md records the person's 2026-12-02 calls: proof of concept first, and a threat model only when a guard is added"
+  why: >
+    On 2026-12-02 the person made two calls that drafters cannot see, because they count only
+    repository text. First, proof of concept first, in their words: "every project starts
+    without any security work in place, as a PoC, and once we have something working we start
+    the lock down". Second, a threat model is needed only when a guard is added, in their words:
+    "why do we need a threat model for something that doesn't even apply…". Without these lines
+    in docs/decisions/STANDING.md, drafters ask for threat-model approval on capability work
+    that adds no guard and hold it behind lock-down. This entry is the record the two lines cite.
+    Docs only.
+- id: T-111
+  type: docs
+  title: Record the first real headless Claude Code smoke run, and close stdin in the documented claude -p line
+  why: >
+    On 2026-12-02 the owner ran the slice-65 smoke check from docs/proof/slice-65-claude-smoke.md
+    with the controller at eddb558 on a native Linux Moby 29.9.2 engine (product unknown):
+    approve at a terminal, then the documented claude -p run against api.anthropic.com. It
+    exited 0 with stdout OK, status showed the claude-token grant and a complete cleanup, and the
+    allowlist needed no further host. The proof file still says it has not been run, so its
+    record table is filled in, without the token or any output that holds it. Claude Code -p
+    printed only a warning that no stdin data arrived in 3 seconds, so the documented line gains
+    < /dev/null to skip that wait. Docs only.
+- id: T-112
+  type: ci
+  title: The real-harness e2e job takes the Claude Code image digest from Docker, not a hand-hashed docker-v2 manifest
+  why: >
+    The first dispatched run of the real-harness e2e job failed before reaching Claude: after the
+    image was pushed to the throwaway registry, fetching its manifest with the docker-v2 Accept
+    header returned 404. The runner's Docker keeps images in the containerd store and pushes an
+    OCI index, so there is no docker-v2 manifest to hash. The owner's local smoke took the digest
+    Docker itself reports after push and pull; the job now does the same with docker image
+    inspect RepoDigests, so the image reference is the one the registry holds.
+- id: T-113
+  type: docs
+  title: "The charter and STANDING.md record the owner's 2026-12-02 calls: the accepted refusal review and open network for existing providers"
+  why: >
+    On 2026-12-02 the owner accepted every recommendation of a read-only review of the
+    product's refusals, with Dev Container support after other features, and allowed an open
+    network mode for harness runs on the existing providers, Anthropic and OpenAI, private
+    addresses included. Drafters read the charter and STANDING.md and send back a proposal that
+    contradicts a line, and the current text still says no path back to the owner's own network
+    and egress restricted to approved Anthropic hosts. The charter gains the two calls under
+    "Settled by the person", and STANDING.md gains a line for each and updates the lines they
+    change. Docs only.
+- id: T-114
+  type: ci
+  title: The real-harness e2e job pins its locally built Claude Code image by image ID, without a throwaway registry
+  why: >
+    The e2e job started a throwaway local registry and pushed its freshly built Claude Code
+    image there only so that the image would carry a registry digest in RepoDigests, which
+    doctor required. Slice-75 dropped that requirement under the owner's 2026-12-02 refusal
+    review: a locally built image is pinned by writing its image ID after its name in
+    devcontainer.json, and doctor finds it by that ID when the reference itself is not found.
+    The job now builds the image, reads its image ID from docker image inspect and writes
+    claude-e2e@<image ID>, so the registry, its push and pull and its removal step go. The
+    dispatched run also gives native-engine evidence for slice-75's image-ID lookup.

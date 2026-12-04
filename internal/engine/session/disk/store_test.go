@@ -20,6 +20,7 @@ func TestStoreAcquisitionRefusesUnusableEvidence(t *testing.T) {
 		want             sp.Outcome
 	}{
 		{"new", "valid", ""},
+		{"new", "docker context variables set", ""},
 		{"new", "invalid token", sp.Invalid},
 		{"new", "invalid project", sp.Invalid},
 		{"new", "invalid frozen handoff", sp.Invalid},
@@ -33,6 +34,7 @@ func TestStoreAcquisitionRefusesUnusableEvidence(t *testing.T) {
 		{"new", "record exists", sp.Refused},
 		{"new", "publish failure", sp.IntentWrite},
 		{"open", "valid", ""},
+		{"open", "docker context variables set", ""},
 		{"open", "invalid reference", sp.Invalid},
 		{"open", "unsupported host", sp.Refused},
 		{"open", "checkout pin failure", sp.Refused},
@@ -72,6 +74,8 @@ func TestStoreAcquisitionRefusesUnusableEvidence(t *testing.T) {
 				codec.Value.Frozen = durable.Frozen
 			case "invalid frozen handoff":
 				durable.Frozen.Settings = "unrecognized frozen settings"
+			case "docker context variables set":
+				store.Input.Context, store.Input.TLSVerify, store.Input.CertPath, store.Input.APIVersion = "remote", "1", "/unused", "1.24"
 			case "unsupported host":
 				store.Input.OS = "windows"
 			case "checkout pin failure":
@@ -352,6 +356,51 @@ func TestHostAndStorageFailureClassification(t *testing.T) {
 	}{{"state.path", false, sp.Unsafe}, {"state.unsafe", false, sp.Unsafe}, {"state.invalid", false, sp.Invalid}, {"state.conflict", true, sp.Refused}, {"state.write", true, sp.IntentWrite}, {"state.unavailable", false, sp.Incomplete}} {
 		if f := storageFailure(tc.f, tc.write); f != tc.want {
 			t.Fatal(tc, f)
+		}
+	}
+}
+
+func TestWithStagingFollowsGrantsOnlyForRecordsThatMayStage(t *testing.T) {
+	grants := sp.Binding{Credentials: [2]ap.CredentialGrant{{Kind: "claude-token"}, {Kind: "github-token"}}}
+	for _, tc := range []struct {
+		record sp.Record
+		want   sp.CredentialKinds
+	}{
+		{sp.Record{Schema: 1, Stage: "reserved"}, sp.CredentialKinds{Claude: true, GitHub: true}},
+		{sp.Record{Schema: 1, Stage: "cancelled"}, sp.CredentialKinds{Claude: true, GitHub: true}},
+		{sp.Record{Schema: 4, Stage: "owned"}, sp.CredentialKinds{Claude: true, GitHub: true}},
+		{sp.Record{Schema: 1, Stage: "intent"}, sp.CredentialKinds{}},
+		{sp.Record{Schema: 3, Stage: "absent"}, sp.CredentialKinds{}},
+	} {
+		if got := withStaging(grants, tc.record).StagingKinds; got != tc.want {
+			t.Errorf("schema %d stage %q staged %+v, want %+v", tc.record.Schema, tc.record.Stage, got, tc.want)
+		}
+	}
+	claude := withStaging(sp.Binding{Credentials: [2]ap.CredentialGrant{{Kind: "claude-token"}}}, sp.Record{Schema: 4})
+	if claude.StagingKinds != (sp.CredentialKinds{Claude: true}) {
+		t.Errorf("one Claude grant staged %+v", claude.StagingKinds)
+	}
+	if got := withStaging(sp.Binding{}, sp.Record{Schema: 4}).StagingKinds; got != (sp.CredentialKinds{}) {
+		t.Errorf("no grants staged %+v", got)
+	}
+}
+
+func TestWithStagingKeepsTheEgressGrantOnlyWhereEgressCanExist(t *testing.T) {
+	grant := sp.EgressGrant{Names: "a.test"}
+	for _, tc := range []struct {
+		name    string
+		binding sp.Binding
+		record  sp.Record
+		want    sp.EgressGrant
+	}{
+		{"credentialed legacy record", sp.Binding{CredentialNetwork: true, Egress: grant}, sp.Record{Schema: 1, Stage: "absent"}, sp.EgressGrant{}},
+		{"credentialed reserved", sp.Binding{CredentialNetwork: true, Egress: grant}, sp.Record{Schema: 1, Stage: "reserved"}, grant},
+		{"credentialed cancelled", sp.Binding{CredentialNetwork: true, Egress: grant}, sp.Record{Schema: 2, Stage: "cancelled"}, grant},
+		{"credentialed with egress", sp.Binding{CredentialNetwork: true, Egress: grant}, sp.Record{Schema: 3, Stage: "owned"}, grant},
+		{"plain allowlist legacy record", sp.Binding{Egress: grant}, sp.Record{Schema: 1, Stage: "absent"}, grant},
+	} {
+		if got := withStaging(tc.binding, tc.record).Egress; got != tc.want {
+			t.Errorf("%s: egress %+v, want %+v", tc.name, got, tc.want)
 		}
 	}
 }

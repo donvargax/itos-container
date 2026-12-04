@@ -321,8 +321,13 @@ policy version, so changing 1 to 2 offline still needs one new approval. Reorder
 or equivalently respelling names keeps the same fingerprint; adding, removing or
 changing a name does not. Stored records must satisfy their profile's exact shape.
 
+Doctor reports the engine product without refusing its name, including an empty name
+from distro Moby. Native Linux Docker is the runtime evidence target, not a product-name
+requirement. Product is absent from approval settings and fingerprints; the identity,
+API and OS/architecture requirements stay in force.
+
 Run accepts valid version 2 policies, including offline requests. Allowlist readiness
-requires native Docker >=28.0 with negotiated API >=1.48, the installed regular static
+requires native Docker with negotiated API >=1.48 (the release string is not read), the installed regular static
 Linux amd64 controller outside the checkout, and this cached proxy image:
 
 `docker.io/library/busybox@sha256:5624bb6777cf469b1fb50ae3f981b15d2715ee2fffaf20b9998cfb7843726835`
@@ -386,7 +391,7 @@ or normalization. The dependencies' licenses are in THIRD_PARTY_NOTICES.md.
 
 | Field | Request and default |
 | --- | --- |
-| `image` | Required pinned string; no implicit image or approval comparison. |
+| `image` | Required pinned string; no implicit image or approval comparison. The digest may be a locally built image's ID (`worker@sha256:<image ID>`): doctor looks it up by that ID only when the engine does not know the reference, and its RepoDigests are never read. |
 | `name` | Nonempty display string without ASCII controls; omitted means null. |
 | `workspaceFolder` | `/workspace`, or an existing real checkout subdirectory below it; default `/workspace`. |
 | `containerEnv` | Literal string values under valid, nonreserved names; default `{}`. |
@@ -522,19 +527,18 @@ It observes metadata on Linux amd64. Each source needs safe
 root- or host-owned ancestors, no symlink, a host-owned regular file with no group/other
 permission bits, exactly one link, and 1..65536 bytes. Owner read permission is not
 required. Two grants cannot name one inode. Sources and their ancestors must be outside
-checkout and protected state by identity and filesystem coordinates, not pathname prefix.
+protected state by identity and filesystem coordinates, not pathname prefix. A source in
+or aliasing the checkout is accepted and meets every other source rule; slice-68 removed
+the checkout comparison, which gave the workload nothing it did not already hold.
 Protected roots include both the selected state location and the fixed
 `<account home>/.local/state/itos-container` control tree. Account home comes from the
 effective UID's local account record; `HOME` and `XDG_STATE_HOME` cannot move that anchor.
 The mode never reads, hashes or logs contents and creates no state or approval.
 
-The shared readiness observer inventories checkout metadata, including hidden, Git,
-ignored and mounted entries, in batches of 128, at most 100000 entries and directory
-depth 64. Both mount observations also exclude sources and ancestors within the
-validated checkout coordinate subtree, matching device and path components. This
-rejects backing files or directories hidden under host submounts but exposed by the
-worker's non-recursive checkout bind. A match in either observation is
-`credential.location`; distinct devices and component siblings remain independent.
+The shared readiness observer enumerates no checkout directory and compares no source
+or ancestor with the checkout, by identity or by coordinate. A match with a protected
+state root or reserved state subtree in either mount observation is `credential.location`;
+distinct devices and component siblings remain independent.
 It never enumerates unrelated state records. Instead, two complete mount tables
 reserve each protected root's filesystem subtree and every mount rooted below it, including
 covered backing trees. Each table is bounded to 8 MiB, 16384 rows and 65535 bytes per line;
@@ -578,11 +582,11 @@ ancestors have no credential-source owner or permission requirement, symlinks re
 `doctor.checkout.path`, and checkout problems retain the requested root as their path.
 Absolute checkout inputs are cleaned before walking, as in the shared checkout pin;
 credential source paths remain literal. Checkout/state overlap in either direction
-reports `approval.state.path` before inventory, including aliases established by
+reports `approval.state.path` before any source is observed, including aliases established by
 pinned identities and mount coordinates. A selected state location that is relative
 or not valid UTF-8 reports `approval.state.location` (exit 2), as ordinary doctor
 does, before any source, checkout or state path is opened. Unavailable boundary
-evidence prevents inventory. An unrelated stacking mount cannot override a missing
+evidence refuses the observation. An unrelated stacking mount cannot override a missing
 mount ID or an unavailable checkout descriptor diagnostic.
 
 These observations neither grant access nor establish continuous protection from trusted
@@ -635,10 +639,16 @@ memory-backed copying, lack of workload redaction, allowed-host exfiltration and
 credential bytes in hostname refusal logs. An unsandboxed host agent can fake a terminal;
 approval records what, not who. See [CLI](CLI.md) and [security](security.md).
 
-Run still refuses every valid version-3 request with `policy.version`, exit 2, before
-manifest/source/engine/state access, even with approval or no grants. Delivery and
-live-account questions remain with their owning increments; these records grant no
-implemented delivery.
+Run accepts version 3. With no grants it runs as the same version-2 file would. With a
+`claude-token` grant and a matching approval it stages the source's current bytes once in
+private memory-backed staging and binds only that copy read-only at
+`/run/itos-container/credentials/claude-token` for that run's worker; the controller sets
+no environment variable from it. A `github-token` request refuses with
+`policy.credential_kind` at `/credentials/<index>/kind`, exit 2, before any engine
+contact, because GitHub credentials stay on the host. A grant added, removed or repointed
+since approval refuses with `run.approval-changed` naming `/credentials` (and `/profile`
+when the first grant is added or the last removed), exit 1, before any engine contact. See
+[CLI](CLI.md#headless-claude-code).
 
 ## Remaining specification work
 

@@ -197,10 +197,10 @@ mutation:
       line_text: _, _, e := syscall.Syscall(unix.SYS_LANDLOCK_RESTRICT_SELF, uintptr(fd), uintptr(flags), 0) //nolint:gosec // a descriptor number fits uintptr
     - file: internal/engine/readiness/domain/inspect.go
       function: github.com/donvargax/itos-container/internal/engine/readiness/domain.Inspector#InspectBeforeEngine
-      hash: 64f4f45fb61a2d76
-      line_in_function: 23
+      hash: a39fcee6cf0d5fd0
+      line_in_function: 27
       column: 21
       original: "||"
       replacement: "&&"
-      reason: Policy inspection returns either a complete policy with no issues or a nil policy with at least one issue. Both readiness gates that replace the result likewise return a nil policy with an issue. At this guard the two predicates always have the same truth value, so changing OR to AND preserves every return and subsequent inspection.
+      reason: Policy inspection returns either a complete policy with no issues or a nil policy with at least one issue. Every readiness gate that replaces the result (version, the github-token refusal of run, the Codex home gate) likewise returns a nil policy with an issue. At this guard the two predicates always have the same truth value, so changing OR to AND preserves every return and subsequent inspection.
       line_text: if p.Policy == nil || len(p.Issues) != 0 {

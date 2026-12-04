@@ -142,8 +142,12 @@ teardown and never write the original. Workload output and traffic are not redac
 An allowlisted host can receive credential bytes. A refused hostname can itself contain
 credential bytes and is retained in proxy and host refusal logs; credential absence from
 those logs is not established. Approval help makes these limits visible before a grant
-is reviewed. **Delivery is still unavailable:** run refuses version 3 before manifest,
-engine or host-state access, even for approved settings or no-grant version-3 policies.
+is reviewed. Run delivers only
+`claude-token` and refuses `github-token`. The workload can read the token,
+use it at any allowed host and copy it into the writable checkout, where it
+could be committed and pushed. The person accepted that risk on 2026-11-30;
+GitHub secret scanning and push protection are enabled on this repository,
+and a leaked token is revoked and a new setup-token issued.
 
 Status shows only a session's validated protected frozen grants, without reading current
 requests, active approval or source data. It cannot repair missing grants from current

@@ -2,9 +2,27 @@
 phases:
   1: null
 queue:
-  - slice-65
-  - slice-67
+  - slice-72
+  - slice-73
+  - slice-74
+  - bug-20
+  - bug-21
+  - slice-76
+  - slice-77
+  - slice-96
+  - slice-79
+  - slice-80
+  - slice-81
+  - slice-82
+  - slice-83
+  - slice-84
+  - slice-85
+  - slice-86
+  - slice-87
+  - slice-89
+  - slice-90
   - slice-70
+  - slice-88
   - T-100
   - bug-17
   - p2-overlap-06-nondeterministic
@@ -13,7 +31,11 @@ queue:
   - slice-66
   - slice-40
   - slice-36
-  - slice-68
+  - slice-91
+  - slice-92
+  - slice-93
+  - slice-94
+  - slice-95
   - slice-28
 items:
   - id: T-1
@@ -2947,20 +2969,9 @@ items:
     title: Run headless Claude Code with one approved setup-token
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: [T-48, slice-61]
     kind: slice
-    why: >
-      Was p1-claude-first-harness.
-      Deliver one approved Claude setup-token at the normal input that the pinned Claude Code image
-      actually reads headless. Use a read-only staged file or a per-command environment input; keep
-      the token out of the checkout, container configuration and docker inspect, run records, status
-      and logs. Reuse T-48 staging and the slice-61 filesystem warning. Restrict workload traffic to
-      the approved Anthropic host allowlist. One delivery slice, about ten scenarios at most. Each
-      added case names a capability the hostile workload would otherwise have. Trust host-side
-      sources as specified in the charter. Use a fake credential and endpoint in CI. Supply a ready
-      smoke command for the person to run with the real harness and record the result. Surviving
-      mutants are reported under the decision of 2026-11-30.
     refs: [docs/charter.md]
   - id: slice-66
     title: Run Codex with the approved host login at CODEX_HOME
@@ -3030,33 +3041,17 @@ items:
     title: The hard-link refusal skips files under .git/objects, so a checkout whose git objects are shared with local clones runs
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      The person, 2026-12-01, approving the queue audit: narrow slice-20's one-link rule (decision
-      0013) to skip .git/objects. Git's object files are read-only, content-addressed and routinely
-      hard-linked by local clones; this repository's own checkout had 19,206 of them, so run and
-      doctor refused the person's main checkout (doctor.checkout.hardlink). Every other regular file
-      keeps the one-link rule. Accepted: a workload could rewrite an object file another clone
-      shares. Scenarios first: a checkout with multi-link files only under .git/objects is admitted;
-      a multi-link file anywhere else, .git included, is still refused. Record the change against
-      decision 0013.
     refs: [features/hardlinks.feature, docs/decisions/0013-refuse-shared-checkout-inodes.md]
   - id: slice-68
     title: Credential inspection no longer refuses a source that aliases the checkout; protected-state alias refusals stay
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      The person, 2026-12-01, approving the queue audit: drop slice-29's checkout-alias refusals and
-      their scenario rows (around credentials-policy.feature:845-848 and 893-897). By the approved
-      T-105 threat model they stop no attack: the workload already has the checkout read-write. The
-      refusals for a source that aliases protected control state, or crosses a mount into it, trace
-      to T-105 and stay unchanged. Scenarios first: a source aliasing a checkout descendant is
-      accepted, and the protected-state rows still refuse.
     refs: [features/credentials-policy.feature]
   - id: slice-69
     title: Run and doctor accept a linked worktree by also mounting its common git directory
@@ -3135,3 +3130,493 @@ items:
       Approved for later by the person, 2026-12-02: it comes back before the first run on an
       untrusted or free provider. Runs on trusted providers keep the existing token for now, and
       nothing from it goes into slice-65 or copy mode.
+  - id: slice-71
+    title: Doctor and run report the engine product instead of refusing it; only a measured capability failure refuses
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: slice
+  - id: T-109
+    title: A real-harness end-to-end CI job runs headless Claude Code through itos-container on push to main, nightly and on dispatch
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+  - id: bug-18
+    title: Feature tests write a coordination catalog into the real account's fixed state anchor instead of their own
+    phase: 1
+    owner: donvargax
+    status: doing
+    depends_on: []
+    kind: bug
+    why: >
+      Local feature runs set XDG_STATE_HOME to a temporary tree, but the approval control's fixed
+      anchor is the account home's .local/state/itos-container, which XDG_STATE_HOME cannot move.
+      Runs on a developer machine therefore enrolled their temporary state trees in the real
+      account's catalog, and a run from a different mount view recorded ancestors that no longer
+      match the host. The next real doctor or approve on that account then fails with
+      approval.state.path until the person renames the tree by hand. Tests must use an account home
+      of their own so they never touch the real one.
+  - id: bug-19
+    title: approval.state.path names the path that failed and how to repair it
+    phase: 1
+    owner: donvargax
+    status: doing
+    depends_on: []
+    kind: bug
+    why: >
+      When the enrolled state catalog no longer matches the host, for example a coordination
+      directory whose inode changed, doctor and approve report only that the approval state path is
+      unsafe or was substituted. The message names neither the path whose identity changed nor what
+      to do, so the person cannot repair it without reading the code. The diagnostic must name the
+      mismatched path and the fix, such as moving the stale state tree aside.
+  - id: T-110
+    title: "STANDING.md records the person's 2026-12-02 calls: proof of concept first, and a threat model only when a guard is added"
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+  - id: T-111
+    title: Record the first real headless Claude Code smoke run, and close stdin in the documented claude -p line
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+  - id: T-112
+    title: The real-harness e2e job takes the Claude Code image digest from Docker, not a hand-hashed docker-v2 manifest
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+  - id: T-113
+    title: "The charter and STANDING.md record the owner's 2026-12-02 calls: the accepted refusal review and open network for existing providers"
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+  - id: slice-72
+    title: network.mode open lets a harness run on Anthropic or OpenAI reach any host on port 443, private addresses included
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      The owner, 2026-12-02: open network mode is fine for the existing providers, which hold the
+      owner's token, and open means open: no block on private addresses, the owner's own network
+      included, since agents on the host already reach it. Today a policy has only offline and an
+      exact allowlist, so every host a harness or its tools need must be listed by hand before the
+      first run. Add network.mode open: the same proxy passes CONNECT to any name or address on port
+      443 (the port rule stays for now), with the private-address block lifted, and logs every
+      destination so a later list can be written from records. It is accepted for runs whose
+      credential grants are the existing providers' (claude-token for Anthropic, and OpenAI's once
+      Codex delivery lands); a run that delivers a free or untrusted provider's key keeps the exact
+      allowlist. It replaces the slice-65 threat model's egress line for those runs. See
+      docs/charter.md "Open network for the existing providers, 2026-12-02".
+    refs: [docs/charter.md, features/egress.feature]
+  - id: slice-73
+    title: "An allowlist can name ecosystem presets: anthropic, openai, go, npm, pypi and github"
+    phase: 1
+    owner: donvargax
+    status: doing
+    depends_on: []
+    kind: slice
+    why: >
+      The owner, 2026-12-02, with open network for the existing providers: add network presets per
+      ecosystem. Today every host of a package registry or a provider must be typed into the
+      allowlist by exact name, and a missing one is found only from a refused run. A preset name in
+      network.allow expands to a pinned host list kept in the product (anthropic, openai, go, npm,
+      pypi, github), and the approve review shows the expanded names. Exact names still work beside
+      presets; runs on free or untrusted providers use presets the same way, since a preset is only
+      a list. See docs/charter.md "Open network for the existing providers, 2026-12-02".
+    refs: [docs/charter.md, docs/CONFIG.md]
+  - id: slice-74
+    title: A run prints the hosts the proxy blocked when it ends
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      The owner, 2026-12-02, with open network for the existing providers: print the blocked hosts
+      at the end of a run. Today the proxy writes each refusal to the session's
+      egress-refusals.jsonl, and the person finds a missing host only by reading that file after a
+      failed run. When the worker exits, run prints each distinct refused host and port, with its
+      reason and count, on stderr after the workload's own output, and nothing when there were none.
+      See docs/charter.md "Open network for the existing providers, 2026-12-02".
+    refs: [docs/charter.md, docs/CLI.md]
+  - id: slice-75
+    title: Doctor no longer needs a registry digest in the image's RepoDigests; the approval's image ID stays the pin
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: slice
+    refs: [features/doctor.feature, docs/charter.md]
+  - id: slice-76
+    title: A checkout past the hard-link scan's entry, depth or time cap gets a warning, not a refusal
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02: drop the doctor.checkout.unavailable refusal
+      at the scan cap (ID-HARDLINK-10 and -11; internal/engine/readiness/disk/links.go:65-66, :93;
+      limits in internal/engine/readiness/port/credentials.go:12-15). A checkout with node_modules
+      can pass 100,000 entries, and caps are soft by the owner's rule. Keep scanning, and print a
+      warning that names the cap passed. See docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [features/hardlinks.feature, docs/charter.md]
+  - id: slice-77
+    title: A checkout path with a symbolic link above the checkout is resolved once and admitted
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02: drop the ancestor part of
+      doctor.checkout.path (ID-DOCTOR-07 rows 1-2,
+      internal/engine/readiness/disk/checkout.go:184-186), which refuses checkouts under a linked
+      /home or ~/src. The workload cannot change directories above its mount, and a swapped checkout
+      is caught by the anchor. Resolve the path once, then pin by inode as today. The .git
+      symbolic-link rows stay. See docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [features/doctor.feature, docs/charter.md]
+  - id: slice-78
+    title: Doctor accepts Docker release strings with suffixes and ignores Docker context variables, keeping the API check
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: slice
+    refs: [features/doctor.feature, features/egress.feature, docs/charter.md]
+  - id: slice-79
+    title: Doctor reports an unread Landlock level or an unknown runsc runtime as unknown instead of failing
+    phase: 1
+    owner: donvargax
+    status: doing
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02: drop doctor.sockets.kernel, .runtimes and
+      .runsc failures (ID-SOCKETS-06; internal/slices/doctor/command/sockets.go:25-35,
+      internal/engine/checkoutsockets/docker/runtimes.go:128-140). No run uses the answer, since
+      Landlock and gVisor are deferred, so doctor must not fail on a backend no run enforces. Report
+      unknown. See docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [features/sockets.feature, docs/charter.md]
+  - id: slice-80
+    title: Linux arm64 controllers, engines, images and approvals are no longer refused for their architecture
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02: drop the amd64 half of the platform compares
+      and keep linux (doctor.engine.platform ID-DOCTOR-12, doctor.host.unsupported ID-DOCTOR-22,
+      doctor.image.platform ID-DOCTOR-17, recovery.environment;
+      internal/engine/readiness/domain/inspect.go:92-95, :218-219, :247-252; image.go:43-45;
+      executable.go:20; internal/engine/approval/canonical/json.go:268, :271). The code needs /proc
+      and Linux calls, not amd64. Dropping the refusal claims no support; low urgency. See
+      docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [features/doctor.feature, docs/charter.md]
+  - id: slice-81
+    title: A symbolic link in the state path or the account home's path is resolved once instead of refused
+    phase: 1
+    owner: donvargax
+    status: doing
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02: drop approval.state.path for a symbolic link
+      (ID-APPROVAL-19, internal/engine/approval/disk/store.go:253-256, docs/CONFIG.md:96-97), which
+      refuses /home linked to /var/home or a linked ~/.local. The state is not mounted into the
+      worker. Resolve the path once. See docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [features/approval.feature, docs/charter.md]
+  - id: slice-82
+    title: A retained harness home whose top directory mode drifted is set back, not refused
+    phase: 1
+    owner: donvargax
+    status: doing
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02: drop run.home-refused for the home's mode
+      (ID-HOME-08, ID-HOME-18; internal/engine/session/docker/home.go:75-97). A workload that ran
+      chmod 755 ~ makes every later run refuse, and the only way out discards the home. The home is
+      the workload's own data: set the mode back to 0700, owned by the host user. Low urgency. See
+      docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [features/harness-home.feature, docs/charter.md]
+  - id: slice-83
+    title: Credential sources are read once per command, without repeat inode, mode, size or link compares
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02: drop the repeat checks
+      (credential.unavailable after engine inspection, ID-CREDAPPROVAL-13; run.credential-refused at
+      staging; internal/engine/readiness/domain/inspect.go:118-124,
+      internal/engine/session/disk/credential_sources.go:70-121,
+      internal/engine/session/disk/credentials.go:200-215). The owner put host-side inode rechecks
+      outside the credential slices, and the slice-65 model trusts the host's sources. Read the file
+      once. Low urgency. See docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [features/credentials-approval.feature, features/credentials-run.feature, docs/charter.md]
+  - id: slice-84
+    title: Credential staging no longer requires /dev/shm to be a memory filesystem
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02: drop run.credential-unavailable for staging
+      (internal/engine/session/disk/credentials.go:29-39, :381-384). The owner's 2026-11-30 list of
+      things to drop names tmpfs-only staging. Low urgency: /dev/shm is a memory filesystem on a
+      normal Linux host. See docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [docs/charter.md]
+  - id: slice-85
+    title: The proxy stops recording refusals at its log limit and keeps the run going
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02: drop the stop at the 20,000th refused or
+      failed connection (run.proxy-exited; internal/engine/egress/domain/domain.go:22-23, :227-238;
+      internal/engine/egress/tcp/recorder.go:39;
+      internal/engine/session/domain/egress_watch.go:41-47). A client retrying a blocked host once a
+      second ends the run after 5.5 hours, and caps are soft. Stop writing records at the limit,
+      note that the log was cut, and keep the proxy up. See docs/charter.md "Refusal review,
+      accepted 2026-12-02".
+    refs: [features/egress.feature, docs/charter.md]
+  - id: slice-86
+    title: A credential source may start with ~/, and the approve review shows the expanded path
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02, a show-in-review row:
+      policy.credential_source refuses ~/ (ID-CREDENTIALS-07,
+      internal/engine/policy/domain/credentials.go:49-50, :59-74), so a committed policy must hold
+      /home/<name>/. Accept ~/, expand it to the account home, and show the full path in the review,
+      which already lists each source. See docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [features/credentials-policy.feature, docs/charter.md]
+  - id: slice-87
+    title: The approval identity and the retained harness home key drop the checkout's device number
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02: drop the device from the stored identity and
+      keep path and inode (internal/engine/approval/canonical/json.go:26-32, :143-145, :163;
+      internal/engine/session/codec/home.go:13-18; features/approval.feature:50). The device number
+      is not stable across boots or disk changes, so a renumbered disk loses every approval and
+      retained home (run.approval-missing). The state catalog already stopped comparing it. See
+      docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [features/approval.feature, docs/charter.md]
+  - id: slice-88
+    title: Under copy mode one approval at a terminal covers every run of the project (its main clone) until its settings change
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: [slice-70]
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02: when copy mode lands, bind the approval to
+      the project, its main clone, and its settings, so a fresh worktree or clone per item does not
+      need the person at a terminal each time. Today an approval belongs to one directory
+      (internal/engine/approval/canonical/json.go:143-145; ID-APPROVAL-16). The terminal rule for
+      network and credential grants stays. See docs/charter.md "Refusal review, accepted
+      2026-12-02".
+    refs: [docs/charter.md]
+  - id: slice-89
+    title: With no session unfinished, the product enrolls a recreated state directory again and skips a missing one, each with a notice
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02: the product repairs its own state catalog.
+      approval.state.path for an enrolled directory with a new inode (ID-CONTROL-07,
+      internal/engine/approval/disk/control.go:372-395) and approval.state.unavailable for a missing
+      one (ID-CONTROL-15, control.go:281-283, :318-341) block every doctor, approve and run on the
+      account until a manual move; this blocked the owner on 2026-12-02. When no session is
+      unfinished, enroll the recreated directory again and skip the missing one, each with a printed
+      notice naming the path; keep the refusal while a session is unfinished. bug-19, which names
+      the failing path, is part of this. See docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [features/control-state.feature, docs/CONFIG.md, docs/charter.md]
+  - id: slice-90
+    title: Every refusal writes one host-side log line with its rule ID, command and time
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02: keep the refusals that name no attack for
+      now, and record each refusal the product makes (rule ID, command, time) in one host-side log
+      under the state root, so the next review reads records of what blocked real work instead of
+      reading code. Only the proxy logs its refusals today. The log holds no credential values and
+      no workload output. See docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [docs/charter.md, docs/CONFIG.md]
+  - id: slice-91
+    title: A devcontainer.json key the product does not apply is reported, not refused
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02, Dev Container step zero (lower priority than
+      other features, by the owner). Report instead of refusing: editor-only and unknown keys
+      (manifest.unsupported, ID-MANIFEST-07 and -19), remoteUser and containerUser
+      (manifest.identity; the worker always runs as the owner's user), workspaceFolder
+      (manifest.workspace), reserved containerEnv names (manifest.reserved; the controller's values
+      win), the image's devcontainer.metadata label (manifest.metadata), and in-container hooks
+      (reported as not run). Host-side keys (initializeCommand, mounts, workspaceMount, runArgs,
+      privileged, capAdd, securityOpt) are shown in the approve review as requested, not applied. A
+      reported key is not in the fingerprint and never has an effect; one list of known keys keeps a
+      host-effect key from being reported as plain ignored. Compose keys keep refusing. See
+      docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [features/manifest.feature, docs/CONFIG.md, docs/charter.md]
+  - id: slice-92
+    title: devcontainer.json may name its image by tag, and the approve review shows the tag and the image ID it resolves to
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02, Dev Container step zero, a show-in-review
+      row: manifest.image refuses anything but name@sha256 (ID-MANIFEST-09 and -10;
+      internal/engine/manifest/domain/manifest.go:34-36, :46-50). Accept a tag; the review shows the
+      tag and the image ID it has now, and the approval pins that ID, so a later change of the ID
+      needs a new approval. See docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [features/manifest.feature, docs/charter.md]
+  - id: slice-93
+    title: devcontainer.json variables are resolved; ${localEnv:NAME} names are shown in the approve review
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02, Dev Container step zero:
+      manifest.interpolation refuses any ${...} (ID-MANIFEST-16). Resolve workspace and container
+      variables such as ${localWorkspaceFolderBasename}. ${localEnv:NAME} reads the host
+      environment, so the review lists each host variable name the manifest reads (show-in-review
+      row); until that lands, resolve it to empty and report it. See docs/charter.md "Refusal
+      review, accepted 2026-12-02".
+    refs: [features/manifest.feature, docs/charter.md]
+  - id: slice-94
+    title: itos container build builds a devcontainer.json image with the pinned @devcontainers/cli, and the review shows the build inputs
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02, Dev Container part 1, lower priority. An
+      explicit build step runs the pinned @devcontainers/cli build with a clean environment (PATH,
+      HOME, DOCKER_HOST only); doctor and run never build, and run uses only the approved image ID.
+      image becomes optional when build is present; the review shows the Dockerfile path, context
+      path, build arguments, build.options and Features, then the image ID. No guard on the build
+      context (the owner's call). The contract's Dev Container exclusions
+      (docs/plans/container-pilot.md:114-115, :319-322, AC-38, AC-40, docs/CONFIG.md:153) change
+      with this item. See docs/charter.md "Refusal review, accepted 2026-12-02".
+    refs: [docs/plans/container-pilot.md, docs/charter.md]
+  - id: slice-95
+    title: In-container devcontainer.json hooks run inside the sandbox before the command
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: [slice-38]
+    kind: slice
+    why: >
+      Refusal review, accepted by the owner 2026-12-02, Dev Container part 2, lower priority, with
+      slice-38's exec in a running session. The worker starts, the hooks run in the spec's order
+      with remoteEnv under the same isolation and egress, then the command; the approval holds the
+      hook text, and hook time does not count against the 120-second start limit. One trial of
+      devcontainer set-up on a hardened worker comes before the spec. See docs/charter.md "Refusal
+      review, accepted 2026-12-02".
+    refs: [docs/plans/container-pilot.md, docs/charter.md]
+  - id: bug-20
+    title: ID-ANCHORS-10 and -11 fail when the controller exits 75 on an engine call timeout within seconds of launch
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: bug
+    why: >
+      Engine shard (other) failed three times on 2026-12-03 on trees that pass it elsewhere.
+      ID-ANCHORS-10 (example 01) on main at eacc6f1,
+      https://github.com/donvargax/itos-container/actions/runs/47049706075 attempt 1: launch exit=75
+      after 1.59s, rule=run.call-timeout, operation=session registration; the rerun passed.
+      ID-ANCHORS-11 (example 01) on a docs-only pull request head bb24e22,
+      https://github.com/donvargax/itos-container/actions/runs/47060607201 attempts 1 and 2: anchor
+      recovery wait for the held reply of uncertain startup ended without it, controller exited 75
+      after 2.7s; attempt 3 passed, and main passed the same shard at 3e436db. All three ran on a
+      loaded runner, so an engine call that overruns its 10-second limit (or an earlier deadline)
+      under load fails the scenario before its assertion. Each rerun costs a saturated runner. Find
+      why the call times out within seconds of launch and fix the product or the fixture without
+      weakening the assertions.
+    refs: [features/anchors.feature]
+  - id: bug-21
+    title: ID-HOME-31 fails with run.cleanup-temporary after OpenCode exits 0
+    phase: 1
+    owner: donvargax
+    status: doing
+    depends_on: []
+    kind: bug
+    why: >
+      Engine shard (offline) failed on main at 1e5662a, a registry-only commit,
+      https://github.com/donvargax/itos-container/actions/runs/47047685973 (2026-12-03): in
+      ID-HOME-31, OpenCode reaches only its approved fake provider, the workload printed done and
+      exited 0, but the product returned 75 with run.cleanup-temporary on intents/<id>/<id>.json:
+      owned run could not be completed, use the same effective project: itos container stop. The
+      previous and next main commits passed the shard. A run whose workload succeeded should not
+      fail at removing its own intent temporary; this is also the first observed failure in the
+      intent-temporary area that slice-59 and slice-60 were parked for lacking. Each rerun costs a
+      saturated runner. Find the cause and fix it without weakening the scenario.
+    refs: [features/harness-home.feature]
+  - id: slice-96
+    title: Fresh status and stop resolve symbolic links in the effective root once, so a run started from a linked path is found and stopped from that path
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: [slice-77]
+    kind: slice
+    why: >
+      Slice-77 lets doctor, approve and run accept a checkout under a linked /home or ~/src by
+      resolving the effective root once (refusal review, accepted by the owner 2026-12-02). Recovery
+      still locates a session by the lexically cleaned path (decision 0012), so status or stop from
+      the linked path a run was started from computes a different index and does not find it. The
+      owner settled on 2026-12-03, in answer to a hold on slice-77, that fresh status and stop
+      resolve the root once the same way: only lstat and readlink on the path's components, never
+      opening or listing the checkout, and a component that cannot be resolved kept as written, so a
+      worker that hides its checkout still cannot block recovery. The slice adds a recovery scenario
+      in which status and stop from the linked path find and clean up the session, and a decision
+      record amending 0012 and its STANDING.md line. It removes a refusal and adds no guard.
+    refs: [features/recovery.feature, docs/decisions/0012-recovery-without-checkout-access.md, docs/decisions/STANDING.md]
+  - id: T-114
+    title: The real-harness e2e job pins its locally built Claude Code image by image ID, without a throwaway registry
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+    refs: [.github/workflows/e2e-claude.yml, features/image-pin.feature]

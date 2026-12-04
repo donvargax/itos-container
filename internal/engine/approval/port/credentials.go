@@ -5,7 +5,7 @@ const CredentialStaging = "Each run copies the current source bytes to memory-ba
 const CredentialOutput = "Workload output and traffic are not redacted."
 const CredentialNetwork = "The worker can send credential bytes to any allowed host."
 const CredentialLogs = "A refused hostname can contain credential bytes and is kept in proxy and host refusal logs; credential absence from those logs is not established."
-const CredentialGate = "Credential delivery is not available in this increment; run still refuses version 3 before manifest, engine or host state access." //nolint:gosec // G101: a disclosure sentence shown to the person, not a credential
+const CredentialGate = "Run delivers an approved claude-token as a read-only file at /run/itos-container/credentials/claude-token; it refuses github-token, because GitHub credentials stay on the host." //nolint:gosec // G101: a disclosure sentence shown to the person, not a credential
 
 // CredentialHelp previews the prospective delivery and exposure limits.
 func CredentialHelp() string {

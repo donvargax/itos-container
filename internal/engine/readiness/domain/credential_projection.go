@@ -31,8 +31,7 @@ func sameProjection(a, b credentialProjection) bool {
 	return slices.Equal(a.source, b.source) && a.checkout == b.checkout && slices.Equal(a.state, b.state) && slices.Equal(a.stateMount, b.stateMount)
 }
 
-// Project boundaries independently of sources, before checkout inventory. A
-// checkout bind must not turn protected state into an enumerated directory.
+// Project boundaries independently of sources.
 func (s *credentialScan) projectBoundaries(checkout credentialWalk, states []credentialWalk, statePaths []string, mounts []port.CredentialMount, complete bool) credentialProjection {
 	p := credentialProjection{}
 	if credentialBoundaryIdentityOverlap(checkout, states) {
@@ -137,11 +136,6 @@ func (s *credentialScan) project(source credentialWalk, boundary credentialProje
 			return p
 		}
 		p.source = append(p.source, m)
-		// The worker's non-recursive bind exposes checkout backing entries
-		// hidden from the host inventory by directory or file submounts.
-		if p.checkout.coordinate.device == m.coordinate.device && credentialDescendant(m.coordinate.path, p.checkout.coordinate.path) {
-			p.match = true
-		}
 		for _, tree := range p.reserved {
 			if tree.device == m.coordinate.device && credentialDescendant(m.coordinate.path, tree.path) {
 				p.match = true

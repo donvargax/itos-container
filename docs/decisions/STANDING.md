@@ -9,9 +9,32 @@ coordinator made. A change to a line is the person's, and it replaces the line.
 
 ## The person's calls
 
+- Open network for the existing providers: harness runs on Anthropic and OpenAI, which hold
+  the person's token, may reach any host, private addresses and the person's own network
+  included: "open network mode is fine for existing providers ... We lock down later". Free
+  or untrusted providers keep the exact allowlist. Allowlists can name per-ecosystem presets,
+  and a run prints the hosts it blocked. Port 443 only, for now. 2026-12-02. `docs/charter.md`,
+  "Open network for the existing providers, 2026-12-02".
+- Refusal review accepted: "Accept all but devcontainer support to begin with may not be that
+  important IMO, it is needed but other features have higher priority". Its drops and
+  show-in-review changes are items that need no threat model; kept refusals with no named
+  attack stay for now, and every refusal logs one host-side line. The approval identity drops
+  the device number; the product repairs its own state catalog when no session is unfinished.
+  Dev Container support comes after other features, host-side keys shown as requested, not
+  applied, and no build-context guard. 2026-12-02. `docs/charter.md`, "Refusal review,
+  accepted 2026-12-02".
+- Proof of concept first: "every project starts without any security work in place, as a
+  PoC, and once we have something working we start the lock down". Lock-down starts only once
+  the product works end to end, for its real use, on the person's machine; until then no new
+  guard, check, lock-down or sandbox is briefed or accepted. For itos-container, basic
+  isolation is what has to work. 2026-12-02. `tasks/phase-1.yaml`, T-110.
+- A threat model is needed only when a guard is added: "why do we need a threat model for
+  something that doesn't even apply…". Work that adds no guard needs none, and drafters do
+  not ask for one. 2026-12-02. `tasks/phase-1.yaml`, T-110.
 - Measure first, lock down later. Threat models start from a cheap baseline: one container
   per project, running as non-root with all capabilities dropped, no path back to the
-  person's own network, open outbound internet, and GitHub tokens scoped to one repository
+  person's own network (except open-network runs on the existing providers, 2026-12-02),
+  open outbound internet, and GitHub tokens scoped to one repository
   with an expiry. The baseline is an upper bound, not a floor: fewer guards are fine, and
   guards already built stay for now. A heavier guard, such as an approved-names egress list,
   a credential broker, gVisor or Landlock, comes only after measurements show the baseline

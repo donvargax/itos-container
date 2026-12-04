@@ -35,7 +35,7 @@ func (s Store) identity() (string, string, port.Outcome) {
 	uid, gid := s.Host.Identity()
 	u, ue := strconv.ParseUint(uid, 10, 32)
 	g, ge := strconv.ParseUint(gid, 10, 32)
-	if ue != nil || ge != nil || u == 0 || strconv.FormatUint(u, 10) != uid || strconv.FormatUint(g, 10) != gid || s.Input.OS != "linux" || s.Input.Architecture != "amd64" || s.Input.Context != "" || s.Input.TLSVerify != "" || s.Input.CertPath != "" || s.Input.APIVersion != "" {
+	if ue != nil || ge != nil || u == 0 || strconv.FormatUint(u, 10) != uid || strconv.FormatUint(g, 10) != gid || s.Input.OS != "linux" || s.Input.Architecture != "amd64" {
 		return "", "", port.Refused
 	}
 	return uid, gid, ""
@@ -98,7 +98,8 @@ func (s Store) newIntent(ctx context.Context, durable approval.Durable, token, s
 	t.record = binding.Intent(token)
 	t.record.Stage = stage
 	t.record.CredentialWarnings = durable.CredentialWarnings
-	if !t.record.ValidCredentials(binding) {
+	t.binding = withStaging(binding, t.record)
+	if !t.record.ValidCredentials(t.binding) {
 		return nil, port.Invalid
 	}
 	success := false
@@ -207,6 +208,26 @@ func storageFailure(f approval.Failure, writing bool) port.Outcome {
 		return port.Incomplete
 	}
 }
+
+// withStaging adapts a frozen binding to the record it is read with. Delivery
+// follows the approved grants for the records that may stage: schema 4, and the
+// reserved or cancelled records before it. A credentialed allowlist binding
+// carries its egress grant only for records that may hold egress. Older records
+// with grants came from observation only and never staged or proxied.
+func withStaging(b port.Binding, r port.Record) port.Binding {
+	reserved := r.Stage == "reserved" || r.Stage == "cancelled"
+	if b.CredentialNetwork && !r.HasEgress() && !reserved {
+		b.Egress = port.EgressGrant{}
+	}
+	if r.Schema != 4 && !reserved {
+		return b
+	}
+	for _, grant := range b.Credentials {
+		b.StagingKinds.Claude = b.StagingKinds.Claude || grant.Kind == "claude-token"
+		b.StagingKinds.GitHub = b.StagingKinds.GitHub || grant.Kind == "github-token"
+	}
+	return b
+}
 func (t *intent) snapshot() (port.Binding, port.Outcome) {
 	directory, f := t.store.Storage.Open(t.ctx, t.candidate, "snapshots", false)
 	if f != "" {
@@ -227,7 +248,7 @@ func (t *intent) snapshot() (port.Binding, port.Outcome) {
 	if failure != "" {
 		return port.Binding{}, failure
 	}
-	return t.execution(b)
+	return t.execution(withStaging(b, t.record))
 }
 func (t *intent) validateBinding() port.Outcome {
 	if failure := t.validateRecord(); failure != "" {

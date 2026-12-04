@@ -85,3 +85,15 @@ func TestCredentialDiagnostics(t *testing.T) {
 		t.Errorf("source fix does not name its byte limit: %q", got.Fix)
 	}
 }
+
+func TestCredentialKindGatedNamesTheGitHubRefusal(t *testing.T) {
+	got := port.Diagnostic(port.Issue{Kind: port.CredentialKindGated, Path: []string{"credentials", "0", "kind"}, Version: 3})
+	want := port.Problem{
+		Rule: "policy.credential_kind", Exit: 2, File: "itos-container.yaml", Path: "/credentials/0/kind",
+		Message: "Credential kind is not accepted by this command yet",
+		Fix:     "remove the github-token request to run; GitHub credentials stay on the host",
+	}
+	if got != want {
+		t.Fatalf("gated credential diagnostic = %#v; want %#v", got, want)
+	}
+}

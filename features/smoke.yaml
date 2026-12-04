@@ -24,6 +24,10 @@
   scenarios:
     - id: "@ID-COUNT-01"
       why: count's whole path in one run, the counts on stdout and the hint on stderr, the file read through the disk adapter and the output shaped
+- file: image-pin.feature
+  scenarios:
+    - id: "@ID-IMAGEPIN-02"
+      why: a locally built image is found by the image ID written after its name, without any RepoDigests
 - file: run_terminal.feature
   scenarios:
     - id: "@ID-RUNTTY-01"
@@ -95,7 +99,7 @@
 - file: hardlinks.feature
   scenarios:
     - id: "@ID-HARDLINK-03"
-      why: shared Git storage refuses inspection and an independent copy restores readiness with the original approval
+      why: shared src/file.txt refuses inspection and an independent copy restores readiness with the original approval
 - file: control-state.feature
   scenarios:
     - id: "@ID-CONTROL-10"
@@ -120,3 +124,7 @@
   scenarios:
     - id: "@ID-HOME-01"
       why: closed home policy validation and unchanged omitted-home defaults without state or engine access
+- file: credentials-run.feature
+  scenarios:
+    - id: "@ID-CREDRUN-16"
+      why: run's github-token refusal through the real binary, with an empty engine journal, the exact diagnostic and no state change

@@ -185,16 +185,11 @@ func (w *world) runEngineObservation(observation string) error {
 		r.imageObservation = true
 	case "missing daemon ID":
 		a.info["ID"] = ""
-	case "unsupported engine product":
-		a.version["Platform"] = map[string]string{"Name": "Podman Engine"}
 	case "engine reports linux arm64":
 		a.version["Arch"] = "arm64"
 		a.info["Architecture"] = "aarch64"
 	case "requested image returns not found":
 		a.imageStatus = 404
-		r.imageObservation = true
-	case "image attests a different digest":
-		a.image["RepoDigests"] = []string{"worker.test/agent@sha256:" + strings.Repeat("c", 64)}
 		r.imageObservation = true
 	case "image reports linux arm64":
 		a.image["Architecture"] = "arm64"
