@@ -2961,8 +2961,8 @@ items:
   - id: T-100
     title: Report changed-code mutation findings without failing the item
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: []
     kind: task
   - id: slice-65
