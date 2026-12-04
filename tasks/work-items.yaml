@@ -3579,7 +3579,7 @@ items:
     title: ID-HOME-31 fails with run.cleanup-temporary after OpenCode exits 0
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: bug
     why: >
