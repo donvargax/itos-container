@@ -175,8 +175,6 @@ func homeReuseDefect(t *testing.T, defect string) {
 		o.EmptyOptions = false
 	case "root owner differs from approved UID GID":
 		root.GID = "42"
-	case "root mode is not 0700":
-		root.Mode = 0777
 	case "home reference belongs to another project":
 		s.Project = strings.Repeat("e", 64)
 	default:

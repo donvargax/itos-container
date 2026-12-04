@@ -79,6 +79,11 @@ func main() {
         r.TmpExec=err==nil && string(output)=="slice-34-elf-executed"
     }
     check(json.NewEncoder(os.Stdout).Encode(r))
+    if os.Args[1]=="write-loosen" {
+        // Loosen the home as a workload that ran chmod 755 on it would,
+        // before waiting for stdin; a failure exits before the harness proceeds.
+        if err:=os.Chmod(r.Home,0755); err!=nil { os.Exit(97) }
+    }
     if os.Args[1]=="write-hold" {
         // Survive attach EOF after controller death until explicit product stop.
         for { time.Sleep(time.Hour) }
