@@ -3238,7 +3238,7 @@ items:
     title: A run prints the hosts the proxy blocked when it ends
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
