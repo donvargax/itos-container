@@ -3766,3 +3766,21 @@ items:
       The harness home and run lifecycle slice-70 assumed are the CLI's now, so this starts from the
       CLI run, not from slice-70's earlier attempt.
     refs: [docs/plans/workspace-copy-mode.md, docs/charter.md]
+  - id: slice-102
+    title: Under copy mode on the devcontainer CLI, one approval at a terminal covers every run of the project (its main clone) until its settings change
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-101, slice-97]
+    kind: slice
+    why: >
+      Replaces slice-88, which moves with copy mode into step 4 of moving onto the devcontainer CLI
+      (the owner, 2026-12-04, "Go"). Refusal review, accepted by the owner 2026-12-02: when copy
+      mode lands, bind the approval to the project, its main clone, and its settings, so a fresh
+      worktree or clone per item does not need the person at a terminal each time. Today an approval
+      belongs to one directory (internal/engine/approval/canonical/json.go:143-145; ID-APPROVAL-16).
+      The settings now include the merged devcontainer configuration and its image ID, feature
+      digests and local feature folders (slice-97), so a changed configuration still needs a new
+      terminal yes. The terminal rule for network and credential grants stays. See docs/charter.md,
+      "Refusal review, accepted 2026-12-02".
+    refs: [features/approval.feature, docs/charter.md]
