@@ -3632,3 +3632,20 @@ items:
     depends_on: []
     kind: task
     refs: [features/engine_shards_test.go]
+  - id: T-118
+    title: The charter and STANDING.md record the owner's 2026-12-04 call to build on the devcontainer CLI
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: task
+    why: >
+      On 2026-12-04 the owner approved building itos-container on the devcontainer CLI, with its
+      threat model: "Sure go for it". The CLI does the container work, every devcontainer.json key
+      and feature is supported with none refused, and itos-container keeps only approval of exact
+      settings, the egress allowlist and proxy, credential delivery per provider and the itos git
+      shim. Drafters read the charter and STANDING.md and send back a proposal that contradicts a
+      line, and the current text still says Dev Container support comes after other features with
+      host-side keys shown but not applied, and Compose services not yet. The charter gains the call
+      under "Settled by the person", and STANDING.md gains a line for it and updates the lines it
+      changes. Docs only.
