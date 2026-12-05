@@ -3643,3 +3643,21 @@ items:
     status: done
     depends_on: []
     kind: task
+  - id: p3-state-link-retarget-from-checkout
+    title: A state path whose symbolic link sits inside the checkout can be retargeted by the worker between commands
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: idea
+    why: >
+      Found in slice-81's review, 2026-12-04, for lock-down. slice-81 resolves a symbolic link in
+      the approval state path or the account home's path once per command. If such a link sat inside
+      the checkout, the hostile worker could retarget it between two commands, and the host would
+      read or write approval state somewhere else on the next one. Attacker: a hostile workload in
+      the sandbox. Way in: a link inside the checkout that the host's state path or account-home
+      path crosses. A guard would not resolve, or would refuse, a path whose links sit under the
+      checkout. Accepted for now, as nothing in a normal setup puts the state path through the
+      checkout and the state is not mounted into the worker. It needs a threat model the owner
+      approves before any work, and it waits for lock-down.
+    refs: [features/approval.feature, docs/charter.md]
