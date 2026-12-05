@@ -335,7 +335,8 @@ func RegistryContract(t Reporter, open func() (port.Registry, port.Store, approv
 func RegistryLaunchContract(t Reporter, open func() (port.Registry, port.Store, approval.Durable, func())) {
 	t.Helper()
 	registry, store, frozen, replaceCheckout := open()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	// The deadline guards a hang, not disk speed: a slow fsync must not fail the contract.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	id, token := strings.Repeat("a", 64), strings.Repeat("1", 64)
 	lease, f := registry.Register(ctx, frozen, id, token)
