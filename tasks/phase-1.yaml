@@ -10471,3 +10471,17 @@
     proof.code path, so no mutation proof applies. The implementer may commit the two new tests red
     first in a test commit, then the change. The implementer may commit freely in its workspace, and
     the host makes the landing commits.
+- id: T-118
+  type: docs
+  title: "The charter and STANDING.md record the owner's 2026-12-04 call to build on the devcontainer CLI"
+  why: >
+    On 2026-12-04 the owner approved building itos-container on the devcontainer CLI, with its
+    threat model: "Sure go for it". The CLI does the container work, every devcontainer.json key
+    and feature is supported with none refused, and itos-container keeps only approval of exact
+    settings, the egress allowlist and proxy, credential delivery per provider and the itos git
+    shim; the merged configuration joins the approval fingerprint as the only new guard. Drafters
+    read the charter and STANDING.md and send back a proposal that contradicts a line, and the
+    current text still says Dev Container support comes after other features with host-side keys
+    shown but not applied, and Compose services not yet. The charter gains the call under
+    "Settled by the person" and drops Compose from "Not yet", and STANDING.md gains a line for
+    the call and updates the two lines it changes. Docs only.
