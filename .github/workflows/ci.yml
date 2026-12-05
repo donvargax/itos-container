@@ -98,6 +98,20 @@ jobs:
           jq -e '.Os == "linux" and .Arch == "amd64"' <<<"$server" >/dev/null
           jq -c --arg commit "$TO" '{version: .Version, apiVersion: .ApiVersion, os: .Os, architecture: .Arch, commit: $commit}' <<<"$server"
           PREFLIGHT
+      - name: Install devcontainer CLI
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        timeout-minutes: 3
+        with:
+          version: 2026.12.3
+      - name: Devcontainer CLI version
+        shell: bash
+        timeout-minutes: 1
+        run: |
+          pin=$(sed -n 's/^"npm:@devcontainers\/cli" = "\([^"]*\)"$/\1/p' mise.toml)
+          got=$(devcontainer --version)
+          echo "devcontainer pin=$pin installed=$got"
+          test -n "$pin"
+          test "$got" = "$pin"
       - name: Prepare engine fixture registry
         id: fixture
         shell: bash
