@@ -2975,7 +2975,7 @@ items:
     title: Run Codex with the approved host login at CODEX_HOME
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: [slice-65]
     kind: slice
     why: >
@@ -3077,7 +3077,7 @@ items:
     title: "Agent runs work on a copy: a git bundle in, new commits back as a bundle the host imports into a review ref"
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: [slice-65]
     kind: slice
     why: >
@@ -3161,7 +3161,7 @@ items:
     title: approval.state.path names the path that failed and how to repair it
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: bug
     why: >
@@ -3202,7 +3202,7 @@ items:
     title: network.mode open lets a harness run on Anthropic or OpenAI reach any host on port 443, private addresses included
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
@@ -3218,6 +3218,13 @@ items:
       allowlist. It replaces the slice-65 threat model's egress line for those runs. See
       docs/charter.md "Open network for the existing providers, 2026-12-02".
     refs: [docs/charter.md, features/egress.feature]
+    deferred: >
+      TestHiddenProxyRefusesOpenWithAnyName must bound its run() call (context or deadline) and fail
+      with an assertion if the refusal doesn't come, so a stub that drops the refusal fails red in
+      seconds. Without the bound, the red run reaches the real proxy serve loop and hangs until the
+      run is stopped, five times so far. Decision 0044 is taken by slice-80 (arm64): the
+      open-network decision needs the next free number. Resume once this note can reach the
+      implementer of the retake.
   - id: slice-73
     title: "An allowlist can name ecosystem presets: anthropic, openai, go, npm, pypi and github"
     phase: 1
@@ -3249,6 +3256,11 @@ items:
       reason and count, on stderr after the workload's own output, and nothing when there were none.
       See docs/charter.md "Open network for the existing providers, 2026-12-02".
     refs: [docs/charter.md, docs/CLI.md]
+    deferred: >
+      Returns once a commit refusal named by Go package routes back to the implementer. The kept
+      attempt's internal/engine/session/port/porttest imports internal/engine/session/domain from
+      tests, an arrow the architecture check forbids; a retake today would recommit the same tree
+      and be refused again. The next implement turn must drop that import.
   - id: slice-75
     title: Doctor no longer needs a registry digest in the image's RepoDigests; the approval's image ID stays the pin
     phase: 1
@@ -3306,7 +3318,7 @@ items:
     title: Linux arm64 controllers, engines, images and approvals are no longer refused for their architecture
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
@@ -3620,3 +3632,11 @@ items:
     status: done
     depends_on: []
     kind: task
+  - id: T-117
+    title: The engine shard check exempts a feature file whose @engine scenarios are all @wip, and requires its shard entry once one is not
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+    refs: [features/engine_shards_test.go]
