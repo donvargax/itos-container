@@ -1041,19 +1041,49 @@ Feature: Review and record approval of exact settings
   #   both its device and its inode from the same command's pinned checkout descriptor,
   #   PinnedIdentity, in internal/engine/readiness/source/credentials.go. It never reads
   #   approved settings or the snapshot, so nothing about it changes and its rows stay.
-  # - Run's checkout anchor: run takes the expected root device and inode from its own
-  #   readiness inspection (the approval View's Inspection.Checkout, which
-  #   internal/slices/run/domain/preflight.go reads before it publishes the snapshot). It
-  #   carries them beside the durable snapshot, as it already carries ProxyImageID, and
-  #   never from the snapshot's settings. The anchor's source and mount checks
-  #   (internal/engine/session/domain/anchor.go) compare against them and record them in
-  #   the intent record's anchor, as today.
-  # - Fresh status and stop take the expected device and inode from that intent record's
-  #   anchor, which internal/engine/session/codec/json.go already rebuilds, never from the
-  #   snapshot. The existing anchors.feature and recovery.feature rows stay as they are and
-  #   must stay green.
   #
-  # Upgrade, under decision 0037 (STANDING.md:229-233): no migration, and a documented manual
+  # Where the devices come from once the snapshot stops holding them. The session binding
+  # (internal/engine/session/codec/json.go:164-205, binding()) is rebuilt from the snapshot,
+  # so its Checkout holds root, inode and git_inode, with Device and GitDevice empty. Then:
+  # - Launch. Run carries its whole inspected checkout identity
+  #   {root,device,inode,git_device,git_inode} beside the durable snapshot in
+  #   approval.Durable, as it already carries ProxyImageID. Preflight fills it from the
+  #   approval View's Inspection.Checkout (internal/slices/run/domain/preflight.go:87). It is
+  #   fresh execution evidence, never approved and never written to the snapshot. Store.New
+  #   and Prepare (internal/engine/session/disk/store.go:89-101) refuse with Invalid unless
+  #   its root, inode and git_inode equal the snapshot binding's. The intent's in-memory
+  #   binding then takes Device and GitDevice from it. So validateCheckout
+  #   (store.go:297) still compares the whole live identity, both devices included, before
+  #   publication, as today. The anchor's source check (internal/engine/session/domain/
+  #   anchor.go:19-31) compares the descriptor against that binding and records the
+  #   observed root device and inode in the intent record's anchor, as today.
+  # - Reopening from protected records. Every open that rebuilds the binding from a
+  #   snapshot instead of a Durable takes the root Device from the intent record's anchor,
+  #   leaves it empty for a schema-1 record (which has no anchor), and leaves GitDevice
+  #   empty. This covers the store's open (store.go:186), validateRecord (store.go:270 and
+  #   :278) and home-claim validation (internal/engine/session/disk/home.go:182-191, used by
+  #   status --homes and home stop). So ValidAnchor
+  #   (internal/engine/session/port/anchor.go:65-74) still checks the anchor's inode against
+  #   the snapshot's root inode and still requires a device. The anchor's device stays the
+  #   expected device for the mount checks (anchor.go:81, :144), as today. validateRecord's
+  #   equality at store.go:270 compares the two bindings with Device and GitDevice cleared on
+  #   both sides. The run-carried devices are the only part of the intent's binding that a
+  #   snapshot cannot rebuild.
+  # - The .git directory's device. No protected record holds it after this change. Decision
+  #   0037 drops persisted device fields with no replacement, so the intent record gains no
+  #   git_device, and its schema and the anchor's shape stay as they are. A fresh=true open
+  #   from a reference (store.go:257-259, reached only through Service.Cleanup at
+  #   internal/engine/session/domain/session.go:87) compares the live .git directory by
+  #   git_inode only, and the live root device with the anchor's when the record has one.
+  #   This weakens no recovery check. Fresh status and stop, run's own teardown
+  #   (Runner.Cleanup and interrupt, OpenCleanup), admission and registry transactions
+  #   (fresh=false) and home claims never ran validateCheckout. They never compared the
+  #   .git device against the live checkout. Launch still compares it, as above.
+  # The existing anchors.feature, recovery.feature and harness-home.feature rows are the
+  # regression guard for home and recovery behaviour. Their scenario text stays as it is,
+  # and they must stay green.
+  #
+  # Upgrade, under decision 0037 (STANDING.md:236-241): no migration, and a documented manual
   # cleanup that the feat commit writes in docs/upgrading.md. Before upgrading, the person
   # finishes or stops every session an earlier build started; those sessions are not
   # supported afterwards. After upgrading, each checkout reports approval missing and needs
@@ -1073,7 +1103,13 @@ Feature: Review and record approval of exact settings
   # only on a tree where @wip is lifted. In the same feat commit, the shared oracles of the
   # live scenarios drop device and git_device: the independently calculated fingerprint,
   # project and record of ID-APPROVAL-01 and its siblings, the seeded approvals, and the
-  # home fixture's approval. Their scenario text stays unchanged. The implementer may commit
+  # home fixture's approval. The same commit updates the session and anchor fixtures that
+  # copy the anchor's device out of the approved settings or the snapshot
+  # (features/anchors_local_steps_test.go:94, features/egress_status_steps_test.go:87,
+  # features/anchors_local_defects_test.go:182,
+  # features/offline_isolation_assertions_test.go:262 and :277). They take the device from
+  # an independent stat of the fixture's checkout instead. Their scenario text stays
+  # unchanged. The implementer may commit
   # freely in its workspace; the host makes the landing commits.
   #
   # Done when, each failing before the change and passing after it:
@@ -1084,7 +1120,9 @@ Feature: Review and record approval of exact settings
   # go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-APPROVAL-64)$'
   # ```
 
-  # Red today at the first Then: doctor's effective checkout still holds device and git_device.
+  # "Doctor's effective checkout" is the JSON path approval.effective.checkout, never
+  # inspection.checkout, which keeps the device. Red today at the first Then:
+  # approval.effective.checkout still holds device and git_device.
   @wip @slice-87 @ID-APPROVAL-61 @local-engine-fixture
   Scenario: The approval candidate and its project key bind the checkout without its device
     Given an approval checkout and isolated host state
