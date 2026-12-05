@@ -85,6 +85,7 @@ func testShardSelector(t *testing.T) {
 		"alpha.feature": shardAlpha, "beta.feature": shardBeta, "plain.feature": shardPlain, "future.feature": shardFuture,
 	}
 	dir := writeShardFixture(t, files)
+	partition := []shardEntry{{Shard: "first", Features: "alpha.feature"}, {Shard: "second", Features: "beta.feature"}, {Shard: "third", Features: "future.feature"}}
 	red := func(ids string) map[string]string {
 		return map[string]string{"GITHUB_EVENT_NAME": "workflow_dispatch", redVariable: ids}
 	}
@@ -170,7 +171,7 @@ func testShardSelector(t *testing.T) {
 			{name: "two other files' rows", features: "beta.feature", ids: "@ID-SHARD-01 @ID-SHARD-02", skips: []string{"@ID-SHARD-01", "@ID-SHARD-02"}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				selection, err := selectScenarios("", dir, shardEnvironment(with(tc.features, red(tc.ids))))
+				selection, err := selectScenarios("", dir, withPartition(shardEnvironment(with(tc.features, red(tc.ids))), partition))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -189,12 +190,12 @@ func testShardSelector(t *testing.T) {
 			})
 		}
 		t.Run("an unknown ID still fails", func(t *testing.T) {
-			if _, err := selectScenarios("", dir, shardEnvironment(with("alpha.feature", red("@ID-SHARD-99")))); err == nil || !strings.Contains(err.Error(), "@ID-SHARD-99") {
+			if _, err := selectScenarios("", dir, withPartition(shardEnvironment(with("alpha.feature", red("@ID-SHARD-99"))), partition)); err == nil || !strings.Contains(err.Error(), "@ID-SHARD-99") {
 				t.Fatalf("unknown red ID accepted, or not named: %v", err)
 			}
 		})
 		t.Run("an ID of another tier is left", func(t *testing.T) {
-			selection, err := selectScenarios("", dir, shardEnvironment(with("alpha.feature", red("@ID-SHARD-05"))))
+			selection, err := selectScenarios("", dir, withPartition(shardEnvironment(with("alpha.feature", red("@ID-SHARD-05"))), partition))
 			if err != nil || selection.skip == "" || selection.count != 0 {
 				t.Fatalf("want a skip, got count %d skip %q: %v", selection.count, selection.skip, err)
 			}

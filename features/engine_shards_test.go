@@ -34,24 +34,45 @@ const (
 	shardGate             = `test "$SHARD_RESULT" = success`
 )
 
-// engineFeatureFiles lists the feature files under dir with a case that has an
-// effective @engine tag, live or @wip, inherited or its own.
-func engineFeatureFiles(dir string) ([]string, error) {
+// engineInventory maps each feature file with a pickle that has an effective @engine tag,
+// live or @wip, inherited or its own, to whether it is live: some @engine pickle of the
+// file has no effective @wip tag. Only a live file must be in a shard (T-117).
+type engineInventory map[string]bool
+
+// engineFeatureFiles reads the inventory of the feature files under dir. A pickle's tags
+// are the ones godog compiles, so Feature, Rule and Examples tags count as the pickle's own.
+func engineFeatureFiles(dir string) (engineInventory, error) {
 	features, err := (&godog.TestSuite{Options: &godog.Options{Paths: []string{dir}}}).RetrieveFeatures()
 	if err != nil {
 		return nil, err
 	}
-	files := map[string]bool{}
+	files := engineInventory{}
 	for _, feature := range features {
 		for _, pickle := range feature.Pickles {
+			engine, wip := false, false
 			for _, tag := range pickle.Tags {
-				if tag.Name == "@engine" {
-					files[filepath.Base(pickle.Uri)] = true
-				}
+				engine = engine || tag.Name == "@engine"
+				wip = wip || tag.Name == "@wip"
+			}
+			if engine {
+				name := filepath.Base(pickle.Uri)
+				files[name] = files[name] || !wip
 			}
 		}
 	}
-	return slices.Sorted(maps.Keys(files)), nil
+	return files, nil
+}
+
+// unshardedEngineFiles lists the live files of the inventory that no shard holds, the one
+// rule behind both the workflow check and the partition check.
+func unshardedEngineFiles(inventory engineInventory, placed func(string) bool) []string {
+	var missing []string
+	for _, name := range slices.Sorted(maps.Keys(inventory)) {
+		if inventory[name] && !placed(name) {
+			missing = append(missing, name)
+		}
+	}
+	return missing
 }
 
 // shardOtherFiles is the other shard's fixed set of files (T-59): every engine feature
@@ -63,15 +84,17 @@ var shardOtherFiles = []string{
 }
 
 // egressShardFiles is the egress shard's complete pinned set: credentials-run.feature
-// (T-77's placement, now on the tree), egress.feature, plus egress_lifecycle.feature while the engine
-// inventory has it, so slice-28's file joins this shard when it lands on this tree
-// (T-59's placement). The list is sorted, as shardFileIssue compares it. The pin is this explicit
+// (T-77's placement, now on the tree), egress.feature, plus egress_lifecycle.feature when the
+// engine inventory has it live, so slice-28's file joins this shard once one of its @engine
+// scenarios is live (T-59's placement). While every one of its @engine scenarios is @wip the
+// file is exempt (T-117): the set holds it exactly when got, the files the egress entry names,
+// does. The list is sorted, as shardFileIssue compares it. The pin is this explicit
 // allowlist, never the inventory's leftover: a new engine file is not allowed to hide
 // in egress (slice-37's run_terminal.feature belongs in other, never here) and fails
 // visibly until a shard's set or a new shard takes it.
-func egressShardFiles(engine []string) []string {
+func egressShardFiles(engine engineInventory, got []string) []string {
 	files := []string{"credentials-run.feature", "egress.feature"}
-	if slices.Contains(engine, "egress_lifecycle.feature") {
+	if live, has := engine["egress_lifecycle.feature"]; has && (live || slices.Contains(got, "egress_lifecycle.feature")) {
 		files = append(files, "egress_lifecycle.feature")
 	}
 	return files
@@ -97,8 +120,8 @@ func shardFileIssue(shard string, got, want []string) string {
 // egressShardIssue reports how the egress shard's parsed files got differ from its
 // pinned set for the engine inventory engine, or "" when got is that set, whatever
 // the list's order or whitespace.
-func egressShardIssue(got, engine []string) string {
-	return shardFileIssue("egress", got, egressShardFiles(engine))
+func egressShardIssue(got []string, engine engineInventory) string {
+	return shardFileIssue("egress", got, egressShardFiles(engine, got))
 }
 
 // shardReportLine is the one-line shard report of the real partition: every file the
@@ -108,11 +131,13 @@ func shardReportLine(shard string, count, ids int, files []string) string {
 }
 
 // realEngineFeatures is engineFeatureFiles over this folder, read once.
-var realEngineFeatures = sync.OnceValues(func() ([]string, error) { return engineFeatureFiles(".") })
+var realEngineFeatures = sync.OnceValues(func() (engineInventory, error) { return engineFeatureFiles(".") })
 
 // engineShardIssues holds the sharded engine job and its aggregate to T-45's
-// contract, against the real feature files for the partition of the features.
-func engineShardIssues(data []byte) []string {
+// contract, against the engine inventory want for the partition of the features. Every live
+// file of the inventory must be in a shard; a file whose @engine scenarios are all @wip may be
+// in none (T-117), and a shard may name any file of the inventory, live or not.
+func engineShardIssues(data []byte, want engineInventory) []string {
 	var workflow engineWorkflow
 	if err := yaml.Unmarshal(data, &workflow); err != nil {
 		return []string{err.Error()}
@@ -141,10 +166,6 @@ func engineShardIssues(data []byte) []string {
 	}
 	slices.Sort(names)
 	require(slices.Equal(names, []string{"egress", "lifecycle", "offline", "other"}), "exactly four named shards: egress, lifecycle, offline and other")
-	want, err := realEngineFeatures()
-	if err != nil {
-		issues = append(issues, "feature inventory: "+err.Error())
-	}
 	placed := map[string]int{}
 	for _, entry := range include {
 		fields := strings.Fields(entry.Features)
@@ -155,13 +176,13 @@ func engineShardIssues(data []byte) []string {
 			if pending && entry.Shard != held.shard {
 				require(false, "pending feature "+strconv.Quote(name)+" in shard "+entry.Shard+": only "+held.shard+" may name it")
 			} else {
-				require(err != nil || slices.Contains(want, name) || pending, "unknown engine feature "+strconv.Quote(name))
+				require(inInventory(want, name) || pending, "unknown engine feature "+strconv.Quote(name))
 			}
 			placed[name]++
 		}
 	}
-	for _, name := range want {
-		require(placed[name] != 0, "feature in no shard: "+name)
+	for _, name := range unshardedEngineFiles(want, func(name string) bool { return placed[name] != 0 }) {
+		issues = append(issues, "feature in no shard: "+name)
 	}
 	for name, count := range placed {
 		require(count < 2, "feature in two shards: "+name)
@@ -176,8 +197,7 @@ func engineShardIssues(data []byte) []string {
 		case "other":
 			pinned = shardOtherFiles
 		case "egress":
-			require(err == nil, "shard egress files: the pin needs the engine inventory")
-			pinned = egressShardFiles(want)
+			pinned = egressShardFiles(want, strings.Fields(entry.Features))
 		default:
 			continue
 		}
@@ -255,8 +275,12 @@ func readShardWorkflow(t *testing.T) ([]byte, engineWorkflow) {
 
 func TestEngineShards(t *testing.T) {
 	data, workflow := readShardWorkflow(t)
+	inventory, err := realEngineFeatures()
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Run("workflow shards", func(t *testing.T) {
-		for _, issue := range engineShardIssues(data) {
+		for _, issue := range engineShardIssues(data, inventory) {
 			t.Error(issue)
 		}
 	})
@@ -264,11 +288,11 @@ func TestEngineShards(t *testing.T) {
 	t.Run("home red inventory", func(t *testing.T) {
 		ids := []string{"@ID-HOME-13", "@ID-HOME-14", "@ID-HOME-15", "@ID-HOME-23"}
 		for _, entry := range workflow.Jobs[shardJobID].Strategy.Matrix.Include {
-			selection, err := selectScenarios("", ".", shardEnvironment(map[string]string{
+			selection, err := selectScenarios("", ".", withPartition(shardEnvironment(map[string]string{
 				shardFeaturesVariable: entry.Features,
 				"GITHUB_EVENT_NAME":   "workflow_dispatch",
 				redVariable:           strings.Join(ids, " "),
-			}))
+			}), workflow.Jobs[shardJobID].Strategy.Matrix.Include))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -318,11 +342,8 @@ func TestEngineShards(t *testing.T) {
 	t.Run("not-yet-listed egress file", func(t *testing.T) {
 		// A new engine file must have an explicit shard assignment.
 		const unassigned = "unassigned.feature"
-		engine, err := realEngineFeatures()
-		if err != nil {
-			t.Fatal(err)
-		}
-		engine = append(slices.Clone(engine), unassigned)
+		engine := maps.Clone(inventory)
+		engine[unassigned] = true
 		issue := egressShardIssue([]string{"egress.feature", unassigned}, engine)
 		if issue == "" {
 			t.Error("the egress pin allowed a not-yet-listed engine file")
@@ -332,10 +353,10 @@ func TestEngineShards(t *testing.T) {
 		}
 	})
 	t.Run("broken workflows", func(t *testing.T) {
-		if issues := engineShardIssues(data); len(issues) != 0 {
+		if issues := engineShardIssues(data, inventory); len(issues) != 0 {
 			t.Errorf("the unmodified workflow is not clean: %v", issues)
 		}
-		testBrokenShardWorkflows(t)
+		testBrokenShardWorkflows(t, inventory)
 	})
 }
 
@@ -369,7 +390,7 @@ func testShardPartition(t *testing.T, include []shardEntry) {
 	if len(include) == 0 {
 		t.Fatal("the workflow lists no engine shards")
 	}
-	engineFiles, err := realEngineFeatures()
+	inventory, err := realEngineFeatures()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -403,7 +424,7 @@ func testShardPartition(t *testing.T, include []shardEntry) {
 			t.Log(line)
 		}
 		for _, file := range files {
-			if held, pending := pendingEngineFeatures[file]; pending && !slices.Contains(engineFiles, file) && !slices.ContainsFunc(selection.pending, func(line string) bool { return strings.Contains(line, file) && strings.Contains(line, held.item) }) {
+			if held, pending := pendingEngineFeatures[file]; pending && !inInventory(inventory, file) && !slices.ContainsFunc(selection.pending, func(line string) bool { return strings.Contains(line, file) && strings.Contains(line, held.item) }) {
 				t.Errorf("shard %s does not log %s as pending for %s", entry.Shard, file, held.item)
 			}
 		}
@@ -418,10 +439,8 @@ func testShardPartition(t *testing.T, include []shardEntry) {
 	if !slices.Equal(union, unsharded.ids) {
 		t.Errorf("the shards' IDs %v are not the unsharded tier's %v exactly once each", union, unsharded.ids)
 	}
-	for _, file := range engineFiles {
-		if placed[file] == "" {
-			t.Errorf("%s has an engine case and no shard", file)
-		}
+	for _, file := range unshardedEngineFiles(inventory, func(name string) bool { return placed[name] != "" }) {
+		t.Errorf("%s has an engine case and no shard", file)
 	}
 	for _, id := range []string{"@ID-LIFECYCLE-09", "@ID-LIFECYCLE-13"} {
 		if !slices.Contains(byShard["lifecycle"], id) {
@@ -440,8 +459,14 @@ func shardBaseline(t *testing.T) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return shardBaselineFor(t, engine)
+}
+
+// shardBaselineFor is shardBaseline over an engine inventory other than this folder's.
+func shardBaselineFor(t *testing.T, engine engineInventory) []byte {
+	t.Helper()
 	other := slices.Clone(shardOtherFiles)
-	egress := egressShardFiles(engine)
+	egress := egressShardFiles(engine, nil)
 	text := fmt.Sprintf(`jobs:
   engine-shard:
     name: Engine shard (${{ matrix.shard }})
@@ -478,13 +503,13 @@ func shardBaseline(t *testing.T) []byte {
           SHARD_RESULT: ${{ needs.engine-shard.result }}
         run: test "$SHARD_RESULT" = success
 `, strings.Join(other, " "), strings.Join(egress, " "))
-	if issues := engineShardIssues([]byte(text)); len(issues) != 0 {
+	if issues := engineShardIssues([]byte(text), engine); len(issues) != 0 {
 		t.Fatalf("invalid negative-control baseline: %v", issues)
 	}
 	return []byte(text)
 }
 
-func testBrokenShardWorkflows(t *testing.T) {
+func testBrokenShardWorkflows(t *testing.T, inventory engineInventory) {
 	baseline := shardBaseline(t)
 	failFast := true
 	editShard := func(change func(*workflowJob)) func(*engineWorkflow) {
@@ -602,9 +627,37 @@ func testBrokenShardWorkflows(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if issues := strings.Join(engineShardIssues(fixture), "; "); !strings.Contains(issues, tc.issue) {
+			if issues := strings.Join(engineShardIssues(fixture, inventory), "; "); !strings.Contains(issues, tc.issue) {
 				t.Errorf("negative control missed %q: %s", tc.issue, issues)
 			}
 		})
 	}
+}
+
+func inInventory(inventory engineInventory, name string) bool {
+	_, ok := inventory[name]
+	return ok
+}
+
+// shardPartitionFor is the engine partition the real entry point supplies to selection:
+// ci.yml's engine-shard matrix, read for an engine shard's red dispatch alone.
+func shardPartitionFor(env featureEnvironment, workflowPath string) ([]shardEntry, error) {
+	if !env.redRequested() || strings.TrimSpace(env.shard) == "" {
+		return nil, nil
+	}
+	data, err := os.ReadFile(workflowPath)
+	if err != nil {
+		return nil, err
+	}
+	var workflow engineWorkflow
+	if err := yaml.Unmarshal(data, &workflow); err != nil {
+		return nil, fmt.Errorf("%s: %w", workflowPath, err)
+	}
+	return workflow.Jobs[shardJobID].Strategy.Matrix.Include, nil
+}
+
+// withPartition gives a run the engine shards it is one of: the real ones are ci.yml's entries.
+func withPartition(env featureEnvironment, partition []shardEntry) featureEnvironment {
+	env.partition = partition
+	return env
 }
