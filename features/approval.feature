@@ -1012,6 +1012,131 @@ Feature: Review and record approval of exact settings
     And its current approval generation is "2" and its candidate fingerprint is A
     And the active approval bytes and generation are unchanged
 
+  # Slice-87: the approval identity and the retained harness home key drop the checkout's
+  # device number. The owner accepted this in the refusal review of 2026-12-02 (docs/charter.md,
+  # "Refusal review, accepted 2026-12-02"; docs/decisions/STANDING.md:21). st_dev is not
+  # stable across boots or disk changes, so a renumbered disk made every approval missing
+  # (run.approval-missing) and left every retained home unselected. ID-CONTROL-23 already
+  # dropped the device from the state catalog. This removes a refusal and adds no guard.
+  #
+  # The rule: what is persisted and compared across commands holds the checkout by root
+  # path and inodes only.
+  # - The canonical settings' checkout object is exactly {root,inode,git_inode}, in every
+  #   profile. This supersedes device and git_device in the offline-v1 and allowlist-v1
+  #   field sets above (this file's lines 50 and 361), which the feat commit updates.
+  # - project = lowercase hex SHA-256 of canonical {schema:1,uid,checkout:{root,inode,git_inode}}.
+  # - The protected run snapshot is that record's encoding, so it holds no device either.
+  # - The retained home scope key stays SHA-256 of canonical
+  #   {schema:1,project,uid,gid,engine:{endpoint,id}} (harness-home.feature). Only its
+  #   project changes, so the key drops the device with no home code of its own.
+  #   ID-APPROVAL-64 observes the key; no harness-home behaviour is specified here.
+  # - Decided here: schema stays 1 in settings and envelope, and every profile name is kept.
+  #   An earlier record sits under its old project path, which is never read again; one moved
+  #   to the new path carries unknown members and fails closed as approval.state.invalid.
+  #
+  # Observations made and compared inside one command keep the device:
+  # - Doctor's inspection.checkout still reports {root,device,inode,git_device,git_inode}
+  #   (doctor.feature). It is a report of what was observed, not an identity.
+  # - The credential policy pin (credentials-approval.feature, ID-CREDAPPROVAL-27) takes
+  #   both its device and its inode from the same command's pinned checkout descriptor,
+  #   PinnedIdentity, in internal/engine/readiness/source/credentials.go. It never reads
+  #   approved settings or the snapshot, so nothing about it changes and its rows stay.
+  # - Run's checkout anchor: run takes the expected root device and inode from its own
+  #   readiness inspection (the approval View's Inspection.Checkout, which
+  #   internal/slices/run/domain/preflight.go reads before it publishes the snapshot). It
+  #   carries them beside the durable snapshot, as it already carries ProxyImageID, and
+  #   never from the snapshot's settings. The anchor's source and mount checks
+  #   (internal/engine/session/domain/anchor.go) compare against them and record them in
+  #   the intent record's anchor, as today.
+  # - Fresh status and stop take the expected device and inode from that intent record's
+  #   anchor, which internal/engine/session/codec/json.go already rebuilds, never from the
+  #   snapshot. The existing anchors.feature and recovery.feature rows stay as they are and
+  #   must stay green.
+  #
+  # Upgrade, under decision 0037 (STANDING.md:229-233): no migration, and a documented manual
+  # cleanup that the feat commit writes in docs/upgrading.md. Before upgrading, the person
+  # finishes or stops every session an earlier build started; those sessions are not
+  # supported afterwards. After upgrading, each checkout reports approval missing and needs
+  # one new approve. Earlier records stay unread at their old approvals/<project>/ paths and
+  # may be deleted by hand. A home retained under the earlier scope becomes obsolete. It stays
+  # listed by status --homes and is removed with itos container stop --home <id> --delete;
+  # nothing adopts or moves it. The same commit corrects every doc that names the device as
+  # part of the approval identity (docs/CONFIG.md, docs/security.md,
+  # docs/architecture/arc42.md).
+  #
+  # Handoff. Every step below that does not already exist is new. The test commit adds them,
+  # red, with these four scenarios still @wip. Local red comes from lifting @wip
+  # temporarily, as AGENTS.md says. Their oracles compute bytes independently, never through
+  # the production canonicalizer. The feat commit implements the rule and removes @wip from
+  # all four, so the finished tree has them live and the Done-when commands below select and
+  # run them. While a scenario is @wip the harness skips it, so a command counts as evidence
+  # only on a tree where @wip is lifted. In the same feat commit, the shared oracles of the
+  # live scenarios drop device and git_device: the independently calculated fingerprint,
+  # project and record of ID-APPROVAL-01 and its siblings, the seeded approvals, and the
+  # home fixture's approval. Their scenario text stays unchanged. The implementer may commit
+  # freely in its workspace; the host makes the landing commits.
+  #
+  # Done when, each failing before the change and passing after it:
+  # ```
+  # go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-APPROVAL-61)$'
+  # go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-APPROVAL-62)$'
+  # go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-APPROVAL-63)$'
+  # go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-APPROVAL-64)$'
+  # ```
+
+  # Red today at the first Then: doctor's effective checkout still holds device and git_device.
+  @wip @slice-87 @ID-APPROVAL-61 @local-engine-fixture
+  Scenario: The approval candidate and its project key bind the checkout without its device
+    Given an approval checkout and isolated host state
+    When doctor inspects the checkout as JSON and approve records doctor's exact fingerprint
+    Then doctor's effective checkout is exactly root, inode and git_inode with the fixture's observed values
+    And doctor's fingerprint is the independently calculated device-free fingerprint
+    And the only active approval is at the independently calculated device-free project path with the independently calculated record bytes at generation "1"
+
+  # A real renumbering needs privileges no fixture has. If no persisted record holds the
+  # device, a renumbering has nothing to contradict. Run must then get the device for its
+  # anchor from its own inspection. Red today at the first Then: the project key still
+  # includes the device, so doctor never reads the device-free record and reports missing.
+  @wip @slice-87 @ID-APPROVAL-62 @local-engine-fixture
+  Scenario: An approval that records no device authorizes run, which anchors the checkout at its live device
+    Given an approval checkout and isolated host state
+    And a local owned foreground Engine API fixture
+    And a seeded device-free matching approval at generation "1"
+    And the run preflight files are snapshotted
+    When doctor inspects the checkout as JSON and then itos-container runs "run -- fixture-workload --json"
+    Then doctor reports approval "matching" at generation "1" with exit 0
+    And run completes the inspected owned foreground worker with exit zero
+    And it never prompts or records approval
+    And the protected run snapshot is exactly the seeded device-free approval at generation "1"
+    And the session's protected intent record anchors the checkout at the device and inode the fixture observes
+
+  # Decision 0037: no migration. Red today at the first Then. In the first row, today's
+  # project path is the device-keyed one, so the earlier record is the active matching
+  # approval. In the second, today's path is not the device-free one, so doctor reports
+  # missing rather than invalid.
+  @wip @slice-87 @ID-APPROVAL-63 @local-engine-fixture
+  Scenario Outline: An approval recorded with the device is not carried forward
+    Given an approval checkout and isolated host state
+    And an approval of the current settings in the earlier format with device and git_device placed "<placement>"
+    When doctor inspects the checkout as JSON and then itos-container runs "run -- fixture-workload"
+    Then doctor reports approval "<status>" and run refuses approval "<status>" with exit 1, both naming "itos container approve"
+    And no engine mutation or image acquisition was attempted
+    And the earlier-format record keeps its bytes and no other approval record or frozen input is produced
+
+    Examples:
+      | placement                                 | status  |
+      | at the project path keyed with the device | missing |
+      | at the device-free project path           | invalid |
+
+  # Red today at the first Then: run refuses the device-free approval as missing, so no home
+  # is allocated or listed.
+  @wip @slice-87 @ID-APPROVAL-64 @local-engine-fixture
+  Scenario: The retained harness home is keyed by the device-free project
+    Given a home launch fixture whose approved volume home was recorded without the checkout's device and no home record or volume
+    When a fresh run controller executes one run through the local owned backend and then status --homes lists the homes as JSON
+    Then the run exits 0 and status --homes lists exactly one retained home
+    And its project is the independently calculated device-free project and its scope is the SHA-256 of canonical schema 1, project, uid, gid and engine endpoint and id over that project
+
   @slice-4 @ID-APPROVAL-18 @local-engine-fixture
   Scenario Outline: Corrupt or inconsistent active records fail closed
     Given an approval checkout and isolated host state
