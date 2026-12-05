@@ -3622,3 +3622,29 @@ items:
       before the engine scenarios run. Checks: the pinned version prints from devcontainer --version
       under mise locally and in an engine CI job.
     refs: [docs/charter.md]
+  - id: slice-97
+    title: The approval covers the merged devcontainer configuration, its resolved image ID, feature digests and local feature folders
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      Step 3 of moving onto the devcontainer CLI, approved by the owner on 2026-12-04 ("Go"), with
+      its threat model approved the same day ("Sure go for it"). Attacker: a hostile workload inside
+      the sandbox, such as a poisoned model or dependency. Way in: it edits the checkout's
+      .devcontainer so its next run gets privileged, added capabilities or a host mount. Guard: the
+      approval fingerprint takes the merged configuration that devcontainer read-configuration
+      --include-merged-configuration prints, read with credential variables unset so ${localEnv}
+      values stay unresolved; the resolved image ID, since the configuration names an image by a
+      mutable tag; the feature digests (devcontainer-lock.json or the digests the CLI resolves),
+      since feature references are mutable tags too; and a hash of each local feature folder, whose
+      install script and files are not in the configuration. With itos-container.yaml's settings as
+      today. Accepted: anything in a configuration the person approved, privileged included, runs
+      with Docker's own isolation. A new or changed configuration is shown and runs only after a
+      terminal yes; with no terminal the run exits with a distinct needs-approval exit code and
+      prints the configuration to review. The product knows nothing about its caller. This folds in
+      slice-92: the review shows the image tag and the image ID it resolves to. It is the only new
+      guard of the move. The spike found read-configuration needs no container and resolves local
+      and OCI features.
+    refs: [features/approval.feature, docs/charter.md]
