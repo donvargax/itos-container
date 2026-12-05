@@ -3083,6 +3083,10 @@ items:
       links, sockets, checkout swaps), and it accepts cache poisoning for the person's own runs. The
       spec amends the contract's checkout-only mount rule for copy-mode runs. It may be broken down.
     refs: [docs/plans/workspace-copy-mode.md]
+    deferred: >
+      The 2026-12-04 call to build on the devcontainer CLI moves the workspace onto the CLI's
+      workspaceMount. Copy mode returns in that plan's step 4, built on the CLI's workspaceMount
+      rather than on the current session lifecycle code, so this item waits for that step.
   - id: p2-revisit-hard-link-rule
     title: Revisit whether the hard-link rule should stay at all
     phase: 1
