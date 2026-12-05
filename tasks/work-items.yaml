@@ -3746,3 +3746,23 @@ items:
       through the spec digest. Checks: the deleted packages and feature files are gone, go build and
       the architecture check pass, and main CI is green.
     refs: [docs/charter.md, docs/architecture.md]
+  - id: slice-101
+    title: "Agent runs work on a copy through the devcontainer CLI's workspace mount: a git bundle in, new commits back as a bundle imported into a review ref"
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-98, slice-100]
+    kind: slice
+    why: >
+      Replaces slice-70, re-scoped into step 4 of moving onto the devcontainer CLI (the owner,
+      2026-12-04, "Go"). Workspace copy mode stays the default for agent runs (the person,
+      2026-12-01; docs/plans/workspace-copy-mode.md), but on the CLI path: the run's workspace is
+      the CLI's workspaceMount on a per-run volume instead of the live checkout. The host writes a
+      bundle of the starting commit into that volume; the run returns its new commits as a bundle;
+      the host imports them into a per-run review ref outside the active checkout and alone pushes
+      to GitHub. The live checkout mount stays for interactive use. The host's Go caches may be
+      mounted to save CPU. Copy mode removes the live-mount attacks (planted .git hooks or config,
+      hard links, sockets, checkout swaps) and accepts cache poisoning for the person's own runs.
+      The harness home and run lifecycle slice-70 assumed are the CLI's now, so this starts from the
+      CLI run, not from slice-70's earlier attempt.
+    refs: [docs/plans/workspace-copy-mode.md, docs/charter.md]
