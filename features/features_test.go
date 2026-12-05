@@ -67,6 +67,11 @@ const (
 
 func TestFeatures(t *testing.T) {
 	env := readFeatureEnvironment(os.Getenv, runtime.GOOS, runtime.GOARCH)
+	partition, err := shardPartitionFor(env, "../.github/workflows/ci.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.partition = partition
 	selection, err := selectScenarios(*scenarios, ".", env)
 	if err != nil {
 		t.Fatal(err)
@@ -124,7 +129,10 @@ func runPreparedFeatures(selection scenarioSelection, root string, options godog
 
 // Environment and platform values enter the policy as data. Harness entry points
 // supply the real lookup; regression fixtures never enable engine access.
-type featureEnvironment struct{ engine, ci, actions, event, red, redReport, shard, os, arch string }
+type featureEnvironment struct {
+	engine, ci, actions, event, red, redReport, shard, os, arch string
+	partition                                                   []shardEntry // the engine shards of the run, as ci.yml names them; read for a red shard run alone
+}
 
 const redReportVariable = "ITOS_CONTAINER_RED_REPORT"
 
@@ -235,7 +243,8 @@ type pendingEngineFeature struct{ item, shard string }
 // credentials-run-native.feature for slice-31 in offline. A listed name no file under the features
 // folder bears is skipped and logged as pending; once the file exists it is ordinary and needs an
 // @engine case, and the item that brings it removes its entry here. Every other absent or
-// @engine-less name is refused.
+// @engine-less name is refused. The shard check does not need this list for a file on the tree:
+// only a live engine file must be in a shard (T-117), so an all-@wip file may be in none.
 var pendingEngineFeatures = map[string]pendingEngineFeature{
 	"claude-home.feature": {item: "slice-36", shard: "other"},
 
@@ -297,6 +306,30 @@ func selectScenarios(selection, dir string, env featureEnvironment) (scenarioSel
 	inventory, err := suite.RetrieveFeatures()
 	if err != nil {
 		return result, err
+	}
+	if result.red && len(shard) > 0 {
+		// A red ID of an @engine row in a file no shard names would be skipped by every
+		// shard and leave the red proof empty, so each shard's run fails on it instead.
+		sharded := map[string]bool{}
+		for _, entry := range env.partition {
+			for _, name := range strings.Fields(entry.Features) {
+				sharded[name] = true
+			}
+		}
+		for _, feature := range inventory {
+			for _, scenario := range feature.Pickles {
+				engineRow, id := false, ""
+				for _, tag := range scenario.Tags {
+					engineRow = engineRow || tag.Name == "@engine"
+					if slices.Contains(redIDs, tag.Name) {
+						id = tag.Name
+					}
+				}
+				if file := filepath.Base(scenario.Uri); engineRow && id != "" && !sharded[file] {
+					return result, fmt.Errorf("red scenario %s is in %s, which no engine shard names: no engine shard would run it", id, file)
+				}
+			}
+		}
 	}
 	features, paths := inventory, []string(nil)
 	if len(shard) > 0 {

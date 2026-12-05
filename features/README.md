@@ -149,12 +149,12 @@ native CI evidence; the loop owns native runs and closure.
 **Shards.** The tier runs as the matrix of the `engine-shard` job in `.github/workflows/ci.yml`.
 Each shard is whole feature files on its own native `ubuntu-latest` runner and daemon, with its own
 checkout of the exact `${{ env.TO }}` head, preflight, fixture preparation and cleanup: **offline**
-(`offline.feature`, `harness-home.feature`, `credentials-run-native.feature`, which slice-31 brings and the shard skips and logs as pending until the file exists), **lifecycle** (`lifecycle.feature`, whose four
+(`offline.feature`, `harness-home.feature`, `credentials-run-native.feature`, slice-31's, pending until it exists), **lifecycle** (`lifecycle.feature`, whose four
 `ID-LIFECYCLE-09` rows stay nested in `ID-LIFECYCLE-13`'s quiet row), **other** (`anchors.feature`,
 `checkout-overlap.feature`, `claude-home.feature`, `doctor.feature`, `hardlinks.feature`,
-`recovery.feature`, `run_terminal.feature`, `session.feature`, `sockets.feature`; `claude-home.feature` is slice-36's and is skipped and
-logged as pending until the file exists) and **egress** (`egress.feature`,
-`credentials-run.feature`, and `egress_lifecycle.feature`, which joins it when it exists). `pendingEngineFeatures`
+`recovery.feature`, `run_terminal.feature`, `session.feature`, `sockets.feature`; `claude-home.feature` is slice-36's, pending until it exists) and **egress** (`egress.feature`,
+`credentials-run.feature`, and `egress_lifecycle.feature`, which joins it once live). A file whose `@engine`
+scenarios are all `@wip` may be in no shard until one is live, and a red dispatch naming it fails. `pendingEngineFeatures`
 in `features_test.go` is the one reviewed list of such names, each with its item and its one permitted shard; any other absent or `@engine`-less name
 is refused. Nothing crosses runners, `fail-fast` is off
 so a red shard hides no other, no feature is ever split, and shards run on main pushes, non-draft
@@ -176,13 +176,13 @@ value outside the engine tier, a name that is not a basename ending in `.feature
 a name no feature file with an effective `@engine` case, live or `@wip`, bears. It keeps only the
 named files' rows, intersected with the tier, platform, `-scenarios` and red selection; red IDs and
 a `-scenarios` expression are still validated against the full inventory. A red list matching only
-other shards' rows leaves the explicit red skip naming those IDs, and a `-scenarios` expression
+other shards' rows leaves the explicit red skip naming those IDs (a red ID in a file no shard names fails instead), and a `-scenarios` expression
 matching only other shards' rows leaves the plain count-0 skip. The selection, godog's
 filtered-pickle check, the run and the nested schedule read the same files
 (`scenarioSelection.paths`), since godog numbers pickles across one read. The
 `ITOS_CONTAINER_ENGINE_` prefix keeps the variable from product children.
 `TestEngineShards` holds this without an engine: the workflow names exactly the four shards with
-their complete file sets, every feature with an engine case lands in exactly one shard, and
+their complete file sets, every live engine feature lands in exactly one shard, and
 `ID-LIFECYCLE-09` and `-13` share lifecycle. It also refuses broken workflows (a dropped, doubled,
 unknown or path-named feature, an empty or extra shard, a weakened aggregate or gate,
 `continue-on-error`, `fail-fast: true`, the feature input at job level, a second engine switch).
@@ -587,12 +587,13 @@ area gets a new word and a new file.
 
 ## The smoke set
 
-The smoke set is the list in `smoke.yaml`: the scenarios every push runs, beside the ones its
-commits name. The rule, which `itos tests smoke check scenario` checks:
+The smoke set is the scenarios tagged `@smoke`: the scenarios every push runs, beside the ones
+its commits name. The rule, which `itos tests smoke check scenario` and `itos-cc tests smoke
+check` check:
 
-- **Every feature file with a live scenario has at least one smoke scenario**, listed under the
-  file with the reason it was chosen. A file has more only when the list says why (`more`).
-- Every ID in the list is a live scenario of the file it is listed under.
+- **Every feature file with a live scenario has at least one live scenario tagged `@smoke`.**
+  The tag goes on its own line above the scenario's other tags, under a `# Smoke:` comment
+  saying why that scenario was chosen; a file with more than one says why in that comment.
 - A smoke scenario is fast and central to its file.
 
 So a `feat` that adds a feature file, or makes a `@wip` one live, picks its smoke scenario in the

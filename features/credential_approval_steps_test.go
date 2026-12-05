@@ -25,6 +25,7 @@ type credentialApprovalWorld struct {
 	frozen         map[string]any
 	admission      *credentialAdmissionFixture
 	warnings       expectedWarnings
+	fromHome       bool // the policy file spells sources under the account home as ~/
 }
 
 func (w *world) credentialApprovalSteps(sc *godog.ScenarioContext) {
@@ -35,6 +36,11 @@ func (w *world) credentialApprovalSteps(sc *godog.ScenarioContext) {
 	w.credentialFreezeSteps(sc)
 	sc.Step(`^a credential approval checkout with private synthetic sources$`, w.credentialApprovalCheckout)
 	sc.Step(`^the credential approval request is "([^"]*)" on "([^"]*)"$`, w.credentialApprovalRequest)
+	sc.Step(`^the credential approval sources lie under the account home$`, w.credentialApprovalSourcesUnderHome)
+	sc.Step(`^the credential approval request is "([^"]*)" on "([^"]*)" written from the account home$`, func(request, network string) error {
+		w.credentialApproval.fromHome = true
+		return w.credentialApprovalRequestWritten(request, network)
+	})
 	sc.Step(`^doctor reports the independently calculated credential fingerprint and complete effective settings$`, w.approvalCandidate)
 	sc.Step(`^its credential profile is "([^"]*)" with exactly the sorted grants and fixed targets$`, w.credentialApprovalProfile)
 	sc.Step(`^credential inspection is read-only with no publication or source data access$`, w.credentialApprovalReadOnly)
@@ -88,6 +94,11 @@ func (w *world) credentialApprovalSources() error {
 }
 
 func (w *world) credentialApprovalRequest(request, network string) error {
+	w.credentialApproval.fromHome = false
+	return w.credentialApprovalRequestWritten(request, network)
+}
+
+func (w *world) credentialApprovalRequestWritten(request, network string) error {
 	c := w.credentials
 	var grants []credentialGrant
 	add := func(kind, name string) { grants = append(grants, credentialGrant{Kind: kind, Source: c.paths[name]}) }
@@ -136,7 +147,18 @@ func (w *world) credentialApprovalPolicy() error {
 		p["network"] = map[string]any{"mode": "allowlist", "allow": w.approval.allow}
 	}
 	if len(w.credentialApproval.grants) > 0 {
-		p["credentials"] = w.credentialApproval.grants
+		grants := slices.Clone(w.credentialApproval.grants)
+		if w.credentialApproval.fromHome {
+			home := w.doctor.env["SLICE_21_ACCOUNT_HOME"]
+			for i := range grants {
+				rest, ok := strings.CutPrefix(grants[i].Source, home+"/")
+				if !ok {
+					return fmt.Errorf("source %q does not lie under the account home %q", grants[i].Source, home)
+				}
+				grants[i].Source = "~/" + rest
+			}
+		}
+		p["credentials"] = grants
 	}
 	return os.WriteFile(filepath.Join(w.doctor.checkout, "itos-container.yaml"), []byte(credentialApprovalEscape(string(approvalJSON(p)))), 0600)
 }

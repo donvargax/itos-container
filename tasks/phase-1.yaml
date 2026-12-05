@@ -10487,3 +10487,167 @@
     The job now builds the image, reads its image ID from docker image inspect and writes
     claude-e2e@<image ID>, so the registry, its push and pull and its removal step go. The
     dispatched run also gives native-engine evidence for slice-75's image-ID lookup.
+- id: T-115
+  type: build
+  title: The smoke set is the scenarios tagged @smoke, read by itos 8.50.0, in place of features/smoke.yaml
+  why: >
+    itos 8.50.0 can select the smoke set by a tag (tests.<key>.smoke.tag), and itos-cc 0.54.0
+    reads it from @smoke tags rather than features/smoke.yaml. The project pins itos 8.50.0 and
+    sets tests.scenario.smoke to tag "@smoke" with every_file kept. Each scenario that
+    features/smoke.yaml named carries @smoke, with the list's reason as a comment above the tag,
+    and the list file goes. The rule is unchanged: every feature file with a live scenario has
+    at least one smoke scenario, now checked from the tags by itos tests smoke check and
+    itos-cc tests smoke check. features/README.md describes the tag in place of the file.
+- id: T-116
+  type: build
+  title: The project pins itos 8.50.2, which refuses a push with no matching upstream instead of pushing to the default branch
+  why: >
+    Before itos 8.50.1, a plain itos push on a branch with no upstream, or with an upstream of
+    another name, fell back to origin's default branch and pushed the topic branch there. 8.50.1
+    refuses such a push but gives a landing that means to reach main no explicit target; 8.50.2
+    keeps the landing flow, warning with the target it names, and prints the explicit command
+    when it refuses. The move edits only the pin's version and checksums: neither release adds,
+    removes or renames a config key, so a branch still on 8.50.0 passes its config check after
+    merging main.
+- id: T-117
+  type: test
+  title: The engine shard check exempts a feature file whose @engine scenarios are all @wip, and requires its shard entry once one is not
+  why: >
+    Problem. TestEngineShards (features/engine_shards_test.go) fails with "feature in no shard"
+    unless every feature file holding an @engine scenario, live or @wip, is listed in an engine
+    shard of .github/workflows/ci.yml. engineFeatureFiles builds that inventory, and
+    engineShardIssues and testShardPartition ("has an engine case and no shard") both demand a
+    shard for each file in it. A spec draft may change only feature files, the ledger and docs
+    prose, so a spec that adds a new engine feature file cannot be committed (slice-70 hit this).
+
+    The owner's call, settled. The repository side moves. The shard check exempts a feature file
+    whose @engine scenarios are all @wip. Its shard entry becomes required once any of its @engine
+    scenarios is no longer @wip, which happens at implement. The real-engine red step must still
+    record its proof. A red dispatch (ITOS_CONTAINER_RED_SCENARIOS) that names a scenario whose file
+    sits in no shard fails, instead of being skipped in every shard and leaving an empty red proof.
+    So the implementer adds the shard entry no later than the red step commit. The other shard
+    rules stay as they are: exactly four shards, no file in two shards, no unknown or misplaced
+    names, the pinned per-shard sets and the pending-feature map (pendingEngineFeatures).
+
+    The rule. A file is a live engine file when at least one of its pickles carries an effective
+    @engine tag and no effective @wip tag. Effective means the pickle's own tag or one it inherits
+    from its Feature, Rule or Examples, as godog compiles them. A file whose every @engine pickle
+    is @wip is exempt. Pickles without @engine do not count either way. Only live engine files must
+    be in a shard. engineShardIssues and the partition subtest apply this one rule through one
+    shared function, so the two checks cannot disagree. A shard may still name an exempt file: the
+    "unknown engine feature" check keeps accepting every file with an @engine pickle, live or @wip.
+    That way a shard entry can be added while the file's scenarios are still @wip, at the red step
+    commit. To let fixtures add a file without touching the real features folder, engineShardIssues
+    takes its engine inventory as an argument, built by the same reader: every file with an @engine
+    pickle, each marked live or exempt. The real check passes the inventory read from this folder.
+
+    The egress pin follows the same rule. Today egressShardFiles adds egress_lifecycle.feature
+    (slice-28's file) to the egress shard's pinned set whenever the inventory has it. From now on
+    the pinned set requires egress_lifecycle.feature when it is a live engine file. While it is
+    exempt, the set accepts the egress shard either naming it or not. With no such file, the set is
+    credentials-run.feature and egress.feature, as today. So a slice-28 spec draft can add an
+    all-@wip egress_lifecycle.feature without touching ci.yml, and its red step commit may name the
+    file in egress before any of its scenarios is live. shardBaseline's egress entry names it only
+    when it is live.
+
+    Red dispatch. In an engine shard run (ITOS_CONTAINER_ENGINE_FEATURES set) on a red dispatch,
+    selectScenarios refuses before any build or fixture. It refuses when a red ID matches an
+    @engine pickle in a file that no shard of the engine partition names. The error names the ID,
+    the file and the words "no engine shard", and selects nothing. Every shard's run therefore
+    fails, and the dispatch shows the cause. A red list that mixes sharded and unsharded IDs fails
+    the same way. Unchanged: a red ID in a file another shard names still skips as "other engine
+    shard", and a red ID of a scenario without @engine is still left to its tier. An unknown ID
+    still fails, and so do all the existing refusals.
+
+    The partition is data given to selection; selectScenarios never reads a file for it. The real
+    partition is ci.yml's engine-shard matrix: each entry's shard name and its whitespace-separated
+    files, parsed the way readShardWorkflow parses them. Pending names stay in it. It is what each
+    shard's run actually names, including an exempt file that the red step commit adds. A pinned Go
+    set cannot be that: while egress_lifecycle.feature is exempt, ci.yml may name it in egress or
+    not. A partition that disagreed with ci.yml would either refuse a red dispatch the egress shard
+    would run, or skip one that no shard runs. TestEngineShards still holds every entry to its
+    pinned set. Three callers run a red dispatch in a shard over the real features folder, and each
+    passes this real partition. TestFeatures reads it only when it runs an engine shard
+    (ITOS_CONTAINER_ENGINE_FEATURES set) on a red dispatch, and fails there on a read or parse
+    error. TestEngineShards' "home red inventory" subtest and testCredentialRunRedInventory
+    (credential_run_definitions_test.go) already hold ci.yml's include entries and pass them.
+    Shard runs without a red dispatch need no partition and are unchanged, for example
+    testShardPartition and those in engine_pending_test.go. Fixtures supply their own partition. The existing selector fixtures in engine_shards_selector_test.go
+    declare a partition that places alpha.feature, beta.feature and future.feature in shards, so
+    each of their expected outcomes stays exactly as it is. No workflow, scenario, step
+    definition, pendingEngineFeatures entry or product code changes.
+
+    Checks. TestEngineShardWipExemption builds the real inventory plus one fixture file read from
+    a temporary folder, and runs engineShardIssues over shardBaseline's workflow. (a) The file's
+    @engine scenarios are all @wip, one by its own tag and one by a @wip inherited from a Rule or
+    Examples, it has a live scenario without @engine, and it is in no shard: no issue, and the
+    partition rule does not name it. (b) The same file with @wip removed from one @engine
+    scenario: the issues contain "feature in no shard: " and the file's name, and the partition rule
+    names it. (c) The exempt file named in the other shard: neither "unknown engine feature" nor
+    "feature in no shard" is reported (the other shard's pinned-set issue is expected). (d) The
+    fixture is named egress_lifecycle.feature, and its @engine scenarios are all @wip. In no shard:
+    no issue. Named in the egress shard: no issue, in particular no "shard egress files". With @wip
+    removed from one @engine scenario and the file still not in egress, the issues contain both
+    "feature in no shard: egress_lifecycle.feature" and "shard egress files". Today the test does
+    not exist, so its check fails. With today's code, (a) would also fail on "feature in no shard",
+    and (d)'s exempt file in no shard on "shard egress files".
+
+    TestEngineShardRedUnsharded runs selectScenarios over a temporary folder holding a sharded
+    engine file, an unsharded file with a @wip @engine scenario, and an unsharded file without
+    @engine. The partition is given as data, with four shards. (a) A red dispatch naming the
+    unsharded @wip @engine ID: every shard's selection returns an error that names the ID, the file
+    and "no engine shard", and selects nothing. (b) The same ID with its file placed in one shard of
+    the partition: that shard selects it, and the other three skip it as "other engine shard". (c)
+    A red list of that ID and a sharded file's ID, with the file unsharded again: every shard fails
+    as in (a). (d) A red dispatch naming the scenario without @engine: no error, and the shard
+    skips. (e) The partition the real entry point supplies names exactly the shards and files that
+    ci.yml's engine-shard matrix names, shard by shard. It reads ci.yml itself, so (e) holds in
+    every state of egress_lifecycle.feature: absent, exempt and unnamed, exempt and named in egress,
+    or live. Today the test does not exist, so its check fails;
+    and (a) and (c) skip in every shard instead of failing.
+
+    TestEngineShards, the selector and red-selection tests and every other features test keep
+    passing; the whole suite runs in CI. Each check pipes go test -v to grep for the test's own PASS
+    line, because go test -run with a name that matches no test exits 0. The grep's status alone
+    decides, so the check does not depend on pipefail or on the shell.
+
+    Docs. The doc comments of engineFeatureFiles, engineShardIssues, egressShardFiles and
+    pendingEngineFeatures say which files must be sharded. features/README.md changes in three places.
+    First, the Shards paragraph gains one sentence: a file whose @engine scenarios are all @wip may
+    be in no shard until one is live, and a red dispatch naming it fails. The same paragraph also
+    says egress_lifecycle.feature joins egress once it is live. Second, the sentence on a red list
+    that matches only other shards' rows adds that a red ID in a file no shard names fails instead.
+    Third, TestEngineShards' summary says every live engine feature, not every feature with an
+    engine case, lands in exactly one shard. The README sits at 48910 of its 49152-byte doc-caps cap
+    (tools/bin/doc-caps), and the cap is never raised. Where the text does not fit, shorten the same
+    paragraphs' own wording.
+
+    Scope and workflow. Only features/*_test.go and features/README.md change. None of these is a
+    proof.code path, so no mutation proof applies. The implementer may commit the two new tests red
+    first in a test commit, then the change. The implementer may commit freely in its workspace, and
+    the host makes the landing commits.
+- id: T-118
+  type: docs
+  title: "The charter and STANDING.md record the owner's 2026-12-04 call to build on the devcontainer CLI"
+  why: >
+    On 2026-12-04 the owner approved building itos-container on the devcontainer CLI, with its
+    threat model: "Sure go for it". The CLI does the container work, every devcontainer.json key
+    and feature is supported with none refused, and itos-container keeps only approval of exact
+    settings, the egress allowlist and proxy, credential delivery per provider and the itos git
+    shim; the merged configuration joins the approval fingerprint as the only new guard. Drafters
+    read the charter and STANDING.md and send back a proposal that contradicts a line, and the
+    current text still says Dev Container support comes after other features with host-side keys
+    shown but not applied, and Compose services not yet. The charter gains the call under
+    "Settled by the person" and drops Compose from "Not yet", and STANDING.md gains a line for
+    the call and updates the two lines it changes. Docs only.
+- id: T-119
+  type: docs
+  title: "STANDING.md and the charter record that the devcontainer CLI spike reported and the owner approved steps 3 and 4"
+  why: >
+    On 2026-12-04 the devcontainer CLI spike reported and the owner approved steps 3 and 4
+    ("Go"). STANDING.md and the charter still say no new spec is drafted for what the CLI would
+    replace until the spike reports, so reviewers send step 3 and 4 specs, and items the spike
+    said should land, back as contradicting a settled line. The charter gains an entry under
+    "Settled by the person" with the spike's result, the two approved steps and the in-flight
+    calls, and STANDING.md drops the freeze sentence from its devcontainer line and gains a line
+    for the outcome. Docs only.

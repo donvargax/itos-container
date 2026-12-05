@@ -431,6 +431,10 @@ func runHomeLocalCase(t *testing.T, id, given string) {
 		homeClaimFence(t, parameter)
 	case "HOME-22":
 		homeRetirementFault(t, parameter)
+	case "HOME-32":
+		homeDriftRepair(t, parameter)
+	case "HOME-33":
+		homeDriftRefusal(t, parameter)
 	case "HOME-28":
 		openCodeLaunch(t)
 	case "HOME-29":

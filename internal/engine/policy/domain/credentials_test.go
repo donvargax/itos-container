@@ -56,10 +56,10 @@ func TestCredentialPolicyClosedShape(t *testing.T) {
 func TestCredentialLiteralPathBoundaries(t *testing.T) {
 	// 4095 bytes is the longest path Linux names: PATH_MAX counts the
 	// terminator. The limit counts UTF-8 bytes, never characters.
-	valid := []string{"/a", "/C:/file", "/ñ/~/$HOME/$(touch forbidden)", "/" + strings.Repeat("ñ", 2047), "/" + strings.Repeat("a", 4094)}
-	invalid := []string{"", "relative", "/", "/a/", "//a", "/a//b", "/a/./b", "/a/../b", "/a\\b", "/" + strings.Repeat("ñ", 2047) + "a", "/" + strings.Repeat("a", 4095)}
+	valid := []string{"~/a", "~/ñ/~/$HOME/x", "~/" + strings.Repeat("a", 4093), "/a", "/C:/file", "/ñ/~/$HOME/$(touch forbidden)", "/" + strings.Repeat("ñ", 2047), "/" + strings.Repeat("a", 4094)}
+	invalid := []string{"", "relative", "~", "~/", "~name/a", "a~/b", "~//a", "~/./a", "~/../a", "~/.", "~/..", "~/a//b", "~/a/", "~/a\\b", "~/" + strings.Repeat("a", 4094), "/", "/a/", "//a", "/a//b", "/a/./b", "/a/../b", "/a\\b", "/" + strings.Repeat("ñ", 2047) + "a", "/" + strings.Repeat("a", 4095)}
 	for _, c := range []rune{0, 1, 9, 10, 31, 127} {
-		invalid = append(invalid, "/a"+string(c))
+		invalid = append(invalid, "/a"+string(c), "~/a"+string(c))
 	}
 	for _, group := range []struct {
 		paths []string

@@ -10,7 +10,12 @@ const (
 	// or skipped before any engine request was sent. Such a failure cancels
 	// the caller's reservation; every other failure may have been issued and
 	// keeps its uncertainty.
-	HomeNotIssued   Outcome = "home-not-issued"
+	HomeNotIssued Outcome = "home-not-issued"
+	// HomeDrifted reports a top directory that differs from the approved
+	// state in its permission or special bits alone: a directory with the
+	// approved owner and group. Only the first startup check repairs it;
+	// every other caller treats it as a refusal.
+	HomeDrifted     Outcome = "home-drifted"
 	ConsentRequired Outcome = "consent-required"
 )
 
@@ -83,6 +88,8 @@ type HomeConnection interface {
 	AllocateHome(context.Context, HomeReference) Outcome
 	InspectHome(context.Context, string) (HomeObservation, Inspection)
 	InitializeHome(context.Context, string, string, string) Outcome
+	// VerifyHomeRoot returns HomeDrifted for a mode-only difference and
+	// HomeRefused for any other mismatch.
 	VerifyHomeRoot(context.Context, string, string, string) Outcome
 	RemoveHome(context.Context, string) Outcome
 }
