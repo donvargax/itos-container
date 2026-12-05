@@ -105,8 +105,9 @@ endpoint the proxy allows in tests. A real harness run is the person's smoke che
 
 ## Not yet
 
-LAN ingress, Compose services, platforms other than Linux amd64 with native Docker, giving
-any worker the Docker socket, and any support claim beyond what a scenario proves. The
+LAN ingress, platforms other than Linux amd64 with native Docker, giving any worker the
+Docker socket, and any support claim beyond what a scenario proves. Compose services come
+with the devcontainer CLI (see "Built on the devcontainer CLI, 2026-12-04"). The
 runtime directions in `PLAN.md` (isolates, WASM, a restricted shell, a capability broker)
 are research: record findings as ideas, build none of them yet.
 
@@ -250,6 +251,22 @@ Credentials and sandboxes:
   slice-38. Host-side keys are shown in the review as requested, not applied, and the build
   context gets no guard. The contract's Dev Container exclusions change when the build work
   starts.
+- **Built on the devcontainer CLI, 2026-12-04.** The person approved building itos-container
+  on the devcontainer CLI, with its threat model: "Sure go for it". The CLI does the container
+  work: image build, devcontainer features, lifecycle hooks, mounts, `runArgs`, up, exec and
+  reuse of a running container, Compose and dotfiles. Every devcontainer.json key and feature
+  is supported; none is allowlisted or refused. itos-container keeps only what the CLI lacks:
+  approval of exact settings, the egress allowlist and proxy, credential delivery per provider,
+  and the itos git shim. The merged devcontainer configuration becomes one more input to the
+  approval fingerprint, so a new or changed configuration runs only after a terminal yes. That
+  is the only new guard. It stops a hostile workload that edits the checkout's `.devcontainer`
+  so its next run gets `privileged`, added capabilities or a host mount; anything in a
+  configuration the person approved, `privileged` included, is accepted with Docker's own
+  isolation. Docker only for now. A short spike measures the move first; until it reports, no
+  new spec is drafted for what the CLI would replace (session lifecycle, harness home, image
+  pin, manifest, recovery), and items already being implemented continue. This replaces the
+  refusal review's Dev Container order and its host-side keys shown but not applied, and the
+  contract's Dev Container exclusions change when the CLI work starts.
 - Codex uses the ChatGPT subscription, not an API key. 2026-11-20.
 - GitHub credentials stay on the host, and the host pushes and lands. A worker holds no GitHub
   token and no SSH key: an empty `gh` configuration and no SSH agent. If an agent must reach

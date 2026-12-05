@@ -20,9 +20,14 @@ coordinator made. A change to a line is the person's, and it replaces the line.
   show-in-review changes are items that need no threat model; kept refusals with no named
   attack stay for now, and every refusal logs one host-side line. The approval identity drops
   the device number; the product repairs its own state catalog when no session is unfinished.
-  Dev Container support comes after other features, host-side keys shown as requested, not
-  applied, and no build-context guard. 2026-12-02. `docs/charter.md`, "Refusal review,
-  accepted 2026-12-02".
+  2026-12-02. `docs/charter.md`, "Refusal review, accepted 2026-12-02".
+- Built on the devcontainer CLI: "Sure go for it". The CLI does the container work, and every
+  devcontainer.json key and feature is supported, none refused. itos-container keeps only
+  approval of exact settings, the egress allowlist and proxy, credential delivery per provider
+  and the itos git shim. The merged configuration joins the approval fingerprint, the only new
+  guard. Docker only for now. Until the spike reports, no new spec is drafted for what the CLI
+  would replace: session lifecycle, harness home, image pin, manifest, recovery. 2026-12-04.
+  `docs/charter.md`, "Built on the devcontainer CLI, 2026-12-04".
 - Proof of concept first: "every project starts without any security work in place, as a
   PoC, and once we have something working we start the lock down". Lock-down starts only once
   the product works end to end, for its real use, on the person's machine; until then no new
@@ -119,9 +124,8 @@ coordinator made. A change to a line is the person's, and it replaces the line.
 - Milestone one is an offline owned run, implementation slices 1 to 3; milestone two is a
   coding agent inside the sandbox, steps 1 to 5. 2026-11-09. `docs/charter.md:16`,
   `docs/charter.md:47`
-- Not yet: LAN ingress, Compose services, platforms other than Linux amd64 with native
-  Docker, the Docker socket for any worker, and any support claim beyond what a scenario
-  proves. The runtime directions in `PLAN.md` are research only. `docs/charter.md:104`
+- Not yet: LAN ingress, platforms other than Linux amd64 with native Docker, the Docker
+  socket for any worker, and any support claim beyond what a scenario proves. The runtime directions in `PLAN.md` are research only. `docs/charter.md:104`
 - No agent receives the Docker socket; scenarios that need a real engine run in CI, never on
   the loop's host. `docs/charter.md:116`
 - No scenario uses a real model, account or credential; harness traffic goes to a fake
