@@ -15,7 +15,6 @@ queue:
   - slice-86
   - slice-87
   - slice-90
-  - slice-70
   - T-100
   - bug-17
   - p2-overlap-06-nondeterministic
@@ -3062,19 +3061,9 @@ items:
     title: "Agent runs work on a copy: a git bundle in, new commits back as a bundle the host imports into a review ref"
     phase: 1
     owner: donvargax
-    status: todo
+    status: dropped
     depends_on: [slice-65]
     kind: slice
-    why: >
-      The person, 2026-12-01: workspace copy mode becomes the default for agent runs, right after
-      slice-65, from docs/plans/workspace-copy-mode.md (T-98). The host writes a bundle of the
-      starting commit into the run's own volume; the run returns its new commits as a bundle; the
-      host imports them into a per-run review ref outside the active checkout and alone pushes to
-      GitHub. The live checkout mount stays for interactive use. The host's Go caches (GOCACHE and
-      GOMODCACHE) are mounted into the worker to save CPU. Its threat model goes to the person
-      before the spec. Copy mode removes the live-mount attacks (planted .git hooks or config, hard
-      links, sockets, checkout swaps), and it accepts cache poisoning for the person's own runs. The
-      spec amends the contract's checkout-only mount rule for copy-mode runs. It may be broken down.
     refs: [docs/plans/workspace-copy-mode.md]
     deferred: >
       The 2026-12-04 call to build on the devcontainer CLI moves the workspace onto the CLI's
