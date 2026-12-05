@@ -63,6 +63,8 @@ func offlineContract(t *testing.T, request sessionContractRequest, controllerFor
 			if failure != "" && request.Action != "run-cleanup" {
 				t.Fatal(failure)
 			}
+			// The approval holds no device: the worker's mount takes both from the run's observation.
+			binding.Checkout.Device, binding.Checkout.GitDevice = frozen.Checkout.Device, frozen.Checkout.GitDevice
 			observer.memory, observer.space = memory, fake.MountWorkspace(binding)
 			runner.Engine, runner.Workspace = memory, observer.space
 		} else {
