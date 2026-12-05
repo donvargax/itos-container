@@ -121,6 +121,43 @@ Feature: Every refusal leaves one host-side log line with its rule, command and 
   # encoding/json, time and golang.org/x/sys/unix, already a dependency; no new
   # dependency is needed.
   #
+  # Unit tests in cmd/itos-container never write the person's real log. run() reads
+  # XDG_STATE_HOME and HOME from the process environment (main.go), and tests such as
+  # TestOrdinaryDoctorRefusesMissingSelectedManifest refuse without setting either, as do
+  # the cmd test binaries the features harness starts with os.Environ() and -test.run.
+  # Unchanged, a local go test ./cmd/itos-container would append to
+  # ~/.local/state/itos-container/refusals.jsonl, the record the next review reads.
+  # - The assembly gets the log through one package-level variable in main.go, set by
+  #   default to the disk adapter at the selected state of the process environment,
+  #   the way accountLookup already supplies the account home. Every command run()
+  #   assembles logs through it, and nothing else in the assembly opens the file.
+  # - TestMain (cmd/itos-container/control_state_probe_test.go), on the m.Run() path
+  #   only, creates a private temporary state root holding an itos-container directory of
+  #   mode 0700, points that variable at the disk adapter for that root, and removes the
+  #   root after m.Run returns. It changes no environment variable, because the features
+  #   harness starts probes through m.Run (TestLocalRunCommand, TestPublicRecoveryCommand,
+  #   TestCredentialContractProcess and others) that must keep the fixture's
+  #   XDG_STATE_HOME and HOME for the state they inspect. The __egress-proxy and
+  #   SLICE_21_ACCOUNT_HOME product paths return before that point. They keep the default
+  #   variable and the fixture's environment, which is how this file's scenarios reach
+  #   the log through the probe assembly.
+  # - The fix commit adds TestRefusalLogLeavesCallerStateAlone in cmd/itos-container. It
+  #   reruns its own test binary (os.Args[0]) with -test.run=^TestRefusalLogCallerHelper$
+  #   and a helper variable set. TestRefusalLogCallerHelper skips when that variable is
+  #   absent. The rerun happens twice: once with XDG_STATE_HOME at a temporary caller
+  #   directory and HOME at another, and once with XDG_STATE_HOME empty and HOME at the
+  #   caller home. Before each rerun, the caller's itos-container directories exist with
+  #   mode 0700 (<XDG_STATE_HOME>/itos-container and <HOME>/.local/state/itos-container).
+  #   The helper calls run([]string{"stop", "--json"}) without setting any variable and
+  #   requires exit 2. As its positive control, it then requires that TestMain's temporary
+  #   log holds exactly one line, with command stop and rule recovery.usage. The parent
+  #   requires both reruns to pass, and requires that neither caller directory holds a
+  #   refusals.jsonl afterwards. It never reads or writes the person's real home.
+  #   Without the log, the positive control fails. If the log is wired without TestMain's
+  #   variable, the caller's directory gets the line. Show both reds in the report. A go
+  #   test line for a test that does not exist yet passes, so this test is not a Done-when
+  #   line; it is required with the fix.
+  #
   # Docs the fix commit updates: docs/CONFIG.md gains a short "Refusal log" section,
   # beside the state location, stating the rule above. Its line that doctor never
   # creates the account anchor stays true unchanged, since the log never creates a
