@@ -331,7 +331,7 @@ func approvalServices(command string, in io.Reader, out, errout io.Writer) (appr
 	if filepath.IsAbs(root) {
 		root = filepath.Clean(root)
 	}
-	paths := &approvaldisk.Paths{Worker: root}
+	paths := &approvaldisk.Paths{}
 	stateHome, home := resolvedState(paths)
 	credentialSources := readinesssource.Credentials{FS: &readinessdisk.CredentialFiles{}, Checkout: checkout, Account: accountLookup, Paths: paths, Input: readinessport.CredentialInput{Root: root, State: readinesssource.SelectedState(stateHome, home), UID: int64(os.Geteuid()), OS: runtime.GOOS, Architecture: runtime.GOARCH}}
 	source := inspection.Readiness{Inspector: readiness.Inspector{
