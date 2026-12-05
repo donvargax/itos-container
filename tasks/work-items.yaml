@@ -2967,7 +2967,7 @@ items:
     title: Run Codex with the approved host login at CODEX_HOME
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: [slice-65]
     kind: slice
     why: >
