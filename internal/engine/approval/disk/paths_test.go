@@ -155,6 +155,7 @@ func TestPathsLeavesAWorkerWritableLinkUnresolved(t *testing.T) {
 	if err := os.Symlink(checkout, outer); err != nil {
 		t.Fatal(err)
 	}
+	t.Chdir(root)
 	viaHop := link("via-hop", hop)
 	elsewhere := link("elsewhere", other)
 	for _, tc := range []struct{ name, worker, input, want string }{
@@ -165,7 +166,8 @@ func TestPathsLeavesAWorkerWritableLinkUnresolved(t *testing.T) {
 		{"a checkout reached through a link", outer, inside, inside},
 		{"a link outside the checkout", checkout, elsewhere, other},
 		{"a link when no worker is named", "", inside, outside},
-		{"a worker named relatively", "checkout", inside, outside},
+		{"a worker named relatively", "checkout", inside, inside},
+		{"a worker named relatively with dots", "./checkout/inner/..", inside, inside},
 		{"the checkout itself", checkout, outer, checkout},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

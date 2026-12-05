@@ -15,7 +15,7 @@ import (
 // A component that does not exist yet is kept as written below the resolved
 // prefix. A link that dangles, loops or names a file leaves the path as written.
 // So does a path with a link at or below Worker, the checkout the hostile worker
-// can write: the worker could retarget that link after the command resolved it,
+// can write, a relative Worker taken from the working directory: the worker could retarget that link after the command resolved it,
 // and a later command would resolve the path to another directory.
 type Paths struct {
 	Worker string
@@ -82,10 +82,14 @@ func resolve(path string) string {
 // write. Link locations are canonical, so the worker's own resolved path is the
 // one they are compared with.
 func (p *Paths) workerLinked(path string) bool {
-	if p.Worker == "" || !filepath.IsAbs(p.Worker) {
+	if p.Worker == "" {
 		return false
 	}
-	worker := resolve(filepath.Clean(p.Worker))
+	worker, err := filepath.Abs(p.Worker)
+	if err != nil {
+		return true
+	}
+	worker = resolve(worker)
 	for _, link := range links(path) {
 		if domain.Exposed(link, worker) {
 			return true
