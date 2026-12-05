@@ -19,6 +19,7 @@ import (
 func TestCredentialRunnerBuildsCheckedSourcesFromTheFrozenGrants(t *testing.T) {
 	for name, grants := range map[string][]ap.CredentialGrant{
 		"claude grant": {{Kind: "claude-token", Source: "/synthetic/claude", Target: "/run/itos-container/credentials/claude-token"}},
+		"codex grant":  {{Kind: "codex-auth", Source: "/synthetic/login/auth.json", Target: "/run/itos-container/codex-login"}},
 		"no grants":    nil,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -33,7 +34,7 @@ func TestCredentialRunnerBuildsCheckedSourcesFromTheFrozenGrants(t *testing.T) {
 			b.Frozen.Settings = string(settings)
 			record := ap.Record{Candidate: ap.Candidate{Project: b.Frozen.Project, Fingerprint: b.Frozen.Fingerprint, Canonical: string(settings), UID: b.UID, GID: b.GID}, Generation: b.Frozen.Generation}
 			codec := sessioncodec.JSON{Approval: af.FrozenRecords{Values: map[ap.Frozen]ap.Record{b.Frozen: record}}}
-			if len(grants) != 0 {
+			if len(grants) != 0 && grants[0].Kind == "claude-token" {
 				b.StagingKinds = sessionport.CredentialKinds{Claude: true}
 			}
 			store.Codec.(*sf.Codec).Value = b
@@ -43,8 +44,12 @@ func TestCredentialRunnerBuildsCheckedSourcesFromTheFrozenGrants(t *testing.T) {
 				state:  "/state", codec: codec,
 			}
 			result := runner.Run(t.Context(), ap.Durable{Frozen: b.Frozen}, []string{"probe"}, sessionport.Streams{})
-			if len(grants) != 0 && (result.Outcome != sessionport.Refused || len(run.Events) != 0) {
+			if name == "claude grant" && (result.Outcome != sessionport.Refused || len(run.Events) != 0) {
 				t.Fatalf("credentialed unregistered run was not refused before the engine: %+v", result.Outcome)
+			}
+			// A Codex login is bound by path, so no checked source is built for it.
+			if name == "codex grant" && (result.Outcome == sessionport.Refused || result.Outcome == sessionport.CredentialRefused) {
+				t.Fatalf("a Codex-only run was refused for want of staged sources: %+v", result.Outcome)
 			}
 		})
 	}

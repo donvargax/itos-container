@@ -65,7 +65,7 @@ func runSDKFixture(t *testing.T) (Engine, sp.Binding, *runAPI) {
 				w.WriteHeader(400)
 				return
 			}
-			if body.HostConfig == nil || !safeHost(body.HostConfig, st.RunIntent(b).Anchor.Name) {
+			if body.HostConfig == nil || !safeHost(body.HostConfig, st.RunIntent(b).Anchor.Name, "") {
 				t.Error("unsafe requested host configuration")
 			}
 			id := strings.Repeat("c", 64)

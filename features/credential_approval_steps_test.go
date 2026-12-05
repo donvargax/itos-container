@@ -84,7 +84,63 @@ func (w *world) credentialApprovalSources() error {
 			return err
 		}
 	}
+	return codexLoginSources(c)
+}
+
+// codexLoginSources makes two private login directories beside the other
+// sources, each holding only auth.json with a synthetic login.
+func codexLoginSources(c *credentialWorld) error {
+	for _, name := range []string{"codex-a", "codex-b"} {
+		directory := filepath.Join(c.sources, "codex-login-"+strings.TrimPrefix(name, "codex-"))
+		if err := os.Mkdir(directory, 0700); err != nil {
+			return err
+		}
+		login, markers, err := codexSyntheticLogin()
+		if err != nil {
+			return err
+		}
+		c.markers = append(c.markers, markers...)
+		c.paths[name] = filepath.Join(directory, "auth.json")
+		if err := os.WriteFile(c.paths[name], login, 0600); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// codexSyntheticLogin is the login the fixtures hand out: two fresh markers in
+// the shape Codex saves, plus one newline.
+func codexSyntheticLogin() ([]byte, []string, error) {
+	var markers []string
+	for range 2 {
+		var random [16]byte
+		if _, err := rand.Read(random[:]); err != nil {
+			return nil, nil, err
+		}
+		markers = append(markers, fmt.Sprintf("itos-synthetic-credential-%x", random))
+	}
+	body := approvalJSON(map[string]any{"tokens": map[string]string{"access_token": markers[0], "refresh_token": markers[1]}})
+	return append(body, '\n'), markers, nil
+}
+
+func (w *world) codexLoginHolds(extra string) error {
+	directory := filepath.Dir(w.credentials.paths["codex-a"])
+	var err error
+	switch extra {
+	case "nothing":
+	case "a regular file config.toml":
+		err = os.WriteFile(filepath.Join(directory, "config.toml"), []byte("model = \"fixture\"\n"), 0600)
+	case "a directory sessions":
+		err = os.Mkdir(filepath.Join(directory, "sessions"), 0700)
+	case "a regular file .auth.json.tmp":
+		err = os.WriteFile(filepath.Join(directory, ".auth.json.tmp"), []byte("{}\n"), 0600)
+	default:
+		return fmt.Errorf("unknown login directory content %q", extra)
+	}
+	if err != nil {
+		return err
+	}
+	return w.approvalCapture()
 }
 
 func (w *world) credentialApprovalRequest(request, network string) error {
@@ -100,6 +156,13 @@ func (w *world) credentialApprovalRequest(request, network string) error {
 	case "both":
 		add("github-token", "github-a")
 		add("claude-token", "claude-a")
+	case "codex":
+		add("codex-auth", "codex-a")
+	case "repointed codex":
+		add("codex-auth", "codex-b")
+	case "claude and codex":
+		add("claude-token", "claude-a")
+		add("codex-auth", "codex-a")
 	case "repointed claude":
 		add("claude-token", "claude-b")
 	case "swapped sources":
@@ -149,6 +212,9 @@ func (w *world) credentialApprovalSettings() {
 	slices.SortFunc(grants, func(a, b credentialGrant) int { return strings.Compare(a.Kind, b.Kind) })
 	for i := range grants {
 		grants[i].Target = "/run/itos-container/credentials/" + grants[i].Kind
+		if grants[i].Kind == "codex-auth" {
+			grants[i].Target = codexLoginTarget
+		}
 	}
 	w.approval.settings["credentials"] = grants
 	w.approval.settings["profile"] = strings.TrimSuffix(w.approval.settings["profile"].(string), "-v1") + "-credentials-v1"

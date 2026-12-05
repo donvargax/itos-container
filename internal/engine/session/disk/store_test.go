@@ -361,7 +361,7 @@ func TestHostAndStorageFailureClassification(t *testing.T) {
 }
 
 func TestWithStagingFollowsGrantsOnlyForRecordsThatMayStage(t *testing.T) {
-	grants := sp.Binding{Credentials: [2]ap.CredentialGrant{{Kind: "claude-token"}, {Kind: "github-token"}}}
+	grants := sp.Binding{Credentials: [3]ap.CredentialGrant{{Kind: "claude-token"}, {Kind: "github-token"}}}
 	for _, tc := range []struct {
 		record sp.Record
 		want   sp.CredentialKinds
@@ -376,12 +376,21 @@ func TestWithStagingFollowsGrantsOnlyForRecordsThatMayStage(t *testing.T) {
 			t.Errorf("schema %d stage %q staged %+v, want %+v", tc.record.Schema, tc.record.Stage, got, tc.want)
 		}
 	}
-	claude := withStaging(sp.Binding{Credentials: [2]ap.CredentialGrant{{Kind: "claude-token"}}}, sp.Record{Schema: 4})
+	claude := withStaging(sp.Binding{Credentials: [3]ap.CredentialGrant{{Kind: "claude-token"}}}, sp.Record{Schema: 4})
 	if claude.StagingKinds != (sp.CredentialKinds{Claude: true}) {
 		t.Errorf("one Claude grant staged %+v", claude.StagingKinds)
 	}
 	if got := withStaging(sp.Binding{}, sp.Record{Schema: 4}).StagingKinds; got != (sp.CredentialKinds{}) {
 		t.Errorf("no grants staged %+v", got)
+	}
+	codex := sp.Binding{CodexLogin: "/vault/login", Credentials: [3]ap.CredentialGrant{1: {Kind: "codex-auth"}}}
+	intent := codex.Intent("a")
+	staged := withStaging(codex, intent)
+	if staged.StagingKinds != (sp.CredentialKinds{}) || !intent.ValidCredentials(staged) {
+		t.Errorf("a Codex grant staged %+v or its intent was refused", staged.StagingKinds)
+	}
+	if (sp.Record{Schema: 1, Stage: "intent"}).ValidCredentials(staged) {
+		t.Error("a record without the login directory was valid for a Codex binding")
 	}
 }
 

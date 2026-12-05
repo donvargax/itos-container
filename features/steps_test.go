@@ -215,6 +215,7 @@ func initializeScenario(sc *godog.ScenarioContext, root, bin string) *world {
 	w.runExitSteps(sc)
 	w.egressSteps(sc)
 	w.credentialRunSteps(sc)
+	w.codexRunSteps(sc)
 	return w
 }
 

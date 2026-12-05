@@ -35,6 +35,11 @@ type credentialRunReport struct {
 	ChildError                    string
 	Status                        int
 	Reply, Proxy                  string
+	Login, Hash                   string
+	Entries                       []string
+	CodexHome, Link               string
+	Bearer, Refresh               int
+	Saved                         bool
 }
 
 func (r credentialRunReport) hasFile(hash string) bool {
