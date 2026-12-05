@@ -105,7 +105,7 @@ jobs:
           set +e
           # Expand the token read inside the worker, never on the host.
           # shellcheck disable=SC2016
-          stdout=$(itos container run -- /bin/sh -c 'set -e; CLAUDE_CODE_OAUTH_TOKEN="$(cat /run/itos-container/credentials/claude-token)"; export CLAUDE_CODE_OAUTH_TOKEN; exec "$0" "$@"' claude -p "Reply with the single word OK." < /dev/null)
+          stdout=$(itos container run -- /bin/sh -c 'set -e; CLAUDE_CODE_OAUTH_TOKEN="$(cat /run/itos-container/credentials/claude-token)"; export CLAUDE_CODE_OAUTH_TOKEN; exec "$0" "$@"' claude -p --model claude-haiku-5-5 "Reply with the single word OK." < /dev/null)
           result=$?
           set -e
           printf 'exit: %s\nstdout:\n%s\n' "$result" "$stdout"
