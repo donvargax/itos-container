@@ -10115,8 +10115,174 @@
     the project instructions with the decision. Use the existing proof entry point without a
     wrapper. Ordinary test failures still fail CI. Provide the normal pull request and a CI run that
     actually emits the report, including the outcome when a finding is present.
+
+    The release. itos-cc 0.52.0 added `mutation run --report-only`, and 0.52.1 (published
+    2026-12-02) also keeps a flaky mutant from failing a report-only run. Pin 0.52.1: it is the
+    first release with both, and the checks below hold its hashes. It is no longer the newest
+    (T-115 names 0.54.0); a later move is Renovate's, through the launcher's renovate comment, and
+    not part of this item. With --report-only a completed run exits 0 and prints "ok": true when
+    its only findings are survivors (mutation.survived), flaky mutants (mutation.flaky), uncovered mutants
+    (mutation.uncovered) or uncovered changed lines (mutation.uncovered-statement). A failed
+    baseline, missing or stale coverage evidence, a failed trial, a stale exception, a preparation
+    failure or a run that stops early still exits nonzero and fails the proof. The itos.yaml test
+    steps (go test, domain-coverage, the scenario run) are unchanged, so an ordinary test failure
+    still fails CI. Read from the v0.52.1 source (internal/slices/mutation/run_contract.go,
+    presentation.go, counted_ui.go) and itos v8.49.0's internal/ci/ci.go and internal/proof.
+    itos.yaml now pins itos 8.50.2 (T-116), which is the itos CI runs. Its behaviour was checked
+    on 2026-12-05 with the itos launcher's cached 8.50.2 binary: its checksums.txt hashes to the
+    pin's 1abbc8c0..., and its build info reads v8.50.2 at 0e41b0b. Its `itos help ci run` text
+    is byte for byte 8.49.0's. Both versions were run with `itos ci run <from> <to>` in a scratch
+    repository whose proof.code.check printed an itos-cc style survivor line on stderr and, on
+    stdout, {"ok":true,"problems":[a mutation.survived and a mutation.uncovered-statement record],
+    "itos_proof":{...}}, then exited 0. Both printed the same log: the check's "$" line, the
+    stderr survivor line, "Code proof summary: judged=1; unit=function; files=1; killed=0;
+    survived=2; excepted=0; uncovered=1" and "CI passed", exit 0. Neither printed any part of
+    the problems array.
+
+    Where each finding appears on a passing report-only run, with --json. Survivors and flaky
+    mutants are reported in two places. Each gets one stderr line, which reaches the ci job's log:
+    "itos-cc: survived <original> → <replacement> in <function>, <file> line <n> column <n> as
+    <identity>", or "itos-cc: flaky ... : <outcomes>". Each is also a record in the JSON "problems"
+    array on stdout. Uncovered mutants and uncovered changed lines are only in "problems" on
+    stdout. itos 8.50.2, the pinned itos, behaves here as 8.49.0 did. It captures the proof's
+    stdout and, when the proof passes, logs only one line built from its itos_proof envelope: "Code proof summary: judged=<n>; unit=function; files=<n>;
+    killed=<n>; survived=<n>; excepted=<n>; uncovered=<n>". uncovered there counts the sampled
+    uncovered mutants. So with the released tools the log shows survivor and flaky locations and
+    a count of uncovered sampled mutants. It does not show where an uncovered mutant or uncovered
+    line is, and it does not count uncovered lines that hold no sampled site. The person decided
+    on 2026-12-02 to accept this partial result now: survivor and flaky locations in the log, plus
+    the uncovered count the code proof summary already prints. A passing proof dropping the
+    check's stdout JSON (uncovered mutants and uncovered changed lines) is an upstream gap, filed
+    as donvargax/itos#304, which 8.50.2 does not close (the run above), and T-100 is not held for
+    that release. This task does not work around it: no wrapper, no redirection of the check's stdout, no workflow edit (.github/workflows is
+    outside this item). The docs state the limit and name donvargax/itos#304 as written below.
+
+    The work, one ci commit with Task T-100, whose body cites the person's decision of
+    2026-11-30 as the reason the proof rule changes.
+    (1) itos.yaml: proof.code.check gains --report-only right after "mutation run", and nothing
+    else in the file changes. It becomes "tools/bin/pinned itos-cc mutation run --report-only
+    --count 10 --since {base} --seed {base} --fail-uncovered=lines --json cmd internal", one line,
+    keeping its indentation and double quotes. itos.yaml is an enforcement input, so the commit
+    runs the architecture fixture matrix in pre-commit; let it run.
+    (2) tools/bin/pinned: the itos-cc case moves to 0.52.1. Set version=0.52.1, and on each of the
+    five platform lines the sum, asset_id and for_version=0.52.1. Set them from the release's
+    checksums.txt
+    (https://github.com/donvargax/itos-cc/releases/download/v0.52.1/checksums.txt) and the release
+    API (https://api.github.com/repos/donvargax/itos-cc/releases/tags/v0.52.1), and check that the
+    two agree, as the launcher's header comment requires. On 2026-12-02 they agreed on these
+    values: linux-amd64 sum=24d8728db687b4432f6cf12f62a3c419fc13588948811573c0c580cae32c66ae
+    asset_id=822399102; linux-arm64
+    sum=82410061d6cf7e7e7be671a6abc838168c006c3b8bec4825da748a515addec9a asset_id=822399113;
+    darwin-amd64 sum=2db906266ee28ad013791ed5c6c63339747fc7475fcce9eb88547201c2b27a1d
+    asset_id=822399117; darwin-arm64
+    sum=919a843364301da623ae9c648d91ba2a5032d60e8c109e3449bdc30ff29c6e7c asset_id=822399101;
+    windows-amd64 sum=14263116071e8613ee0f65bcf22611bfd823d3da0162f19b0c624725117eb4f7
+    asset_id=822399115. checksums.txt's own SHA-256 is
+    fec8b481d7ca05750cca63293d3bb82dd5df93d47419a16080bb2f015d34e6f7. If the release now
+    disagrees with these values, stop and report it; do not pin different values. Keep the
+    "# renovate: depName=donvargax/itos-cc" comment, the asset names, the platform set and every
+    other tool's case unchanged.
+    (3) docs/upgrading.md gets a new section, "## itos-cc 0.47.2 to 0.52.1" on a line of its own,
+    placed directly above the existing "## itos-cc 0.5.0 to 0.47.2" section. It says the
+    following. T-100 pins 0.52.1, linking the release. The five hashes were verified against
+    checksums.txt, naming its SHA-256 above, and against the release API's asset digests. The
+    platforms are unchanged, and a Linux cache miss installs .tools/itos-cc-0.52.1/itos-cc. Then
+    the new proof.code.check command in a sh block. Then what --report-only passes and what still
+    fails, as in "The release" above. Then where each finding appears, as in the paragraph above,
+    including that uncovered locations are only in the check's stdout JSON, which itos 8.50.2, the
+    pinned itos, does not print when the proof passes; the person accepted that on 2026-12-02, and the upstream
+    follow-up is donvargax/itos#304, named in the note by that exact text. Last, that this
+    section supersedes the command shown in the 0.47.2 section. The 0.5.0 to 0.47.2 section stays word for word: it is history, and it does
+    not contain the phrase "kill survivors" (checked at bbc53aab). The Tooling section's sentences
+    "Kill survivors with tests and cover uncovered changed lines; never redraw to escape a
+    failure. Only truly equivalent mutants may be excepted with a reason for the person to review;
+    uncovered code needs tests, never exceptions." become "Since T-100 the proof runs
+    `--report-only`; see the itos-cc 0.47.2 to 0.52.1 section below. Never redraw to escape a
+    failure. Only truly equivalent mutants may be excepted with a reason for the person to review;
+    uncovered code is never excepted."
+    (4) AGENTS.md, Finishing: "Kill survivors with tests and cover uncovered changed lines; never
+    redraw to escape failure. Only truly equivalent mutants may be excepted with a reason for the
+    person to review. Uncovered code needs tests, never exceptions." becomes "The proof runs
+    `--report-only` (T-100, the person's decision of 2026-11-30): survivors, flaky mutants and
+    uncovered findings are reported for later review and do not fail the item; failed baselines,
+    missing coverage evidence, failed trials, stale exceptions and early stops still fail, as do
+    ordinary tests. Never redraw to escape a failure. Only truly equivalent mutants may be
+    excepted with a reason for the person to review; uncovered code is never excepted." The
+    generated itos block stays as it is. CLAUDE.md only includes AGENTS.md and does not change.
+    (5) docs/ORCHESTRATING.md, Proof: "Kill survivors and cover uncovered changed lines with tests."
+    becomes "The proof runs `--report-only` (T-100): survivors, flaky mutants and uncovered
+    findings are reported for later review, not failed; other proof failures still fail." The
+    sentence after it stays.
+    (6) README.md: "Survivors need tests, with only truly equivalent mutants excepted for the
+    person's review; uncovered code needs tests." becomes "The proof runs `--report-only` (T-100):
+    survivors, flaky mutants and uncovered findings are reported for later review without
+    failing; only truly equivalent mutants are excepted, for the person's review."
+    (7) docs/architecture/arc42.md, the code proof paragraph: "Tests must kill survivors and cover
+    uncovered lines. Never redraw to escape failure or reshape code to remove sites. Only truly
+    equivalent mutants may have reasoned exceptions for the person to review; uncovered code never
+    receives an exception." becomes "The proof runs `--report-only` (T-100, the person's decision
+    of 2026-11-30): survivors, flaky mutants and uncovered findings are reported for later review
+    and do not fail the item; failed baselines, missing coverage evidence, failed trials, stale
+    exceptions and early stops still fail, as do ordinary tests. Never redraw to escape failure or
+    reshape code to remove sites. Only truly equivalent mutants may have reasoned exceptions for
+    the person to review; uncovered code never receives an exception." The rest of that paragraph
+    stays. STANDING.md:145 (record a decision when the code shows an architecture section is
+    wrong) does not apply, by the person's ruling of 2026-12-02: here the 2026-11-30 decision
+    changes the rule and this item edits the section itself, so no decision record is added; the
+    ci commit cites the 2026-11-30 decision. features/README.md:317 does not conflict and stays.
+    Rewrap the edited paragraphs to the files' current width. Leave docs/proof/, docs/plans/ and
+    every other historical record unchanged. doc-caps holds AGENTS.md to 8192 bytes (7274 at
+    bbc53aab) and docs/ORCHESTRATING.md to 6144 (5878). If an edit goes over a cap, shorten the
+    new wording; never raise the cap.
+
+    The CI run that emits the report. This task changes no proof.code path, so its own pull
+    request's proof judges no function and prints no finding. The implementer therefore also
+    makes one evidence commit on a separate local branch, T-100-evidence. It starts from the
+    item's final commit, never merges into the item branch and never lands. It is committed as
+    chore with Task T-100, so the dispatched run's itos verify accepts it. It adds
+    internal/slices/count/domain/t100_evidence.go with "// EvidenceT100 exists only on T-100's
+    evidence branch and never lands." above "func EvidenceT100(n int) int { if n > 0 { return n +
+    1 }; return n - 1 }", gofmt-formatted on separate lines. It also adds t100_evidence_test.go in
+    package domain_test with "func TestEvidenceT100(t *testing.T) { _ = domain.EvidenceT100(1) }".
+    The test runs the n > 0 branch without asserting, so its mutants survive, and the n - 1 line
+    never runs, so it is uncovered. The function has fewer than ten sites and is the only Go
+    function the item and evidence commits change, so the draw takes all of its sites. The count
+    domain stays above domain-coverage's 80 percent floor (about 10 of 11 statements). The host
+    pushes T-100-evidence, starts ci.yml by workflow_dispatch on it with no red_scenarios, records
+    the run, and deletes the branch afterwards. A dispatched range starts at the branch's fork
+    point (p2-dispatched-run-proof-range), so it may judge more functions than this one. The ci
+    job's log for that run must show three things. (a) A line containing "itos-cc: survived "
+    that names internal/slices/count/domain/t100_evidence.go with a line and column. (b) A line
+    beginning "Code proof summary: judged=" whose survived and uncovered counts are each 1 or
+    more. (c) No "the code proof failed" line, with the itos ci run step and the ci job
+    concluding success. The run shows no location for the uncovered mutant, as said above. If
+    (a), (b) or (c) does not hold, stop and report the run URL and what the log shows; do not
+    change the check, the evidence or the pin to get a pass. The item's own pull request is the
+    normal one, with the ci commit only.
+
+    Decisions made in this spec: pin 0.52.1, not 0.52.0, so flaky mutants do not fail; one ci
+    commit for config, pin and docs; the exact replacement wording; the evidence function and its
+    branch. The implementer may commit freely in its workspace; the host makes the landing commits
+    and handles itos, submission, publication and review. No local mutation run: the help check
+    below runs no test.
+
+    How each check fails today. itos config check passes today and must still pass. The second
+    finds the proof command without --report-only. The third finds the 0.47.2 pins. The fourth
+    runs 0.47.2, whose help has no --report-only; it reads stdout and stderr together (2>&1), so
+    it passes on 0.52.1 whichever stream the help goes to. The fifth finds "Kill survivors" in
+    AGENTS.md, README.md's "Survivors need tests", docs/ORCHESTRATING.md's "Kill survivors",
+    arc42's "kill survivors" (docs/architecture/arc42.md:1342) and the Tooling section's "Kill
+    survivors", and no --report-only in any of those four files. The sixth finds no 0.52.1
+    section and no donvargax/itos#304. doc-caps passes today and must still pass after the docs
+    grow; it caps no arc42 size.
   done_when:
     - run: itos config check
+    - run: 'grep -qF ''check: "tools/bin/pinned itos-cc mutation run --report-only --count 10 --since '' itos.yaml && grep -qF '' --fail-uncovered=lines --json cmd internal"'' itos.yaml && test "$(grep -c ''itos-cc mutation run'' itos.yaml)" -eq 1'
+    - run: 'test "$(grep -c ''for_version=0.52.1 ;;$'' tools/bin/pinned)" -eq 5 && ! grep -q ''0\.47\.2'' tools/bin/pinned && grep -q ''^.version=0\.52\.1$'' tools/bin/pinned && grep -qF ''linux-amd64) sum=24d8728db687b4432f6cf12f62a3c419fc13588948811573c0c580cae32c66ae asset_id=822399102 for_version=0.52.1 ;;'' tools/bin/pinned && grep -qF ''linux-arm64) sum=82410061d6cf7e7e7be671a6abc838168c006c3b8bec4825da748a515addec9a asset_id=822399113 for_version=0.52.1 ;;'' tools/bin/pinned && grep -qF ''darwin-amd64) sum=2db906266ee28ad013791ed5c6c63339747fc7475fcce9eb88547201c2b27a1d asset_id=822399117 for_version=0.52.1 ;;'' tools/bin/pinned && grep -qF ''darwin-arm64) sum=919a843364301da623ae9c648d91ba2a5032d60e8c109e3449bdc30ff29c6e7c asset_id=822399101 for_version=0.52.1 ;;'' tools/bin/pinned && grep -qF ''windows-amd64) sum=14263116071e8613ee0f65bcf22611bfd823d3da0162f19b0c624725117eb4f7 asset_id=822399115 for_version=0.52.1 ;;'' tools/bin/pinned'
+    - run: tools/bin/pinned itos-cc mutation run --help 2>&1 | grep -qF -- --report-only
+    - run: '! grep -qi -e ''kill survivors'' -e ''survivors need tests'' AGENTS.md README.md docs/ORCHESTRATING.md docs/architecture/arc42.md && ! sed -n ''/^## Tooling$/,/^## Binary releases/p'' docs/upgrading.md | grep -qi ''kill survivors'' && grep -qF -- --report-only AGENTS.md && grep -qF -- --report-only README.md && grep -qF -- --report-only docs/ORCHESTRATING.md && grep -qF -- --report-only docs/architecture/arc42.md'
+    - run: grep -qx '## itos-cc 0.47.2 to 0.52.1' docs/upgrading.md && grep -qx '## itos-cc 0.5.0 to 0.47.2' docs/upgrading.md && grep -qF fec8b481d7ca05750cca63293d3bb82dd5df93d47419a16080bb2f015d34e6f7 docs/upgrading.md && grep -qF 'donvargax/itos#304' docs/upgrading.md
+    - run: tools/bin/doc-caps
 - id: T-101
   type: ci
   title: Restore Cursor Bugbot as the sole requested PR reviewer during the Codex pause
