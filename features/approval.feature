@@ -1041,44 +1041,73 @@ Feature: Review and record approval of exact settings
   #   both its device and its inode from the same command's pinned checkout descriptor,
   #   PinnedIdentity, in internal/engine/readiness/source/credentials.go. It never reads
   #   approved settings or the snapshot, so nothing about it changes and its rows stay.
+  #   Run's own re-observation of the sources takes its pin from the run's observation,
+  #   as the next section says.
   #
   # Where the devices come from once the snapshot stops holding them. The session binding
   # (internal/engine/session/codec/json.go:164-205, binding()) is rebuilt from the snapshot,
-  # so its Checkout holds root, inode and git_inode, with Device and GitDevice empty. Then:
-  # - Launch. Run carries its whole inspected checkout identity
-  #   {root,device,inode,git_device,git_inode} beside the durable snapshot in
-  #   approval.Durable, as it already carries ProxyImageID. Preflight fills it from the
-  #   approval View's Inspection.Checkout (internal/slices/run/domain/preflight.go:87). It is
-  #   fresh execution evidence, never approved and never written to the snapshot. Store.New
-  #   and Prepare (internal/engine/session/disk/store.go:89-101) refuse with Invalid unless
-  #   its root, inode and git_inode equal the snapshot binding's. The intent's in-memory
-  #   binding then takes Device and GitDevice from it. So validateCheckout
-  #   (store.go:297) still compares the whole live identity, both devices included, before
-  #   publication, as today. The anchor's source check (internal/engine/session/domain/
-  #   anchor.go:19-31) compares the descriptor against that binding and records the
-  #   observed root device and inode in the intent record's anchor, as today.
-  # - Reopening from protected records. Every open that rebuilds the binding from a
-  #   snapshot instead of a Durable takes the root Device from the intent record's anchor,
-  #   leaves it empty for a schema-1 record (which has no anchor), and leaves GitDevice
-  #   empty. This covers the store's open (store.go:186), validateRecord (store.go:270 and
-  #   :278) and home-claim validation (internal/engine/session/disk/home.go:182-191, used by
-  #   status --homes and home stop). So ValidAnchor
-  #   (internal/engine/session/port/anchor.go:65-74) still checks the anchor's inode against
-  #   the snapshot's root inode and still requires a device. The anchor's device stays the
-  #   expected device for the mount checks (anchor.go:81, :144), as today. validateRecord's
-  #   equality at store.go:270 compares the two bindings with Device and GitDevice cleared on
-  #   both sides. The run-carried devices are the only part of the intent's binding that a
-  #   snapshot cannot rebuild.
+  # so its Checkout holds root, inode and git_inode, with Device and GitDevice empty.
+  # The production runner has a Registry (cmd/itos-container/main.go:229), so run goes
+  # through registeredRun (internal/engine/session/domain/registered_run.go), not
+  # Runner.launch. The intent Store.Prepare returns is closed at once (registered_run.go:
+  # 67-68), and the launch reopens it through Registry.ForRun(frozen) (registered_run.go:
+  # 98-99, :225, :295), which reads it back from the protected records. So the devices must
+  # reach every binding the run's own store builds, not only the one Prepare returns:
+  # - The run's observation. Run carries its whole inspected checkout identity
+  #   {root,device,inode,git_device,git_inode} beside the snapshot in approval.Durable, as
+  #   it already carries ProxyImageID. Preflight fills it from the approval View's
+  #   Inspection.Checkout (internal/slices/run/domain/preflight.go:87). It is fresh
+  #   execution evidence, never approved and never written to the snapshot or any record.
+  # - The rule for a binding. Wherever the session store builds a binding from a snapshot,
+  #   it takes Device and GitDevice from the run's observation when it holds one, after
+  #   refusing with Invalid unless the observation's root, inode and git_inode equal the
+  #   snapshot's. With no observation it takes the root Device from the intent record's
+  #   anchor (schema 2 and later), leaves it empty for a schema-1 record (which has no
+  #   anchor), and leaves GitDevice empty.
+  # - Who holds the observation. Store.New and Prepare (internal/engine/session/disk/
+  #   store.go:88-145) take it from the Durable they are given. Registry.ForRun(frozen)
+  #   (internal/engine/session/disk/registry.go:24), which already holds the run's Durable,
+  #   binds its Store to that observation, so every intent the bound registry opens uses
+  #   it: Registry.Open's Store.transaction (registry.go:159, :289-297), every
+  #   transactionIntent.open (registry.go:301-312) and the store.open it calls, with that
+  #   open's snapshot() (store.go:231-252) and validateRecord (store.go:265-292). Both sides
+  #   of the equality checks at registry.go:307 and store.go:270 are built by the same bound
+  #   store, so they stay equal before and after prepareAnchor saves the anchor. cmd's
+  #   credentialRunner (cmd/itos-container/credential_runner.go:36-40) takes PolicyDevice
+  #   and PolicyInode from the observation too, not from the frozen binding.
+  # - Checks that keep comparing live devices at launch, as today. entry.ValidateLaunch
+  #   (registered_run.go:340 and :415; registry.go:207-225) reopens with fresh=true through
+  #   transactionIntent.open, so validateCheckout (store.go:295-301) compares the whole live
+  #   identity, both devices included, with the observation. Store.New and Prepare run the
+  #   same validateCheckout before publication. prepareAnchor (internal/engine/session/
+  #   domain/anchor.go:11-31) compares the descriptor's device and inode with the bound
+  #   binding and records them in the intent record's anchor. The credential source pin
+  #   (internal/engine/readiness/domain/credentials.go:94-97) compares the live root device
+  #   with PolicyDevice.
+  # - Opens with no observation: fresh status and stop through Recovery's unbound registry,
+  #   run's own teardown through Store.OpenCleanup (Runner.Cleanup, interrupt and the
+  #   reconciling wait in internal/engine/session/domain/run.go), and home-claim validation
+  #   (internal/engine/session/disk/home.go:182-191, used by status --homes and home stop),
+  #   which builds its binding from the claim's snapshot and record by the same rule. These
+  #   are fresh=false and never ran validateCheckout. A fresh=true open with no observation,
+  #   such as Service.Cleanup's Store.Open (internal/engine/session/domain/session.go:87),
+  #   compares the live .git directory by git_inode only, and the live root device with the
+  #   anchor's when the record has one. ValidAnchor (internal/engine/session/port/
+  #   anchor.go:65-74) still checks the anchor's inode against the snapshot's root inode and
+  #   still requires a device; its device equality holds by construction on these opens,
+  #   which decision 0037 accepts since no persisted device remains. The anchor's device
+  #   stays the expected device for the mount checks (anchor.go:81, :144), as today.
   # - The .git directory's device. No protected record holds it after this change. Decision
   #   0037 drops persisted device fields with no replacement, so the intent record gains no
-  #   git_device, and its schema and the anchor's shape stay as they are. A fresh=true open
-  #   from a reference (store.go:257-259, reached only through Service.Cleanup at
-  #   internal/engine/session/domain/session.go:87) compares the live .git directory by
-  #   git_inode only, and the live root device with the anchor's when the record has one.
-  #   This weakens no recovery check. Fresh status and stop, run's own teardown
-  #   (Runner.Cleanup and interrupt, OpenCleanup), admission and registry transactions
-  #   (fresh=false) and home claims never ran validateCheckout. They never compared the
-  #   .git device against the live checkout. Launch still compares it, as above.
+  #   git_device, and its schema and the anchor's shape stay as they are. This weakens no
+  #   recovery check: no fresh=false open ever compared the .git device with the live
+  #   checkout, and launch still compares it, as above.
+  # - The in-memory fakes follow the same rule, so the shared contract runs unchanged
+  #   against fake and adapter: the fake Store's open and memoryIntent.Validate
+  #   (internal/engine/session/port/porttest/memory.go:39-85 and :167-181) build bindings by
+  #   it, and the fake run-bound registry (porttest/registry.go:30-41, boundRegistry) passes
+  #   its Durable's observation to every intent it opens, memorySession.ValidateLaunch
+  #   (:198) included.
   # The existing anchors.feature, recovery.feature and harness-home.feature rows are the
   # regression guard for home and recovery behaviour. Their scenario text stays as it is,
   # and they must stay green.
