@@ -27,6 +27,11 @@ that runs. Keep the existing pin checksum, CI steps, and `itos verify` / `itos c
 Preserve verified checksums when upgrading tools fetched by `tools/bin/pinned`; never update only
 a version beside stale hashes. The itos-cc migration under T-4 is recorded below.
 
+The devcontainer CLI is pinned in `mise.toml` as `npm:@devcontainers/cli`; `mise install`
+installs it locally. Renovate's mise manager proposes its updates. The engine shards install it
+with `jdx/mise-action` and fail when `devcontainer --version` differs from the pin, while the
+action's `mise` version input moves by hand.
+
 Go dependencies are locked in go.mod/go.sum. Use the project's gates to check module
 verification and tidy-diff, and review code and vulnerability results before an update lands.
 The Go toolchain is pinned too: its standard library is part of the resulting code, so security

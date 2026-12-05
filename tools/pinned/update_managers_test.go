@@ -176,7 +176,7 @@ func TestPinnedUpdateManagers(t *testing.T) {
 	t.Run("config", func(t *testing.T) {
 		config := loadConfig(t)
 		want := decodeJSON(t, wantConfigPreserved).(map[string]any)
-		want["enabledManagers"] = []any{"gomod", "github-actions", "renovate-config", "custom.regex"}
+		want["enabledManagers"] = []any{"gomod", "github-actions", "renovate-config", "custom.regex", "mise"}
 		want["commitTrailers"] = []any{"Task: T-70"}
 		want["customManagers"] = decodeJSON(t, wantCustomManagers)
 		if len(config) != len(want) {
@@ -318,4 +318,46 @@ func contains(list []string, item string) bool {
 		}
 	}
 	return false
+}
+
+// TestRenovateMiseManager holds T-120's Renovate wiring: the built-in mise manager reads
+// mise.toml at its default file pattern, so no override may move it.
+func TestRenovateMiseManager(t *testing.T) {
+	config := loadConfig(t)
+	managers, _ := config["enabledManagers"].([]any)
+	if !contains(anyStrings(managers), "mise") {
+		t.Errorf("enabledManagers = %v, want it to hold \"mise\"", managers)
+	}
+	if override, ok := config["mise"]; ok {
+		t.Errorf("renovate.json5 overrides the mise manager: %#v", override)
+	}
+	rules, _ := config["packageRules"].([]any)
+	for _, rule := range rules {
+		fields, _ := rule.(map[string]any)
+		if _, ok := fields["managerFilePatterns"]; ok && contains(anyStrings(asList(fields["matchManagers"])), "mise") {
+			t.Errorf("a package rule overrides mise's file patterns: %#v", fields)
+		}
+	}
+	source, err := os.ReadFile("../../mise.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`(?m)^"npm:@devcontainers/cli" = "[^"]+"$`).Match(source) {
+		t.Error("mise.toml has no npm:@devcontainers/cli entry")
+	}
+}
+
+func asList(v any) []any {
+	list, _ := v.([]any)
+	return list
+}
+
+func anyStrings(list []any) []string {
+	var out []string
+	for _, v := range list {
+		if s, ok := v.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
 }
