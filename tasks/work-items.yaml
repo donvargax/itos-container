@@ -3606,3 +3606,19 @@ items:
       made (most items land; slice-36, 89, 91, 93, 94, 95, bug-20 and bug-21 are dropped; slice-92
       folds into step 3; slice-70 and slice-88 are re-scoped into step 4). Docs only.
     refs: [docs/decisions/STANDING.md, docs/charter.md]
+  - id: T-120
+    title: The devcontainer CLI is pinned through mise and installed in the engine CI jobs
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: task
+    why: >
+      The owner approved running itos container run on the official devcontainer CLI (2026-12-04,
+      "Go"). The product will call @devcontainers/cli, so its version must be pinned. Pin it through
+      mise as an npm tool (npm:@devcontainers/cli), at 0.86.0, the version the spike measured, so
+      local runs and CI use the same CLI. The repository has no mise configuration yet; add it for
+      this one tool only, and let Renovate track it. The engine CI jobs install it through mise
+      before the engine scenarios run. Checks: the pinned version prints from devcontainer --version
+      under mise locally and in an engine CI job.
+    refs: [docs/charter.md]
