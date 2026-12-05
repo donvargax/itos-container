@@ -33,10 +33,11 @@ func (r credentialRunner) Run(ctx context.Context, durable approvalport.Durable,
 				grants = append(grants, policyport.Credential{Kind: grant.Kind, Source: grant.Source})
 			}
 		}
-		// The frozen checkout identity is the policy pin the observation must see again.
+		// The run's observed checkout identity is the policy pin the observation must see
+		// again; the frozen approval holds no device.
 		input := readinesssource.AccountInput(readinessport.CredentialInput{
 			Root: binding.Checkout.Root, State: r.state, UID: int64(os.Geteuid()), OS: runtime.GOOS, Architecture: runtime.GOARCH,
-			PolicyDevice: binding.Checkout.Device, PolicyInode: binding.Checkout.Inode,
+			PolicyDevice: durable.Checkout.Device, PolicyInode: durable.Checkout.Inode,
 		}, accountLookup)
 		r.Sources = &sessiondisk.CheckedSources{FS: &readinessdisk.CredentialFiles{}, Input: input, Grants: grants}
 	}

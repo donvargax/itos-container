@@ -66,7 +66,9 @@ func diskAdmissionFixture(t *testing.T) sf.AdmissionFixture {
 		}
 		b.Checkout.Root = root
 		ready := af.Ready()
-		ready.Checkout = &b.Checkout
+		observed := durable.Checkout
+		observed.Root = root
+		ready.Checkout = &observed
 		candidate := canonical.JSON{}.Candidate(ready, b.UID, b.GID)
 		record := ap.Record{Candidate: candidate, Generation: "1"}
 		snapshot := filepath.Join(state, "itos-container", "snapshots", candidate.Project, "1.json")
@@ -76,7 +78,7 @@ func diskAdmissionFixture(t *testing.T) sf.AdmissionFixture {
 		if err := os.WriteFile(snapshot, canonical.JSON{}.Encode(record), 0600); err != nil {
 			t.Fatal(err)
 		}
-		durable = ap.Durable{Frozen: ap.Frozen{Project: candidate.Project, Generation: "1", Fingerprint: candidate.Fingerprint, Settings: candidate.Canonical}, Reference: snapshot}
+		durable = ap.Durable{Frozen: ap.Frozen{Project: candidate.Project, Generation: "1", Fingerprint: candidate.Fingerprint, Settings: candidate.Canonical}, Checkout: observed, Reference: snapshot}
 		storage.Store.StateHome = state
 		store.Storage = storage
 		registry := sessiondisk.Registry{Store: store, Storage: approvaldisk.Registry{Store: storage.Store, IO: approvaldisk.SnapshotIO{FileSync: func(file *os.File) error {

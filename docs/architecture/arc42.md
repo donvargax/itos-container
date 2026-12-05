@@ -785,7 +785,9 @@ budgets and per-session lock; another session remains independent.
 
 Fresh recovery discovers registrations through the protected
 `sessions/<lookup>/<id>` index, where lookup hashes the host UID and canonical
-checkout path, independently of mutable Git identity. Each record still binds
+checkout path, independently of mutable Git identity. The approval project hashes the
+effective UID with the checkout's root path and inodes, not its device number, which the run
+takes from its own inspection and the session's anchor records. Each record still binds
 its original approval project, intent and snapshot. The snapshot's root and
 host identity must match the invocation; moving a registration into a foreign
 root's index cannot authorize cleanup. Recovery derives the key from the absolute

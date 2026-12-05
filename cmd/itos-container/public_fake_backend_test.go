@@ -75,6 +75,8 @@ func publicMemoryWithReadiness(t *testing.T, ready rp.Result) publicMemory {
 	if failure != "" {
 		t.Fatal(failure)
 	}
+	// The approval holds no device: the run's binding takes both from its observation.
+	b.Checkout.Device, b.Checkout.GitDevice = ready.Checkout.Device, ready.Checkout.GitDevice
 	storage := &af.Storage{Directories: map[string]*af.Directory{
 		"snapshots/" + c.Project: {Files: map[string][]byte{"1.json": canonical.JSON{}.Encode(ap.Record{Candidate: c, Generation: "1"})}},
 		"intents/" + c.Project:   {Files: map[string][]byte{}},

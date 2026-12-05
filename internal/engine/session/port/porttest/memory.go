@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	approval "github.com/donvargax/itos-container/internal/engine/approval/port"
+	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 	"github.com/donvargax/itos-container/internal/engine/session/port"
 )
 
@@ -34,9 +35,16 @@ type memoryIntent struct {
 	binding port.Binding
 	bytes   string
 	fresh   bool
+	// observation is the bound run's inspected checkout, when it has one.
+	observation *readiness.CheckoutIdentity
 }
 
 func (s *Store) open(ctx context.Context, ref string, fresh bool) (*memoryIntent, port.Outcome) {
+	return s.openObserved(ctx, ref, fresh, nil)
+}
+
+// openObserved binds the intent by the devices the run observed, as the disk store does.
+func (s *Store) openObserved(ctx context.Context, ref string, fresh bool, observation *readiness.CheckoutIdentity) (*memoryIntent, port.Outcome) {
 	if ctx.Err() != nil {
 		return nil, port.Incomplete
 	}
@@ -68,6 +76,9 @@ func (s *Store) open(ctx context.Context, ref string, fresh bool) (*memoryIntent
 		return nil, port.Unsafe
 	}
 	b, failure := s.Codec.Snapshot(s.Snapshots[r.Snapshot])
+	if failure == "" {
+		b, failure = bind(b, &r, observation)
+	}
 	if failure != "" {
 		return nil, failure
 	}
@@ -83,7 +94,7 @@ func (s *Store) open(ctx context.Context, ref string, fresh bool) (*memoryIntent
 		return nil, port.Refused
 	}
 	s.Locked = true
-	return &memoryIntent{store: s, ref: ref, record: r, binding: b, bytes: string(data), fresh: fresh}, ""
+	return &memoryIntent{store: s, ref: ref, record: r, binding: b, bytes: string(data), fresh: fresh, observation: observation}, ""
 }
 func (s *Store) Open(ctx context.Context, ref string) (port.Intent, port.Outcome) {
 	return s.open(ctx, ref, true)
@@ -115,6 +126,10 @@ func (s *Store) newIntent(ctx context.Context, d approval.Durable, token, stage 
 		return nil, port.Refused
 	}
 	b, failure := s.Codec.Frozen(d.Frozen)
+	observation := observed(d.Checkout)
+	if failure == "" {
+		b, failure = bind(b, nil, observation)
+	}
 	if failure != "" {
 		return nil, failure
 	}
@@ -128,6 +143,9 @@ func (s *Store) newIntent(ctx context.Context, d approval.Durable, token, stage 
 		return nil, port.Unsafe
 	}
 	snapshot, failure := s.Codec.Snapshot(s.Snapshots[r.Snapshot])
+	if failure == "" {
+		snapshot, failure = bind(snapshot, nil, observation)
+	}
 	if failure != "" {
 		return nil, failure
 	}
@@ -140,7 +158,7 @@ func (s *Store) newIntent(ctx context.Context, d approval.Durable, token, stage 
 	if !s.publish(ref, r) {
 		return nil, port.IntentWrite
 	}
-	return s.open(ctx, ref, true)
+	return s.openObserved(ctx, ref, true, observation)
 }
 func (s *Store) publish(ref string, r port.Record) bool {
 	data := s.Codec.Encode(r)
@@ -172,6 +190,9 @@ func (i *memoryIntent) Validate() port.Outcome {
 		return port.Unsafe
 	}
 	b, f := i.store.Codec.Snapshot(i.store.Snapshots[i.record.Snapshot])
+	if f == "" {
+		b, f = bind(b, &i.record, i.observation)
+	}
 	if f != "" {
 		return f
 	}
@@ -409,3 +430,27 @@ func (c *memoryConnection) Remove(ctx context.Context, id string) {
 	}
 }
 func (*memoryConnection) Close() {}
+
+func observed(c readiness.CheckoutIdentity) *readiness.CheckoutIdentity {
+	if c == (readiness.CheckoutIdentity{}) {
+		return nil
+	}
+	return &c
+}
+
+// bind is the disk store's rule: a run's observation supplies both devices once
+// its root and inodes equal the snapshot's; without one a schema 2 or later record's
+// anchor supplies the root device and the .git device stays as the codec left it.
+func bind(b port.Binding, r *port.Record, observation *readiness.CheckoutIdentity) (port.Binding, port.Outcome) {
+	if o := observation; o != nil {
+		if o.Root != b.Checkout.Root || o.Inode != b.Checkout.Inode || o.GitInode != b.Checkout.GitInode {
+			return port.Binding{}, port.Invalid
+		}
+		b.Checkout.Device, b.Checkout.GitDevice = o.Device, o.GitDevice
+		return b, ""
+	}
+	if r != nil && r.Schema >= 2 {
+		b.Checkout.Device = r.Anchor.Device
+	}
+	return b, ""
+}

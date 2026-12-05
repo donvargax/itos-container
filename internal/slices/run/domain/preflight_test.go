@@ -213,3 +213,18 @@ func TestPreflightCarriesFreshProxyObservationWithoutChangingFrozenApproval(t *t
 		t.Fatal(h, err)
 	}
 }
+
+// Slice-87: the run keeps its whole inspected checkout identity, devices included,
+// beside the frozen approval, which holds none of them.
+func TestPreflightCarriesTheInspectedCheckoutIdentityApartFromTheFrozenApproval(t *testing.T) {
+	a := &porttest.Approval{View: approval.View{Status: "matching", Inspection: af.Ready(), Candidate: approval.Candidate{Project: "p", Fingerprint: "hash", Canonical: "selected"}, Record: approval.Record{Generation: "7"}}}
+	want := *a.View.Inspection.Checkout
+	snapshots := &af.Snapshots{}
+	h, err := Preflight(a, snapshots)
+	if err != nil || h.Checkout != want || want.Device == "" || want.GitDevice == "" {
+		t.Fatal(h.Checkout, err)
+	}
+	if (snapshots.Values["p/7"] != approval.Frozen{Project: "p", Generation: "7", Fingerprint: "hash", Settings: "selected"}) {
+		t.Fatal("the frozen approval carries more than the approved settings", snapshots.Values["p/7"])
+	}
+}

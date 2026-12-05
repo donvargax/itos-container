@@ -188,7 +188,7 @@ func TestRecordCodecRejectsUnknownOrMistypedAnchorFields(t *testing.T) {
 func TestFrozenAndSnapshotRequireValidatedApprovalEnvelope(t *testing.T) {
 	b, _, _ := sf.Fixture()
 	settings, err := json.Marshal(map[string]any{
-		"checkout": map[string]string{"root": b.Checkout.Root, "device": "1", "inode": "2", "git_device": "1", "git_inode": "3"},
+		"checkout": map[string]string{"root": b.Checkout.Root, "device": "1", "inode": "2", "git_device": "1", "git_inode": "3"}, // a device in the approval is never trusted
 		"engine":   map[string]string{"endpoint": b.Endpoint, "id": b.EngineID},
 		"image":    map[string]string{"reference": b.ImageReference, "id": b.ImageID},
 	})
@@ -196,7 +196,7 @@ func TestFrozenAndSnapshotRequireValidatedApprovalEnvelope(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.Frozen.Settings = string(settings)
-	b.Checkout.Device, b.Checkout.Inode, b.Checkout.GitDevice, b.Checkout.GitInode = "1", "2", "1", "3"
+	b.Checkout.Device, b.Checkout.Inode, b.Checkout.GitDevice, b.Checkout.GitInode = "", "2", "", "3"
 	record := ap.Record{Candidate: ap.Candidate{Project: b.Frozen.Project, Fingerprint: b.Frozen.Fingerprint, Canonical: b.Frozen.Settings, UID: b.UID, GID: b.GID, Root: b.Checkout.Root}, Generation: b.Frozen.Generation}
 	data, err := json.Marshal(map[string]any{"schema": 1, "project": b.Frozen.Project, "generation": b.Frozen.Generation, "fingerprint": b.Frozen.Fingerprint, "settings": json.RawMessage(settings)})
 	if err != nil {

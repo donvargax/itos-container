@@ -173,7 +173,7 @@ func (w *world) contractHandoff(c map[string]any, result, candidate, generation 
 	f := object(h["Frozen"])
 	// Construct the canonical settings independently of the product codec.
 	uid := strconv.Itoa(os.Geteuid())
-	checkout := map[string]any{"root": a["Root"], "device": "1", "inode": "2", "git_device": "1", "git_inode": "3"}
+	checkout := map[string]any{"root": a["Root"], "inode": "2", "git_inode": "3"}
 	env := map[string]string{}
 	if candidate == "b" {
 		env["APP"] = "B"
