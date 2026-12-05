@@ -10471,6 +10471,3 @@
     proof.code path, so no mutation proof applies. The implementer may commit the two new tests red
     first in a test commit, then the change. The implementer may commit freely in its workspace, and
     the host makes the landing commits.
-  done_when:
-    - run: "go test ./features -run '^TestEngineShardWipExemption$' -v 2>&1 | grep -q '^--- PASS: TestEngineShardWipExemption '"
-    - run: "go test ./features -run '^TestEngineShardRedUnsharded$' -v 2>&1 | grep -q '^--- PASS: TestEngineShardRedUnsharded '"

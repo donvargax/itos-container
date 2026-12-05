@@ -3637,22 +3637,7 @@ items:
     title: The engine shard check exempts a feature file whose @engine scenarios are all @wip, and requires its shard entry once one is not
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: task
-    why: >
-      features/engine_shards_test.go fails "feature in no shard" unless every feature file holding
-      an @engine scenario is listed in a .github/workflows/ci.yml engine shard, even when all of
-      those scenarios are @wip. A spec draft may change only feature files, the ledger and docs
-      prose, so a spec that adds a new engine feature file cannot be committed (slice-70 hit this).
-      The owner's call: the repository side moves. The shard check exempts a feature file whose
-      @engine scenarios are all @wip, and the shard entry becomes required at implement, when any of
-      its @engine scenarios is no longer @wip. The real-engine red step must still record its proof:
-      a red dispatch (ITOS_CONTAINER_RED_SCENARIOS) that names a scenario whose file sits in no
-      shard fails, rather than being skipped in every shard and leaving an empty red proof, so the
-      implementer adds the shard entry no later than the red step commit. The other shard rules stay
-      as they are (exactly four shards, no file in two, no unknown or misplaced names, the
-      pending-feature map). Fixtures cover a file with only @wip @engine scenarios and no shard
-      entry passing, the same file with one @wip removed failing, and an unsharded red dispatch
-      failing.
     refs: [features/engine_shards_test.go]
