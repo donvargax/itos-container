@@ -30,7 +30,12 @@ func TestDoctorListedCoverage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"ID-DOCTOR-01", "ID-DOCTOR-16", "ID-DOCTOR-30"} {
+	// Only the ID lookup reads the reference's digest, so only ID-IMAGEPIN-02 reaches the digest comparison code.
+	for id, sources := range map[string][]string{
+		"ID-DOCTOR-01":   {"readiness/domain/image.go", "readiness/docker/engine.go"},
+		"ID-DOCTOR-30":   {"readiness/domain/image.go", "readiness/docker/engine.go"},
+		"ID-IMAGEPIN-02": {"readiness/domain/image.go", "readiness/reference/digests.go", "readiness/docker/engine.go"},
+	} {
 		t.Run(id, func(t *testing.T) {
 			coverdir := t.TempDir()
 			t.Setenv("GOCOVERDIR", coverdir)
@@ -53,7 +58,7 @@ func TestDoctorListedCoverage(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, source := range []string{"readiness/domain/image.go", "readiness/reference/digests.go", "readiness/docker/engine.go"} {
+			for _, source := range sources {
 				covered := false
 				for line := range strings.SplitSeq(string(data), "\n") {
 					fields := strings.Fields(line)

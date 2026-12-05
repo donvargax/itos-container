@@ -52,3 +52,35 @@ slice-17 responsibilities. The local fake/HTTP scenarios establish refusal and
 cleanup behavior; HARDLINK-09's native write probe supplies runtime evidence only
 in guarded CI, with failed red evidence at the test commit and ordinary green
 evidence at the final pushed head.
+
+## Narrowed by slice-67
+
+Decided by the person on 2026-12-01 (the queue audit and the "Slice-67 threat
+model" and "Slice-67 accepted risks" in [the charter](../charter.md)); specified
+by HARDLINK-12 to 15 in [hardlinks.feature](../../features/hardlinks.feature),
+implemented by slice-67. Git's object files are read-only, content-addressed and
+hard-linked by local clones, so the one-link rule refused the person's main
+checkout, with 19,206 multiply linked files under `.git/objects`.
+
+A regular file now skips the one-link check only when the scan reaches it by its
+own descent from the pinned root through a directory entry named exactly `.git`
+at depth 1 and then one named exactly `objects` at depth 2. Every other regular
+file keeps exactly one link: the rest of `.git` (HEAD, config, packed-refs, refs,
+hooks, info, `modules/*/objects`), a nested repository's `.git/objects`, any other
+`objects` directory, and host tools' shared stores such as pnpm's. A name match at
+any depth would let a link a host tool made slip through.
+
+Only the link-count decision is skipped. Inside `.git/objects` the scan still pins
+and descends every directory, counts entries against the same budgets and
+deadline, follows no symlink and refuses an unreadable subtree. The Git-layout
+check still runs first, so `.git` symlinks and files, `commondir` and both
+alternates files refuse before any scan. Initial inspection and every recheck
+apply the same rule. Problem names, exit codes and text are unchanged.
+
+Accepted for now: the workload can chmod and rewrite a loose object or pack file
+another clone shares, corrupting it or changing what it reads, possibly unnoticed
+until `git fsck` (`git clone --no-hardlinks` or `git repack -a -d` breaks the
+sharing). Two workers on clones that share objects are both admitted. Hard links a
+worker makes inside `.git/objects` no longer refuse the next run. Submodule stores
+under `.git/modules/*/objects` still refuse. Whether the rule should stay at all
+is parked as p2-revisit-hard-link-rule.

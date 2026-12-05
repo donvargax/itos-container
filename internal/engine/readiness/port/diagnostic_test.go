@@ -69,7 +69,7 @@ func TestProblemsPreservesDiagnostics(t *testing.T) {
 			Message: "Checkout root is unavailable", Fix: "provide a readable checkout directory"},
 		{Rule: "doctor.engine.selection", Exit: 2, Field: "DOCKER_HOST",
 			Message: "Engine selection is unsupported",
-			Fix:     "use only DOCKER_HOST=unix:///absolute/socket without context, TLS or API overrides"},
+			Fix:     "use only DOCKER_HOST=unix:///absolute/socket, or leave it unset for unix:///var/run/docker.sock"},
 	}
 	if got := port.Problems(result); !reflect.DeepEqual(got, want) {
 		t.Fatalf("problems = %#v; want %#v", got, want)

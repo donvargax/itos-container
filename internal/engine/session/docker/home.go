@@ -83,15 +83,19 @@ func (c *runConnection) VerifyHomeRoot(ctx context.Context, id, uid, gid string)
 		return port.HomeUnavailable
 	}
 	defer func() { _ = r.Content.Close() }()
-	if !r.Stat.Mode.IsDir() || r.Stat.Mode.Perm() != 0700 || r.Stat.Mode&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0 || r.Stat.LinkTarget != "" {
+	if !r.Stat.Mode.IsDir() || r.Stat.LinkTarget != "" {
 		return port.HomeRefused
 	}
 	header, err := tar.NewReader(io.LimitReader(r.Content, 65536)).Next()
 	if err != nil {
 		return port.HomeUnavailable
 	}
-	if header.Typeflag != tar.TypeDir || header.Name != "itos/" && header.Name != "itos" || header.Mode != 0700 || strconv.Itoa(header.Uid) != uid || strconv.Itoa(header.Gid) != gid || !c.pin.Unchanged() {
+	if header.Typeflag != tar.TypeDir || header.Name != "itos/" && header.Name != "itos" || strconv.Itoa(header.Uid) != uid || strconv.Itoa(header.Gid) != gid || !c.pin.Unchanged() {
 		return port.HomeRefused
+	}
+	// Type, name and owner match: only the mode bits can still differ.
+	if r.Stat.Mode.Perm() != 0700 || r.Stat.Mode&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0 || header.Mode != 0700 {
+		return port.HomeDrifted
 	}
 	return ""
 }

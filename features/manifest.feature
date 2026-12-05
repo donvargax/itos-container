@@ -292,6 +292,8 @@ Feature: Inspect the restricted single-worker manifest
 
   # Policy-selected paths and syntax. Every location resolves the same defaults; comments
   # and trailing commas must not require a second parser or rewrite the source file.
+  # Smoke: selected manifest parsing resolves literal defaults without engine inspection
+  @smoke
   @slice-2 @ID-MANIFEST-01
   Scenario Outline: Read the policy-selected manifest and accept JSON with comments
     Given the manifest is located only at "<file>"

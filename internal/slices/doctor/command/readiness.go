@@ -24,6 +24,7 @@ type engineReport struct {
 	APIVersion   string `json:"api_version"`
 	OS           string `json:"os"`
 	Architecture string `json:"architecture"`
+	Product      string `json:"product"`
 }
 type imageReport struct {
 	Reference    string `json:"reference"`
@@ -36,7 +37,7 @@ type inspectionReport struct {
 	Checkout *checkoutReport `json:"checkout,omitempty"`
 	Engine   *engineReport   `json:"engine,omitempty"`
 	Image    *imageReport    `json:"image,omitempty"`
-	// CheckoutSockets is the confirmed backend; a failed detection omits it.
+	// CheckoutSockets is the detected backend, or unknown when detection did not finish.
 	CheckoutSockets *socketsReport `json:"checkout_sockets,omitempty"`
 }
 type readinessProblem = port.Problem
@@ -60,7 +61,7 @@ func present(u *cli.UI, result port.Result, withJSON bool, approvalReport *appro
 		inspection.Checkout = &checkoutReport{c.Root, c.Device, c.Inode, c.GitDevice, c.GitInode}
 	}
 	if e := result.Engine; e != nil {
-		inspection.Engine = &engineReport{e.Endpoint, e.ID, e.APIVersion, e.OS, e.Architecture}
+		inspection.Engine = &engineReport{e.Endpoint, e.ID, e.APIVersion, e.OS, e.Architecture, e.Product}
 	}
 	if i := result.Image; i != nil {
 		inspection.Image = &imageReport{i.Reference, i.ID, i.OS, i.Architecture}
@@ -97,12 +98,6 @@ func present(u *cli.UI, result port.Result, withJSON bool, approvalReport *appro
 	}
 	if sockets != nil {
 		inspection.CheckoutSockets = sockets.report
-		if p := sockets.problem; p != nil {
-			inspection.Ready = false
-			problems = append(problems, *p)
-			code = max(code, p.Exit)
-			u.Line(p.Message + "; " + p.Fix)
-		}
 	}
 	var requested []credentialGrant
 	if result.Credentials != nil && len(result.Credentials.Issues) > 0 {
@@ -130,21 +125,25 @@ func present(u *cli.UI, result port.Result, withJSON bool, approvalReport *appro
 		code = max(code, p.Exit)
 		u.Line(p.Rule + ": " + p.Message + "; " + p.Fix)
 	}
+	if len(result.IgnoredSettings) > 0 {
+		u.Line("notice: Docker contexts are not read; ignored " + strings.Join(result.IgnoredSettings, ", ") + "; the engine is selected by DOCKER_HOST alone")
+	}
 	if approvalReport != nil && approvalReport.Status != "matching" {
 		u.Line("Review with itos container approve")
 	}
 	if withJSON {
 		u.JSON(struct {
-			Approval    *approval.Report  `json:"approval,omitempty"`
-			Schema      int               `json:"schema"`
-			Scope       string            `json:"scope,omitempty"`
-			OK          bool              `json:"ok"`
-			Problems    []any             `json:"problems"`
-			Inspection  inspectionReport  `json:"inspection"`
-			Manifest    *manifestReport   `json:"manifest,omitempty"`
-			Credentials []credentialGrant `json:"credentials,omitempty"`
+			Approval        *approval.Report  `json:"approval,omitempty"`
+			Schema          int               `json:"schema"`
+			Scope           string            `json:"scope,omitempty"`
+			OK              bool              `json:"ok"`
+			Problems        []any             `json:"problems"`
+			Inspection      inspectionReport  `json:"inspection"`
+			Manifest        *manifestReport   `json:"manifest,omitempty"`
+			Credentials     []credentialGrant `json:"credentials,omitempty"`
+			IgnoredSettings []string          `json:"ignored_engine_settings,omitempty"`
 			credentialWarningReport
-		}{approvalReport, 1, scope, inspection.Ready && code == 0, problems, inspection, manifest, requested, warningReport(warnings)})
+		}{approvalReport, 1, scope, inspection.Ready && code == 0, problems, inspection, manifest, requested, result.IgnoredSettings, warningReport(warnings)})
 	} else {
 		if inspection.Ready {
 			_, _ = fmt.Fprintln(u.Stdout, "inspection ready")
@@ -153,12 +152,12 @@ func present(u *cli.UI, result port.Result, withJSON bool, approvalReport *appro
 			_, _ = fmt.Fprintf(u.Stdout, "checkout: %s\n", printable(c.Root))
 		}
 		if e := inspection.Engine; e != nil {
-			_, _ = fmt.Fprintf(u.Stdout, "engine: %s (%s)\n", printable(e.Endpoint), printable(e.ID))
+			_, _ = fmt.Fprintf(u.Stdout, "engine: %s (%s; product: %s)\n", printable(e.Endpoint), printable(e.ID), printable(e.Product))
 		}
 		if i := inspection.Image; i != nil {
 			_, _ = fmt.Fprintf(u.Stdout, "image: %s (%s)\n", printable(i.Reference), printable(i.ID))
 		}
-		if sockets != nil && sockets.report != nil {
+		if sockets != nil {
 			_, _ = fmt.Fprintln(u.Stdout, sockets.line)
 		}
 		if approvalReport != nil {

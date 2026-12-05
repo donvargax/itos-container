@@ -41,7 +41,7 @@ func (i Inspector) Inspect(input port.Input) port.Result { return i.InspectBefor
 // InspectBeforeEngine retains the checkout pin across the local checkpoint and
 // every subsequent engine observation. A refusal never opens an engine session.
 func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result) bool) port.Result {
-	result := port.Result{}
+	result := port.Result{IgnoredSettings: ignoredSettings(input)}
 	if i.AllowVersion3 && len(input.Root) > 4095 {
 		result.Issues = []port.Issue{{Kind: port.CheckoutRoot, Subject: input.Root}}
 		return result
@@ -80,6 +80,13 @@ func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result)
 		}
 		observation = i.Sources.Inspect(p.Policy.Credentials)
 		result.Credentials = &observation
+		// Everything after the first observation sees the expanded sources, and
+		// the later observation expands nothing.
+		if len(observation.Grants) != 0 && len(observation.Grants) == len(p.Policy.Credentials) {
+			expanded := *p.Policy
+			expanded.Credentials = observation.Grants
+			p.Policy = &expanded
+		}
 		if len(observation.Issues) > 0 {
 			return result
 		}
@@ -99,10 +106,6 @@ func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result)
 		return result
 	}
 	result.Checkout = &checkout
-	if field := alternateSelection(input); field != "" {
-		result.Issues = []port.Issue{{Kind: port.EngineSelection, Subject: field}}
-		return result
-	}
 	if check != nil && !check(result) {
 		return result
 	}
@@ -142,16 +145,19 @@ func githubToken(p *policyport.Policy) int {
 	return -1
 }
 
-func alternateSelection(input port.Input) string {
+// ignoredSettings names, in a fixed order, the Docker variables that are set but
+// never read: DOCKER_HOST alone selects the engine. Values are not kept.
+func ignoredSettings(input port.Input) []string {
+	var names []string
 	for _, setting := range []struct{ key, value string }{
 		{"DOCKER_CONTEXT", input.Context}, {"DOCKER_TLS_VERIFY", input.TLSVerify},
 		{"DOCKER_CERT_PATH", input.CertPath}, {"DOCKER_API_VERSION", input.APIVersion},
 	} {
 		if setting.value != "" {
-			return setting.key
+			names = append(names, setting.key)
 		}
 	}
-	return ""
+	return names
 }
 
 func (i Inspector) inspectEngine(result *port.Result, session port.Session) {
@@ -180,9 +186,9 @@ func (i Inspector) inspectEngine(result *port.Result, session port.Session) {
 		fail(port.EgressEngine)
 		return
 	}
-	result.Engine = &port.EngineIdentity{Endpoint: session.Endpoint(), ID: info.ID, APIVersion: version.Negotiated, OS: info.OS, Architecture: architecture(info.Architecture)}
+	result.Engine = &port.EngineIdentity{Endpoint: session.Endpoint(), ID: info.ID, APIVersion: version.Negotiated, OS: info.OS, Architecture: architecture(info.Architecture), Product: engineProduct(version, info)}
 	request := result.Manifest.Effective
-	image, failure := session.Image(request.Image)
+	image, failure := i.lookupImage(session, request.Image)
 	if failure == port.None && (!validImageID(image.ID) || !image.ConfigPresent) {
 		failure = port.ImageInspect
 	}
@@ -215,18 +221,24 @@ func engineFailure(version port.Version, info port.Info) port.Failure {
 	if strings.TrimSpace(info.ID) == "" {
 		return port.EngineIdentityMissing
 	}
-	if version.Product != "Docker Engine - Community" && version.Product != "Docker Engine - Enterprise" {
-		return port.EngineUnsupported
-	}
-	for _, name := range []string{"docker desktop", "rancher", "podman"} {
-		if strings.Contains(strings.ToLower(info.OperatingSystem), name) {
-			return port.EngineUnsupported
-		}
-	}
 	if version.OS != "linux" || info.OS != "linux" || architecture(version.Architecture) != "amd64" || architecture(info.Architecture) != "amd64" {
 		return port.EnginePlatform
 	}
 	return port.None
+}
+
+func engineProduct(version port.Version, info port.Info) string {
+	for _, known := range []struct{ match, name string }{
+		{"docker desktop", "Docker Desktop"}, {"rancher", "Rancher Desktop"}, {"podman", "Podman"},
+	} {
+		if strings.Contains(strings.ToLower(version.Product), known.match) || strings.Contains(strings.ToLower(info.OperatingSystem), known.match) {
+			return known.name
+		}
+	}
+	if product := strings.TrimSpace(version.Product); product != "" {
+		return product
+	}
+	return "unknown"
 }
 
 func architecture(value string) string {

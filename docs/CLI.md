@@ -139,12 +139,36 @@ byte order after `network.mode`, and JSON has `policy.network.allow` as the same
 array. Offline has no list. Inspection reads and validates only: it runs no engine, proxy
 or helper. Ordinary doctor and approve bind a valid version 2 policy in the
 canonical approval. Run accepts the same valid version-2 settings. An offline request
-keeps network none; an allowlist request requires native Docker 28.0 or newer and
-negotiated API 1.48 or newer, the exact cached proxy image and the installed static
+keeps network none; an allowlist request requires native Docker with negotiated API 1.48 or newer (Docker 28.0 brings it; the release string is not read) and
+the exact cached proxy image and the installed static
 Linux amd64 controller outside the checkout. The proxy is owned beside the worker;
 there is no TLS interception or fallback route. Missing proxy images name the exact
 `docker pull` command; doctor, approve and run never acquire an image. The private
 proxy entry point is hidden from help and completion.
+
+## Engine selection
+
+`DOCKER_HOST` alone selects the engine: `unix:///absolute/socket`, or unset or empty for
+`unix:///var/run/docker.sock`. A malformed value is refused as `doctor.engine.selection`
+(exit 2) and a remote one as `doctor.engine.remote`. Docker contexts, `config.json` and
+credential helpers are never read, and `DOCKER_CONTEXT`, `DOCKER_TLS_VERIFY`,
+`DOCKER_CERT_PATH` and `DOCKER_API_VERSION` refuse nothing. When any is set (nonempty),
+ordinary doctor lists the names, never the values, in the fixed order above: JSON gets a
+top-level `ignored_engine_settings` array, and stderr gets one notice line
+(`notice: Docker contexts are not read; ignored <names>; the engine is selected by
+DOCKER_HOST alone`) in plain and JSON modes. It is a notice, not a problem: `ok` and the
+exit code do not change. The names enter no approval, fingerprint or session record, and
+approve, run, status and stop print no notice.
+
+## Engine product reporting
+
+Ordinary doctor reports `inspection.engine.product` in JSON and
+`engine: <endpoint> (<id>; product: <product>)` in plain output. It names Docker
+Desktop, Rancher Desktop and Podman when the product or operating-system observation
+names them. Otherwise it reports the trimmed product name, or `unknown` for an empty
+name, including distro Moby. A product name never refuses doctor, run or recovery;
+daemon identity, API and OS/architecture requirements still apply.
+The product enters no approval fingerprint. Reporting it establishes no runtime support.
 
 ## Implemented run
 
@@ -304,26 +328,23 @@ member. Landlock ABI 9 or later is chosen without consulting the engine; below t
 Landlock is absent (ENOSYS, EOPNOTSUPP), a path-based `runsc` runtime with the default host
 socket policy selects gVisor. Doctor persists nothing about the selection.
 
-JSON success adds `/inspection/checkout_sockets`, exactly `{"backend":"landlock"}`,
-`{"backend":"gvisor"}` or `{"backend":"neither"}`. Neither is a confirmed outcome, not a problem:
-`ok` and `inspection.ready` stay true and the exit stays 0. Plain output adds one line after the
-image line, `checkout socket backend: landlock`, `checkout socket backend: gvisor` or
-`checkout socket backend: neither; late host sockets reachable`, and still says
-"runtime isolation is not established".
+JSON success adds `/inspection/checkout_sockets`, exactly
+`{"backend":"landlock"}`, `{"backend":"gvisor"}`, `{"backend":"neither"}`
+or `{"backend":"unknown"}`. None of them is a problem: backend detection
+never sets `ok` or `inspection.ready` false and adds no exit. Plain
+output adds one line after the image line, `checkout socket backend:
+landlock`, `checkout socket backend: gvisor`, `checkout socket backend:
+neither; late host sockets reachable` or `checkout socket backend:
+unknown`, and still says "runtime isolation is not established".
 
-A typed detection failure omits the member, sets `ok` and `inspection.ready` false and adds one
-problem after any image problems; the exit is the highest problem exit. Each has `rule`, `exit`, `message`, `fix`
-and a flat string `field`:
-
-| Failure | rule | exit | field |
-| --- | --- | --- | --- |
-| kernel ABI query failed or invalid | `doctor.sockets.kernel` | 75 | `landlock_abi` |
-| runtime inventory unreadable | `doctor.sockets.runtimes` | 75 | `runtimes` |
-| `runsc` permits host sockets or cannot be identified | `doctor.sockets.runsc` | 1 | `runtimes.runsc` |
-
-A detection that the five-second bound cancels reports `doctor.engine.timeout` (75). Messages carry
-no errno text, daemon text or runtime arguments. Naming a backend is not enforcement: approve,
-run and status do not use it yet, and it enters no fingerprint or approval record.
+Unknown means detection did not finish: the kernel's Landlock answer
+could not be read or was not a usable ABI, the engine's runtime
+inventory could not be read, a `runsc` runtime is registered that cannot
+be identified as gVisor keeping host sockets unreachable, or the
+five-second engine inspection bound ran out during detection. Doctor
+reports no problem for any of these, because no run uses the backend
+yet. Naming a backend is not enforcement: approve, run and status do not
+use it yet, and it enters no fingerprint or approval record.
 
 JSON success has `schema: 1`, `scope: "manifest"`, `ok: true`, `problems: []` and
 `manifest` containing `valid`, `path`, all six `effective` fields, sorted `unused`

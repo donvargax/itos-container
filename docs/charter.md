@@ -66,6 +66,8 @@ findings are inputs, not evidence.
    missing SNI, non-TLS bytes and ECH, without terminating TLS (q-49). This is a deliberate
    exception to preferring a library: no interception code exists in the tree. TLS interception
    may come later; if it does, the proxy first moves to a repository and project of its own.
+   Harness runs on the existing providers may use the open network mode instead (settled
+   2026-12-02, below).
 2. **Credentials passed in, never injected, never in the checkout:** per command, so they
    never appear in the container's configuration or `docker inspect`. Each local harness gets one approved credential through its normal input.
    Claude Code reads its setup-token from a read-only staged file or a per-command environment
@@ -103,8 +105,9 @@ endpoint the proxy allows in tests. A real harness run is the person's smoke che
 
 ## Not yet
 
-LAN ingress, Compose services, platforms other than Linux amd64 with native Docker, giving
-any worker the Docker socket, and any support claim beyond what a scenario proves. The
+LAN ingress, platforms other than Linux amd64 with native Docker, giving any worker the
+Docker socket, and any support claim beyond what a scenario proves. Compose services come
+with the devcontainer CLI (see "Built on the devcontainer CLI, 2026-12-04"). The
 runtime directions in `PLAN.md` (isolates, WASM, a restricted shell, a capability broker)
 are research: record findings as ideas, build none of them yet.
 
@@ -114,8 +117,9 @@ are research: record findings as ideas, build none of them yet.
   first; foundation work names a task with checks. The repository's rules (`AGENTS.md`,
   `itos guide work`, `itos guide commit`) hold for every agent.
 - The domain talks to the container engine through a port. Agents test against its fake;
-  a scenario that needs a real engine runs in CI, never on the host the loop runs on.
-  No agent is given the Docker socket.
+  a scenario that needs a real engine runs in CI. The sandboxed workload is never given the
+  Docker socket. Agents on the host may drive the host's Docker, including real-engine
+  scenarios scoped to the change (the person, 2026-12-04: "yes to both").
 - Prefer an existing, maintained library to new code, chosen in the spec. Add a dependency
   only with its reason in the spec and a pinned version.
 - Never weaken a gate, a check or a scenario to get green; never put a credential in a file.
@@ -224,6 +228,63 @@ Credentials and sandboxes:
   waits until before the first run on an untrusted provider; until then, runs on trusted
   providers keep the existing token, and slice-65 and copy mode go ahead as approved.
   `p2-per-run-github-app-tokens`.
+- **Open network for the existing providers, 2026-12-02.** Harness runs on the existing
+  providers, Anthropic and OpenAI, which hold the person's token, may use an open network mode:
+  any host, with no block on private addresses, the person's own network included. The person:
+  "open network mode is fine for existing providers ... We lock down later". Agents on the host
+  already reach that network. For those runs this replaces the slice-65 threat model's
+  "restrict egress to approved Anthropic hosts" and the baseline's "no path back to the
+  person's own network". Runs on free or untrusted providers keep the exact allowlist. An
+  allowlist can name per-ecosystem presets (anthropic, openai, go, npm, pypi, github), and a
+  run prints the hosts it blocked when it ends. The proxy keeps port 443 only for now.
+- **Refusal review, accepted 2026-12-02.** A read-only review classed every refusal the product
+  makes as drop, show in the approve review, or keep. The person accepted every
+  recommendation: "Accept all but devcontainer support to begin with may not be that important
+  IMO, it is needed but other features have higher priority". Each drop or loosening is its own
+  item; none adds a guard, so none needs a threat model. Kept refusals that name no attack stay
+  for now, and every refusal writes one host-side log line (rule ID, command, time), so the
+  next review reads records instead of code. The approval identity drops the device number
+  now; under copy mode, one approval covers the project (its main clone) and its settings. The
+  product repairs its own state catalog when no session is unfinished: it enrolls a recreated
+  state directory again and skips a missing one, each with a notice. Dev Container support
+  comes after other features, in this order: report unknown keys instead of refusing them and
+  accept an image tag; build with the pinned `@devcontainers/cli`; run in-container hooks with
+  slice-38. Host-side keys are shown in the review as requested, not applied, and the build
+  context gets no guard. The contract's Dev Container exclusions change when the build work
+  starts.
+- **Built on the devcontainer CLI, 2026-12-04.** The person approved building itos-container
+  on the devcontainer CLI, with its threat model: "Sure go for it". The CLI does the container
+  work: image build, devcontainer features, lifecycle hooks, mounts, `runArgs`, up, exec and
+  reuse of a running container, Compose and dotfiles. Every devcontainer.json key and feature
+  is supported; none is allowlisted or refused. itos-container keeps only what the CLI lacks:
+  approval of exact settings, the egress allowlist and proxy, credential delivery per provider,
+  and the itos git shim. The merged devcontainer configuration becomes one more input to the
+  approval fingerprint, so a new or changed configuration runs only after a terminal yes. That
+  is the only new guard. It stops a hostile workload that edits the checkout's `.devcontainer`
+  so its next run gets `privileged`, added capabilities or a host mount; anything in a
+  configuration the person approved, `privileged` included, is accepted with Docker's own
+  isolation. Docker only for now. A short spike measures the move first; until it reports, no
+  new spec is drafted for what the CLI would replace (session lifecycle, harness home, image
+  pin, manifest, recovery), and items already being implemented continue. This replaces the
+  refusal review's Dev Container order and its host-side keys shown but not applied, and the
+  contract's Dev Container exclusions change when the CLI work starts.
+- **The devcontainer CLI spike reported; steps 3 and 4 approved, 2026-12-04.** The spike ran
+  Claude Code headless through `devcontainer up` and `exec` with every capability dropped,
+  no-new-privileges, a pids limit, a read-only root (three tmpfs mounts and a writable
+  `/etc/environment` file) and egress only through the product's own proxy. The person approved
+  the next steps: "Go". Step 3: the approval fingerprint takes the merged configuration from
+  `devcontainer read-configuration --include-merged-configuration` with `${localEnv}` values
+  unresolved, the resolved image ID, the feature digests and a hash of each local feature folder;
+  a new or changed configuration is shown and runs after a terminal yes, and with no terminal the
+  run exits with a distinct needs-approval code and the configuration to review. Step 4:
+  `itos container run` runs on the CLI (approve, the run's own internal network and egress proxy,
+  a generated configuration outside the checkout of the project's devcontainer.json plus the
+  product's layer, `up` with a check `exec`, then `exec`, and cleanup by label), and the engine
+  code and scenarios the CLI replaces are deleted in the same step, with no feature flag. The
+  freeze on new specs for what the CLI replaces is over. Items already in progress land, except
+  that slice-36, slice-89, slice-91, slice-93, slice-94, slice-95, bug-20 and bug-21 are dropped,
+  slice-92 folds into step 3, and slice-70 (copy mode, now through the CLI's workspace mount) and
+  slice-88 are re-scoped into step 4. Local Docker comes first; remote targets wait until needed.
 - Codex uses the ChatGPT subscription, not an API key. 2026-11-20.
 - GitHub credentials stay on the host, and the host pushes and lands. A worker holds no GitHub
   token and no SSH key: an empty `gh` configuration and no SSH agent. If an agent must reach
