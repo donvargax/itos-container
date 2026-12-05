@@ -84,7 +84,9 @@ as `run.approval-invalid` (exit 1) before starting resources.
 A symbolic link in the selected path above `itos-container` (XDG_STATE_HOME
 itself, one of its ancestors, or `$HOME/.local`) is resolved once when a command
 starts. State is stored and cataloged at the resolved target, and the links are
-never changed. `itos-container` and everything below it must hold no link, and
+never changed. Each such link must itself lie in a directory no worker can write, never
+in a checkout or an alias of one: a command resolves the link as it is then and does not
+record it for the next command. `itos-container` and everything below it must hold no link, and
 a link that dangles, loops or names a file refuses as `approval.state.path`
 (exit 1).
 Managed directories are owned mode 0700 and records mode 0600. A record with a second

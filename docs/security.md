@@ -174,7 +174,13 @@ checkout or caller could set. An account with no such record (LDAP or SSSD only)
 refused as `approval.state.unavailable` by doctor and approve (run reports `run.approval-invalid`), as is
 a home that is missing, relative, `/` or not valid UTF-8. A symbolic link
 in the home's path or in the selected state path above `itos-container` is
-resolved once per command, since that state is never mounted into a worker; see [CONFIG.md](CONFIG.md). The home directory itself is never locked, because another
+resolved once per command, since that state is never mounted into a worker; see [CONFIG.md](CONFIG.md).
+The link itself must lie in a trusted ancestor that no worker can write. A link inside a
+worker's checkout, or inside a bind-mounted alias of it or of part of it, is outside the
+trusted-ancestor rule below: the worker could retarget it between commands, and the product
+does not detect that, since it resolves a path as it is at the time and records no link across
+commands. Whether to refuse such links is an open security decision, not a protection this
+release provides. The home directory itself is never locked, because another
 user can lock a readable home and stall every command. A person who changes XDG_STATE_HOME
 keeps every earlier location in the catalog; a state tree another worker's checkout could
 reach refuses with `approval.state.exposed`, which reapproval alone cannot resolve.
