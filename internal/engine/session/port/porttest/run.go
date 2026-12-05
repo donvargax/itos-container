@@ -95,6 +95,7 @@ func (c *runConnection) CreateRun(ctx context.Context, r port.Record, argv []str
 		for _, m := range r.Credentials.Mounts() {
 			o.CredentialMounts[port.CredentialIndex(m.Kind)] = m
 		}
+		o.CodexLogin = r.CodexLogin
 		o.CredentialExact = true
 		c.engine.Resources[id] = o
 		c.engine.resourcesMu.Unlock()

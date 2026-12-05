@@ -323,8 +323,9 @@ Feature: Deliver the approved Claude token to one owned run
   # check included; Claude gets a claude setup-token token, staged as below for
   # the workload to export as CLAUDE_CODE_OAUTH_TOKEN. No scenario uses a real
   # credential, provider/model call, login, refresh or account: every source
-  # here is synthetic. No Codex kind, GitHub delivery, automatic environment
-  # export, harness init or new privilege belongs here.
+  # here is synthetic. No GitHub delivery, automatic environment export, harness
+  # init or new privilege belongs here. Slice-65 added no Codex kind; slice-66
+  # adds codex-auth under its own rules below.
   # Decision 0041: a source filesystem type that by itself prevents excluding a
   # backing alias raises credential.filesystem as a warning naming the path and
   # type, in doctor and in run status, and the run continues; an independently
@@ -545,6 +546,423 @@ Feature: Deliver the approved Claude token to one owned run
   # No local mutation or whole-features race run. The implementer may commit
   # freely in its own workspace; the host makes the landing commits and handles
   # itos, submission, publication and review.
+  #
+  # ===== Slice-66's rules: Codex through a dedicated login directory =====
+  #
+  # Item: slice-66, "Run Codex with the approved host login at CODEX_HOME". It
+  # depends on slice-65, which has landed: rules 1 to 9 above are on the tree,
+  # rows 08 to 10 and 15 to 18 are live (no @wip), and run already admits
+  # version 3, refuses github-token (rule 2), refuses a grant changed since
+  # approval (rule 3) and stages claude-token through T-48 (rule 4). Rows 11 and
+  # 12 stay T-96's (@wip @slice-31). Slice-66 builds on that tree and changes
+  # none of it except where a rule below says so.
+  #
+  # Authority: the threat model the person approved on 2026-12-04 in answer to
+  # the host's hold ("Approve"), which also approved the standing-line changes in
+  # rule 19 and settled its side question: doctor warns, and never refuses, when
+  # the login directory holds anything besides the login file. It replaces the
+  # earlier single-file bind (slice-32, dropped), which cannot work: decision
+  # 0025:15-37 and arc42 "Credentials (proposed)" record that Codex 0.167.0 saves
+  # auth.json by writing a temporary sibling and renaming it over the file, and a
+  # rename over a single-file bind fails with EBUSY. The person's own reading of
+  # FileAuthStorage::save in codex-rs/login/src/auth/storage.rs, with its symlink
+  # tests, confirms the approach used here: the save resolves a symbolic link,
+  # writes through to its target and keeps the link. The person's host runs
+  # Codex 0.174.0; the repository's earlier reading pinned rust-v0.167.0.
+  # The person's smoke run (rule 18) checks the real Codex; CI proves the
+  # mechanism with a stand-in that saves the same way.
+  #
+  # What is protected: the person's Codex login (ChatGPT access and refresh
+  # tokens in auth.json) and the rest of the host Codex home: config.toml,
+  # AGENTS.md, sessions/ and the history files. The outsider: the hostile
+  # workload (checkout code, its tools, a prompt-injected Codex) and anyone it
+  # sends data to. The person, their machine, accounts and credential sources
+  # are trusted. Guards and the rows that prove them:
+  # 1. Only a login directory that holds only the login is bound, never
+  #    ~/.codex: rows 22 and 23. Stops reading other projects' sessions and
+  #    history and rewriting host config.toml or AGENTS.md.
+  # 2. The controller binds by path and never reads, copies or prints the
+  #    login: rows 22 and 23's surface scans. Stops the login leaking through
+  #    checkout files or CI annotations.
+  # 3. Approval at a real terminal binds kind and path, shows the directory,
+  #    and run refuses a grant added or repointed since: rows 20 and 21. Stops
+  #    a hostile checkout repointing the grant at, say, ~/.ssh/id_ed25519 and
+  #    getting ~/.ssh bound read-write.
+  # 4. Only the approved run's worker gets the directory; cleanup removes the
+  #    worker and never touches host files: row 24 (and 22, 23). Stops another
+  #    project's worker or a later no-grant run getting the login.
+  # Accepted risks, unchanged from the approved model: use and theft of the
+  # token during the run (sign out on chatgpt.com and run codex login again);
+  # replacing or corrupting the host login, including a symbolic link planted
+  # in the directory, which the next doctor or run refuses under the existing
+  # credential.regular rule; leftover files in the login directory; a grant
+  # naming a crowded directory (doctor warns, rule 13); refresh races between
+  # host and worker, each locking its own auth.lock; open egress; overlay and
+  # FUSE sources only warn (decision 0041). Left out: directory and lock
+  # device/inode binding, decision 0033's masks, unknown-file findings,
+  # host-side inode rechecks and final host-source checks. Adding any of them
+  # needs a new approved threat model.
+  #
+  # Rule 10, the codex-auth kind. Policy version 3 accepts the case-sensitive
+  # kind "codex-auth" beside claude-token and github-token, each at most once
+  # (internal/engine/policy/domain/credentials.go's kind switch). Its source
+  # follows the existing grammar; no new key, refusal or check is added. The
+  # source names the login file the person keeps alone in its own private
+  # directory, by convention ~/.codex-login/auth.json (rule 17's line links
+  # auth.json, so the docs tell the person to keep that name; nothing refuses
+  # another name). policy.credential_kind's fix becomes "use claude-token,
+  # codex-auth or github-token" (internal/engine/policy/port/diagnostic.go:86).
+  # docs/schemas/itos-container-v3.schema.json adds "codex-auth" to the kind
+  # enum. Run's github-token refusal (rule 2) and run's home.harness codex gate
+  # (HomeHarnessGated) are unchanged and independent of codex-auth.
+  # Live scenario this changes: ID-CREDENTIALS-05 (credentials-policy.feature)
+  # lists codex-auth among refused kinds. The feat commit deletes that one
+  # example row and retitles the scenario "only the decided credential kinds
+  # are accepted"; its other rows stay. No other live scenario changes.
+  #
+  # Rule 11, target and approval. The codex-auth target is the fixed directory
+  # /run/itos-container/codex-login, wherever a target is derived from a kind
+  # today: doctor (internal/slices/doctor/command/credentials.go:46 and
+  # readiness.go:116), approval presentation (presentation/credentials.go:53)
+  # and canonical settings (canonical/json.go:170). canonical validGrants
+  # accepts codex-auth only with exactly that target and keeps the existing
+  # /run/itos-container/credentials/<kind> rule for the others. Grants stay
+  # sorted by kind (claude-token, codex-auth, github-token); the profiles stay
+  # offline-credentials-v1 and allowlist-credentials-v1. Approval binds kind
+  # and path only, never contents or inode (decision 0029), and a codex-auth
+  # grant is approved only at a real terminal like every grant (STANDING.md:165).
+  # A grant added, removed or repointed since approval is refused by rule 3's
+  # existing path (row 21).
+  #
+  # Rule 12, review and disclosure text (internal/engine/approval/port/
+  # credentials.go and presentation/credentials.go). New constant
+  # CredentialCodexLogin, exactly:
+  #   Run binds the directory of an approved codex-auth file read-write at /run/itos-container/codex-login instead of copying it; the worker can read, change and replace every file in that directory, and its changes reach the host.
+  # grantLines prints, for a codex-auth grant, its usual line and then
+  #   credentials: codex-auth directory=<jsonText(D)> read-write
+  # where D is the directory run binds (rule 14). CredentialLines prints
+  # CredentialExposure, then CredentialStaging only when a claude-token or
+  # github-token grant is present, then CredentialCodexLogin only when a
+  # codex-auth grant is present, then the rest unchanged. CredentialHelp (approve
+  # --help) adds CredentialCodexLogin on its own line right after CredentialGate,
+  # which is unchanged, so ID-CREDRUN-18 keeps passing. restriction()'s mount
+  # text becomes, with only codex-auth, "checkout-only host directory mount at
+  # /workspace plus the read-write Codex login directory at
+  # /run/itos-container/codex-login"; with codex-auth and another kind,
+  # "checkout-only host directory mount at /workspace plus read-only credential
+  # files under /run/itos-container/credentials and the read-write Codex login
+  # directory at /run/itos-container/codex-login". Requests without codex-auth
+  # print exactly what they print today. Status uses the same CredentialLines.
+  #
+  # Rule 13, doctor's login-directory warning (the person's settlement). For
+  # each codex-auth source whose walk pinned its parent directory, doctor lists
+  # that directory through CredentialFS.Entries on the pinned handle (names
+  # only, no link followed, no file opened), inside the scan's existing budget
+  # and deadline, stopping at the first name other than the source's own final
+  # component. Such a name, or a listing that cannot complete, gives one warning
+  # {rule "credential.codex_login", path D}. It is never a refusal and never
+  # changes an exit code, a problem list, the approval or the session record;
+  # approve and run do not print it. Plain doctor writes it on stderr, after any
+  # credential.filesystem warning, exactly:
+  #   itos-container: warning credential.codex_login <strconv.Quote(D)>: the Codex login directory holds more than its login file, and run binds all of it read-write
+  # JSON doctor, in the ordinary report and in the credentials scope, adds a
+  # top-level member "codex_login_warnings": [{"rule":"credential.codex_login",
+  # "path":D}], omitted when there is none.
+  #
+  # Rule 14, run binds the directory. With a codex-auth grant and a matching
+  # approval, run takes the grant from the frozen approval snapshot, never from
+  # the current policy, and D is the source's lexical parent (path.Dir, no
+  # resolution; readiness already refuses a source reached through a symbolic
+  # link). session port.Binding gains CodexLogin (D, or empty), and
+  # Binding.Credentials grows from [2] to [3] grants. StagingKinds never
+  # includes codex-auth: a Codex-only run stages nothing and its record keeps
+  # schema 2 or 3; with claude-token as well, claude staging is rule 4's and
+  # the record is schema 4. The worker's create configuration gains exactly
+  # one mount {Type: bind, Source: D, Target: /run/itos-container/codex-login,
+  # ReadOnly: false} with no bind, volume, tmpfs or image options; nothing else
+  # from the host's Codex home or the source's ancestors is mounted. The
+  # controller never opens the source's data: run's CheckedSources holds the
+  # staged kinds only (and run passes no CheckedSources at all when no staged
+  # kind is granted, since prepareCredentials refuses Sources with empty
+  # StagingKinds), and readiness's metadata descriptor for a codex-auth source
+  # is closed without a read. The controller sets no environment
+  # variable for Codex, CODEX_HOME included. Mount acceptance before start:
+  # port.Observation gains CodexLogin, filled by observeWorkerMounts
+  # (internal/engine/session/docker/credentials.go) from a requested mount of
+  # exactly that shape and a materialized mount with RW true, the same source
+  # and destination and Propagation "rprivate"; any other mount at that target
+  # leaves the observation unaccepted, as an unknown credential mount does
+  # today. Record.OwnsCredentialMounts also requires o.CodexLogin ==
+  # r.CodexLogin, and every existing mount-count and safeMounts check
+  # (home_boundary.go, egress_worker.go) counts that one extra mount. Cleanup
+  # and stop remove the worker as today and never open, change or remove D or
+  # anything in it.
+  #
+  # Rule 15, the session record member. The intent record (port.Record) gains a
+  # top-level JSON member "codex_login": a plain string holding D exactly as
+  # derived in rule 14, present only when the frozen grants hold codex-auth
+  # (Go field CodexLogin, `json:"codex_login,omitempty"`). Binding.Intent sets
+  # it, no transition changes it (ValidTransition's equality covers it) and
+  # ValidCredentials requires it to equal the binding's. The session codec
+  # accepts it in a record of any schema only as a string that is "/" or a
+  # valid credential path (policy domain ValidCredentialPath); any other value
+  # is state.invalid. Records without it decode exactly as today. It is a path,
+  # never a secret. State stays v0 with no compatibility promise
+  # (STANDING.md:224).
+  #
+  # Rule 16, image and egress, as rule 5. The harness image is the manifest's
+  # digest-pinned image that approval binds; the product pins no Codex image.
+  # The person's allowlist names chatgpt.com and auth.openai.com, plus
+  # api.openai.com if Codex needs it, or uses open mode once slice-72 lands.
+  # CI lists only credential-ci.example, the fake endpoint, and never an
+  # OpenAI host.
+  #
+  # Rule 17, the documented headless Codex command line. docs/CLI.md gains a
+  # section "### Headless Codex", after "### Headless Claude Code", holding in
+  # one fenced sh block exactly
+  #   itos container run -- /bin/sh -c 'W' codex exec "<prompt>"
+  # where W is exactly
+  #   set -e; CODEX_HOME="$(mktemp -d)"; ln -s /run/itos-container/codex-login/auth.json "$CODEX_HOME/auth.json"; export CODEX_HOME; exec "$0" "$@"
+  # The workload makes a private Codex home in the worker's TMPDIR (the
+  # worker tmpfs, decision 0008), links its auth.json to the bound login file
+  # and sets CODEX_HOME before Codex starts. Codex's sessions, history and
+  # auth.lock stay in that private home. A refresh in the worker follows the
+  # link and renames inside the bound directory, so it lands in the host file.
+  # $0 is the harness executable: codex on the image's PATH for the person,
+  # /workspace/codex-stand-in in row 23; that is the only difference between
+  # the documented line and row 23's argv.
+  #
+  # Rule 18, documents. The feat commit makes these changes:
+  # - docs/CONFIG.md, "Policy version 3": "The case-sensitive kinds are
+  #   `claude-token` and `github-token`, each at most once. There is no Codex
+  #   kind, inline value," becomes "The case-sensitive kinds are
+  #   `claude-token`, `codex-auth` and `github-token`, each at most once. There
+  #   is no inline value,". After the run paragraph ending
+  #   "[CLI](CLI.md#headless-claude-code).", add: "With a `codex-auth` grant
+  #   and a matching approval, run binds the directory holding the approved
+  #   file read-write at `/run/itos-container/codex-login`, and nothing else
+  #   from the host's Codex home; the controller never reads, copies or prints
+  #   the login. Keep the login alone in its own private directory, named
+  #   `auth.json`, with the host's `~/.codex/auth.json` a symbolic link to it.
+  #   Doctor warns with `credential.codex_login`, and never refuses, when that
+  #   directory holds anything besides the approved file. See
+  #   [CLI](CLI.md#headless-codex)."
+  # - docs/CLI.md: rule 17's section, opening with the one-time host setup
+  #   (create ~/.codex-login with mode 0700, move ~/.codex/auth.json into it,
+  #   keep it mode 0600, make ~/.codex/auth.json a symbolic link to the moved
+  #   file), then a policy with one codex-auth grant naming that file, then the
+  #   line, then one paragraph: the workload, not the controller, makes the
+  #   private home and the link; the login never appears in the container's
+  #   configuration, records, status or logs; host and worker refreshes both
+  #   land in the shared file; the image is the manifest's digest-pinned image
+  #   and the allowlist must name the OpenAI hosts; the person's smoke record
+  #   is docs/proof/slice-66-codex-smoke.md.
+  # - docs/security.md: after the claude-token paragraph slice-65 wrote, add
+  #   the accepted risks above in plain sentences, and that a leaked login is
+  #   revoked by signing out all sessions on chatgpt.com and running codex
+  #   login again.
+  # - docs/architecture/arc42.md: in "### Credential run" replace "Codex
+  #   delivery is slice-66's." with "Codex delivery is slice-66's: run binds
+  #   the dedicated login directory of an approved codex-auth file read-write
+  #   at /run/itos-container/codex-login (decision 0044)."; in
+  #   "Credentials (proposed)" replace from "No Codex kind/delivery is defined"
+  #   to "real use waits on question 5." with "Decision 0044 shares the login
+  #   through a dedicated directory bound read-write, so a rename stays inside
+  #   the bind." The section change is recorded by decision 0044 in the same
+  #   pull request (STANDING.md:133).
+  # - docs/proof/slice-66-codex-smoke.md, new, for the person, shaped like
+  #   slice-65's: a status line "Not yet run; the person runs it and records
+  #   the result here."; prerequisites (Linux amd64, native Docker, an image
+  #   with Codex at a recorded version, named by digest in the manifest); the
+  #   setup from docs/CLI.md; a check that host `codex login status` still
+  #   works through the link; a version-3 policy with allowlist [chatgpt.com,
+  #   auth.openai.com, api.openai.com] and one codex-auth grant; doctor, then
+  #   bare approve at a terminal; rule 17's line with the prompt "Reply with
+  #   the single word OK."; and a table to fill in: date, image digest, Codex
+  #   version in the image and on the host, run's exit, whether stdout said OK,
+  #   whether ~/.codex/auth.json is still a link to the login file after the
+  #   run and after a host refresh, whether ~/.codex-login holds only auth.json,
+  #   and host `codex login status` afterwards. It says never to paste the login
+  #   or output holding it.
+  #
+  # Rule 19, decision and standing lines (the person's approval covers them).
+  # The feat commit writes docs/decisions/0044-share-the-codex-login-through-
+  # a-dedicated-login-directory.md (the next free number at landing if 0044 is
+  # taken, with every reference here following it): decided by the person on
+  # 2026-12-04; supersedes decision 0033; states the new fact, the setup, guards
+  # 1 to 4, the accepted and left-out items above, the warning settlement and
+  # the source reading with both Codex versions. Decision 0033 gains one first
+  # line "Superseded by decision 0044 (2026-12-04)." In docs/decisions/
+  # STANDING.md, the bullet at lines 62-68 keeps its text except that "gets the
+  # host's Codex home mounted read-write as a directory, with the worker's
+  # `auth.json` a symlink into it." becomes "gets a dedicated login directory,
+  # holding only its `auth.json` with the host's `~/.codex/auth.json` a
+  # symlink into it, mounted read-write as a directory, with the worker's
+  # `auth.json` a symlink into it (2026-12-04, decision 0044)." The two bullets
+  # at lines 72-81 (identity binding and masks) are replaced by one bullet:
+  # "- The Codex grant binds kind and path like every grant, with no directory
+  #   or lock identity and no masks. Run binds only the dedicated login
+  #   directory, never the Codex home; doctor warns, and never refuses, when
+  #   that directory holds anything besides the login file. 2026-12-04.
+  #   `docs/decisions/0044-share-the-codex-login-through-a-dedicated-login-directory.md`"
+  #
+  # ===== Fixtures added by slice-66 =====
+  #
+  # Local (rows 19 to 21), in the credential approval fixture
+  # (features/credential_approval_steps_test.go): credentialApprovalCheckout
+  # also makes two private login directories beside its existing sources,
+  # codex-login-a and codex-login-b, each mode 0700 holding only auth.json
+  # (mode 0600, one link) with a synthetic login (below). c.paths["codex-a"] and
+  # ["codex-b"] name those files. credentialApprovalRequest learns "codex"
+  # (codex-auth codex-a), "repointed codex" (codex-auth codex-b) and "claude and
+  # codex" (claude-token claude-a, codex-auth codex-a). credentialApprovalSettings
+  # sets the codex-auth target to /run/itos-container/codex-login and every
+  # other target as today, so the existing rows keep their expectations.
+  # "the codex-a login directory also holds <extra>" makes, in codex-login-a,
+  # nothing, a regular file config.toml (mode 0600), a directory sessions
+  # (mode 0700) or a regular file .auth.json.tmp (mode 0600), each holding no
+  # marker.
+  #
+  # Synthetic login: the JSON object {"tokens":{"access_token":A,
+  # "refresh_token":R}} plus one newline, where A and R are fresh
+  # "itos-synthetic-credential-" markers (32 random lower hex digits each).
+  # The local rows' existing read-only and leak steps scan for both markers.
+  #
+  # Native (rows 22 to 24), beside the Claude native fixture and under the same
+  # private 0700 root, account-home seam and independent verification (the
+  # "@engine means" paragraph above), applied to the login file and every
+  # ancestor: a person directory P holding .codex-login (0700) with auth.json
+  # (0600, synthetic login) and .codex (0700) with config.toml, AGENTS.md and
+  # sessions/rollout.jsonl (each 0600, holding a distinct canary marker of the
+  # same shape) and auth.json, an absolute symbolic link to
+  # P/.codex-login/auth.json, as the person's own setup has. The grant names
+  # P/.codex-login/auth.json; the Given seeds the matching approval it
+  # computes itself, as credentialRunSingle does. Before any product command
+  # the Given records the SHA-256, inode, mode and link count of every file
+  # under P and the target of the link.
+  #
+  # Codex stand-in: a new Go program, features/testdata/credentials-run/
+  # codex-stand-in/main.go, package main, standard library only, built and
+  # installed like the Claude stand-in (installNativeProbe("codex-stand-in",
+  # ...), mode 0700, so the worker sees /workspace/codex-stand-in). Its plan is
+  # the checkout file codex-stand-in.json (mode 0600, written by the Given
+  # before any observer is armed): {"nonce":"<32 hex>","certificate":"<the
+  # fixture authority's PEM>","bearer":"https://credential-ci.example/v1/
+  # messages?n=<nonce>","refresh":"https://credential-ci.example/oauth/token?
+  # n=<nonce>"}. It never prints a token and writes nothing under /workspace.
+  # Two modes, chosen by argv:
+  # - ["inspect"]: it prints one line {"nonce","phase":"first","uid","gid",
+  #   "login":"absent"|"present","entries":[sorted names in
+  #   /run/itos-container/codex-login],"hash":"<SHA-256 hex of
+  #   /run/itos-container/codex-login/auth.json, or empty>"} and parks.
+  # - ["exec", <nonempty prompt>], the harness mode: it exits 2 on bad argv or
+  #   plan, 3 when CODEX_HOME is unset, not absolute or not a directory, 4 when
+  #   $CODEX_HOME/auth.json is not a symbolic link, 5 without HTTPS_PROXY. It
+  #   reads one stdin line and exits 2 unless it is "network-ready". It reads
+  #   the login through $CODEX_HOME/auth.json (exit 6 if it is not the login
+  #   shape), sends one POST to the bearer URL with "Authorization: Bearer A"
+  #   (exit 9 unless 200), then one POST to the refresh URL with the JSON body
+  #   {"grant_type":"refresh_token","refresh_token":R} (exit 10 unless 200 with
+  #   a JSON object holding nonempty access_token and refresh_token). It saves
+  #   the refreshed login {"tokens":{"access_token":A2,"refresh_token":R2}} plus
+  #   one newline the way Codex's FileAuthStorage::save does: it resolves the
+  #   link with filepath.EvalSymlinks, creates a temporary file in the
+  #   resolved file's directory with os.CreateTemp(dir, ".auth.json.tmp-*")
+  #   (mode 0600), writes, fsyncs and closes it, and renames it over the
+  #   resolved file, removing the temporary on any failure (exit 11). It
+  #   prints one line {"nonce","phase":"first","codex_home":CODEX_HOME,
+  #   "link":<readlink of $CODEX_HOME/auth.json after the save>,"bearer":200,
+  #   "refresh":200,"saved":true,"proxy":"<HTTPS_PROXY host:port>"} and parks.
+  # In both modes, on the line "exit <n>" it prints {"nonce","phase":"final"}
+  # and exits n; any other line or EOF exits 2. Both lines decode as
+  # credentialRunReport (unknown fields ignored), so the existing report
+  # reader finds them by nonce and phase.
+  # Fake endpoint: features/testdata/slice-27/endpoint/main.go keeps its
+  # /v1/messages bearer handler for A and gains /oauth/token. A POST whose JSON
+  # body holds grant_type "refresh_token" and a nonempty refresh_token records
+  # receipt {Kind:"refresh", Name: TLS server name, Nonce: query n, Remote,
+  # Hash: SHA-256 hex of that value, Handshake} and answers 200 with
+  # {"access_token":A2,"refresh_token":R2}, where A2 and R2 are
+  # "itos-synthetic-credential-" plus the first 32 hex digits of SHA-256 of
+  # "access:"+R and of "refresh:"+R; anything else records Kind
+  # "refresh-missing" and answers 400. The harness derives A2 and R2 from R
+  # itself, so no value passes through the endpoint's configuration. The
+  # Given's positive control sends one bearer and one refresh of its own with
+  # fixture control values (never markers) and requires both receipts, so a
+  # silent endpoint cannot pass row 23.
+  # Surface scans reuse the slice-65 marker and base64-offset detectors, each
+  # first run on its own positive-control file, over every marker of the row:
+  # A and R (and A2 and R2 in row 23) and the three canaries.
+  #
+  # Steps. Rows 19 to 24 reuse every step whose text appears unchanged in
+  # slice-65's or slice-30's rows ("a credential approval checkout with private
+  # synthetic sources", "the credential approval request is ...", "a seeded
+  # matching approval at generation ...", "the run preflight files are
+  # snapshotted", "itos-container runs with ...", "doctor reports the
+  # independently calculated credential fingerprint and complete effective
+  # settings", "its credential profile is ... with exactly the sorted grants and
+  # fixed targets", "doctor reports approval ... and names ...", "it exits with
+  # code ...", "bare approve runs at a terminal and receives ... after the
+  # review", "the sole active approval is the exact candidate at generation ...
+  # in protected host state", "credential consent writes only approval state
+  # and reads no source data", "approval help states ...", "the Engine API
+  # journal is empty", "run refuses approval ... with exit ... and names ...",
+  # "its error output says ..." and "does not say ...", "its standard output is
+  # empty", "it never prompts or records approval", "credential inspection is
+  # read-only with no publication or source data access" and "run preflight
+  # has changed no checkout or host state"), extended only through the fixture
+  # vocabulary above. No Claude-named step is generalised or renamed, and
+  # credentialRunIDs, testCredentialRunRedInventory and
+  # TestCredentialRunNativeStepsDefined (11 rows, 131 steps) stay unchanged.
+  # Every other step text in rows 19 to 24 is new and gets exactly one new
+  # definition in a new file, features/codex_run_steps_test.go, registered from
+  # initializeScenario beside the credential run steps; none of their texts may
+  # match an existing definition. The new Whens follow row 15's handoff
+  # ("Step handoff" above: arm the observer, JSON doctor on every project, start run through
+  # credentialRunProject.start with the stand-in's argv and plan nonce,
+  # connectEgress where the network is allowlist, awaitAndObserve for the
+  # "first" line and the live snapshot, then finish with "exit 0" and the
+  # cleanup audit), keeping doctor's and run's results for the Thens even when
+  # they refuse. The test commit also adds features/codex_run_definitions_test.go
+  # with codexRunIDs = 22, 23 and 24 and TestCodexRunNativeStepsDefined,
+  # shaped like TestCredentialRunNativeStepsDefined: every step of those rows
+  # has exactly one definition, over 3 rows and 35 steps.
+  #
+  # Landing, @wip and evidence. The spec commit adds rows 19 to 24 @wip. The
+  # implementer's test commit adds the fixtures, stand-in, endpoint handler and
+  # step definitions with @wip kept. The feat commit removes @wip from rows 19
+  # to 24 (scenario-moves lets only feat and fix change a live scenario's
+  # tags) and makes rules 10 to 19's changes, ID-CREDENTIALS-05's included.
+  # Red evidence: rows 19 to 21 locally with @wip lifted in a throwaway edit
+  # (if the UID-65534 ancestors stop the approval fixture first, report an
+  # environment blocker and ask for a red_scenarios dispatch); rows 22 to 24
+  # only through the coordinator's red_scenarios dispatch, in the egress shard
+  # that already runs this whole file (T-77). The shard keeps its 180-second
+  # warning target and 600-second hang guard; three more rows may pass the
+  # warning, which only warns.
+  #
+  # Done when, after the feat commit, each of these passes (rows 22 to 24 in
+  # CI's egress engine shard, which sets the engine variables), having failed
+  # with @wip lifted before the work:
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-CREDRUN-19)$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-CREDRUN-20)$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-CREDRUN-21)$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-CREDRUN-22)$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-CREDRUN-23)$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-CREDRUN-24)$'
+  #
+  # Where each row fails today. Policy version 3 refuses codex-auth with
+  # policy.credential_kind at /credentials/<index>/kind, exit 2, so: 19 fails at
+  # "doctor reports the independently calculated credential fingerprint and
+  # complete effective settings" (doctor exits 2 with no candidate); 20 fails
+  # at "the credential review shows each grant, the Codex login directory and
+  # the Codex disclosure before one y/N prompt" (approve stops at the policy
+  # problem with no review); 21 passes its empty journal and fails at "run
+  # refuses approval "changed" with exit 1", as run exits 2 on the policy; 22,
+  # 23 and 24 fail at their first Then, "... the Codex source ready without a
+  # login directory warning", because JSON doctor reports the policy problem
+  # and run starts no worker. These are expected failures, not executed
+  # evidence.
 
   # Rule 2. Both written requests put github-token at index 0 (the fixture
   # writes it first), so both rows name /credentials/0/kind. Run's preflight path
@@ -609,6 +1027,85 @@ Feature: Deliver the approved Claude token to one owned run
     Then it exits with code 0
     And approval help states "Run delivers an approved claude-token as a read-only file at /run/itos-container/credentials/claude-token; it refuses github-token, because GitHub credentials stay on the host."
     And approval help does not state "run still refuses version 3"
+
+  # Rules 10, 11 and 13. "none" means no codex_login_warnings member and no
+  # warning line; "the codex-a login directory" means exactly one warning naming
+  # the directory holding c.paths["codex-a"], in JSON and on plain stderr, as
+  # rule 13 writes them. The leftover temporary is what a Codex killed mid-save
+  # leaves; it warns like any other entry.
+  @wip @slice-66 @ID-CREDRUN-19 @local-engine-fixture @linux
+  Scenario Outline: Doctor accepts a Codex login grant and warns when its directory holds anything else
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "codex" on "offline"
+    And the codex-a login directory also holds "<extra>"
+    When itos-container runs with "doctor --json"
+    Then doctor reports the independently calculated credential fingerprint and complete effective settings
+    And its credential profile is "offline-credentials-v1" with exactly the sorted grants and fixed targets
+    And doctor reports approval "missing" and names "itos container approve"
+    And it exits with code 0
+    And its JSON Codex login warnings are "<warning>"
+    And credential inspection is read-only with no publication or source data access
+    When itos-container runs with "doctor"
+    Then it exits with code 0
+    And its error output has the Codex login warning line for "<warning>"
+
+    Examples:
+      | extra                            | warning                     |
+      | nothing                          | none                        |
+      | a regular file config.toml       | the codex-a login directory |
+      | a directory sessions             | the codex-a login directory |
+      | a regular file .auth.json.tmp    | the codex-a login directory |
+
+  # Rules 11 and 12, guard 3. The new review Then requires, before exactly one
+  # y/N prompt, rule 12's restriction text for the request and, in this order:
+  # one grant line per kind in kind order, with codex-auth's directory line
+  # right after its own; CredentialExposure; CredentialStaging only in the
+  # "claude and codex" row; CredentialCodexLogin; CredentialOutput and
+  # CredentialGate. D is the directory holding c.paths["codex-a"]; paths are
+  # escaped as grantLines does. The help sentence is CredentialCodexLogin.
+  @wip @slice-66 @ID-CREDRUN-20 @local-engine-fixture @linux
+  Scenario Outline: Terminal approval shows the Codex login directory run binds read-write before consent
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "<request>" on "offline"
+    When bare approve runs at a terminal and receives "y" after the review
+    Then the credential review shows each grant, the Codex login directory and the Codex disclosure before one y/N prompt
+    And it exits with code 0
+    And the sole active approval is the exact candidate at generation "1" in protected host state
+    And credential consent writes only approval state and reads no source data
+    When itos-container runs with "approve --help"
+    Then it exits with code 0
+    And approval help states "Run binds the directory of an approved codex-auth file read-write at /run/itos-container/codex-login instead of copying it; the worker can read, change and replace every file in that directory, and its changes reach the host."
+
+    Examples:
+      | request          |
+      | codex            |
+      | claude and codex |
+
+  # Rule 11 through rule 3's existing path, guard 3. Without it a checkout
+  # could repoint the grant at any host file and have its directory bound
+  # read-write by the next unattended run. Pointers only, never paths.
+  @wip @slice-66 @ID-CREDRUN-21 @local-engine-fixture @linux
+  Scenario Outline: Run refuses a Codex login grant the checkout added or repointed since approval
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "<approved>" on "offline"
+    And a seeded matching approval at generation "4"
+    And the credential approval request is "<current>" on "offline"
+    And the run preflight files are snapshotted
+    When itos-container runs with "run -- fixture-workload"
+    Then the Engine API journal is empty
+    And run refuses approval "changed" with exit 1 and names "itos container approve"
+    And its error output says "run.approval-changed: run approval changed at <pointers>; use itos container approve"
+    And its error output does not say "codex-login-"
+    And its standard output is empty
+    And it never prompts or records approval
+    And credential inspection is read-only with no publication or source data access
+    And run preflight has changed no checkout or host state
+
+    Examples:
+      | approved | current          | pointers               |
+      | none     | codex            | /credentials, /profile |
+      | codex    | repointed codex  | /credentials           |
+      | claude   | claude and codex | /credentials           |
 
   # Real mount acceptance and cooperative provisioning absence, including a
   # nonempty ordinary refusal log in the allowlist row under q-56's limit.
@@ -691,6 +1188,87 @@ Feature: Deliver the approved Claude token to one owned run
     Then that later run has a fresh session and its probe reports a nonce-bearing denial from the fixed Claude path
     And that later run executes without source reads staging credential mounts or residual token access
     And every run confirms its owned cleanup without modifying any original source or leaking a marker through provisioning
+
+  # Rules 14 and 15, guards 1 and 2. "The fixed Codex path" in these rows is
+  # /run/itos-container/codex-login. The stand-in runs in inspect mode on an
+  # offline network and exits 0 on the harness's "exit 0" after status.
+  # "Only host binds" reads the worker inspect: HostConfig
+  # .Mounts holds the checkout anchor volume and exactly one bind, source
+  # P/.codex-login, target /run/itos-container/codex-login, not read-only, no
+  # options; the materialized mounts agree (RW, rprivate); no mount source is
+  # P/.codex or under it; slice-14's hardening is unchanged. Status runs plain
+  # and JSON while the stand-in is parked: both show the codex-auth grant line,
+  # its directory line and CredentialCodexLogin, and the session record holds
+  # "codex_login" equal to P/.codex-login. The surface scan covers the worker
+  # inspect, every captured Engine API request and response, run's stdout and
+  # stderr, both status outputs, the session's records and the checkout.
+  @wip @slice-66 @ID-CREDRUN-22 @engine @linux
+  Scenario: Run binds only the approved Codex login directory read-write and never exposes the login
+    Given a CI Codex checkout whose host Codex home links auth.json into a private login directory, with matching "offline" approval
+    And the trusted Codex stand-in, its plan and every marker detector have independent positive controls
+    When the product inspects with JSON doctor then runs the Codex stand-in inspection through active plain and JSON status
+    Then the native fixture verification passed and JSON doctor reported every readiness check and the Codex source ready without a login directory warning
+    And the worker's only host binds are the checkout anchor and one read-write bind of the approved login directory at the fixed Codex path with all existing hardening
+    And the stand-in reports as the non-root host UID that the bound directory holds only auth.json with the source's exact hash
+    And no controller-set environment or argv holds a login marker or sets CODEX_HOME
+    And plain and JSON status show the codex-auth grant its login directory and the Codex disclosure and the record names that directory
+    And the worker inspect Engine API traffic run output status session records and the checkout hold no login or canary marker nor any base64-offset encoding
+    And run returns the observed workload exit 0 after confirmed removal of the worker and every other owned resource
+    And every file under the person's Codex directories is byte for byte unchanged with the same inode and the link unchanged
+
+  # Rules 16 and 17, guards 1 and 2: the headline. The stand-in plays Codex: its
+  # argv is rule 17's line with $0 = /workspace/codex-stand-in and the prompt
+  # "Reply with the single word OK.", and the worker's Config.Cmd must equal
+  # ["/bin/sh", "-c", W, "/workspace/codex-stand-in", "exec", "Reply with the
+  # single word OK."] with an empty Entrypoint, while docs/CLI.md holds W byte
+  # for byte. "Through the owned proxy to the approved name" means the
+  # stand-in's proxy is the HTTPS_PROXY run set and the receipts name
+  # credential-ci.example with completed handshakes; no other bearer or refresh
+  # receipt follows the Given's controls. "A new private regular file" means
+  # P/.codex-login/auth.json, read by the harness after cleanup, parses as
+  # exactly A2 and R2, is a regular file owned by the host UID, mode 0600, one
+  # link, with an inode other than the original (the rename, not an in-place
+  # write), and P/.codex/auth.json is still a symbolic link with its original
+  # target. The surface scan is row 22's without status.
+  @wip @slice-66 @ID-CREDRUN-23 @engine @linux
+  Scenario: The documented headless Codex command line uses the bound login and its refresh reaches the host file
+    Given a CI Codex checkout whose host Codex home links auth.json into a private login directory, with matching "allowlist" approval
+    And the trusted Codex stand-in, its plan and every marker detector have independent positive controls
+    When the product inspects with JSON doctor then runs the documented headless Codex command line with the stand-in as its harness
+    Then the native fixture verification passed and JSON doctor reported every readiness check and the Codex source ready without a login directory warning
+    And the worker's command is exactly the documented Codex wrapper followed by the stand-in and its prompt
+    And the stand-in reports a private CODEX_HOME under /tmp whose auth.json links to the bound login file
+    And the fake endpoint received through the owned proxy exactly one product bearer whose hash is the source access token's
+    And the fake endpoint received through the owned proxy exactly one product refresh whose hash is the source refresh token's
+    And the stand-in reports it saved the refreshed login by renaming a temporary file over the bound auth.json
+    And after cleanup the approved host auth.json is a new private regular file holding exactly the refreshed login and the host link still resolves to it
+    And the login directory holds only auth.json and the other files under the person's Codex home are byte for byte unchanged
+    And the worker inspect Engine API traffic run output session records and the checkout hold no login or canary marker nor any base64-offset encoding
+    And run returns the observed workload exit 0 after confirmed removal of the worker and every other owned resource
+
+  # Rule 14 and guard 4, mirroring row 10. The second project is a separate
+  # checkout with its own approved version-3 policy and no grants; the
+  # stand-in Given installs the stand-in and a plan of its own nonce in both
+  # checkouts. Its worker
+  # and the later no-grant run in the first checkout must show no mount at
+  # /run/itos-container/codex-login and no mount whose source is P or under it,
+  # and their stand-ins report "login":"absent". Stopping the Codex project
+  # removes its worker and owned resources only; the no-grant worker is still
+  # running and parked afterwards. The later run keeps the first project's
+  # checkout and project identity under a new session.
+  @wip @slice-66 @ID-CREDRUN-24 @engine @linux
+  Scenario: Only the approved run's worker gets the Codex login directory
+    Given a CI Codex checkout whose host Codex home links auth.json into a private login directory, with matching "offline" approval
+    And a second independent approved version three project requests no credentials
+    And the trusted Codex stand-in, its plan and every marker detector have independent positive controls
+    When the product inspects both projects with JSON doctor then runs both stand-in inspections concurrently and stops the Codex project while the other remains active
+    Then the native fixture verification passed and JSON doctor reported every readiness check and the Codex source ready without a login directory warning
+    And the no-grant worker has no login directory bind and its stand-in reports the fixed Codex path absent
+    And stopping the Codex project removes only its own resources while the no-grant worker stays running
+    When the no-grant run finishes and the fixture removes the Codex project's grant and independently seeds its matching no-grant approval
+    And the product runs a stand-in inspection in the Codex project's same checkout and project identity
+    Then that later run has a fresh session with no login directory bind and its stand-in reports the fixed Codex path absent
+    And every run confirms its owned cleanup and every file under the person's Codex directories is byte for byte unchanged
 
   # T-96: a lost start acknowledgement after mount acquisition (decision 0025,
   # LIFECYCLE-03's rule). The recorder forwards the first start and withholds

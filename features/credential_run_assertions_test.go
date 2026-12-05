@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/moby/moby/api/pkg/stdcopy"
+	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/mount"
 )
 
@@ -114,11 +115,14 @@ func (w *world) credentialRunHardening() error {
 		r.first.ShmListing != "" || len(r.first.ShmEntries) != 0 || !r.first.hasFile(credentialRunHash(p.originalSource)) {
 		return errors.New("inspect and worker probe did not confirm exactly one private read-only mode-0400 credential mount")
 	}
-	c := r.observed.worker
+	return credentialRunHardened(r.observed.worker, p, []string{"/workspace/credrun-probe", "/workspace/credrun-plan-1.json"})
+}
+
+func credentialRunHardened(c *container.InspectResponse, p *credentialRunProject, argv []string) error {
 	h, config := c.HostConfig, c.Config
 	if config == nil || config.User != p.w.approval.uid+":"+p.w.approval.gid || config.WorkingDir != "/workspace" ||
 		config.Tty || !config.OpenStdin || !config.StdinOnce || !config.AttachStdin || !config.AttachStdout || !config.AttachStderr ||
-		len(config.Entrypoint) != 0 || !slices.Equal(config.Cmd, []string{"/workspace/credrun-probe", "/workspace/credrun-plan-1.json"}) ||
+		len(config.Entrypoint) != 0 || !slices.Equal(config.Cmd, argv) ||
 		config.Healthcheck == nil || !slices.Equal(config.Healthcheck.Test, []string{"NONE"}) || c.RestartCount != 0 {
 		return errors.New("worker inspect differed from the literal argv and host identity contract")
 	}

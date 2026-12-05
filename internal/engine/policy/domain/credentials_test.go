@@ -33,13 +33,16 @@ func TestCredentialPolicyClosedShape(t *testing.T) {
 		{port.Value{Kind: port.Array, Items: []port.Value{object(map[string]port.Value{"kind": text("claude-token")})}}, port.Required, []string{"credentials", "0", "source"}},
 		{port.Value{Kind: port.Array, Items: []port.Value{entry(port.Value{}, text("/vault/a"))}}, port.Type, []string{"credentials", "0", "kind"}},
 		{port.Value{Kind: port.Array, Items: []port.Value{entry(text("claude-token"), port.Value{})}}, port.Type, []string{"credentials", "0", "source"}},
-		{port.Value{Kind: port.Array, Items: []port.Value{entry(text("codex-auth"), text("/vault/a"))}}, port.CredentialKind, []string{"credentials", "0", "kind"}},
+		{port.Value{Kind: port.Array, Items: []port.Value{entry(text("codex-auth-file"), text("/vault/a"))}}, port.CredentialKind, []string{"credentials", "0", "kind"}},
 		{port.Value{Kind: port.Array, Items: []port.Value{entry(text("claude-token"), text("relative"))}}, port.CredentialSource, []string{"credentials", "0", "source"}},
 	} {
 		got := credentialPolicy(tc.value)
 		if got.Policy != nil || !reflect.DeepEqual(got.Issues, []port.Issue{{Kind: tc.kind, Path: tc.path, Version: 3}}) {
 			t.Fatalf("%#v: %#v", tc, got)
 		}
+	}
+	if got := credentialPolicy(port.Value{Kind: port.Array, Items: []port.Value{entry(text("codex-auth"), text("/vault/a"))}}); len(got.Issues) != 0 || got.Policy == nil {
+		t.Fatalf("codex-auth refused: %#v", got)
 	}
 	for _, kind := range []string{"claude-token", "github-token"} {
 		value := port.Value{Kind: port.Array, Items: []port.Value{entry(text(kind), text("/vault/a")), entry(text(kind), text("/vault/b"))}}
@@ -99,5 +102,20 @@ func TestCredentialVersionAndIndependentProblems(t *testing.T) {
 		if len(got.Issues) != 1 || got.Issues[0].Kind != port.UnknownKey {
 			t.Fatal(got)
 		}
+	}
+}
+
+func TestCodexAuthKindIsAcceptedOnceBesideTheOtherKinds(t *testing.T) {
+	entry := func(kind, source string) port.Value {
+		return object(map[string]port.Value{"kind": text(kind), "source": text(source)})
+	}
+	got := credentialPolicy(port.Value{Kind: port.Array, Items: []port.Value{entry("codex-auth", "/vault/login/auth.json"), entry("claude-token", "/vault/claude")}})
+	want := []port.Credential{{Kind: "codex-auth", Source: "/vault/login/auth.json"}, {Kind: "claude-token", Source: "/vault/claude"}}
+	if len(got.Issues) != 0 || got.Policy == nil || !reflect.DeepEqual(got.Policy.Credentials, want) {
+		t.Fatalf("%#v", got)
+	}
+	repeated := credentialPolicy(port.Value{Kind: port.Array, Items: []port.Value{entry("codex-auth", "/vault/a"), entry("codex-auth", "/vault/b")}})
+	if !reflect.DeepEqual(repeated.Issues, []port.Issue{{Kind: port.CredentialDuplicate, Path: []string{"credentials", "1", "kind"}, Version: 3}}) {
+		t.Fatal(repeated.Issues)
 	}
 }

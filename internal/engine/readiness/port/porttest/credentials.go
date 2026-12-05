@@ -204,8 +204,10 @@ func (f *CredentialFiles) Entries(h port.CredentialHandle) ([]string, bool, bool
 	}
 	if n.Path == "/state" || strings.HasPrefix(n.Path, "/state/") {
 		f.record("state enumeration")
-	} else {
+	} else if n.Path == "/checkout" || strings.HasPrefix(n.Path, "/checkout/") {
 		f.record("checkout traversal")
+	} else {
+		f.record("source enumeration")
 	}
 	if f.ReadErrors[n.Path] {
 		return nil, false, false

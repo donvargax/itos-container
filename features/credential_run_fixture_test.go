@@ -52,6 +52,7 @@ type credentialRunFixture struct {
 	claudePlan                                        credentialRunPlan
 	claudeControlNonce                                string
 	recovery                                          credentialRunRecovery
+	codex                                             *codexRunState
 }
 
 type credentialRunProject struct {
