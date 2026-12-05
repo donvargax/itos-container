@@ -2,7 +2,6 @@
 phases:
   1: null
 queue:
-  - T-117
   - slice-72
   - slice-73
   - slice-74
@@ -10,7 +9,6 @@ queue:
   - bug-21
   - slice-76
   - slice-77
-  - slice-96
   - slice-80
   - slice-81
   - slice-83
@@ -18,7 +16,6 @@ queue:
   - slice-85
   - slice-86
   - slice-87
-  - slice-89
   - slice-90
   - slice-70
   - slice-88
@@ -29,12 +26,6 @@ queue:
   - p2-ci-proof-verdict-despite-red-engine
   - slice-66
   - slice-40
-  - slice-36
-  - slice-91
-  - slice-92
-  - slice-93
-  - slice-94
-  - slice-95
   - slice-28
 items:
   - id: T-1
@@ -3078,7 +3069,7 @@ items:
     title: "Agent runs work on a copy: a git bundle in, new commits back as a bundle the host imports into a review ref"
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: [slice-65]
     kind: slice
     why: >
@@ -3092,6 +3083,10 @@ items:
       links, sockets, checkout swaps), and it accepts cache poisoning for the person's own runs. The
       spec amends the contract's checkout-only mount rule for copy-mode runs. It may be broken down.
     refs: [docs/plans/workspace-copy-mode.md]
+    deferred: >
+      The 2026-12-04 call to build on the devcontainer CLI moves the workspace onto the CLI's
+      workspaceMount. Copy mode returns in that plan's step 4, built on the CLI's workspaceMount
+      rather than on the current session lifecycle code, so this item waits for that step.
   - id: p2-revisit-hard-link-rule
     title: Revisit whether the hard-link rule should stay at all
     phase: 1
@@ -3335,7 +3330,7 @@ items:
     title: A symbolic link in the state path or the account home's path is resolved once instead of refused
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
@@ -3637,22 +3632,14 @@ items:
     title: The engine shard check exempts a feature file whose @engine scenarios are all @wip, and requires its shard entry once one is not
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: task
-    why: >
-      features/engine_shards_test.go fails "feature in no shard" unless every feature file holding
-      an @engine scenario is listed in a .github/workflows/ci.yml engine shard, even when all of
-      those scenarios are @wip. A spec draft may change only feature files, the ledger and docs
-      prose, so a spec that adds a new engine feature file cannot be committed (slice-70 hit this).
-      The owner's call: the repository side moves. The shard check exempts a feature file whose
-      @engine scenarios are all @wip, and the shard entry becomes required at implement, when any of
-      its @engine scenarios is no longer @wip. The real-engine red step must still record its proof:
-      a red dispatch (ITOS_CONTAINER_RED_SCENARIOS) that names a scenario whose file sits in no
-      shard fails, rather than being skipped in every shard and leaving an empty red proof, so the
-      implementer adds the shard entry no later than the red step commit. The other shard rules stay
-      as they are (exactly four shards, no file in two, no unknown or misplaced names, the
-      pending-feature map). Fixtures cover a file with only @wip @engine scenarios and no shard
-      entry passing, the same file with one @wip removed failing, and an unsharded red dispatch
-      failing.
     refs: [features/engine_shards_test.go]
+  - id: T-118
+    title: The charter and STANDING.md record the owner's 2026-12-04 call to build on the devcontainer CLI
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
