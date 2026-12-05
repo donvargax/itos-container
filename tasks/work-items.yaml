@@ -2947,7 +2947,7 @@ items:
     title: Report changed-code mutation findings without failing the item
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: task
   - id: slice-65
