@@ -25,9 +25,16 @@ coordinator made. A change to a line is the person's, and it replaces the line.
   devcontainer.json key and feature is supported, none refused. itos-container keeps only
   approval of exact settings, the egress allowlist and proxy, credential delivery per provider
   and the itos git shim. The merged configuration joins the approval fingerprint, the only new
-  guard. Docker only for now. Until the spike reports, no new spec is drafted for what the CLI
-  would replace: session lifecycle, harness home, image pin, manifest, recovery. 2026-12-04.
-  `docs/charter.md`, "Built on the devcontainer CLI, 2026-12-04".
+  guard. Docker only for now. 2026-12-04. `docs/charter.md`, "Built on the devcontainer CLI,
+  2026-12-04".
+- The devcontainer CLI spike reported and steps 3 and 4 are approved: "Go". The freeze on new
+  specs for what the CLI replaces is over. Step 3: the fingerprint takes the merged configuration
+  (`${localEnv}` unresolved), the image ID, feature digests and local feature folders, with a
+  terminal yes or a needs-approval exit. Step 4: `itos container run` on the CLI, and the engine
+  code it replaces deleted with no flag. slice-36, 89, 91, 93, 94, 95, bug-20 and bug-21 are
+  dropped; slice-92 folds into step 3; slice-70 and slice-88 move into step 4; the rest land.
+  2026-12-04. `docs/charter.md`, "The devcontainer CLI spike reported; steps 3 and 4 approved,
+  2026-12-04".
 - Proof of concept first: "every project starts without any security work in place, as a
   PoC, and once we have something working we start the lock down". Lock-down starts only once
   the product works end to end, for its real use, on the person's machine; until then no new
