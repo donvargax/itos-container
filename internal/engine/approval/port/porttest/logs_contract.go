@@ -39,7 +39,8 @@ type sessionLogs struct {
 // used, while the phase it was acquired in is still alive.
 func (s sessionLogs) stage(step string) port.StagedLog {
 	s.t.Helper()
-	call, end := context.WithTimeout(s.phase, time.Second)
+	// The deadline guards a hang, not disk speed: a slow fsync must not fail the contract.
+	call, end := context.WithTimeout(s.phase, 30*time.Second)
 	staged, failure := s.f.Logs.Stage(budget.WithLifetime(call, s.phase), s.f.Candidate, s.id)
 	end()
 	if failure != "" || staged == nil {
