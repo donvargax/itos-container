@@ -16,7 +16,6 @@ queue:
   - slice-87
   - slice-90
   - slice-70
-  - slice-88
   - T-100
   - bug-17
   - p2-overlap-06-nondeterministic
@@ -3419,16 +3418,9 @@ items:
     title: Under copy mode one approval at a terminal covers every run of the project (its main clone) until its settings change
     phase: 1
     owner: donvargax
-    status: todo
+    status: dropped
     depends_on: [slice-70]
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: when copy mode lands, bind the approval to
-      the project, its main clone, and its settings, so a fresh worktree or clone per item does not
-      need the person at a terminal each time. Today an approval belongs to one directory
-      (internal/engine/approval/canonical/json.go:143-145; ID-APPROVAL-16). The terminal rule for
-      network and credential grants stays. See docs/charter.md "Refusal review, accepted
-      2026-12-02".
     refs: [docs/charter.md]
   - id: slice-89
     title: With no session unfinished, the product enrolls a recreated state directory again and skips a missing one, each with a notice
