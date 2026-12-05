@@ -87,7 +87,7 @@ func Diagnostic(issue Issue) Problem {
 	case CredentialDuplicate:
 		p.Rule, p.Message, p.Fix = "credential_duplicate", "Credential kind repeats an earlier entry", "request each credential kind once"
 	case CredentialSource:
-		p.Rule, p.Message, p.Fix = "credential_source", "Credential source path is invalid", "use a literal absolute path of at most 4095 UTF-8 bytes without empty or dot components, backslashes or controls"
+		p.Rule, p.Message, p.Fix = "credential_source", "Credential source path is invalid", "use a literal absolute path, or ~/ and a relative path, of at most 4095 UTF-8 bytes without empty or dot components, backslashes or controls"
 	case HomeHarness:
 		p.Rule, p.Message, p.Fix = "home_harness", "Home harness is unsupported", "use home.harnesses [opencode], or omit harnesses"
 		if len(issue.Path) == 2 && issue.Path[1] == "harness" {

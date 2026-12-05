@@ -32,6 +32,7 @@ type credentialWorld struct {
 	watch          *credentialWatch
 	observation    *credentialObservation
 	cwd            string // when set, the child's working directory instead of the checkout
+	home           string // when set, requests spell sources under it as ~/ in the policy file
 }
 
 func (w *world) credentialSteps(sc *godog.ScenarioContext) {
@@ -40,6 +41,7 @@ func (w *world) credentialSteps(sc *godog.ScenarioContext) {
 	w.credentialReviewSteps(sc)
 	w.credentialEffectiveRootSteps(sc)
 	w.credentialPathBoundSteps(sc)
+	w.credentialAccountHomeSteps(sc)
 	sc.Step(`^a private credential inspection fixture$`, w.credentialFixture)
 	sc.Step(`^credential source "([^"]*)" has layout "([^"]*)"$`, w.credentialLayout)
 	sc.Step(`^credential source "([^"]*)" is a regular file of (\d+) bytes with mode "([^"]*)"$`, w.credentialFile)
@@ -212,7 +214,15 @@ func (w *world) credentialPolicy(version int) error {
 func (w *world) credentialPolicyData(version int) ([]byte, error) {
 	p := map[string]any{"version": version, "manifest": w.manifest.selected, "network": map[string]string{"mode": "offline"}}
 	if len(w.credentials.grants) != 0 {
-		p["credentials"] = w.credentials.grants
+		grants := slices.Clone(w.credentials.grants)
+		if home := w.credentials.home; home != "" {
+			for i := range grants {
+				if rest, ok := strings.CutPrefix(grants[i].Source, home+"/"); ok {
+					grants[i].Source = "~/" + rest
+				}
+			}
+		}
+		p["credentials"] = grants
 	}
 	return json.Marshal(p)
 }

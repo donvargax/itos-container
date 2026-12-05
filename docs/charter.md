@@ -268,6 +268,23 @@ Credentials and sandboxes:
   pin, manifest, recovery), and items already being implemented continue. This replaces the
   refusal review's Dev Container order and its host-side keys shown but not applied, and the
   contract's Dev Container exclusions change when the CLI work starts.
+- **The devcontainer CLI spike reported; steps 3 and 4 approved, 2026-12-04.** The spike ran
+  Claude Code headless through `devcontainer up` and `exec` with every capability dropped,
+  no-new-privileges, a pids limit, a read-only root (three tmpfs mounts and a writable
+  `/etc/environment` file) and egress only through the product's own proxy. The person approved
+  the next steps: "Go". Step 3: the approval fingerprint takes the merged configuration from
+  `devcontainer read-configuration --include-merged-configuration` with `${localEnv}` values
+  unresolved, the resolved image ID, the feature digests and a hash of each local feature folder;
+  a new or changed configuration is shown and runs after a terminal yes, and with no terminal the
+  run exits with a distinct needs-approval code and the configuration to review. Step 4:
+  `itos container run` runs on the CLI (approve, the run's own internal network and egress proxy,
+  a generated configuration outside the checkout of the project's devcontainer.json plus the
+  product's layer, `up` with a check `exec`, then `exec`, and cleanup by label), and the engine
+  code and scenarios the CLI replaces are deleted in the same step, with no feature flag. The
+  freeze on new specs for what the CLI replaces is over. Items already in progress land, except
+  that slice-36, slice-89, slice-91, slice-93, slice-94, slice-95, bug-20 and bug-21 are dropped,
+  slice-92 folds into step 3, and slice-70 (copy mode, now through the CLI's workspace mount) and
+  slice-88 are re-scoped into step 4. Local Docker comes first; remote targets wait until needed.
 - Codex uses the ChatGPT subscription, not an API key. 2026-11-20.
 - GitHub credentials stay on the host, and the host pushes and lands. A worker holds no GitHub
   token and no SSH key: an empty `gh` configuration and no SSH agent. If an agent must reach

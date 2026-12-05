@@ -10485,3 +10485,14 @@
     shown but not applied, and Compose services not yet. The charter gains the call under
     "Settled by the person" and drops Compose from "Not yet", and STANDING.md gains a line for
     the call and updates the two lines it changes. Docs only.
+- id: T-119
+  type: docs
+  title: "STANDING.md and the charter record that the devcontainer CLI spike reported and the owner approved steps 3 and 4"
+  why: >
+    On 2026-12-04 the devcontainer CLI spike reported and the owner approved steps 3 and 4
+    ("Go"). STANDING.md and the charter still say no new spec is drafted for what the CLI would
+    replace until the spike reports, so reviewers send step 3 and 4 specs, and items the spike
+    said should land, back as contradicting a settled line. The charter gains an entry under
+    "Settled by the person" with the spike's result, the two approved steps and the in-flight
+    calls, and STANDING.md drops the freeze sentence from its devcontainer line and gains a line
+    for the outcome. Docs only.

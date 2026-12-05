@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -87,12 +88,29 @@ func (w *world) homeLocalSteps(sc *godog.ScenarioContext) {
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
 		args := []string{"-test.run=^TestHomeLocalContract$", "-test.count=1", "-test.v"}
-		if cover := w.coverageDir(); cover != "" {
-			args = append(args, "-test.gocoverdir="+cover)
+		cover, private := w.coverageDir(), ""
+		if cover != "" {
+			// Examples of one scenario share its coverage directory and run
+			// concurrently, so each invocation emits into its own and moves the
+			// files across afterwards.
+			var err error
+			if private, err = os.MkdirTemp(cover, "slice-86-home-"); err != nil {
+				result = doctorResult{exit: 1, stdout: err.Error()}
+				return nil
+			}
+			args = append(args, "-test.gocoverdir="+private)
 		}
 		command := exec.CommandContext(ctx, bin, args...)
-		command.Env = append(w.coverageEnv(os.Environ()), "SLICE_34_HOME_CASE="+id, "SLICE_34_HOME_GIVEN="+given)
+		command.Env = append(os.Environ(), "SLICE_34_HOME_CASE="+id, "SLICE_34_HOME_GIVEN="+given)
+		if private != "" {
+			command.Env = setEnv(command.Env, "GOCOVERDIR", private)
+		}
 		data, err := command.CombinedOutput()
+		if private != "" {
+			if moved := moveHomeCoverage(private, cover); moved != nil && err == nil {
+				err = moved
+			}
+		}
 		result = doctorResult{stdout: string(data)}
 		if err != nil {
 			result.exit = 1
@@ -160,4 +178,21 @@ func (w *world) homeLocalSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+}
+
+func moveHomeCoverage(source, destination string) error {
+	entries, err := os.ReadDir(source)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.Type().IsRegular() || (!strings.HasPrefix(name, "covmeta.") && !strings.HasPrefix(name, "covcounters.")) {
+			continue
+		}
+		if err := os.Rename(filepath.Join(source, name), filepath.Join(destination, name)); err != nil {
+			return err
+		}
+	}
+	return os.Remove(source)
 }
