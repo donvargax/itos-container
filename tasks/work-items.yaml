@@ -3674,3 +3674,23 @@ items:
       the engine path of itos container run; old-path scenarios it supersedes are removed here, and
       the dead engine code goes in the step's deletion task.
     refs: [features/run.feature, features/offline.feature, docs/charter.md]
+  - id: slice-99
+    title: A devcontainer CLI run reaches only its approved egress allowlist, through its own internal network and egress proxy
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-98]
+    kind: slice
+    why: >
+      Step 4 of moving onto the devcontainer CLI, approved by the owner on 2026-12-04 ("Go"). For a
+      run whose itos-container.yaml names an egress allowlist, the product creates the run's own
+      --internal network and starts its egress proxy container on that network and on an outside
+      one, with the approved allowlist. The generated configuration puts the container on the
+      internal network (--network in runArgs) and sets HTTPS_PROXY in remoteEnv to the proxy. One
+      network and one proxy per run: each run has its own approved allowlist, runs cannot reach each
+      other, and cleanup is per run. On exit, stop or failure the product removes the proxy and the
+      network with the container. The spike measured this with the product's existing proxy: the
+      allowed host answered through it, an unlisted host and a literal IP were refused. The proxy
+      and the allowlist stay the product's; only network creation and the container's join move onto
+      the CLI's runArgs.
+    refs: [features/egress.feature, docs/charter.md]
