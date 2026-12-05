@@ -117,8 +117,9 @@ are research: record findings as ideas, build none of them yet.
   first; foundation work names a task with checks. The repository's rules (`AGENTS.md`,
   `itos guide work`, `itos guide commit`) hold for every agent.
 - The domain talks to the container engine through a port. Agents test against its fake;
-  a scenario that needs a real engine runs in CI, never on the host the loop runs on.
-  No agent is given the Docker socket.
+  a scenario that needs a real engine runs in CI. The sandboxed workload is never given the
+  Docker socket. Agents on the host may drive the host's Docker, including real-engine
+  scenarios scoped to the change (the person, 2026-12-04: "yes to both").
 - Prefer an existing, maintained library to new code, chosen in the spec. Add a dependency
   only with its reason in the spec and a pinned version.
 - Never weaken a gate, a check or a scenario to get green; never put a credential in a file.

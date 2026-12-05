@@ -126,8 +126,9 @@ coordinator made. A change to a line is the person's, and it replaces the line.
   `docs/charter.md:47`
 - Not yet: LAN ingress, platforms other than Linux amd64 with native Docker, the Docker
   socket for any worker, and any support claim beyond what a scenario proves. The runtime directions in `PLAN.md` are research only. `docs/charter.md:104`
-- No agent receives the Docker socket; scenarios that need a real engine run in CI, never on
-  the loop's host. `docs/charter.md:116`
+- The sandboxed workload never receives the Docker socket. Agents on the host may drive the
+  host's Docker, including real-engine scenarios scoped to the change; engine scenarios still
+  run in CI. 2026-12-04. `docs/charter.md`, "How the work is done here".
 - No scenario uses a real model, account or credential; harness traffic goes to a fake
   endpoint, and a real harness run is the person's smoke check. `docs/charter.md:101`
 - The loop stops for the person on an open question, a change to the charter or contract, a

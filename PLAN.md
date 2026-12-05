@@ -54,10 +54,11 @@ cached mutation sample had zero eligible records; it did not establish a fresh b
 [second-milestone]: docs/charter.md#the-second-milestone-a-coding-agent-inside-the-sandbox
 
 Foundation work has named task checks. Behaviour work starts with scenarios and red step
-commits. Domain tests use an engine fake; scenarios needing a real engine run only in CI.
-Agents never receive the Docker socket. Agents commit their work; the coordinating loop
-pushes, marks pull requests ready and closes items after the pushed head is green and its
-required proof passes.
+commits. Domain tests use an engine fake; scenarios needing a real engine run in CI. The
+sandboxed workload never receives the Docker socket; agents on the host may drive the host's
+Docker, including real-engine scenarios scoped to the change. Agents commit their work; the
+coordinating loop pushes, marks pull requests ready and closes items after the pushed head is
+green and its required proof passes.
 
 ## Milestone limits
 
