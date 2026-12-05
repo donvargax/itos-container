@@ -85,17 +85,17 @@ func TestPublicRegistryRejectsInvalidCandidateBeforeStorage(t *testing.T) {
 			case "host":
 				m.host.UID = "0"
 			case "invalid frozen":
-				d := ap.Durable{Frozen: m.b.Frozen}
+				d := ap.Durable{Frozen: m.b.Frozen, Checkout: m.checkout.Identity}
 				d.Frozen.Settings = "{}"
 				registry, want = m.registry.ForRun(d), sp.Invalid
 			case "different frozen user":
-				registry = m.registry.ForRun(ap.Durable{Frozen: m.b.Frozen})
+				registry = m.registry.ForRun(ap.Durable{Frozen: m.b.Frozen, Checkout: m.checkout.Identity})
 				m.host.UID = "1001"
 			}
 			if ids, failure := registry.List(context.Background()); ids != nil || failure != want {
 				t.Fatal(ids, failure)
 			}
-			lease, failure := registry.Register(context.Background(), ap.Durable{Frozen: m.b.Frozen}, strings.Repeat("a", 64), strings.Repeat("b", 64))
+			lease, failure := registry.Register(context.Background(), ap.Durable{Frozen: m.b.Frozen, Checkout: m.checkout.Identity}, strings.Repeat("a", 64), strings.Repeat("b", 64))
 			if lease != nil {
 				lease.Close()
 			}
@@ -129,7 +129,7 @@ func TestPublicRegistryRequiresCheckoutAccessOnlyForRegistration(t *testing.T) {
 				t.Fatal("mutable checkout vetoed recovery authority", failure)
 			}
 			entry.Close()
-			lease, failure := m.registry.Register(t.Context(), ap.Durable{Frozen: m.b.Frozen}, strings.Repeat("b", 64), strings.Repeat("c", 64))
+			lease, failure := m.registry.Register(t.Context(), ap.Durable{Frozen: m.b.Frozen, Checkout: m.checkout.Identity}, strings.Repeat("b", 64), strings.Repeat("c", 64))
 			if lease != nil {
 				lease.Close()
 			}
@@ -164,7 +164,7 @@ func TestPublicRegistryRejectsInvalidRegistrationBinding(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			m := publicMemoryFixture(t)
 			id, token := strings.Repeat("a", 64), strings.Repeat("b", 64)
-			d := ap.Durable{Frozen: m.b.Frozen}
+			d := ap.Durable{Frozen: m.b.Frozen, Checkout: m.checkout.Identity}
 			want := sp.Refused
 			switch fault {
 			case "id":

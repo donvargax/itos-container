@@ -6,6 +6,7 @@ import (
 	"time"
 
 	approval "github.com/donvargax/itos-container/internal/engine/approval/port"
+	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 	"github.com/donvargax/itos-container/internal/engine/session/port"
 )
 
@@ -37,7 +38,7 @@ func (s boundRegistry) Open(ctx context.Context, id string, readOnly bool) (port
 	if s.frozen.Frozen.Project != s.Project {
 		return nil, port.Refused
 	}
-	return s.Registry.Open(ctx, id, readOnly)
+	return s.openObserved(ctx, id, readOnly, observed(s.frozen.Checkout))
 }
 
 func copyPublic(r port.PublicRecord) port.PublicRecord {
@@ -122,6 +123,9 @@ func (s *Registry) List(ctx context.Context) ([]string, port.Outcome) {
 	return ids, ""
 }
 func (s *Registry) Open(ctx context.Context, id string, readOnly bool) (port.Session, port.Outcome) {
+	return s.openObserved(ctx, id, readOnly, nil)
+}
+func (s *Registry) openObserved(ctx context.Context, id string, readOnly bool, observation *readiness.CheckoutIdentity) (port.Session, port.Outcome) {
 	if s.Failure != "" {
 		return nil, s.Failure
 	}
@@ -140,12 +144,12 @@ func (s *Registry) Open(ctx context.Context, id string, readOnly bool) (port.Ses
 			select {
 			case <-ctx.Done():
 			case <-s.LockReleased:
-				return s.Open(ctx, id, readOnly)
+				return s.openObserved(ctx, id, readOnly, observation)
 			}
 		}
 		return nil, port.Incomplete
 	}
-	i, f := s.Store.open(ctx, r.Intent, false)
+	i, f := s.Store.openObserved(ctx, r.Intent, false, observation)
 	if f != "" {
 		if f == port.Refused && s.Store.Records[r.Intent] == nil {
 			f = port.Invalid

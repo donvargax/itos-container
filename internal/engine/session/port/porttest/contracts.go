@@ -91,6 +91,13 @@ func StoreContract(t Reporter, open func() (port.Store, approval.Durable)) {
 
 func preparedContract(t Reporter, store port.Store, d approval.Durable) {
 	t.Helper()
+	if d.Checkout != (readiness.CheckoutIdentity{}) {
+		other := d
+		other.Checkout.Root += "-other"
+		if _, failure := store.Prepare(context.Background(), other, strings.Repeat("9", 64)); failure != port.Invalid {
+			t.Errorf("observation of another checkout accepted: %s", failure)
+		}
+	}
 	for n, stage := range []string{"cancelled", "intent"} {
 		token := strings.Repeat(fmt.Sprint(n+4), 64)
 		i, failure := store.Prepare(context.Background(), d, token)
