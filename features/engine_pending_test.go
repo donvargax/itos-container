@@ -29,6 +29,10 @@ func testPendingEngineFeatures(t *testing.T) {
 
 func testPendingNameInWrongShard(t *testing.T) {
 	baseline := shardBaseline(t)
+	inventory, err := realEngineFeatures()
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct{ name, from, to, issue string }{
 		{"claude-home.feature in egress", "egress.feature", "egress.feature claude-home.feature", "only other may name it"},
 		{"claude-home.feature in offline", "offline.feature", "offline.feature claude-home.feature", "only other may name it"},
@@ -48,7 +52,7 @@ func testPendingNameInWrongShard(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if issues := strings.Join(engineShardIssues(fixture), "; "); !strings.Contains(issues, tc.issue) {
+		if issues := strings.Join(engineShardIssues(fixture, inventory), "; "); !strings.Contains(issues, tc.issue) {
 			t.Errorf("%s: want an issue containing %q, got %s", tc.name, tc.issue, issues)
 		}
 	}
