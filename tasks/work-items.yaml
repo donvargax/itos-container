@@ -3716,3 +3716,33 @@ items:
       itos container run -- claude -p on the owner's machine, with the approved setup-token and the
       allowlist api.anthropic.com, editing a file.
     refs: [features/credentials-run.feature, features/harness-home.feature, docs/charter.md]
+  - id: T-121
+    title: The engine code and scenarios the devcontainer CLI replaces are deleted, with no feature flag
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-98, slice-99, slice-100]
+    kind: task
+    why: >
+      Step 4 of moving onto the devcontainer CLI, approved by the owner on 2026-12-04 ("Go"): once
+      itos container run, egress and credentials work through the CLI (slice-98, slice-99,
+      slice-100), the old engine path goes in the same step, with no feature flag, since two engines
+      would mean double scenarios and double fixes and nobody depends on the old one. The spike's
+      map, by feature file. The CLI covers session, offline (keep the few scenarios that assert
+      dropped capabilities, no network and the read-only root on the resulting container),
+      lifecycle, foreground_recovery, manifest (no devcontainer.json key is refused any more;
+      read-configuration is the parser) and run_terminal (keep a few scenarios until the CLI's tty,
+      resize and signal handling are measured). Adapt: run_exit, run, recovery (list and stop of
+      owned containers stay, by label), policy (the keys that describe the container itself go),
+      approval, credentials-run, egress, image-pin (the image ID moves into the fingerprint), doctor
+      (drop engine and image metadata checks; keep checkout and host checks) and harness-home (keep
+      the home key's approval and cross-checkout isolation). Keep: anchors, checkout-overlap,
+      hardlinks, sockets, parsing, control-state, credentials-policy, credentials-approval, cli,
+      completion and count. By package, the estimate is about 16,000 to 17,000 of 35,700 non-test
+      lines: most of internal/engine/session, all of internal/engine/manifest,
+      internal/engine/terminal once tty is measured, readiness's image and devcontainer.metadata
+      inspection, and parts of policy, run and doctor. Egress, checkoutsockets, budget, approval and
+      the approve, stop, status and egressproxy slices stay. Deleted scenarios reach the owner
+      through the spec digest. Checks: the deleted packages and feature files are gone, go build and
+      the architecture check pass, and main CI is green.
+    refs: [docs/charter.md, docs/architecture.md]
