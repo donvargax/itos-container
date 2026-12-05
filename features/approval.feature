@@ -47,7 +47,7 @@ Feature: Review and record approval of exact settings
   # Canonical settings v1 (offline-v1's complete field set, all members always present;
   # slice-26's block below adds the allowlist-v1 profile and the members only it has):
   # {schema:1, profile:"offline-v1", host:{uid,gid},
-  #  checkout:{root,device,inode,git_device,git_inode},
+  #  checkout:{root,inode,git_inode},
   #  engine:{endpoint,id,os,architecture},
   #  policy:{version:1 or 2,manifest,network:{mode:"offline"}},
   #  manifest:{name,image,workspaceFolder,containerEnv,containerUser,remoteUser},
@@ -358,7 +358,7 @@ Feature: Review and record approval of exact settings
   #
   # Canonical settings v1 gain a second profile:
   # {schema:1, profile:"allowlist-v1", host:{uid,gid},
-  #  checkout:{root,device,inode,git_device,git_inode},
+  #  checkout:{root,inode,git_inode},
   #  engine:{endpoint,id,os,architecture},
   #  policy:{version:2,manifest,network:{mode:"allowlist",allow:[names]}},
   #  proxy:{image:"docker.io/library/busybox@sha256:5624bb6777cf469b1fb50ae3f981b15d2715ee2fffaf20b9998cfb7843726835"},
@@ -1152,7 +1152,7 @@ Feature: Review and record approval of exact settings
   # "Doctor's effective checkout" is the JSON path approval.effective.checkout, never
   # inspection.checkout, which keeps the device. Red today at the first Then:
   # approval.effective.checkout still holds device and git_device.
-  @wip @slice-87 @ID-APPROVAL-61 @local-engine-fixture
+  @slice-87 @ID-APPROVAL-61 @local-engine-fixture
   Scenario: The approval candidate and its project key bind the checkout without its device
     Given an approval checkout and isolated host state
     When doctor inspects the checkout as JSON and approve records doctor's exact fingerprint
@@ -1164,7 +1164,7 @@ Feature: Review and record approval of exact settings
   # device, a renumbering has nothing to contradict. Run must then get the device for its
   # anchor from its own inspection. Red today at the first Then: the project key still
   # includes the device, so doctor never reads the device-free record and reports missing.
-  @wip @slice-87 @ID-APPROVAL-62 @local-engine-fixture
+  @slice-87 @ID-APPROVAL-62 @local-engine-fixture
   Scenario: An approval that records no device authorizes run, which anchors the checkout at its live device
     Given an approval checkout and isolated host state
     And a local owned foreground Engine API fixture
@@ -1181,7 +1181,7 @@ Feature: Review and record approval of exact settings
   # project path is the device-keyed one, so the earlier record is the active matching
   # approval. In the second, today's path is not the device-free one, so doctor reports
   # missing rather than invalid.
-  @wip @slice-87 @ID-APPROVAL-63 @local-engine-fixture
+  @slice-87 @ID-APPROVAL-63 @local-engine-fixture
   Scenario Outline: An approval recorded with the device is not carried forward
     Given an approval checkout and isolated host state
     And an approval of the current settings in the earlier format with device and git_device placed "<placement>"
@@ -1197,7 +1197,7 @@ Feature: Review and record approval of exact settings
 
   # Red today at the first Then: run refuses the device-free approval as missing, so no home
   # is allocated or listed.
-  @wip @slice-87 @ID-APPROVAL-64 @local-engine-fixture
+  @slice-87 @ID-APPROVAL-64 @local-engine-fixture
   Scenario: The retained harness home is keyed by the device-free project
     Given a home launch fixture whose approved volume home was recorded without the checkout's device and no home record or volume
     When a fresh run controller executes one run through the local owned backend and then status --homes lists the homes as JSON

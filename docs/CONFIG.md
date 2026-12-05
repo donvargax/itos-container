@@ -694,7 +694,8 @@ bits are repaired; a wrong owner or group still refuses the run.
 
 The protected catalog is fixed at
 `<account home>/.local/state/itos-container/homes`, independent of `HOME` and
-`XDG_STATE_HOME`. Its scope binds checkout identity, UID/GID and the local daemon.
+`XDG_STATE_HOME`. Its scope binds the approved project (the checkout's root path and inodes,
+never its device number), UID/GID and the local daemon.
 Changing an image or approval generation preserves data; another scope cannot
 reuse it. Disabling the request retains the home, and re-enabling reuses it.
 Missing or changed recorded storage refuses reuse instead of silently replacing it.
