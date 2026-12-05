@@ -3624,8 +3624,8 @@ items:
   - id: T-119
     title: STANDING.md and the charter record that the devcontainer CLI spike reported and the owner approved steps 3 and 4
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: []
     kind: task
     why: >
