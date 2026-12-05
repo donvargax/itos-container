@@ -2967,7 +2967,7 @@ items:
     title: Run Codex with the approved host login at CODEX_HOME
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: [slice-65]
     kind: slice
     why: >
@@ -2976,6 +2976,10 @@ items:
       refreshed login state. Keep credential values out of the checkout, docker inspect, run
       records, status and logs. One small delivery slice under the local harness decision of
       2026-11-30.
+    deferred: >
+      Its red commit's generated stub turned the egress worker's host check into a refusal, so every
+      egress worker launch failed and the red run could not reach the deferred engine rows. Retrying
+      or retaking builds the same red commit. Resume once the stub fix ships.
   - id: T-101
     title: Restore Cursor Bugbot as the sole requested PR reviewer during the Codex pause
     phase: 1
@@ -3643,3 +3647,21 @@ items:
     status: done
     depends_on: []
     kind: task
+  - id: p3-state-link-retarget-from-checkout
+    title: A state path whose symbolic link sits inside the checkout can be retargeted by the worker between commands
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: idea
+    why: >
+      Found in slice-81's review, 2026-12-04, for lock-down. slice-81 resolves a symbolic link in
+      the approval state path or the account home's path once per command. If such a link sat inside
+      the checkout, the hostile worker could retarget it between two commands, and the host would
+      read or write approval state somewhere else on the next one. Attacker: a hostile workload in
+      the sandbox. Way in: a link inside the checkout that the host's state path or account-home
+      path crosses. A guard would not resolve, or would refuse, a path whose links sit under the
+      checkout. Accepted for now, as nothing in a normal setup puts the state path through the
+      checkout and the state is not mounted into the worker. It needs a threat model the owner
+      approves before any work, and it waits for lock-down.
+    refs: [features/approval.feature, docs/charter.md]
