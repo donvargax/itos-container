@@ -3444,18 +3444,9 @@ items:
     title: With no session unfinished, the product enrolls a recreated state directory again and skips a missing one, each with a notice
     phase: 1
     owner: donvargax
-    status: todo
+    status: dropped
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: the product repairs its own state catalog.
-      approval.state.path for an enrolled directory with a new inode (ID-CONTROL-07,
-      internal/engine/approval/disk/control.go:372-395) and approval.state.unavailable for a missing
-      one (ID-CONTROL-15, control.go:281-283, :318-341) block every doctor, approve and run on the
-      account until a manual move; this blocked the owner on 2026-12-02. When no session is
-      unfinished, enroll the recreated directory again and skip the missing one, each with a printed
-      notice naming the path; keep the refusal while a session is unfinished. bug-19, which names
-      the failing path, is part of this. See docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/control-state.feature, docs/CONFIG.md, docs/charter.md]
   - id: slice-90
     title: Every refusal writes one host-side log line with its rule ID, command and time
@@ -3475,21 +3466,9 @@ items:
     title: A devcontainer.json key the product does not apply is reported, not refused
     phase: 1
     owner: donvargax
-    status: todo
+    status: dropped
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02, Dev Container step zero (lower priority than
-      other features, by the owner). Report instead of refusing: editor-only and unknown keys
-      (manifest.unsupported, ID-MANIFEST-07 and -19), remoteUser and containerUser
-      (manifest.identity; the worker always runs as the owner's user), workspaceFolder
-      (manifest.workspace), reserved containerEnv names (manifest.reserved; the controller's values
-      win), the image's devcontainer.metadata label (manifest.metadata), and in-container hooks
-      (reported as not run). Host-side keys (initializeCommand, mounts, workspaceMount, runArgs,
-      privileged, capAdd, securityOpt) are shown in the approve review as requested, not applied. A
-      reported key is not in the fingerprint and never has an effect; one list of known keys keeps a
-      host-effect key from being reported as plain ignored. Compose keys keep refusing. See
-      docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/manifest.feature, docs/CONFIG.md, docs/charter.md]
   - id: slice-92
     title: devcontainer.json may name its image by tag, and the approve review shows the tag and the image ID it resolves to
@@ -3509,48 +3488,25 @@ items:
     title: devcontainer.json variables are resolved; ${localEnv:NAME} names are shown in the approve review
     phase: 1
     owner: donvargax
-    status: todo
+    status: dropped
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02, Dev Container step zero:
-      manifest.interpolation refuses any ${...} (ID-MANIFEST-16). Resolve workspace and container
-      variables such as ${localWorkspaceFolderBasename}. ${localEnv:NAME} reads the host
-      environment, so the review lists each host variable name the manifest reads (show-in-review
-      row); until that lands, resolve it to empty and report it. See docs/charter.md "Refusal
-      review, accepted 2026-12-02".
     refs: [features/manifest.feature, docs/charter.md]
   - id: slice-94
     title: itos container build builds a devcontainer.json image with the pinned @devcontainers/cli, and the review shows the build inputs
     phase: 1
     owner: donvargax
-    status: todo
+    status: dropped
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02, Dev Container part 1, lower priority. An
-      explicit build step runs the pinned @devcontainers/cli build with a clean environment (PATH,
-      HOME, DOCKER_HOST only); doctor and run never build, and run uses only the approved image ID.
-      image becomes optional when build is present; the review shows the Dockerfile path, context
-      path, build arguments, build.options and Features, then the image ID. No guard on the build
-      context (the owner's call). The contract's Dev Container exclusions
-      (docs/plans/container-pilot.md:114-115, :319-322, AC-38, AC-40, docs/CONFIG.md:153) change
-      with this item. See docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [docs/plans/container-pilot.md, docs/charter.md]
   - id: slice-95
     title: In-container devcontainer.json hooks run inside the sandbox before the command
     phase: 1
     owner: donvargax
-    status: todo
+    status: dropped
     depends_on: [slice-38]
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02, Dev Container part 2, lower priority, with
-      slice-38's exec in a running session. The worker starts, the hooks run in the spec's order
-      with remoteEnv under the same isolation and egress, then the command; the approval holds the
-      hook text, and hook time does not count against the 120-second start limit. One trial of
-      devcontainer set-up on a hardened worker comes before the spec. See docs/charter.md "Refusal
-      review, accepted 2026-12-02".
     refs: [docs/plans/container-pilot.md, docs/charter.md]
   - id: bug-20
     title: ID-ANCHORS-10 and -11 fail when the controller exits 75 on an engine call timeout within seconds of launch
