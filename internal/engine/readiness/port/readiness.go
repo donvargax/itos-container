@@ -150,3 +150,7 @@ type ContextEngine interface {
 	OpenContext(context.Context, string, string) (Session, Failure)
 }
 type ContextSession interface{ ForContext(context.Context) Session }
+
+// AcceptedArchitecture is whether a normalized architecture name is one this
+// project's Linux observations admit: amd64 or arm64.
+func AcceptedArchitecture(value string) bool { return value == "amd64" || value == "arm64" }
