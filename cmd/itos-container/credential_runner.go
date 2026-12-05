@@ -22,6 +22,7 @@ import (
 type credentialRunner struct {
 	sessiondomain.Runner
 	state string
+	paths approvalport.Paths
 	codec sessioncodec.JSON
 }
 
@@ -37,7 +38,7 @@ func (r credentialRunner) Run(ctx context.Context, durable approvalport.Durable,
 		input := readinesssource.AccountInput(readinessport.CredentialInput{
 			Root: binding.Checkout.Root, State: r.state, UID: int64(os.Geteuid()), OS: runtime.GOOS, Architecture: runtime.GOARCH,
 			PolicyDevice: binding.Checkout.Device, PolicyInode: binding.Checkout.Inode,
-		}, accountLookup)
+		}, accountLookup, r.paths)
 		r.Sources = &sessiondisk.CheckedSources{FS: &readinessdisk.CredentialFiles{}, Input: input, Grants: grants}
 	}
 	return r.Runner.Run(ctx, durable, argv, streams)

@@ -83,9 +83,12 @@ Feature: Review and record approval of exact settings
   # selects a path only, never the host identity. Under it, itos-container and
   # managed subdirectories are effective-UID-owned mode 0700; regular records and
   # locks are 0600, independent of umask. Refuse unsafe existing ownership/modes;
-  # do not repair them, follow links, or trust approval found in the checkout.
-  # The managed tree must be outside the checkout. Open/pin and revalidate paths
-  # without following symlinks, including ancestors; reject special files and
+  # do not repair them or trust approval found in the checkout. Slice-81: links in
+  # the selected state directory's own path (above itos-container) and in the account
+  # home's .local/state path are resolved once per command; see its block after
+  # ID-APPROVAL-20. The resolved managed tree must be outside the checkout. Open/pin
+  # and revalidate the resolved paths without following symlinks, including
+  # ancestors; nothing at or below itos-container is resolved; reject special files and
   # hard-linked records. Ancestors must not permit an untrusted user to substitute
   # the managed tree; a root-owned sticky /tmp above a private 0700 test parent is
   # allowed. A path substitution is a refusal, never permission to write its target.
@@ -1084,7 +1087,10 @@ Feature: Review and record approval of exact settings
     Examples:
       | layout                                      | failure |
       | XDG_STATE_HOME beneath the checkout          | path    |
-      | a symlinked state ancestor                   | path    |
+      | XDG_STATE_HOME links into the checkout       | path    |
+      | XDG_STATE_HOME is a dangling link            | path    |
+      | XDG_STATE_HOME is a link loop                | path    |
+      | XDG_STATE_HOME links to a regular file       | path    |
       | itos-container is a symlink                  | path    |
       | approvals project directory is a symlink     | path    |
       | current.json is a symlink                   | path    |
@@ -1109,6 +1115,264 @@ Feature: Review and record approval of exact settings
       | unset XDG_STATE_HOME      | matching                | HOME/.local/state/itos-container           | 0    |
       | empty XDG_STATE_HOME      | matching                | HOME/.local/state/itos-container           | 0    |
       | relative XDG_STATE_HOME   | approval.state.location | none                                      | 2    |
+
+  # Slice-81: a symbolic link above the state tree is resolved once, not refused.
+  # Authority: docs/charter.md "Refusal review, accepted 2026-12-02" (drop
+  # approval.state.path for a link in the state path or the account home's path;
+  # the state is never mounted into a worker). The change drops a refusal and adds no
+  # guard, so it needs no threat model (docs/decisions/STANDING.md:18-25, :31-33).
+  # The implementer may commit freely in its workspace; the host makes the landing
+  # commits.
+  #
+  # Rule 1, what resolves. Two paths are resolved: the selected state directory
+  # (absolute nonempty XDG_STATE_HOME, else absolute HOME/.local/state) and the
+  # account anchor's parent (the /etc/passwd home of the effective UID, joined with
+  # .local/state). The account home itself, which control state pins for its owner
+  # and mode check, is resolved the same way. Resolving means replacing every
+  # symbolic link among the path's existing components by its target, absolute or
+  # relative, chained or not, with Go's filepath.EvalSymlinks semantics. Components
+  # that do not exist yet are kept as written below the resolved prefix, and approve
+  # or run creates them there as today. Nothing at or below itos-container is
+  # resolved: a link there still refuses as approval.state.path (exit 1), and
+  # ID-APPROVAL-19's rows for itos-container, the project directory and current.json
+  # are unchanged.
+  #
+  # Rule 2, order and failure. The location rules run first on the written values,
+  # unchanged: a relative nonempty XDG_STATE_HOME, or a relative HOME with
+  # XDG_STATE_HOME absent or empty, is approval.state.location (exit 2; run reports
+  # run.approval-invalid, exit 1) and is never resolved (ID-APPROVAL-20, row 4). The
+  # UTF-8 and 4095-byte limits apply to the resolved selection. When resolution cannot
+  # finish, the path is used exactly as written, so today's no-follow pin refuses it
+  # as approval.state.path (exit 1; run as today for that rule). That covers a
+  # dangling link, a link loop, a link whose final target is not a directory, and a
+  # component the user cannot search. Nothing is created at a link's written
+  # location and no link is changed, renamed or removed.
+  #
+  # Rule 3, after resolution. Every consumer in doctor, approve, run, status and stop
+  # uses the resolved paths only. Approval records, snapshots, sessions, admission,
+  # intents, harness homes and refusal logs live under the resolved selected tree,
+  # and the coordination catalog under the resolved anchor. Catalog bindings record
+  # resolved paths. Credential inspection walks the resolved selected tree and the
+  # resolved anchor. The existing pins still refuse a link that appears along a
+  # resolved path while a command runs (ID-APPROVAL-22's "state parent replaced
+  # after pinning" is unchanged). Cataloged bindings are validated by their recorded
+  # path, never resolved, as today.
+  #
+  # Rule 4, an anchor moved behind a link. If the resolved anchor's catalog holds a
+  # self-binding naming another path, the anchor tree was moved and a link left in
+  # its place after it was bound. Refuse with approval.state.path (exit 1) before any
+  # publication, as today. That keeps ID-CONTROL-07's row "coordination ancestor is
+  # a symlink" unchanged: without this rule, the self.json name check would report
+  # approval.state.invalid. Re-enrolment belongs to slice-89.
+  #
+  # Rule 5, checkout overlap. The existing comparisons run on the resolved paths. A
+  # resolved selected managed tree or resolved anchor tree that equals, lies inside
+  # or contains the checkout root refuses as approval.state.path (exit 1). A
+  # resolved tree inside another worker's checkout is approval.state.exposed, as the
+  # control-state rules say today. A resolved state directory that is only a parent
+  # of the checkout (state /w, checkout /w/proj, tree /w/itos-container) is allowed,
+  # as it is today for a written path.
+  #
+  # Rule 6, assembly contract.
+  # - internal/engine/approval/port gains
+  #   `type Paths interface{ Resolve(path string) string }`. Resolve never fails; it
+  #   returns its input unchanged when that is empty, relative or unresolvable under
+  #   rule 2.
+  # - internal/engine/approval/disk gains a Paths adapter, used as a pointer with one
+  #   instance per command. It implements rules 1 and 2 with os.Lstat,
+  #   filepath.EvalSymlinks and os.Stat. It remembers its first result for each
+  #   input path, so each path resolves once per command even when Control.Begin,
+  #   Catalog and credential inspection each ask. No new dependency.
+  # - port/porttest gains a Paths fake that maps written paths to resolved ones and
+  #   returns any other input unchanged. A shared contract runs against the fake and
+  #   the disk adapter. Its cases: a path without links returns itself; an absolute
+  #   link, an ancestor link and a relative two-link chain return the target; a
+  #   missing tail is kept below the resolved prefix; dangling, looping,
+  #   file-targeted and relative inputs return unchanged; a second call after the
+  #   link is retargeted returns the first result.
+  # - approvaldisk.Store gains `Paths port.Paths`. Control.Begin and Catalog resolve
+  #   the account home and <home>/.local/state through it before pinning; a nil
+  #   Paths resolves nothing, for the existing unit fixtures.
+  #   internal/engine/readiness/source.Credentials gains `Paths approval.Paths`, and
+  #   AccountInput takes it and builds AccountState as
+  #   Resolve(<home>/.local/state)/itos-container.
+  # - The approval Account port and approvalhost.Process are unchanged, so the
+  #   features' probe account seam (SLICE_21_ACCOUNT_HOME) still reaches product
+  #   resolution.
+  # - cmd/itos-container selects and resolves the state once per command in one
+  #   helper. The helper returns the Store's StateHome and Home. Each call of
+  #   readinesssource.SelectedState(os.Getenv(...)) is replaced by SelectedState on
+  #   those two values: doctor's credentialInspection, approvalServices' credential
+  #   input and run's credentialRunner. homeServices and sessionServices already
+  #   derive from the Store. approvalServices hands one Paths instance to the Store
+  #   and to readiness Credentials for all five commands. A cmd unit test asserts that
+  #   for each of the five commands the Store holds the resolved StateHome and the
+  #   shared Paths, and that every credential input holds the same resolved
+  #   selection.
+  #
+  # Rule 7, text the feat commit changes with the code.
+  # - The approval.state.path fix in internal/engine/readiness/port/state_diagnostic.go
+  #   and its pin in internal/engine/approval/port/diagnostic_test.go become: "use a
+  #   stable state tree outside the checkout; a symbolic link above itos-container in
+  #   the selected state path or in the account home's .local/state path is resolved
+  #   once per command, but no link may lie at or below itos-container, dangle, loop
+  #   or name a file". bug-19 is also changing this diagnostic (to name the failing
+  #   path); whichever lands second keeps both changes.
+  # - docs/CONFIG.md, after the sentence ending "before starting resources.", adds:
+  #   "A symbolic link in the selected path above `itos-container` (XDG_STATE_HOME
+  #   itself, one of its ancestors, or `$HOME/.local`) is resolved once when a command
+  #   starts. State is stored and cataloged at the resolved target, and the links are
+  #   never changed. `itos-container` and everything below it must hold no link, and
+  #   a link that dangles, loops or names a file refuses as `approval.state.path`
+  #   (exit 1)."
+  # - In docs/CONFIG.md's account home sentence, "must be an absolute path of valid
+  #   UTF-8 with no symbolic link in it (a home reached through `/home -> /var/home`
+  #   refuses as `approval.state.path`)," becomes "must be an absolute path of valid
+  #   UTF-8 (a symbolic link in it, such as `/home -> /var/home`, or at its `.local` or
+  #   `.local/state`, is resolved once per command and the anchor lives at the
+  #   resolved target),".
+  # - In docs/security.md, ", and a home reached through a symbolic link refuses as
+  #   `approval.state.path`; see [CONFIG.md](CONFIG.md)." becomes ". A symbolic link
+  #   in the home's path or in the selected state path above `itos-container` is
+  #   resolved once per command, since that state is never mounted into a worker; see
+  #   [CONFIG.md](CONFIG.md)." Its later sentence "Symlinks, hard-linked records,
+  #   foreign ownership and unsafe permissions are refused," becomes "Symlinks at or
+  #   below `itos-container`, hard-linked records, foreign ownership and unsafe
+  #   permissions are refused,".
+  #
+  # Live rows the feat commit changes. The scenario-moves gate forbids this in a test
+  # commit. ID-APPROVAL-19's row "a symlinked state ancestor" would now report
+  # matching approval with exit 0, because its fixture moves the seeded state behind
+  # a link. The feat commit removes that row and adds these kept-refusal rows, all
+  # with failure "path". Each one sets XDG_STATE_HOME to the link after
+  # approvalUnsafe has seeded the approval, as the "beneath the checkout" row does:
+  #   | XDG_STATE_HOME links into the checkout  | path | link H/state-into-checkout -> <checkout>/state-inside (0700 dir) |
+  #   | XDG_STATE_HOME is a dangling link       | path | link H/dangling -> H/absent, which does not exist |
+  #   | XDG_STATE_HOME is a link loop           | path | H/loop-a -> loop-b and H/loop-b -> loop-a, both relative |
+  #   | XDG_STATE_HOME links to a regular file  | path | link H/file-link -> H/state-file, a 0600 regular file |
+  # The first row proves rule 5 on a resolved path; the others prove rule 2.
+  # Step-definition change, in the test commit. In the loop and file rows the
+  # record path approvalOracle builds from XDG_STATE_HOME runs through the bad link,
+  # so os.Lstat in approvalNoRecord fails with ELOOP or ENOTDIR, and os.ReadDir in
+  # approvalNoFrozenInput fails the same way. Neither error is os.IsNotExist, so
+  # "no approval record or frozen input is produced" would fail whatever the product
+  # does. Both functions therefore also treat an error for which errors.Is reports
+  # syscall.ENOTDIR or syscall.ELOOP as absence: nothing can exist at a path that
+  # cannot be reached. Any other error still fails the step, and "every existing
+  # state entry and outside target is unchanged" still compares the whole fixture
+  # tree, so a record written anywhere else is still caught.
+  # TestApprovalNoRecordRejectsFrozenInput gains two cases that pass the step: a
+  # record path through a relative two-link loop, and one through a link to a
+  # regular file. Its existing cases keep their outcomes. With that change all four
+  # rows pass before and after the feat change, so they are regression rows, not
+  # red evidence.
+  #
+  # Fixture, for both scenarios below. H is the fixture's host directory
+  # (w.doctor.host, which already holds state, home and account-home, each 0700).
+  # R(H) is filepath.EvalSymlinks(H), computed by the fixture itself, never by the
+  # product. Every directory the layout makes is mode 0700 and owned by the test
+  # UID. The Given builds the targets first and the links second, then points the
+  # environment at the written link paths. It records each link's path and exact
+  # target text, and the expected resolved selected directory S and anchor parent A.
+  # It also stores S in the approval world, so approvalOracle derives the expected
+  # record path from S instead of the environment (on this and every later oracle
+  # recomputation), and sets the credential world's state to S/itos-container when
+  # one exists. Its last act, in every row, is what approvalUnsafe does last
+  # (features/approval_fixture_test.go:390-393): rerun approvalOracle, then
+  # approvalCapture. So approval.before (the credential tree in ID-APPROVAL-75,
+  # where the request step captured it before any link existed) already holds the
+  # layout's directories and links, and "credential inspection is read-only"
+  # compares the product's effect against that tree, not a stale one.
+  #   XDG_STATE_HOME is a link: dir H/state-target; link H/state-link ->
+  #     H/state-target (absolute); XDG_STATE_HOME=H/state-link. S=R(H)/state-target.
+  #   an ancestor of XDG_STATE_HOME is a link: dirs H/real-parent and
+  #     H/real-parent/state; link H/linked-parent -> H/real-parent (absolute);
+  #     XDG_STATE_HOME=H/linked-parent/state. S=R(H)/real-parent/state.
+  #   XDG_STATE_HOME is a chain of two relative links: dir H/chain-target; links
+  #     H/chain-middle -> chain-target and H/chain-start -> chain-middle (both
+  #     relative); XDG_STATE_HOME=H/chain-start. S=R(H)/chain-target.
+  #   HOME/.local is a link and XDG_STATE_HOME is empty: dir H/local-target; link
+  #     H/home/.local -> H/local-target (absolute); XDG_STATE_HOME=""; state is left
+  #     absent, so the product creates it. S=R(H)/local-target/state.
+  #   the account home's .local is a link: dir H/account-local; link
+  #     H/account-home/.local -> H/account-local (absolute). XDG_STATE_HOME stays
+  #     H/state. S=R(H)/state and A=R(H)/account-local/state.
+  #   the account home is reached through a linked parent: dir H/var-home; rename
+  #     H/account-home to H/var-home/account; link H/home-parent -> H/var-home
+  #     (absolute); SLICE_21_ACCOUNT_HOME=H/home-parent/account. XDG_STATE_HOME stays
+  #     H/state. S=R(H)/state and A=R(H)/var-home/account/.local/state.
+  # Where a row leaves the account home alone, A=R(H)/account-home/.local/state.
+  #
+  # New steps; every other step below already exists.
+  # - "the host state paths use link layout" is the Given above.
+  # - "approval and coordination state exist only beneath the resolved state
+  #   directories, with no symbolic link inside either itos-container tree" makes a
+  #   no-follow walk (filepath.WalkDir) of the fixture root w.dir. It finds
+  #   directories named itos-container only at S/itos-container and A/itos-container,
+  #   and no entry inside either tree is a link. Neither S nor A, nor any of their
+  #   components below R(H), is a link. Exactly one current.json exists, at
+  #   S/itos-container/approvals/<project>/current.json.
+  # - "the account catalog binds the resolved state paths" reads
+  #   A/itos-container/coordination/self.json. Its path is A/itos-container and
+  #   complete is true. Its ancestors are exactly the components "/x", "/x/y", ... of
+  #   A/itos-container/coordination, each inode equal to the fixture's own os.Lstat
+  #   inode of that path; the device is checked only for shape, as the product does.
+  #   The location binding beside it, named by the lowercase hex SHA-256 of the Go
+  #   encoding/json encoding of the string S/itos-container plus ".json", exists and
+  #   its path is S/itos-container. The coordination directory holds no other entry
+  #   but control.lock and private .location-<32 hex>.tmp files.
+  # - "every symbolic link the fixture made still names its original target" runs
+  #   os.Lstat on each recorded link, which must still be a link, and os.Readlink,
+  #   which must return the recorded target text byte for byte.
+  # The existing "it reports matching approval without prompting and exits with code
+  # 0" (approvalSuccess) reads doctor's JSON the same way it reads approve's.
+
+  # Fails today at its first Then: every row exits 1 with approval.state.path. The
+  # selected rows fail at Store's no-follow pin; the account rows fail at
+  # Control.Begin's pin of the home, or of the catalog under the linked .local.
+  @slice-81 @ID-APPROVAL-74 @local-engine-fixture
+  Scenario Outline: Approval state reached through symbolic links is stored at their resolved target
+    Given an approval checkout and isolated host state
+    And the host state paths use link layout "<layout>"
+    When approve runs without a terminal with the independently calculated exact fingerprint and "--json"
+    Then it reports matching approval for that fingerprint without a prompt and exits with code 0
+    And the sole active approval is the exact candidate at generation "1" in protected host state
+    And approval and coordination state exist only beneath the resolved state directories, with no symbolic link inside either itos-container tree
+    And the account catalog binds the resolved state paths
+    And every symbolic link the fixture made still names its original target
+    When itos-container runs with "doctor --json"
+    Then it reports matching approval without prompting and exits with code 0
+
+    Examples:
+      | layout                                             |
+      | XDG_STATE_HOME is a link                           |
+      | an ancestor of XDG_STATE_HOME is a link            |
+      | XDG_STATE_HOME is a chain of two relative links    |
+      | HOME/.local is a link and XDG_STATE_HOME is empty  |
+      | the account home's .local is a link                |
+      | the account home is reached through a linked parent |
+
+  # Credential inspection walks the selected tree and the account anchor itself, so
+  # cmd must hand it the same resolved paths (rule 6). Fails today at its first Then:
+  # the credential boundary's no-follow state walk meets the link and refuses as
+  # approval.state.path before a candidate is formed.
+  @slice-81 @ID-APPROVAL-75 @local-engine-fixture
+  Scenario Outline: Credential inspection reads the resolved state paths
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "both" on "offline"
+    And the host state paths use link layout "<layout>"
+    When itos-container runs with "doctor --json"
+    Then doctor reports the independently calculated credential fingerprint and complete effective settings
+    And doctor reports approval "missing" and names "itos container approve"
+    And it exits with code 0
+    And credential inspection is read-only with no publication or source data access
+    And every symbolic link the fixture made still names its original target
+
+    Examples:
+      | layout                                              |
+      | XDG_STATE_HOME is a link                            |
+      | the account home's .local is a link                 |
+      | the account home is reached through a linked parent |
 
   # Linux 5.15/6.1 do not provide fchmodat2. A test-only child returns ENOSYS
   # for that syscall before execing the product; it uses only the temporary

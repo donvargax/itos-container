@@ -17,6 +17,8 @@ type Credentials struct {
 	Input    port.CredentialInput
 	Account  approval.Account
 	Checkout port.PinnedCheckout
+	// Paths resolves the account state directory; nil resolves nothing.
+	Paths approval.Paths
 }
 
 // SelectedState preserves XDG selection and the absolute HOME fallback.
@@ -56,12 +58,14 @@ func (c Credentials) Inspect(grants []policy.Credential) port.CredentialResult {
 		return port.CredentialResult{Issues: []port.CredentialIssue{{Rule: "checkout.unavailable", Index: -1, Subject: input.Root}}}
 	}
 	input.PolicyDevice, input.PolicyInode = pin.Device, pin.Inode
-	input = AccountInput(input, c.Account)
+	input = AccountInput(input, c.Account, c.Paths)
 	return (domain.Credentials{FS: c.FS, Input: input}).Inspect(grants)
 }
 
-// AccountInput resolves the fixed control tree independently of HOME and XDG.
-func AccountInput(input port.CredentialInput, account approval.Account) port.CredentialInput {
+// AccountInput resolves the fixed control tree independently of HOME and XDG. A
+// link in the account's state path resolves through paths, as the control state
+// resolves it.
+func AccountInput(input port.CredentialInput, account approval.Account, paths approval.Paths) port.CredentialInput {
 	home, failure := account.AccountHome()
 	input.AccountState, input.AccountHome = "", ""
 	abs, join, separator := filepath.IsAbs, filepath.Join, string(filepath.Separator)
@@ -69,7 +73,11 @@ func AccountInput(input port.CredentialInput, account approval.Account) port.Cre
 		abs, join, separator = path.IsAbs, path.Join, "/"
 	}
 	if failure == "" && abs(home) && home != separator && utf8.ValidString(home) {
-		input.AccountState = join(home, ".local", "state", "itos-container")
+		state := join(home, ".local", "state")
+		if paths != nil {
+			state = paths.Resolve(state)
+		}
+		input.AccountState = join(state, "itos-container")
 		input.AccountHome = home
 	}
 	return input
