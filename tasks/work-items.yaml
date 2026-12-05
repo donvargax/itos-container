@@ -3621,3 +3621,21 @@ items:
       checkout and the state is not mounted into the worker. It needs a threat model the owner
       approves before any work, and it waits for lock-down.
     refs: [features/approval.feature, docs/charter.md]
+  - id: T-119
+    title: STANDING.md and the charter record that the devcontainer CLI spike reported and the owner approved steps 3 and 4
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: task
+    why: >
+      On 2026-12-04 the devcontainer CLI spike reported and the owner approved steps 3 and 4 ("Go").
+      STANDING.md and the charter still say no new spec is drafted for what the CLI would replace
+      until the spike reports, so reviewers send step 3 and 4 specs, and items the spike said should
+      land, back as contradicting a settled line. Both gain the outcome: the spike reported, the
+      freeze is over, step 3 (approval of the merged configuration with its image ID, feature
+      digests and local feature folders) and step 4 (itos container run on the CLI, deleting the
+      engine code the CLI replaces with no feature flag) are approved, and the in-flight calls are
+      made (most items land; slice-36, 89, 91, 93, 94, 95, bug-20 and bug-21 are dropped; slice-92
+      folds into step 3; slice-70 and slice-88 are re-scoped into step 4). Docs only.
+    refs: [docs/decisions/STANDING.md, docs/charter.md]
