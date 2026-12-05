@@ -586,6 +586,91 @@ Feature: Run through the approved egress proxy
     And every invalid input closes after 200 with zero upstream bytes and no proxy-generated TLS bytes returned
     And the worker completes every table row and the product confirms owned cleanup
 
+  # Slice-85, the refusal review the owner accepted on 2026-12-02 (docs/charter.md,
+  # "Refusal review, accepted 2026-12-02"; docs/decisions/STANDING.md:18). It drops a
+  # stop and adds no guard, so it needs no threat model (STANDING.md:31). Caps are
+  # soft (STANDING.md:95): a client retrying a blocked host once a second ended the
+  # run after 5.5 hours. Today the 20,000th refused or upstream-failed record makes
+  # the recorder write one log-full record, leave that client unanswered and end
+  # Serve with port.LogExhausted. The proxy then exits 1, and the session's egress
+  # watcher (session/domain/egress_watch.go) ends the run with run.proxy-exited.
+  #
+  # Rule: domain.LogLimit stays 20,000, counted as today over refused and
+  # upstream-failed records. The limit-th such record is written and then one
+  # log-full record (ready and log-full keep no other field). After that the proxy
+  # writes no record of any event, and it goes on serving until its context ends.
+  # Every refused client is still answered 403, an upstream failure 502, and an
+  # allowed tunnel still works, the limit-th client and every later one included.
+  # The log-full record is the note that the log was cut. Serve returns nil when
+  # its context ends after the limit. A failed write, the log-full record's
+  # included, still ends Serve with port.LogFailed as today; that kept rule is not
+  # this slice's. port.LogExhausted then has no producer, so the fix drops it with
+  # its case in egressproxy/command's switch and its row in port_test.go. The
+  # session watcher is unchanged: any other proxy exit is still run.proxy-exited.
+  # Status's four limitation strings stay word for word, and the copy at teardown
+  # stays "every record but ready". No record follows log-full, so one session
+  # stays within T-38's bound of about 40 MiB.
+  #
+  # Fast tests beneath the scenario, in the same fix commit:
+  # - internal/engine/egress/tcp/serve_test.go's "a limit of 2" and
+  #   TestLogFullUnderLoad use withLimit. Each holds exactly ready, the limit's
+  #   refused records and one log-full. Every client, those past the limit
+  #   included, reads 403 with an empty body. Serve is still serving after the
+  #   limit: one more refused client is answered and adds no record. Serve then
+  #   returns nil once its context is cancelled. "A log-full record that cannot
+  #   be written" keeps port.LogFailed.
+  # - proxy_test.go keeps the real limit at 20000. domain_test.go keeps the seq
+  #   20,001 and 20,002 case. Change the domain Log only if the adapter needs it
+  #   to know that the log has ended; keep it free of I/O.
+  #
+  # Steps: the Given lines and the last Then exist (egress_native_steps_test.go and
+  # egress_native_assertions_test.go). Its endpoint serves only api.example.com,
+  # and other.example has no endpoint, because a not-listed name is refused
+  # before any dial. The When and the other three Thens are NEW. The When adds one
+  # probe op to features/testdata/slice-27/probe/main.go. It sends the given
+  # count of raw "CONNECT <target> HTTP/1.1" heads, each on its own connection,
+  # as raw() does. It may use up to 8 connections at a time, and it reports ONE
+  # result: how many were answered 403 with an empty body and closure, plus the
+  # first deviation. One result is required because save() rewrites the report
+  # after every step, and 20,050 separate steps would rewrite a growing file
+  # 20,050 times. The plan is a canonical control (n.canonicalControl()), the
+  # flood, then a second canonical control, all after the attach barrier, with
+  # workload exit 0.
+  # The stored-log Then reads sessions/<recovery index>/<session>/
+  # egress-refusals.jsonl under the scenario's state root. It finds the session
+  # from the worker's registration at the attach barrier, as
+  # credential_run_process_test.go does for its retained log. It requires exactly
+  # 20,001 lines. Lines 1 to 20,000 are schema 1, consecutive seq 2 to 20,001,
+  # event refused, method CONNECT, target other.example, port 443 and reason
+  # not-listed. Line 20,001 is event log-full with seq 20,002 and no other field.
+  # Nothing follows it, and no ready record is present. The count is pinned to
+  # domain.LogLimit's 20,000 as a literal, not read from the code. Allowed
+  # tunnels write no record, so the two controls add none. Time budget: refusals
+  # never dial, so the flood should take tens of seconds. That is inside
+  # driveRun's 3-minute finish limit and the egress shard's own 180-second warning
+  # target (decision 0024).
+  #
+  # Red first: today the 20,000th unlisted request makes the proxy exit, and the
+  # watcher terminates the worker in the middle of the flood. The run returns 1
+  # with run.proxy-exited, and the report holds only the first control. So the
+  # scenario fails at its first Then: the control after the requests never
+  # completes. Real-engine red is recorded in CI as AGENTS.md says. The fix commit
+  # also records a decision in docs/decisions naming what it amends (STANDING.md:133).
+  # That is decision 0022's "The refusal log" paragraph "The proxy stops after
+  # 20,000 ...", plus arc42's runtime step 4 ("ends on ... the 20,000th refusal")
+  # and its cross-cutting "Refusal log" ("The proxy stops after 20,000 records").
+  # The implementer may commit freely in its workspace; the host makes the
+  # landing commits.
+  @wip @slice-85 @ID-EGRESS-22 @engine @linux
+  Scenario: Refusals past the log limit are still answered but not recorded, and the run goes on
+    Given a CI egress checkout allowing "api.example.com" and matching protected approval
+    And independent TLS endpoints for the canonical names with nonce receipts
+    When the product's worker sends 20050 raw CONNECT requests for "other.example:443" between a canonical control before and one after them
+    Then the canonical controls before and after the unlisted requests both complete their TLS nonce exchange
+    And all 20050 unlisted requests receive 403 with an empty body and closure, those past the log limit included
+    And the stored refusal log holds exactly 20000 not-listed records for "other.example" port "443" with consecutive seq and then one log-full record and nothing after it
+    And the product returns the observed workload exit and confirms all its owned resources absent
+
   @slice-27 @ID-EGRESS-15 @engine @linux
   Scenario: The worker cannot bypass the proxy from its first instruction or while running
     Given a CI egress checkout and matching protected approval with independent route controls
