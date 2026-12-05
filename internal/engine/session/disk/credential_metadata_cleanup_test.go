@@ -83,7 +83,7 @@ func TestCredentialFileMetadataFailurePreservesSubstitution(t *testing.T) {
 			s := fixture.Stager.(Credentials)
 			r := fixture.Intent()
 			path := filepath.Join(s.root, filepath.Base(r.Credentials.Directory), "claude-token")
-			retained := filepath.Join(t.TempDir(), "retained")
+			retained := filepath.Join(diskBackedRoot(t), "retained")
 			calls := s.operations()
 			stat := calls.stat
 			reached := false

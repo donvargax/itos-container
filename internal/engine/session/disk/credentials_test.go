@@ -12,7 +12,7 @@ import (
 
 func diskCredentialFixture(t *testing.T, values map[string][]byte) f.CredentialFixture {
 	t.Helper()
-	root := t.TempDir()
+	root := diskBackedRoot(t)
 	sources := &f.CredentialSourceFixture{}
 	for _, kind := range []string{"claude-token", "github-token"} {
 		if data, ok := values[kind]; ok {
@@ -36,15 +36,13 @@ func diskCredentialFixture(t *testing.T, values map[string][]byte) f.CredentialF
 			sources.Entries = append(sources.Entries, port.CheckedCredential{Kind: kind, ReadPath: "/proc/self/fd/" + strconv.FormatUint(uint64(file.Fd()), 10), Node: node})
 		}
 	}
-	s := Credentials{OS: "linux", root: root, tmpfs: func(string) bool { return true }}
+	s := Credentials{OS: "linux", root: root}
 	mapped := func(path string) string {
 		return filepath.Join(root, filepath.Base(filepath.Dir(path)), filepath.Base(path))
 	}
 	return f.CredentialFixture{UID: strconv.Itoa(os.Getuid()), Fault: func(fault string) port.CredentialStager {
 		copy := s
 		switch fault {
-		case "non-tmpfs":
-			copy.tmpfs = func(string) bool { return false }
 		case "occupied":
 			r := f.CredentialIntent(sources.Kinds())
 			if err := os.Mkdir(filepath.Join(root, filepath.Base(r.Credentials.Directory)), 0700); err != nil {
