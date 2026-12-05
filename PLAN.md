@@ -63,9 +63,9 @@ green and its required proof passes.
 ## Milestone limits
 
 The milestones target Linux amd64 with native Docker. Support claims require passing
-runtime scenarios. The charter's deferred scope includes LAN ingress, Compose services,
-other container platforms and giving any worker the Docker socket. GitHub credentials
-stay on the host, which pushes and lands changes.
+runtime scenarios. The charter's deferred scope includes LAN ingress, other container
+platforms and giving any worker the Docker socket. Compose services come with the
+devcontainer CLI. GitHub credentials stay on the host, which pushes and lands changes.
 
 Assume hostile checkout code, arbitrary tool execution, dependency scripts and
 prompt-injected instructions. Hooks and agent instructions are workflow safeguards, not
