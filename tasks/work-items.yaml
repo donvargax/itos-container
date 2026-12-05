@@ -3386,15 +3386,9 @@ items:
     title: A credential source may start with ~/, and the approve review shows the expanded path
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02, a show-in-review row:
-      policy.credential_source refuses ~/ (ID-CREDENTIALS-07,
-      internal/engine/policy/domain/credentials.go:49-50, :59-74), so a committed policy must hold
-      /home/<name>/. Accept ~/, expand it to the account home, and show the full path in the review,
-      which already lists each source. See docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/credentials-policy.feature, docs/charter.md]
   - id: slice-87
     title: The approval identity and the retained harness home key drop the checkout's device number
