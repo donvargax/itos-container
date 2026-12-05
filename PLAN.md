@@ -54,17 +54,18 @@ cached mutation sample had zero eligible records; it did not establish a fresh b
 [second-milestone]: docs/charter.md#the-second-milestone-a-coding-agent-inside-the-sandbox
 
 Foundation work has named task checks. Behaviour work starts with scenarios and red step
-commits. Domain tests use an engine fake; scenarios needing a real engine run only in CI.
-Agents never receive the Docker socket. Agents commit their work; the coordinating loop
-pushes, marks pull requests ready and closes items after the pushed head is green and its
-required proof passes.
+commits. Domain tests use an engine fake; scenarios needing a real engine run in CI. The
+sandboxed workload never receives the Docker socket; agents on the host may drive the host's
+Docker, including real-engine scenarios scoped to the change. Agents commit their work; the
+coordinating loop pushes, marks pull requests ready and closes items after the pushed head is
+green and its required proof passes.
 
 ## Milestone limits
 
 The milestones target Linux amd64 with native Docker. Support claims require passing
-runtime scenarios. The charter's deferred scope includes LAN ingress, Compose services,
-other container platforms and giving any worker the Docker socket. GitHub credentials
-stay on the host, which pushes and lands changes.
+runtime scenarios. The charter's deferred scope includes LAN ingress, other container
+platforms and giving any worker the Docker socket. Compose services come with the
+devcontainer CLI. GitHub credentials stay on the host, which pushes and lands changes.
 
 Assume hostile checkout code, arbitrary tool execution, dependency scripts and
 prompt-injected instructions. Hooks and agent instructions are workflow safeguards, not

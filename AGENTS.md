@@ -60,7 +60,9 @@ does not take an item. Report gaps and follow-up ideas with why they matter to t
 - The additive counting property uses newline-terminated pieces. Arbitrary concatenation can
   join words and is not additive.
 - The domain reaches the container engine through a port. Domain tests use an engine fake;
-  real-engine scenarios run only in CI. Agents never receive the Docker socket.
+  real-engine scenarios run in CI. The sandboxed workload never receives the Docker socket.
+  Agents on the host may drive the host's Docker, including real-engine scenarios scoped to
+  the change.
 - Assume hostile checkout code and tool execution. Hooks and these instructions are workflow
   safeguards, not isolation. Claim container-host support only with passing runtime evidence;
   inherited Go checks and releases do not supply it. Follow the charter's scope and stop for

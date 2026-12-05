@@ -3069,7 +3069,7 @@ items:
     title: "Agent runs work on a copy: a git bundle in, new commits back as a bundle the host imports into a review ref"
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: [slice-65]
     kind: slice
     why: >
@@ -3083,6 +3083,10 @@ items:
       links, sockets, checkout swaps), and it accepts cache poisoning for the person's own runs. The
       spec amends the contract's checkout-only mount rule for copy-mode runs. It may be broken down.
     refs: [docs/plans/workspace-copy-mode.md]
+    deferred: >
+      The 2026-12-04 call to build on the devcontainer CLI moves the workspace onto the CLI's
+      workspaceMount. Copy mode returns in that plan's step 4, built on the CLI's workspaceMount
+      rather than on the current session lifecycle code, so this item waits for that step.
   - id: p2-revisit-hard-link-rule
     title: Revisit whether the hard-link rule should stay at all
     phase: 1
@@ -3636,16 +3640,6 @@ items:
     title: The charter and STANDING.md record the owner's 2026-12-04 call to build on the devcontainer CLI
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: task
-    why: >
-      On 2026-12-04 the owner approved building itos-container on the devcontainer CLI, with its
-      threat model: "Sure go for it". The CLI does the container work, every devcontainer.json key
-      and feature is supported with none refused, and itos-container keeps only approval of exact
-      settings, the egress allowlist and proxy, credential delivery per provider and the itos git
-      shim. Drafters read the charter and STANDING.md and send back a proposal that contradicts a
-      line, and the current text still says Dev Container support comes after other features with
-      host-side keys shown but not applied, and Compose services not yet. The charter gains the call
-      under "Settled by the person", and STANDING.md gains a line for it and updates the lines it
-      changes. Docs only.
