@@ -3637,7 +3637,7 @@ items:
     title: The engine shard check exempts a feature file whose @engine scenarios are all @wip, and requires its shard entry once one is not
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: task
     why: >
