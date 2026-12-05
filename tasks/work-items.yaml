@@ -3694,3 +3694,25 @@ items:
       and the allowlist stay the product's; only network creation and the container's join move onto
       the CLI's runArgs.
     refs: [features/egress.feature, docs/charter.md]
+  - id: slice-100
+    title: A devcontainer CLI run delivers the approved credentials and installs the harness when the project lacks it
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-98, slice-99]
+    kind: slice
+    why: >
+      Step 4 of moving onto the devcontainer CLI, approved by the owner on 2026-12-04 ("Go"). The
+      run names its harness. When the project's configuration does not install it, the generated
+      configuration adds it with --additional-features, pinned and part of the approval fingerprint:
+      Anthropic's claude-code feature for Claude Code, and the product's own local feature for a
+      harness with no official one. A token reaches the container only as remoteEnv NAME set to
+      ${localEnv:NAME}, with its value in the environment of the one devcontainer command that needs
+      it, never in a file or on a command line; it is needed on every exec, so each exec gets it. A
+      file credential, such as Codex's shared auth.json, is a file mount, and the harness home is a
+      volume mount. The spike ran Claude Code headless this way: the setup-token only in the
+      command's environment, a prompt that edited a file in the checkout, and no token in the image,
+      labels or the read-configuration output read with the variable unset. The acceptance run is
+      itos container run -- claude -p on the owner's machine, with the approved setup-token and the
+      allowlist api.anthropic.com, editing a file.
+    refs: [features/credentials-run.feature, features/harness-home.feature, docs/charter.md]
