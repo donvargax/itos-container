@@ -3576,7 +3576,7 @@ items:
     title: The devcontainer CLI is pinned through mise and installed in the engine CI jobs
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: task
     why: >
