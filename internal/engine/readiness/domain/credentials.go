@@ -42,12 +42,13 @@ func (c Credentials) Inspect(grants []policy.Credential) port.CredentialResult {
 	if len(grants) == 0 {
 		return result
 	}
+	var expanded []policy.Credential
 	boundary := func(rule string) port.CredentialResult {
 		issue := port.CredentialIssue{Rule: rule, Index: -1}
 		if strings.HasPrefix(rule, "checkout.") {
 			issue.Subject = c.Input.Root
 		}
-		return port.CredentialResult{Issues: []port.CredentialIssue{issue}}
+		return port.CredentialResult{Grants: expanded, Issues: []port.CredentialIssue{issue}}
 	}
 	if c.Input.OS != "linux" || c.Input.Architecture != "amd64" {
 		return boundary("host.unsupported")
@@ -63,6 +64,15 @@ func (c Credentials) Inspect(grants []policy.Credential) port.CredentialResult {
 	if !absoluteCredentialPath(c.Input.AccountState) {
 		return boundary("state.unavailable")
 	}
+	if c.Input.AccountHome == "" && writtenUnderHome(grants) {
+		return boundary("state.unavailable")
+	}
+	// Expansion comes after the account lookup and before every path is judged
+	// or walked; a source too long to name is refused without a walk.
+	var tooLong []bool
+	expanded, tooLong = ExpandCredentials(c.Input.AccountHome, grants)
+	grants = expanded
+	result.Grants = expanded
 	statePaths := []string{c.Input.State}
 	if c.Input.AccountState != c.Input.State {
 		statePaths = append(statePaths, c.Input.AccountState)
@@ -96,6 +106,10 @@ func (c Credentials) Inspect(grants []policy.Credential) port.CredentialResult {
 	}
 	sources := make([]credentialWalk, len(grants))
 	for i, grant := range grants {
+		if tooLong[i] {
+			sources[i] = credentialWalk{rule: "credential.path"}
+			continue
+		}
 		sources[i] = s.walk(grant.Source, credentialSource)
 	}
 	// Each walk has captured its descriptors' mount IDs before mountinfo.

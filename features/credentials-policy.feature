@@ -30,6 +30,8 @@ Feature: Named credential requests and read-only source inspection
   # trailing slash, backslash or ASCII control (U+0000..001F or U+007F). Never
   # trim, clean, expand ~ or variables, or evaluate text. Tilde/dollar characters
   # inside an already absolute path are literal filenames, not interpolation.
+  # Slice-86 amends this: a source may also start with ~/, which commands that
+  # observe sources replace with the account home (see the slice-86 blocks).
   # Policy parsing never opens or stats a named source. Existing YAML budgets,
   # structural refusals and no-partial-policy behavior apply before projection.
   #
@@ -407,7 +409,6 @@ Feature: Named credential requests and read-only source inspection
       | token              |
       | ./token            |
       | ../token           |
-      | '~/token'          |
       | '$HOME/token'      |
       | ' /vault/token'    |
       | /                  |
@@ -454,6 +455,92 @@ Feature: Named credential requests and read-only source inspection
       | text |
       | a    |
       | ñ    |
+
+  # Slice-86, the written form. The refusal review the owner accepted on
+  # 2026-12-02 (docs/charter.md, "Refusal review, accepted 2026-12-02"), a
+  # show-in-review row: policy.credential_source refuses ~/, so a committed policy
+  # must hold /home/<name>/. It drops a refusal and adds no guard, so it needs no
+  # threat model (docs/decisions/STANDING.md:18-25, :31-33).
+  # A written source is either the literal absolute path above or exactly the two
+  # characters ~/ followed by a relative path whose components obey the same
+  # literal rules: at least one component, no empty, . or .. component, no
+  # trailing slash, backslash or ASCII control. ~ alone, ~/ alone, ~name/... and
+  # any text before the ~ are policy.credential_source (2) as today; a ~ or $
+  # anywhere after the leading ~/ is a literal filename character. The written
+  # text keeps the 4095 UTF-8 byte limit, counting ~/. Nothing else is expanded.
+  # The file-only scopes (--policy-only, --manifest-only) never look up the
+  # account home (ID-CREDENTIALS-36 still holds), so --policy-only shows and
+  # emits the source exactly as written, ~/ included. Expansion and everything
+  # after it belong to the commands that observe sources: see the slice-86 block
+  # before ID-CREDENTIALS-62.
+  # At implementation, the feat commit removes the '~/token' row from
+  # ID-CREDENTIALS-07, which this item reverses, and says why in its body. The
+  # stored-grant grammar policydomain.ValidCredentialPath, which the approval codec
+  # applies to recorded sources and targets, stays absolute-only: an approval
+  # record or session snapshot holding ~/ remains approval.state.invalid. Split the
+  # written-source check from it rather than widening it.
+  # Steps: both scenarios use only existing definitions ("the policy file
+  # contains:", "its policy JSON contains this effective policy:", "its policy
+  # JSON reports exactly these problems:"). Before the work 69 fails at its first
+  # "it exits with code 0" (policy.credential_source, exit 2); 70 fails at its
+  # positive control's "it exits with code 0" for the same reason.
+  @slice-86 @ID-CREDENTIALS-69
+  Scenario Outline: policy-only inspection accepts a source under ~/ and shows it as written
+    Given the policy file contains:
+      """
+      version: 3
+      manifest: a.json
+      credentials: [{kind: claude-token, source: '<source>'}]
+      """
+    When itos-container runs with "doctor --policy-only --json"
+    Then it exits with code 0
+    And its policy JSON contains this effective policy:
+      """
+      {"version":3,"manifest":"a.json","network":{"mode":"offline"},"credentials":[{"kind":"claude-token","source":"<source>"}]}
+      """
+    And the engine recorder has no connections
+
+    Examples:
+      | source                          |
+      | ~/token                         |
+      | ~/.config/itos-container/claude |
+      | ~/ñ sources/~/$HOME/token       |
+
+  @slice-86 @ID-CREDENTIALS-70
+  Scenario Outline: the path after ~/ keeps the literal source rules
+    Given the policy file contains:
+      """
+      {version: 3, manifest: a.json, credentials: [{kind: claude-token, source: '~/token'}]}
+      """
+    When itos-container runs with "doctor --policy-only --json"
+    Then it exits with code 0
+    Given the policy file contains:
+      """
+      version: 3
+      manifest: a.json
+      credentials: [{kind: claude-token, source: '<source>'}]
+      """
+    When itos-container runs with "doctor --policy-only --json"
+    Then its policy JSON reports exactly these problems:
+      | rule                     | path                  | exit |
+      | policy.credential_source | /credentials/0/source | 2    |
+    And it exits with code 2
+    And the engine recorder has no connections
+
+    Examples:
+      | source         |
+      | ~              |
+      | ~/             |
+      | ~name/token    |
+      | a~/token       |
+      | ~//token       |
+      | ~/./token      |
+      | ~/../token     |
+      | ~/.            |
+      | ~/..           |
+      | ~/vault//token |
+      | ~/token/       |
+      | ~/vault\\token |
 
   @slice-29 @ID-CREDENTIALS-09
   Scenario: independent credential problems retain written locations and reveal no rejected values
@@ -1807,6 +1894,277 @@ Feature: Named credential requests and read-only source inspection
       | relative      | doctor.checkout.root        | 2    |
       | absent        | doctor.checkout.unavailable | 3    |
       | symbolic link | doctor.checkout.path        | 1    |
+
+  # Slice-86, the expanded form, for the commands that observe sources: doctor
+  # --credentials-only, ordinary doctor, approve and run. The written form and the
+  # kept absolute-only stored grammar are in the slice-86 block after
+  # ID-CREDENTIALS-08.
+  #
+  # Rule 1, the lookup. ~/ is replaced by the account home: the home directory in
+  # the effective UID's local account record, through the same lookup (the approval
+  # port's Account, approvalhost.Process.AccountHome) that already supplies the
+  # fixed account control state. HOME, XDG variables and shells are never read for
+  # it. The replacement is text only: the account home, one /, then the written text
+  # after ~/. Nothing is cleaned or resolved; a symbolic link in the account home's
+  # own path is then judged by the source walk like one in any absolute source.
+  #
+  # Rule 2, the order. Each command keeps its order up to the shared credential
+  # boundary checks, which run as today: host.unsupported, doctor.checkout.root,
+  # approval.state.location, then the account-home lookup. If the lookup fails, the
+  # command refuses as today with the boundary problem approval.state.unavailable
+  # (3), whether or not any source uses ~/. Nothing is expanded, and no source,
+  # checkout or state path is walked. Only after a successful lookup is each ~/
+  # source expanded and its expanded length judged (rule 3), both before the
+  # checkout/state overlap check and before any walk. A command expands once, at its
+  # first source observation; its later observations (after engine inspection,
+  # after consent) receive the expanded absolute grants and expand nothing.
+  #
+  # Rule 3, the expanded length. An expanded source longer than 4095 UTF-8 bytes is
+  # that source's first failure, under the new per-source rule credential.path,
+  # exit 2, file itos-container.yaml, path /credentials/<written index>/source,
+  # message "Credential source is longer than 4095 UTF-8 bytes after ~/ is replaced
+  # by the account home" and fix "write the source so that it has at most 4095
+  # UTF-8 bytes after ~/ is replaced by the account home, or write it as an absolute
+  # path". It travels the credential-issue channel credential.missing travels, so
+  # each command reports it where and in the envelope it already reports credential.*
+  # source problems: credentials-only among its credential JSON problems with the
+  # grants retained; ordinary doctor, approve and run where ID-CREDAPPROVAL-12 and
+  # run's source refusals put theirs. That source is not walked; the other sources
+  # are still observed, first failures are collected in written order and the
+  # highest exit wins. Over-long written text stays policy.credential_source.
+  #
+  # Rule 4, what is shown. After expansion the command replaces its effective
+  # policy's credential sources with the expanded paths before anything else reads
+  # them. Every grant it then shows, compares or records carries the expanded path
+  # and never ~/: the credentials-only grant list, JSON and plain; all of ordinary
+  # doctor's output, including any effective policy it prints, its effective
+  # settings and its candidate; approve's review lines, effective-settings line,
+  # differences and matching result; the approval record and fingerprint; run's
+  # admission comparison; the frozen snapshot; staging; status. A grant refused by
+  # rule 3 shows its expanded text too. Only the file-only --policy-only output shows
+  # ~/, and a command refused before expansion (rule 2, or a policy problem) lists
+  # any grants as written, as today.
+  #
+  # Rule 5, what approval binds: the expanded path. Rewriting an approved absolute
+  # source as ~/ naming the same path is no change (76, 77). The same ~/ text under
+  # another account home is another path, so a change, as any other path is today.
+  #
+  # Run, staging and status. 77 proves run's admission expands and matches the
+  # approved absolute grant: with a config-digest change forced after inspection,
+  # run's refusal names /image/id alone, never /credentials. Staging opens the
+  # frozen grant's source and status prints the frozen snapshot; both come from the
+  # approval record, which 75 proves holds the expanded path, and ID-CREDAPPROVAL-20
+  # already proves the freeze copies the record unchanged. The absolute-only stored
+  # grammar keeps ~/ out of every record. Staging and status need no new code or
+  # scenario; a real engine run with a ~/ source is the person's smoke check.
+  #
+  # Architecture. internal/engine/policy/domain validates the written form only.
+  # Expansion and rule 3 are pure functions in internal/engine/readiness/domain.
+  # readiness/source's AccountInput, which already calls AccountHome, also passes
+  # the account home in port.CredentialInput, and CredentialResult carries the
+  # expanded grants. The readiness Inspector and doctor's credentials-only
+  # inspection replace the effective policy's credentials with them. Add
+  # credential.path to port.CredentialDiagnostic and doctor help's exit-2 list, and
+  # cover expansion in the shared fake/disk contract and readiness domain tests
+  # (an account home of "/" or invalid UTF-8 already refuses in AccountInput). No
+  # slice imports another, only cmd assembles adapters, and no dependency is added.
+  #
+  # Docs at implementation: docs/CONFIG.md's credentials section, doctor and
+  # approve help where they describe sources, arc42's credential-requests row, and a
+  # new decision record (the next free number) amending decision 0025's "literal
+  # absolute host path" line and naming that arc42 row (STANDING.md:133-134). In
+  # docs/schemas/itos-container-v3.schema.json the source pattern is today's with its
+  # leading ^/ replaced by ^(?:/|~/), JSON-escaped as today:
+  #   ^(?:/|~/)(?!\.{1,2}(?:/|$))(?![\s\S]*/\.{1,2}(?:/|$))[^/\\\u0000-\u001f\u007f]+(?:/[^/\\\u0000-\u001f\u007f]+)*$(?![\s\S])
+  # maxLength stays 4095 and bounds the written text. The description adds that ~/
+  # is replaced by the effective user's account home, not HOME, and that the
+  # expanded path's 4095-byte limit is a host check JSON Schema cannot express. No
+  # check in this repository reads the schema (p2-schema-conforms-to-parser is
+  # deferred), so the schema change is reviewed, not tested, and has no Done when line.
+  #
+  # New steps, added by the implementer in the red-first test commit with @wip kept:
+  # - S1 'credential source "<name>" is a private regular file at "<relative>" under
+  #   the credential fixture account home' makes the parents (mode 0700) and a
+  #   host-owned 0600 one-link file holding a fresh synthetic marker under the
+  #   account home slice-29's fixture already makes (<host>/account-home, given to
+  #   the probe as SLICE_21_ACCOUNT_HOME), and records its absolute path as the
+  #   expected source. The fixture's HOME must stay a different directory with
+  #   nothing at that relative path, so expanding through HOME cannot pass.
+  # - S2 'the credential fixture requests these sources written from the account
+  #   home:' writes the policy as 'the credential fixture requests these sources:'
+  #   does, but spells each source as ~/ plus its path relative to the account home;
+  #   the expected grants keep the absolute paths, so the existing grant, problem and
+  #   plain-output assertions compare against the expansion.
+  # - S3 'the credential fixture account home cannot be looked up' sets
+  #   SLICE_21_ACCOUNT_HOME to "unavailable", which the probe's AccountHome answers
+  #   with state.unavailable.
+  # - S4 'the credential fixture account home lies at a real path of exactly <n>
+  #   bytes' builds real nested private directories, each name within NAME_MAX, as
+  #   ID-CREDENTIALS-62's Given does, and points SLICE_21_ACCOUNT_HOME there. At 4000
+  #   bytes the fixed account state path has 4028 bytes, inside its own bound.
+  # - S5 'credential source "<name>" names a file under the account home whose
+  #   expanded path has exactly <n> bytes' takes one filename of n minus the home's
+  #   length minus 1 bytes, creates it as a private regular file when n is at most
+  #   4095 and nothing otherwise (no kernel path is longer), and records the
+  #   expanded text as the expected source.
+  # - S6 'the credential approval sources lie under the account home' moves
+  #   claude-a, claude-b and github-a of 'a credential approval checkout with private
+  #   synthetic sources' into <its SLICE_21_ACCOUNT_HOME>/sources (mode 0700) and
+  #   updates their recorded paths, keeping markers, modes and the rest of the
+  #   fixture. HOME stays <host>/home.
+  # - S7 'the credential approval request is "<request>" on "<network>" written from
+  #   the account home' is the existing request step, except that the policy file
+  #   spells each source as ~/ plus its path relative to the account home. Its oracle
+  #   (settings, candidate, fingerprint) keeps the absolute paths. Without S6 first
+  #   it fails setup.
+  # Every other step exists in slice-29's credential, slice-30's approval and
+  # slice-26's run-preflight definitions. 77 composes the credential approval
+  # checkout with 'run preflight has engine observation ...'; both build on
+  # approvalCheckout's recording engine, and the red test commit confirms that the
+  # setup passes (a failing setup step or an undefined step is not red evidence).
+  #
+  # Red before the work: 71 and 73 at the first "it exits with code 0"
+  # (policy.credential_source, exit 2); 72 at "its JSON output names the problem"
+  # (policy.credential_source, not approval.state.unavailable); 74 at "doctor
+  # reports the independently calculated credential fingerprint ..." (no
+  # candidate); 75 at "the credential review lists exactly ..." (no review); 76 at
+  # "it reports matching approval without prompting ..." (exit 2); 77 at "run
+  # refuses approval "changed" ..." (exit 2). All are local and non-engine: no
+  # Docker, real token, model or account. Each row also fails after a wrong fix that
+  # expands through HOME (71, 74 to 77: missing source or another path) or compares
+  # the written text (76, 77: /credentials changed).
+  #
+  # Done when, from the repository root, each failing before the work and passing
+  # after it (itos.yaml's tests.scenario select command and ids_pattern):
+  #   ```
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-CREDENTIALS-69)$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-CREDENTIALS-70)$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-CREDENTIALS-71)$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-CREDENTIALS-72)$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-CREDENTIALS-73)$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-CREDENTIALS-74)$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-CREDENTIALS-75)$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-CREDENTIALS-76)$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-CREDENTIALS-77)$'
+  #   ```
+  # The implementer may commit freely in its own workspace; the host makes the
+  # landing commits and handles itos, submission, publication and review.
+  @slice-86 @ID-CREDENTIALS-71 @linux
+  Scenario: credential inspection replaces ~/ with the account home, not HOME
+    Given a private credential inspection fixture
+    And credential source "token" is a private regular file at "sources/claude" under the credential fixture account home
+    And the credential fixture requests these sources written from the account home:
+      | kind         | source |
+      | claude-token | token  |
+    And credential inspection effects are snapshotted
+    When itos-container runs with "doctor --credentials-only --json"
+    Then it exits with code 0
+    And its credential JSON reports exactly these grants and no problems:
+      | kind         | source | target                                       |
+      | claude-token | token  | /run/itos-container/credentials/claude-token |
+    And its standard output does not say "~/"
+    When itos-container runs with "doctor --credentials-only --no-json"
+    Then it exits with code 0
+    And its plain credential output lists exactly the requested grants
+    And its standard output does not say "~/"
+    And credential inspection has no side effects or helper execution
+    And the engine recorder has no connections
+
+  @slice-86 @ID-CREDENTIALS-72 @linux
+  Scenario: an account home that cannot be looked up is the shared boundary refusal, not a source problem
+    Given a private credential inspection fixture
+    And credential source "token" is a private regular file at "sources/claude" under the credential fixture account home
+    And the credential fixture requests these sources written from the account home:
+      | kind         | source |
+      | claude-token | token  |
+    And the credential fixture account home cannot be looked up
+    And credential inspection effects are snapshotted
+    When itos-container runs with "doctor --credentials-only --json"
+    Then its JSON output names the problem "approval.state.unavailable"
+    And it exits with code 3
+    And credential inspection has no side effects or helper execution
+    And the engine recorder has no connections
+
+  @slice-86 @ID-CREDENTIALS-73 @linux
+  Scenario: the expanded source keeps the inclusive 4095-byte bound
+    Given a private credential inspection fixture
+    And the credential fixture account home lies at a real path of exactly 4000 bytes
+    And credential source "token" names a file under the account home whose expanded path has exactly 4095 bytes
+    And the credential fixture requests these sources written from the account home:
+      | kind         | source |
+      | claude-token | token  |
+    When itos-container runs with "doctor --credentials-only --json"
+    Then it exits with code 0
+    And its credential JSON reports exactly these grants and no problems:
+      | kind         | source | target                                       |
+      | claude-token | token  | /run/itos-container/credentials/claude-token |
+    Given credential source "long" names a file under the account home whose expanded path has exactly 4096 bytes
+    And the credential fixture requests these sources written from the account home:
+      | kind         | source |
+      | claude-token | long   |
+    When itos-container runs with "doctor --credentials-only --json"
+    Then its credential JSON reports exactly these source problems and retains the requested grants:
+      | rule            | path                  | exit |
+      | credential.path | /credentials/0/source | 2    |
+    And it exits with code 2
+    And its standard output says "4095 UTF-8 bytes after ~/ is replaced by the account home"
+    And the engine recorder has no connections
+
+  @slice-86 @ID-CREDENTIALS-74 @local-engine-fixture @linux
+  Scenario: ordinary doctor's credential candidate carries the expanded sources
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval sources lie under the account home
+    And the credential approval request is "both" on "offline" written from the account home
+    When itos-container runs with "doctor --json"
+    Then doctor reports the independently calculated credential fingerprint and complete effective settings
+    And its credential profile is "offline-credentials-v1" with exactly the sorted grants and fixed targets
+    And its standard output does not say "~/"
+    And doctor reports approval "missing" and names "itos container approve"
+    And it exits with code 0
+    And credential inspection is read-only with no publication or source data access
+
+  @slice-86 @ID-CREDENTIALS-75 @local-engine-fixture @linux
+  Scenario: the approve review shows and records the expanded source
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval sources lie under the account home
+    And the credential approval request is "claude" on "offline" written from the account home
+    When bare approve runs at a terminal and receives "y" after the review
+    Then the credential review lists exactly the sorted kinds sources and fixed targets before consent
+    And it exits with code 0
+    And the sole active approval is the exact candidate at generation "1" in protected host state
+    And credential consent writes only approval state and reads no source data
+
+  @slice-86 @ID-CREDENTIALS-76 @local-engine-fixture @linux
+  Scenario: rewriting approved absolute sources as ~/ to the same files keeps the approval
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval sources lie under the account home
+    And the credential approval request is "both" on "offline"
+    And a seeded matching approval at generation "4"
+    And the credential approval request is "both" on "offline" written from the account home
+    When bare approve runs at a terminal with no answer available
+    Then it reports matching approval without prompting and exits with code 0
+    And the plain approval result lists exactly the current grants and complete credential disclosure
+    And the active approval bytes and generation are unchanged
+    And credential inspection is read-only with no publication or source data access
+
+  # The forced digest change makes run refuse after its read-only inspection, so
+  # the refusal's pointer list shows whether the grant matched; nothing is created.
+  @slice-86 @ID-CREDENTIALS-77 @local-engine-fixture @linux
+  Scenario: run admits a ~/ source that expands to the approved path
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval sources lie under the account home
+    And the credential approval request is "claude" on "offline"
+    And a seeded matching approval at generation "4"
+    And the credential approval request is "claude" on "offline" written from the account home
+    And run preflight has engine observation "cached image reports another config digest"
+    And the run preflight files are snapshotted
+    When itos-container runs with "run -- fixture-workload"
+    Then run refuses approval "changed" with exit 1 and names "itos container approve"
+    And its error output says "run approval changed at /image/id;"
+    And the run Engine API journal contains inspection requests only
+    And no engine mutation or image acquisition was attempted
+    And it never prompts or records approval
+    And run preflight has changed no checkout or host state
 
   # Local review of 1ee1e7a (the thread at disk/credentials.go:143): the
   # documented inclusive bound of 4096 bytes was never reachable. Linux counts

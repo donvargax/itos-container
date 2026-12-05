@@ -67,7 +67,7 @@ func (c Credentials) Inspect(grants []policy.Credential) port.CredentialResult {
 // resolves it.
 func AccountInput(input port.CredentialInput, account approval.Account, paths approval.Paths) port.CredentialInput {
 	home, failure := account.AccountHome()
-	input.AccountState = ""
+	input.AccountState, input.AccountHome = "", ""
 	abs, join, separator := filepath.IsAbs, filepath.Join, string(filepath.Separator)
 	if input.OS == "linux" {
 		abs, join, separator = path.IsAbs, path.Join, "/"
@@ -78,6 +78,7 @@ func AccountInput(input port.CredentialInput, account approval.Account, paths ap
 			state = paths.Resolve(state)
 		}
 		input.AccountState = join(state, "itos-container")
+		input.AccountHome = home
 	}
 	return input
 }

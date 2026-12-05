@@ -514,10 +514,18 @@ credentials:
 ```
 
 Sources are literal absolute slash-separated paths of at most 4095 UTF-8 bytes, with
-at least one component after `/`. That is the longest path Linux names, since `PATH_MAX`
-counts the terminator. Empty, dot and dot-dot components, trailing slash,
-backslash and ASCII controls are refused. Nothing is trimmed, expanded or executed;
-`~` and `$` inside an absolute path are ordinary filename characters. JSON Schema's
+at least one component after `/`, or exactly `~/` followed by a relative path whose
+components obey the same rules. 4095 is the longest path Linux names, since `PATH_MAX`
+counts the terminator; the written text keeps that limit, `~/` included. Empty, dot and
+dot-dot components, trailing slash, backslash and ASCII controls are refused, as are `~`
+alone, `~/` alone, `~name/...` and any text before the `~`. Nothing is trimmed or
+executed; `~` and `$` after the leading `~/`, or inside an absolute path, are ordinary
+filename characters. The commands that observe sources replace `~/` with the effective
+user's account home (the local account record, never `HOME`) and one `/`, and show,
+compare and record the expanded path; an expanded path longer than 4095 UTF-8 bytes is
+`credential.path` (exit 2). `doctor --policy-only` and `--manifest-only` never look up the
+account home and show the source as written. Approval binds the expanded path, so writing
+an approved absolute source as `~/` to the same file keeps the approval. JSON Schema's
 character limit cannot express the UTF-8 byte limit. Network defaults and allowlist
 validation retain version 2's meaning. Effective output sorts requests by kind while
 problem indices retain their written order. Parsing never stats or opens sources.
