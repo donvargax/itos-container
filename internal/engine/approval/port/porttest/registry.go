@@ -309,7 +309,8 @@ func RegistryReadersContract(t Reporter, open func() (port.RegistryStorage, port
 	t.Helper()
 	s, c := open()
 	id := strings.Repeat("a", 64)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	// The deadline guards a hang, not disk speed: a slow fsync must not fail the contract.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	lease, f := s.Register(ctx, c, id, []byte("record"))
 	if f != "" {

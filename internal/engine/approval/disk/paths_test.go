@@ -120,3 +120,87 @@ func TestPathsKeepsAPathWithAParentReference(t *testing.T) {
 		t.Fatalf("Resolve(%q) = %q, want it unchanged", path, got)
 	}
 }
+
+func TestPathsLeavesAWorkerWritableLinkUnresolved(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkout, outside, other := filepath.Join(root, "checkout"), filepath.Join(root, "outside"), filepath.Join(root, "other")
+	for _, dir := range []string{filepath.Join(checkout, "inner"), filepath.Join(outside, "state"), filepath.Join(other, "state")} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := func(name, target string) string {
+		path := filepath.Join(root, name)
+		if err := os.Symlink(target, path); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	inside := filepath.Join(checkout, "state-link")
+	if err := os.Symlink(outside, inside); err != nil {
+		t.Fatal(err)
+	}
+	hop := filepath.Join(checkout, "hop")
+	if err := os.Symlink(filepath.Join(outside, "state"), hop); err != nil {
+		t.Fatal(err)
+	}
+	relative := filepath.Join(checkout, "inner", "relative")
+	if err := os.Symlink("../../other", relative); err != nil {
+		t.Fatal(err)
+	}
+	outer := filepath.Join(root, "outer-link")
+	if err := os.Symlink(checkout, outer); err != nil {
+		t.Fatal(err)
+	}
+	viaHop := link("via-hop", hop)
+	elsewhere := link("elsewhere", other)
+	for _, tc := range []struct{ name, worker, input, want string }{
+		{"a link inside the checkout", checkout, inside, inside},
+		{"a path below a link inside the checkout", checkout, filepath.Join(inside, "state"), filepath.Join(inside, "state")},
+		{"a link outside that leads to one inside", checkout, viaHop, viaHop},
+		{"a relative link inside the checkout", checkout, filepath.Join(relative, "state"), filepath.Join(relative, "state")},
+		{"a checkout reached through a link", outer, inside, inside},
+		{"a link outside the checkout", checkout, elsewhere, other},
+		{"a link when no worker is named", "", inside, outside},
+		{"a worker named relatively", "checkout", inside, outside},
+		{"the checkout itself", checkout, outer, checkout},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := (&Paths{Worker: tc.worker}).Resolve(tc.input); got != tc.want {
+				t.Fatalf("Resolve(%q) with worker %q = %q, want %q", tc.input, tc.worker, got, tc.want)
+			}
+		})
+	}
+	t.Run("the refusal is kept for the life of the value", func(t *testing.T) {
+		paths := &Paths{Worker: checkout}
+		if got := paths.Resolve(inside); got != inside {
+			t.Fatalf("Resolve(%q) = %q", inside, got)
+		}
+		if err := os.Remove(inside); err != nil {
+			t.Fatal(err)
+		}
+		if got := paths.Resolve(inside); got != inside {
+			t.Fatalf("Resolve(%q) after removal = %q", inside, got)
+		}
+	})
+}
+
+func TestLinksBoundsALoop(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := filepath.Join(root, "a"), filepath.Join(root, "b")
+	if err := os.Symlink(b, a); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(a, b); err != nil {
+		t.Fatal(err)
+	}
+	if got := links(a); len(got) != maxLinkHops+1 {
+		t.Fatalf("a loop met %d links, want the bound %d", len(got), maxLinkHops+1)
+	}
+}
