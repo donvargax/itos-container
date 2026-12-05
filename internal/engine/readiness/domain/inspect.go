@@ -80,6 +80,13 @@ func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result)
 		}
 		observation = i.Sources.Inspect(p.Policy.Credentials)
 		result.Credentials = &observation
+		// Everything after the first observation sees the expanded sources, and
+		// the later observation expands nothing.
+		if len(observation.Grants) != 0 && len(observation.Grants) == len(p.Policy.Credentials) {
+			expanded := *p.Policy
+			expanded.Credentials = observation.Grants
+			p.Policy = &expanded
+		}
 		if len(observation.Issues) > 0 {
 			return result
 		}

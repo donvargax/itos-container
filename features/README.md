@@ -149,12 +149,12 @@ native CI evidence; the loop owns native runs and closure.
 **Shards.** The tier runs as the matrix of the `engine-shard` job in `.github/workflows/ci.yml`.
 Each shard is whole feature files on its own native `ubuntu-latest` runner and daemon, with its own
 checkout of the exact `${{ env.TO }}` head, preflight, fixture preparation and cleanup: **offline**
-(`offline.feature`, `harness-home.feature`, `credentials-run-native.feature`, which slice-31 brings and the shard skips and logs as pending until the file exists), **lifecycle** (`lifecycle.feature`, whose four
+(`offline.feature`, `harness-home.feature`, `credentials-run-native.feature`, slice-31's, pending until it exists), **lifecycle** (`lifecycle.feature`, whose four
 `ID-LIFECYCLE-09` rows stay nested in `ID-LIFECYCLE-13`'s quiet row), **other** (`anchors.feature`,
 `checkout-overlap.feature`, `claude-home.feature`, `doctor.feature`, `hardlinks.feature`,
-`recovery.feature`, `run_terminal.feature`, `session.feature`, `sockets.feature`; `claude-home.feature` is slice-36's and is skipped and
-logged as pending until the file exists) and **egress** (`egress.feature`,
-`credentials-run.feature`, and `egress_lifecycle.feature`, which joins it when it exists). `pendingEngineFeatures`
+`recovery.feature`, `run_terminal.feature`, `session.feature`, `sockets.feature`; `claude-home.feature` is slice-36's, pending until it exists) and **egress** (`egress.feature`,
+`credentials-run.feature`, and `egress_lifecycle.feature`, which joins it once live). A file whose `@engine`
+scenarios are all `@wip` may be in no shard until one is live, and a red dispatch naming it fails. `pendingEngineFeatures`
 in `features_test.go` is the one reviewed list of such names, each with its item and its one permitted shard; any other absent or `@engine`-less name
 is refused. Nothing crosses runners, `fail-fast` is off
 so a red shard hides no other, no feature is ever split, and shards run on main pushes, non-draft
@@ -176,13 +176,13 @@ value outside the engine tier, a name that is not a basename ending in `.feature
 a name no feature file with an effective `@engine` case, live or `@wip`, bears. It keeps only the
 named files' rows, intersected with the tier, platform, `-scenarios` and red selection; red IDs and
 a `-scenarios` expression are still validated against the full inventory. A red list matching only
-other shards' rows leaves the explicit red skip naming those IDs, and a `-scenarios` expression
+other shards' rows leaves the explicit red skip naming those IDs (a red ID in a file no shard names fails instead), and a `-scenarios` expression
 matching only other shards' rows leaves the plain count-0 skip. The selection, godog's
 filtered-pickle check, the run and the nested schedule read the same files
 (`scenarioSelection.paths`), since godog numbers pickles across one read. The
 `ITOS_CONTAINER_ENGINE_` prefix keeps the variable from product children.
 `TestEngineShards` holds this without an engine: the workflow names exactly the four shards with
-their complete file sets, every feature with an engine case lands in exactly one shard, and
+their complete file sets, every live engine feature lands in exactly one shard, and
 `ID-LIFECYCLE-09` and `-13` share lifecycle. It also refuses broken workflows (a dropped, doubled,
 unknown or path-named feature, an empty or extra shard, a weakened aggregate or gate,
 `continue-on-error`, `fail-fast: true`, the feature input at job level, a second engine switch).

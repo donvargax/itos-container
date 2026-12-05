@@ -63,13 +63,14 @@ func (c Credentials) Inspect(grants []policy.Credential) port.CredentialResult {
 // AccountInput resolves the fixed control tree independently of HOME and XDG.
 func AccountInput(input port.CredentialInput, account approval.Account) port.CredentialInput {
 	home, failure := account.AccountHome()
-	input.AccountState = ""
+	input.AccountState, input.AccountHome = "", ""
 	abs, join, separator := filepath.IsAbs, filepath.Join, string(filepath.Separator)
 	if input.OS == "linux" {
 		abs, join, separator = path.IsAbs, path.Join, "/"
 	}
 	if failure == "" && abs(home) && home != separator && utf8.ValidString(home) {
 		input.AccountState = join(home, ".local", "state", "itos-container")
+		input.AccountHome = home
 	}
 	return input
 }

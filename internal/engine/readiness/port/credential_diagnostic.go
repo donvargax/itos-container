@@ -13,6 +13,8 @@ func CredentialDiagnostic(issue CredentialIssue) Problem {
 		p.Message, p.Fix, p.Exit = "Credential source is absent", "provide the requested source at a safe host path", 3
 	case "credential.unavailable":
 		p.Message, p.Fix, p.Exit = "Credential metadata or exclusion evidence is unavailable", "provide complete stable source, checkout and mount metadata", 3
+	case "credential.path":
+		p.Message, p.Fix, p.Exit = "Credential source is longer than 4095 UTF-8 bytes after ~/ is replaced by the account home", "write the source so that it has at most 4095 UTF-8 bytes after ~/ is replaced by the account home, or write it as an absolute path", 2
 	case "credential.mount_id":
 		p.Message, p.Fix, p.Exit = "Credential mount identity STATX_MNT_ID is unavailable", "use a host kernel that exposes STATX_MNT_ID for every source and protected boundary", 3
 	case "credential.symlink":
