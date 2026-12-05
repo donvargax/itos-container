@@ -169,6 +169,7 @@ func TestPathsLeavesAWorkerWritableLinkUnresolved(t *testing.T) {
 		{"a worker named relatively", "checkout", inside, inside},
 		{"a worker named relatively with dots", "./checkout/inner/..", inside, inside},
 		{"the checkout itself", checkout, outer, checkout},
+		{"a checkout that does not exist", filepath.Join(root, "absent"), elsewhere, elsewhere},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := (&Paths{Worker: tc.worker}).Resolve(tc.input); got != tc.want {

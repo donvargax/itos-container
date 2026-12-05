@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-
-	"github.com/donvargax/itos-container/internal/engine/approval/domain"
 )
 
 // Paths resolves symbolic links among the existing components of an absolute
@@ -15,8 +13,10 @@ import (
 // A component that does not exist yet is kept as written below the resolved
 // prefix. A link that dangles, loops or names a file leaves the path as written.
 // So does a path with a link at or below Worker, the checkout the hostile worker
-// can write, a relative Worker taken from the working directory: the worker could retarget that link after the command resolved it,
-// and a later command would resolve the path to another directory.
+// can write (a relative Worker is taken from the working directory): the worker
+// could retarget that link after the command resolved it, and a later command
+// would resolve the path to another directory. The checkout is recognised by
+// filesystem identity, so a bind-mounted alias of it counts too.
 type Paths struct {
 	Worker string
 	mu     sync.Mutex
@@ -79,8 +79,8 @@ func resolve(path string) string {
 }
 
 // workerLinked reports whether resolving path crosses a link the worker can
-// write. Link locations are canonical, so the worker's own resolved path is the
-// one they are compared with.
+// write. Link locations are canonical; each is compared with the worker's checkout
+// by identity. A checkout that cannot be examined counts as exposed.
 func (p *Paths) workerLinked(path string) bool {
 	if p.Worker == "" {
 		return false
@@ -90,12 +90,32 @@ func (p *Paths) workerLinked(path string) bool {
 		return true
 	}
 	worker = resolve(worker)
+	root, err := os.Stat(worker)
+	if err != nil {
+		return true
+	}
 	for _, link := range links(path) {
-		if domain.Exposed(link, worker) {
+		if beneath(link, root) {
 			return true
 		}
 	}
 	return false
+}
+
+// beneath reports whether a directory above location is the checkout, by
+// filesystem identity: a bind-mounted alias of the checkout names it by another
+// path, and the worker writes it all the same. A directory that cannot be
+// examined counts as the checkout.
+func beneath(location string, root os.FileInfo) bool {
+	for dir := filepath.Dir(location); ; dir = filepath.Dir(dir) {
+		info, err := os.Stat(dir)
+		if err != nil || os.SameFile(info, root) {
+			return true
+		}
+		if parent := filepath.Dir(dir); parent == dir {
+			return false
+		}
+	}
 }
 
 // maxLinkHops bounds a walk through links, as the kernel bounds a lookup.
