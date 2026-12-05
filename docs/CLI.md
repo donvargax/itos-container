@@ -133,8 +133,9 @@ use the highest exit. Diagnostics never include source lines, raw parser errors 
 rejected values. Valid policy is neither host readiness nor approval.
 
 A version 2 policy can request `network.mode: allowlist` with `network.allow`, a list of
+host names or presets (anthropic, github, go, npm, openai, pypi), which stand for pinned
 host names (see [CONFIG.md](CONFIG.md)). Policy-only output then shows the effective
-list: plain output has one `network.allow: <name>` line per canonical name in ascending
+list, with presets expanded: plain output has one `network.allow: <name>` line per canonical name in ascending
 byte order after `network.mode`, and JSON has `policy.network.allow` as the same sorted
 array. Offline has no list. Inspection reads and validates only: it runs no engine, proxy
 or helper. Ordinary doctor and approve bind a valid version 2 policy in the
@@ -458,7 +459,8 @@ without inspecting the named host files.
 ### Headless Claude Code
 
 Run Claude Code headless with the approved setup-token, from a checkout whose version-3
-policy lists one `claude-token` grant and an allowlist naming the Anthropic hosts:
+policy lists one `claude-token` grant and an allowlist naming the Anthropic hosts, or the
+`anthropic` preset:
 
 ```sh
 itos container run -- /bin/sh -c 'set -e; CLAUDE_CODE_OAUTH_TOKEN="$(cat /run/itos-container/credentials/claude-token)"; export CLAUDE_CODE_OAUTH_TOKEN; exec "$0" "$@"' claude -p "<prompt>"
@@ -468,7 +470,7 @@ The workload, not the controller, reads the file and exports the variable Claude
 reads headless. `$(...)` strips every trailing newline, and `set -e` stops before the
 harness starts if the read fails. The token never appears in the container's
 configuration, records, status or logs. The image is the manifest's digest-pinned image,
-and the allowlist must name the Anthropic hosts. The person's smoke record is
+and the allowlist must name the Anthropic hosts (the `anthropic` preset stands for them). The person's smoke record is
 [slice-65-claude-smoke.md](proof/slice-65-claude-smoke.md).
 
 ## Names, help and arguments

@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -55,31 +56,67 @@ func inspectNetwork(value port.Value, names port.Names) (port.Network, []port.Is
 	return port.Network{Mode: "allowlist", Allow: hosts}, append(issues, found...)
 }
 
-// inspectHosts canonicalises every entry. A name appears once, in ascending
-// byte order of its canonical spelling, so a reordered list is the same request.
-// Only a canonical name can repeat, so a refused entry is never a duplicate.
+// presets are the ecosystem names an allowlist entry may stand for, each a
+// product-pinned list of canonical host names. No policy, flag or environment
+// changes them, and an entry is a preset only when it equals a key byte for byte.
+var presets = map[string][]string{
+	"anthropic": {"api.anthropic.com"},
+	"github": {
+		"api.github.com", "codeload.github.com", "github.com", "objects.githubusercontent.com",
+		"raw.githubusercontent.com", "release-assets.githubusercontent.com",
+	},
+	"go":     {"proxy.golang.org", "sum.golang.org"},
+	"npm":    {"registry.npmjs.org"},
+	"openai": {"api.openai.com", "auth.openai.com", "chatgpt.com"},
+	"pypi":   {"files.pythonhosted.org", "pypi.org"},
+}
+
+// PresetNames returns every preset's pinned host names by preset name, as copies.
+func PresetNames() map[string][]string {
+	out := make(map[string][]string, len(presets))
+	for name, hosts := range presets {
+		out[name] = slices.Clone(hosts)
+	}
+	return out
+}
+
+// inspectHosts expands presets and canonicalises every other entry. A name appears
+// once, in ascending byte order of its canonical spelling, so a reordered list is
+// the same request. Only a canonical name can repeat, so a refused entry is never
+// a duplicate. A preset repeats only an earlier copy of itself; a written name
+// that a preset also stands for merges with it, in either order.
 func inspectHosts(items []port.Value, names port.Names) ([]string, []port.Issue) {
-	var hosts []string
 	var issues []port.Issue
-	seen := map[string]bool{}
+	written, listed, effective := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for i, item := range items {
 		path := []string{"network", "allow", strconv.Itoa(i)}
 		if item.Kind != port.String {
 			issues = append(issues, port.Issue{Kind: port.Type, Path: path, Version: 2})
 			continue
 		}
+		if hosts, ok := presets[item.Text]; ok {
+			if listed[item.Text] {
+				issues = append(issues, port.Issue{Kind: port.HostDuplicate, Path: path, Version: 2})
+				continue
+			}
+			listed[item.Text] = true
+			for _, host := range hosts {
+				effective[host] = true
+			}
+			continue
+		}
 		name, ok := canonicalHost(item.Text, names)
 		switch {
 		case !ok:
 			issues = append(issues, port.Issue{Kind: port.HostName, Path: path, Version: 2})
-		case seen[name]:
+		case written[name]:
 			issues = append(issues, port.Issue{Kind: port.HostDuplicate, Path: path, Version: 2})
 		default:
-			seen[name] = true
-			hosts = append(hosts, name)
+			written[name] = true
+			effective[name] = true
 		}
 	}
-	slices.Sort(hosts)
+	hosts := slices.Sorted(maps.Keys(effective))
 	return hosts, issues
 }
 

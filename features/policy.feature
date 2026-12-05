@@ -1317,6 +1317,317 @@ Feature: Strict offline sandbox policy
       | {version: 2, manifest: .devcontainer/devcontainer.json, network: {mode: allowlist, allow: ['*']}} | policy.host_name    | /network/allow/0 |
       | {version: 2, manifest: .devcontainer/devcontainer.json, network: {mode: bridge, allow: ['*']}}    | policy.network_mode | /network/mode    |
 
+  # Slice-73: an allowlist can name ecosystem presets. The person, 2026-12-02 (docs/charter.md,
+  # "Open network for the existing providers, 2026-12-02"; docs/decisions/STANDING.md:12-17):
+  # "Allowlists can name per-ecosystem presets". Today every host of a registry or provider has
+  # to be typed into network.allow by exact name, and a missing one shows only as a refused run.
+  # A preset is only a list: it adds no guard, check or credential handling, so no threat model
+  # is needed (STANDING.md:31-33). Runs on any provider use presets the same way. Every decision
+  # below belongs to this spec; slice-25's block above stays as it is.
+  #
+  # A preset is an entry of network.allow whose written string is exactly one of these six
+  # names. It stands for this product-pinned list of canonical host names, and only these:
+  #   anthropic  api.anthropic.com
+  #   github     api.github.com, codeload.github.com, github.com, objects.githubusercontent.com,
+  #              raw.githubusercontent.com, release-assets.githubusercontent.com
+  #   go         proxy.golang.org, sum.golang.org
+  #   npm        registry.npmjs.org
+  #   openai     api.openai.com, auth.openai.com, chatgpt.com
+  #   pypi       files.pythonhosted.org, pypi.org
+  # Why these names: anthropic is what the person's headless Claude Code smoke run needed with a
+  # setup-token (docs/proof/slice-65-claude-smoke.md: api.anthropic.com alone was enough).
+  # openai is Codex's ChatGPT login (chatgpt.com, token refresh at auth.openai.com) and its API
+  # key fallback (api.openai.com). go is the default GOPROXY and GOSUMDB, which also serve
+  # GOTOOLCHAIN downloads; direct VCS fetches are not included. npm is npm's default registry,
+  # which serves the tarballs too. pypi is pip's default index and its file host. github is git
+  # over HTTPS, the REST API, archive and raw downloads, and release assets; it delivers no
+  # token, and GitHub credentials stay on the host (STANDING.md:82-85). A host a preset lacks is
+  # written by exact name beside it, and slice-74's end-of-run list shows which ones are missing.
+  # The table is pure data in internal/engine/policy/domain, beside canonicalHost in
+  # allowlist.go. No policy, flag or environment changes it, and there are no user-defined
+  # presets, wildcard presets or ports.
+  #
+  # Matching: the entry's decoded string equals a preset name byte for byte, checked before
+  # step 1 of the host-name checks above. It is never case folded, trimmed or mapped, as
+  # network.mode is never case folded: Go, GO, go., a full-width go and " go" are not presets.
+  # They go through the host-name checks as today and are policy.host_name, since none of them
+  # is a full DNS name. A preset entry never calls the names port. YAML spellings of the same
+  # string ('go', "go", !!str go) are the same entry.
+  #
+  # Expansion: the effective list is the union of the names that are written and those that
+  # presets stand for, each once, in ascending byte order. So the effective policy, its JSON,
+  # plain doctor's network.allow lines, the approve review and status, the canonical approval
+  # settings and the proxy's list all carry the expanded names only, in the forms slice-25 and
+  # slice-26 defined, and never a preset's name. A preset and a hand-written list with the same
+  # names have one fingerprint, so an approval of either matches the other and no new profile
+  # is needed: allowlist-v1, its record shape and valid() do not change. A record still never
+  # holds a preset name; ID-APPROVAL-50's single-label row stays invalid.
+  # Duplicates: a preset written twice is policy.host_duplicate at its later entry, as a
+  # repeated name is. A written name that a written preset also stands for is not a duplicate,
+  # in either order: the two merge. Two written names that repeat each other are refused as
+  # today, whatever presets sit between them.
+  # A preset counts as one representation node, as any entry does. The six together add 15
+  # names, so no budget, record or output limit moves.
+  #
+  # Versions: presets are accepted wherever network.allow is accepted, so at versions 2 and 3,
+  # with no new version. Rule 7 gives a new key a new version and keeps a retained version's
+  # written meaning. No key is added, and every preset name is a single label, which every
+  # supported version refuses today as policy.host_name (ID-POLICY-49's example, com and
+  # localhost rows), so no file that is accepted today changes its meaning. The person's call
+  # above names allowlists, and allowlists exist only at versions 2 and 3. Offline mode and
+  # version 1 keep refusing any list whatever it holds (ID-POLICY-48 and ID-POLICY-51).
+  #
+  # A later release that changes a preset's list changes the expanded names, so a matching
+  # approval reads as changed at /policy/network/allow and run refuses with
+  # run.approval-changed until the person approves again at a terminal (q-52). No scenario can
+  # change a product constant, so the implementing commit adds a domain test instead. It checks
+  # that every preset name passes the exported host-shape check that valid() calls and is its
+  # own canonical spelling, so a release cannot ship a preset name that a record would refuse.
+  #
+  # policy.host_name keeps its rule, exit, location and message. Its fix also names the presets,
+  # since that is where a person who wrote Go or node learns the real names:
+  #   use a full DNS host name such as api.example.com, or one of the presets anthropic, github,
+  #   go, npm, openai or pypi, without a wildcard, address, port, URL or space
+  # The presets are named in byte order. ID-POLICY-55 still holds that no rejected value is
+  # echoed.
+  #
+  # No new slice, port, adapter or dependency. internal/engine/policy/domain takes the table,
+  # the matching and the merge. Doctor, approve and run already consume the effective list, so
+  # their code does not change. Slice-72's network.mode open is a separate mode, and slice-74
+  # prints blocked hosts; neither belongs here. The implementing pull request updates
+  # docs/CONFIG.md (version 2: the preset table, matching, merging and the fix; version 3's
+  # "retain version 2's meaning" then covers them), docs/CLI.md's allowlist paragraph and its
+  # headless Claude Code paragraph (an allowlist may name the anthropic preset), and the
+  # description of allow's items in docs/schemas/itos-container-v2.schema.json and v3. It also
+  # records a short decision under docs/decisions/ that amends decision 0023 with the preset
+  # lists and the no-new-version reasoning above. The implementer may commit freely in its
+  # workspace; the host makes the landing commits.
+  #
+  # Scenarios below reuse existing steps except these, which only write fixtures:
+  # - "the checkout requests the allowlist entries "<entries>" whose effective names are
+  #   "<names>"" does what "the checkout requests the allowlist" does, but writes the entries as
+  #   given, one a line, and gives the oracle the effective names. The step refuses effective
+  #   names that are not canonical and ascending, as its sibling does.
+  # - approvalNetworkEdit gains three values. Each writes the file and sets the oracle's list to
+  #   the expansion. "replace the names with the go preset" writes allow [go]. "write the go
+  #   preset beside its own names" writes [go] followed by the current names. "add the npm
+  #   preset" writes the current names followed by npm and adds registry.npmjs.org to the
+  #   oracle's list.
+  # - egressSpelling gains "the go preset". It requires the approved list to be exactly
+  #   proxy.golang.org and sum.golang.org, and writes allow [go].
+  # Red first: today every preset name is a single label, refused as policy.host_name with exit
+  # 2 before anything reads the list. So ID-POLICY-79 and 81 fail at "it exits with code 0", 80
+  # at its exact standard output, and 82 and 83 at their problem table, which today also lists
+  # a policy.host_name for each preset entry. 84 fails at its exact error line, whose fix names
+  # no preset. 85 fails at its first Then, with no review and no y/N, because approve refuses
+  # first. 86 and 87 fail at their first Then, because the second doctor refuses. 88 fails at
+  # its first Then, because run refuses at preflight. All are local: no @engine row, since the
+  # proxy itself does not change.
+
+  @slice-73 @ID-POLICY-79
+  Scenario Outline: each preset stands for its pinned host names and runs nothing
+    Given the policy file contains:
+      """
+      version: 2
+      manifest: a.json
+      network: {mode: allowlist, allow: [<preset>]}
+      """
+    When itos-container runs with "doctor --policy-only --json"
+    Then it exits with code 0
+    And its policy JSON contains this effective policy:
+      """
+      {"version":2,"manifest":"a.json","network":{"mode":"allowlist","allow":[<names>]}}
+      """
+    And the engine recorder has no connections
+
+    Examples:
+      | preset    | names                                                                                                                                             |
+      | anthropic | "api.anthropic.com"                                                                                                                               |
+      | github    | "api.github.com","codeload.github.com","github.com","objects.githubusercontent.com","raw.githubusercontent.com","release-assets.githubusercontent.com" |
+      | go        | "proxy.golang.org","sum.golang.org"                                                                                                               |
+      | npm       | "registry.npmjs.org"                                                                                                                              |
+      | openai    | "api.openai.com","auth.openai.com","chatgpt.com"                                                                                                  |
+      | pypi      | "files.pythonhosted.org","pypi.org"                                                                                                               |
+
+  # registry.npmjs.org is written before npm, which also stands for it, so the two merge into one
+  # line and neither is a duplicate. The respelled name joins the sorted list as slice-25 shows it.
+  @slice-73 @ID-POLICY-80
+  Scenario: plain inspection lists a preset's names merged with written names
+    Given the policy file contains:
+      """
+      version: 2
+      manifest: .devcontainer/devcontainer.json
+      network:
+        mode: allowlist
+        allow:
+          - pypi
+          - registry.npmjs.org
+          - npm
+          - API.Example.COM.
+      """
+    When itos-container runs with "doctor --policy-only"
+    Then its standard output is exactly:
+      """
+      Policy only
+      version: 2
+      manifest: .devcontainer/devcontainer.json
+      network.mode: allowlist
+      network.allow: api.example.com
+      network.allow: files.pythonhosted.org
+      network.allow: pypi.org
+      network.allow: registry.npmjs.org
+      Host readiness and approval were not checked
+      """
+    And it exits with code 0
+
+  # Every row means the go preset's two names. The version 3 row holds that presets are accepted
+  # wherever the list is.
+  @slice-73 @ID-POLICY-81
+  Scenario Outline: a preset beside its own names or in another spelling is one effective list
+    Given the policy file contains:
+      """
+      <document>
+      """
+    When itos-container runs with "doctor --policy-only --json"
+    Then it exits with code 0
+    And its policy JSON contains this effective policy:
+      """
+      {"version":<version>,"manifest":"a.json","network":{"mode":"allowlist","allow":["proxy.golang.org","sum.golang.org"]}}
+      """
+
+    Examples:
+      | version | document                                                                                       |
+      | 2       | {version: 2, manifest: a.json, network: {mode: allowlist, allow: [sum.golang.org, go]}}           |
+      | 2       | {version: 2, manifest: a.json, network: {mode: allowlist, allow: [go, PROXY.Golang.ORG.]}}        |
+      | 2       | {version: 2, manifest: a.json, network: {mode: allowlist, allow: [go, proxy.golang.org, sum.golang.org]}} |
+      | 2       | {version: 2, manifest: a.json, network: {mode: allowlist, allow: ['go']}}                         |
+      | 2       | {version: 2, manifest: a.json, network: {mode: allowlist, allow: ["go"]}}                         |
+      | 2       | {version: 2, manifest: a.json, network: {mode: allowlist, allow: [!!str go]}}                     |
+      | 3       | {version: 3, manifest: a.json, network: {mode: allowlist, allow: [go]}}                           |
+
+  # The first entry is a real preset, so only the second may be refused: a build that matched
+  # presets after case folding or mapping, or by prefix, accepts the second and reports nothing.
+  # The defect column only explains each row.
+  @slice-73 @ID-POLICY-82
+  Scenario Outline: only an exact preset name is a preset
+    Given the policy file contains:
+      """
+      version: 2
+      manifest: a.json
+      network: {mode: allowlist, allow: [go, <value>]}
+      """
+    When itos-container runs with "doctor --policy-only --json"
+    Then its policy JSON reports exactly these problems:
+      | rule             | path             | exit |
+      | policy.host_name | /network/allow/1 | 2    |
+    And it exits with code 2
+
+    Examples:
+      | defect                  | value       |
+      | capital letter          | Go          |
+      | upper case              | GITHUB      |
+      | trailing dot            | 'npm.'      |
+      | full-width letters      | 'ｐｙｐｉ'    |
+      | leading space           | ' openai'   |
+      | trailing space          | 'anthropic ' |
+      | longer word             | golang      |
+      | unknown ecosystem       | node        |
+      | two presets in one      | 'npm,pypi'  |
+      | prefixed                | 'preset:go' |
+
+  # Only the later entry is refused. The last row repeats a written name with a preset that stands
+  # for it in between: the written repeat is still refused, and the preset is not.
+  @slice-73 @ID-POLICY-83
+  Scenario Outline: a repeated preset is refused at its later entry
+    Given the policy file contains:
+      """
+      version: 2
+      manifest: a.json
+      network: {mode: allowlist, allow: [<entries>]}
+      """
+    When itos-container runs with "doctor --policy-only --json"
+    Then its policy JSON reports exactly these problems:
+      | rule                  | path   | exit |
+      | policy.host_duplicate | <path> | 2    |
+    And it exits with code 2
+
+    Examples:
+      | entries                               | path             |
+      | go, go                                | /network/allow/1 |
+      | npm, pypi, npm                        | /network/allow/2 |
+      | proxy.golang.org, go, proxy.golang.org | /network/allow/2 |
+
+  @slice-73 @ID-POLICY-84
+  Scenario: a refused host name's fix names the presets
+    Given the policy file contains:
+      """
+      version: 2
+      manifest: a.json
+      network: {mode: allowlist, allow: ['*']}
+      """
+    When itos-container runs with "doctor --policy-only"
+    Then its error output is exactly:
+      """
+      itos-container: itos-container.yaml/network/allow/0: Host name is not a full DNS name; use a full DNS host name such as api.example.com, or one of the presets anthropic, github, go, npm, openai or pypi, without a wildcard, address, port, URL or space
+      """
+    And it exits with code 2
+    And the engine recorder has no connections
+
+  # The person consents to names, so the review lists the expanded ones, never the word github.
+  # The listing step compares every network.allow line with the oracle's effective names, in
+  # order, so a missing, extra or preset-named line fails.
+  @slice-73 @ID-POLICY-85 @local-engine-fixture
+  Scenario: the approve review shows the host names a preset stands for
+    Given an approval checkout and isolated host state
+    And the checkout requests the allowlist entries "github api.example.com" whose effective names are "api.example.com api.github.com codeload.github.com github.com objects.githubusercontent.com raw.githubusercontent.com release-assets.githubusercontent.com"
+    When bare approve runs at a terminal and receives "y" after the review
+    Then the transcript shows all effective settings and the worker's restrictions before exactly one y/N prompt
+    And the review before its prompt lists exactly the requested host names
+    And it exits with code 0
+    And the sole active approval is the exact candidate at generation "1" in protected host state
+    And no engine mutation or image acquisition was attempted
+
+  # An approval of the hand-written names covers the preset that stands for them, so swapping
+  # one for the other asks for nothing.
+  @slice-73 @ID-POLICY-86 @local-engine-fixture
+  Scenario Outline: a preset and its own names keep one approval
+    Given an approval checkout and isolated host state
+    And the checkout requests the allowlist "proxy.golang.org sum.golang.org"
+    And a seeded matching approval at generation "1"
+    When doctor inspects before and after the equivalent edit "<edit>"
+    Then both inspections report matching approval and identical independently calculated fingerprints
+    And the active approval bytes and generation are unchanged
+
+    Examples:
+      | edit                                    |
+      | replace the names with the go preset    |
+      | write the go preset beside its own names |
+
+  @slice-73 @ID-POLICY-87 @local-engine-fixture
+  Scenario: adding a preset needs a new approval that shows its names
+    Given an approval checkout and isolated host state
+    And the checkout requests the allowlist "api.example.com"
+    And a seeded matching approval at generation "1"
+    When doctor inspects before and after the effective edit "add the npm preset"
+    Then the second inspection reports changed approval and a different independently calculated fingerprint
+    And its approval differences are exactly "/policy/network/allow" with the prior and current values
+    And the active approval bytes and generation are unchanged
+
+  # Run gives the proxy the frozen expanded list. The approval was recorded for the hand-written
+  # names, so a run that let the preset reach the proxy, or asked again, fails.
+  @slice-73 @ID-POLICY-88 @local-engine-fixture @linux
+  Scenario: a run with a preset uses the approved names without new consent
+    Given an approval checkout and isolated host state
+    And an egress-capable local Engine API fixture
+    And the checkout requests the allowlist "proxy.golang.org sum.golang.org"
+    And a seeded matching approval at generation "7"
+    And the egress request has equivalent spelling "the go preset"
+    When itos-container runs with "run -- fixture-workload '' 'two words' --json"
+    Then the local egress run completes the owned worker with the exact literal argv and exit zero
+    And the proxy create uses exactly the frozen canonical list and independently inspected proxy config ID
+    And the active approval bytes and generation are unchanged
+    And it never prompts or records approval
+
   # A date or yes/on without quotes remains a string under the core scalar rules.
   # These filenames request no host expansion; policy-only does not open them.
   @slice-1 @ID-POLICY-22

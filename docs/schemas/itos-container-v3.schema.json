@@ -40,7 +40,7 @@
           "items": {
             "type": "string",
             "minLength": 1,
-            "description": "A full DNS host name of at least two labels, at most 1024 bytes of UTF-8 text before canonicalising (JSON Schema counts characters, not bytes, so the limit is not expressed here). Case, one trailing dot and Unicode spellings are canonicalised before use. Literal addresses in any spelling, wildcards, suffix shortcuts, ports, URLs, paths and spaces are refused, as is a repeat of an earlier entry's canonical name."
+            "description": "A preset name (exactly anthropic, github, go, npm, openai or pypi, which stands for pinned host names) or a full DNS host name of at least two labels, at most 1024 bytes of UTF-8 text before canonicalising (JSON Schema counts characters, not bytes, so the limit is not expressed here). Case, one trailing dot and Unicode spellings are canonicalised before use. Literal addresses in any spelling, wildcards, suffix shortcuts, ports, URLs, paths and spaces are refused, as is a repeat of an earlier entry's canonical name."
           }
         }
       },

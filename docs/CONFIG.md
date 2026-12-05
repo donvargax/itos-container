@@ -244,7 +244,7 @@ policy only requests: it does not approve a route, start a proxy or open a netwo
 | manifest | As version 1 | None |
 | network | Optional closed object containing only mode and allow | {mode: offline} |
 | network.mode | Optional string, exactly `offline` or `allowlist`; never case folded | offline |
-| network.allow | List of strings. Required and nonempty when mode is `allowlist`; refused, even when empty, in offline mode | None |
+| network.allow | List of strings, each a full DNS host name or a preset name. Required and nonempty when mode is `allowlist`; refused, even when empty, in offline mode | None |
 
 ```yaml
 version: 2
@@ -265,7 +265,7 @@ list; its entries are not interpreted. An absent list in allowlist mode is
 whatever the list beside it holds: allow means nothing without a mode. Entries are
 strings, not objects, because per-destination settings would need a new version.
 
-Each entry is checked in this order. The check is lexical: there is no DNS lookup, no
+Each entry that is not a preset (below) is checked in this order. The check is lexical: there is no DNS lookup, no
 public-suffix list and no list of special names. What a listed name may resolve to
 belongs to whatever enforces the list, so a name such as `host.internal` is not refused
 here.
@@ -291,9 +291,50 @@ name. A name appears once, in ascending byte order of its canonical spelling, so
 reordering or respelling a list changes nothing. Plain output gives one `network.allow`
 line per name in that order, and JSON gives `network.allow` as a sorted array.
 
+#### Presets
+
+An entry whose decoded string equals one of six names, byte for byte, is a preset. It stands
+for a product-pinned list of canonical host names, and only these:
+
+| Preset | Host names |
+| --- | --- |
+| anthropic | api.anthropic.com |
+| github | api.github.com, codeload.github.com, github.com, objects.githubusercontent.com, raw.githubusercontent.com, release-assets.githubusercontent.com |
+| go | proxy.golang.org, sum.golang.org |
+| npm | registry.npmjs.org |
+| openai | api.openai.com, auth.openai.com, chatgpt.com |
+| pypi | files.pythonhosted.org, pypi.org |
+
+```yaml
+version: 2
+manifest: .devcontainer/devcontainer.json
+network:
+  mode: allowlist
+  allow:
+    - go
+    - api.example.com
+```
+
+Matching is exact and happens before the host-name checks: it is never case folded, trimmed
+or mapped, so `Go`, `go.`, a full-width spelling and ` go` are not presets and are
+`policy.host_name`. The YAML spellings `go`, `'go'`, `"go"` and `!!str go` are one entry. A
+preset never calls the names port. The effective list is the union of the written names and
+the names presets stand for, each once, in ascending byte order, so the effective policy,
+plain and JSON output, the approval review and status, the canonical approval settings and
+the proxy's list carry expanded names only, never a preset's name. A preset and a
+hand-written list of the same names have one fingerprint and need no new profile. A written
+name that a preset also stands for merges with it, in either order; a preset written twice
+is `policy.host_duplicate` at its later entry. A preset adds no guard, no credential
+handling and no wildcard; a host a preset lacks is written by exact name beside it. Presets
+are accepted wherever `network.allow` is, at versions 2 and 3, and are no new version: every
+preset name is a single label that every version already refused. A later release that
+changes a preset's list changes the expanded names, so a matching approval reads as changed
+at `/policy/network/allow` and run refuses with `run.approval-changed` until the person
+approves again. See [decision 0044](decisions/0044-allowlist-ecosystem-presets.md).
+
 | Rule | Location | Meaning |
 | --- | --- | --- |
-| `policy.host_name` | `/network/allow/<index>` | Entry is not a full DNS host name |
+| `policy.host_name` | `/network/allow/<index>` | Entry is neither a preset nor a full DNS host name; its fix names the presets |
 | `policy.host_duplicate` | `/network/allow/<index>` | Entry's canonical name repeats an earlier entry's |
 | `policy.allow_empty` | `/network/allow` | Empty list in allowlist mode |
 | `policy.allow_offline` | `/network/allow` | List present in offline mode |

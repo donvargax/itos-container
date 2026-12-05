@@ -56,6 +56,9 @@ func TestAllowlistDiagnostics(t *testing.T) {
 		if got.Rule != tc.rule || got.Message != tc.message || got.Exit != 2 || got.Fix == "" || got.File != "itos-container.yaml" || got.Path != "/network/allow/3" {
 			t.Errorf("Diagnostic(%v) = %#v", tc.kind, got)
 		}
+		if tc.kind == port.HostName && !strings.Contains(got.Fix, "one of the presets anthropic, github, go, npm, openai or pypi") {
+			t.Errorf("the host name fix names no presets: %q", got.Fix)
+		}
 		if strings.Contains(got.Fix, "version 1") {
 			t.Errorf("a version 2 fix names version 1: %q", got.Fix)
 		}
@@ -95,5 +98,23 @@ func TestCredentialKindGatedNamesTheGitHubRefusal(t *testing.T) {
 	}
 	if got != want {
 		t.Fatalf("gated credential diagnostic = %#v; want %#v", got, want)
+	}
+}
+
+func TestHomeHarnessFixFollowsTheField(t *testing.T) {
+	const harnesses = "use home.harnesses [opencode], or omit harnesses"
+	for _, tc := range []struct {
+		path []string
+		fix  string
+	}{
+		{[]string{"home", "harness"}, "use home.harness codex, or omit harness"},
+		{[]string{"home", "harnesses"}, harnesses},
+		{[]string{"home", "harness", "0"}, harnesses},
+		{[]string{"home", "harnesses", "0"}, harnesses},
+		{[]string{"home"}, harnesses},
+	} {
+		if got := port.Diagnostic(port.Issue{Kind: port.HomeHarness, Path: tc.path}); got.Fix != tc.fix {
+			t.Errorf("fix for %v = %q; want %q", tc.path, got.Fix, tc.fix)
+		}
 	}
 }

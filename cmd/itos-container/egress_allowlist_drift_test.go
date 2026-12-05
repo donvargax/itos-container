@@ -203,6 +203,12 @@ func TestGeneratedPolicyNamesAreNamesTheProxyAdmits(t *testing.T) {
 		names := policyNames(spelling)
 		if names == nil {
 			refused++
+		} else if hosts, preset := policydomain.PresetNames()[spelling]; preset {
+			// A preset is the one spelling that stands for several names.
+			if !slices.Equal(names, hosts) {
+				t.Fatalf("policy reads preset %q as %q, not %q", spelling, names, hosts)
+			}
+			admitted(t, names)
 		} else {
 			accepted++
 			if len(names) != 1 || !policydomain.ValidCanonicalHost(names[0]) {
