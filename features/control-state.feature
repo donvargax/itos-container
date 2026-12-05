@@ -583,6 +583,116 @@ Feature: Doctor and approve keep control state outside another worker's checkout
       | catalog is absent beside selected legacy session state | approval.state.unavailable | 3    |
       | host account home lookup is unavailable                | approval.state.unavailable | 3    |
 
+  # bug-19. A catalog binding whose recorded inode no longer matches the
+  # directory at its path (validateLocation in internal/engine/approval/disk/
+  # control.go) refuses with approval.state.path, exit 1. Today the problem says
+  # only "Approval state path is unsafe or was substituted" and advises a stable
+  # tree without symbolic links: it names neither the changed directory nor
+  # what to move, so the person cannot repair it without reading the code.
+  # Rule and exit are unchanged; only what the problem says changes.
+  #
+  # Decided for this item:
+  # - Scope is the identity mismatch alone: a bound ancestor, or the bound
+  #   location itself, whose inode differs from the directory now at that path.
+  #   Every other state.path cause (symbolic links, state inside a checkout,
+  #   reserved namespaces, a change during the transaction) keeps today's
+  #   message and fix and gets no path; this item specifies nothing for them.
+  # - The changed path is the first recorded ancestor, from / downwards, whose
+  #   inode differs: the directory that was replaced, not the location below
+  #   it. When several bindings mismatch, the problem names one of them; each
+  #   rerun after a repair names the next.
+  # - The repair entry depends on which binding failed. For a binding of an
+  #   enrolled location, it is that location's record file in the account's
+  #   coordination directory (<sha256 of the JSON path>.json), which the person
+  #   moves out of the coordination directory; unknown names there are refused,
+  #   so moving it within the directory does not repair anything. For the fixed
+  #   tree's self-binding, which binds the coordination directory itself, it is
+  #   the whole fixed tree, <account home>/.local/state/itos-container, which the
+  #   person moves aside, for example by renaming it.
+  # - The problem names the paths as text and in JSON. JSON keeps rule, exit
+  #   and field "approval", and adds "path": the changed absolute host path,
+  #   unquoted. The message names the changed path; the fix names the repair
+  #   entry. In both, a path is written as Go's strconv.Quote gives it, so a
+  #   control character in a path cannot start a new output line, and the
+  #   fixture's ASCII paths appear as "<path>" with double quotes.
+  #   Message: Approval state path "<changed>" no longer has the identity the
+  #   control-state catalog recorded. Fix for a location: restore the original
+  #   directory at "<changed>", or, after confirming no worker uses state
+  #   recorded under "<location>", move its catalog record "<record>" out of the
+  #   coordination directory; then inspect again with itos container doctor.
+  #   Fix for the fixed tree: restore the original directory at "<changed>", or,
+  #   after confirming no worker runs on this account, move "<fixed tree>"
+  #   aside; then inspect again with itos container doctor. Assertions check
+  #   the quoted paths, the JSON path and "itos container doctor", not whole
+  #   sentences. The fix does not ask for itos container approve: run's help
+  #   already says approve cannot fix approval.state.path, and the doctor run it
+  #   asks for reports a missing approval when the person must approve again.
+  # - Plain doctor and approve keep their "<rule>: <message>; <fix>" line, so
+  #   the message must contain no "; ". Run keeps its own line through its shared
+  #   prerequisite presenter, with the changed path as its quoted subject:
+  #   approval.state.path "<changed>": <message>; <fix>. It does not
+  #   concatenate the field and the path.
+  # - The detail travels with the failure through the approval Control port.
+  #   The I/O-free porttest fake and the disk adapter both supply it, and the
+  #   shared control contract checks it against each. No slice imports another,
+  #   and nothing reads the detail from a global or the environment.
+  # - The product repairs nothing. Moving the record or the tree aside is the
+  #   person's act, and the fixture plays the person in the final When.
+  # - Update docs/CONFIG.md's catalog paragraph (the one about a directory
+  #   recreated at the same path) to say the diagnostic names the changed
+  #   directory and the entry to move aside.
+  #
+  # Fixture: reuse CONTROL-07's controlTrackingDefect, its OTHER location (W's
+  # selected itos-container tree, cataloged with the fixed tree), its doctor and
+  # approve steps and its inventory. The first row is CONTROL-07's existing
+  # defect. The step commit adds the other two defects to the same Given:
+  # - "parent of a cataloged root was replaced at the same path" renames OTHER's
+  #   parent to <parent>-original and creates a new 0700 parent and a 0700 OTHER
+  #   inside it, so the first mismatch is the parent;
+  # - "coordination directory was replaced with copies of its records" renames
+  #   coordination to <account home>/coordination-original, which is outside the
+  #   state tree, then creates a new 0700 coordination and copies self.json, the
+  #   OTHER record and control.lock into it as 0600 single-link files. The self-
+  #   binding then mismatches at coordination, and the OTHER record still matches.
+  # The table names resolve to fixture paths. "cataloged root" is OTHER,
+  # "cataloged root's parent" is filepath.Dir(OTHER), "coordination directory"
+  # is f.coordination(), "cataloged root's location record" is
+  # f.coordination()/approvalHash(OTHER).json, and "fixed state tree" is
+  # f.fixedRoot(). Run uses CONTROL-24's runEnv invocation with W absent. Plain
+  # approve passes --fingerprint without --json. The final When moves a record to
+  # <account home>/moved-record.json, and the fixed tree to
+  # <account home>/.local/state/itos-container.moved. P's approval lives in its
+  # own selected tree, which is never cataloged here, so after either move fresh
+  # doctor sees matching legacy approval and approve enrolls it without
+  # rewriting it. The last Then compares against an inventory taken right after
+  # the move. The moved entry, at its new path, and the changed directory, which
+  # in the last row moved with the tree, keep their identities and contents.
+  #
+  # Red: the "<defect>" setups and the first Then already pass today, the second
+  # row through the same inode check. The first failing step is "both problems
+  # name ...": the JSON problem has no path, and its message and fix name no
+  # path. The later Thens are not red evidence.
+  # The implementer may commit freely in its workspace; the host makes the
+  # landing commits.
+  @wip @bug-19 @ID-CONTROL-27 @local-engine-fixture
+  Scenario Outline: A catalog identity mismatch names the changed directory and the entry to move aside
+    Given a control-state fixture with shared tracking defect "<defect>" outside P active approval record
+    When fresh P doctor and exact-fingerprint approve inspect the defect as JSON
+    Then both commands report "approval.state.path" with exit 1 and invalid approval without a successful publication
+    And both problems name the "<changed>" as the changed path and the "<repair>" as the entry to move aside
+    And both commands preserve all state defects targets and prior records without repair or engine mutation
+    When P invokes plain doctor, plain exact-fingerprint approve and run against the same defect
+    Then each reports approval.state.path with exit 1 naming the "<changed>" and the "<repair>" without repair or engine mutation
+    When the fixture moves the "<repair>" aside and fresh P doctor and exact-fingerprint approve inspect again as JSON
+    Then both report matching approval with exit 0 and P approval keeps its generation and bytes
+    And neither command changed the "<changed>" or the moved "<repair>"
+
+    Examples:
+      | defect                                                         | changed                 | repair                           |
+      | cataloged root was replaced at the same path                   | cataloged root          | cataloged root's location record |
+      | parent of a cataloged root was replaced at the same path       | cataloged root's parent | cataloged root's location record |
+      | coordination directory was replaced with copies of its records | coordination directory  | fixed state tree                 |
+
   # q-35 supersedes CONTROL-10's original home-lock ordering. The fixed private
   # bootstrap chain precedes exclusion; self-binding and approval remain inside
   # it. The later doctor and matching-reuse checks retain no-write guarantees.
