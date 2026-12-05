@@ -3400,7 +3400,7 @@ items:
     title: A credential source may start with ~/, and the approve review shows the expanded path
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
