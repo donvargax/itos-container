@@ -23,11 +23,6 @@ const (
 // does not. A Checkout without it reports none.
 type ScanCapReporter interface{ ScanCaps() ScanCaps }
 
-// ScanLimitReporter is implemented by a Checkout whose scans have hard ceilings.
-// ScanLimited reports whether its latest full scan stopped at one. A recheck that
-// failed that way found the tree too large to confirm, not a changed checkout.
-type ScanLimitReporter interface{ ScanLimited() bool }
-
 // ScanCapWarningLine is the one warning for a non-empty record, or an empty
 // string for none. Caps appear in the order entries, depth, time.
 func ScanCapWarningLine(root string, caps ScanCaps) string {

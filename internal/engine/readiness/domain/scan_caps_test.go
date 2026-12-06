@@ -84,29 +84,26 @@ func TestBoundedCheckoutReportsNoneOnceTheBudgetEnded(t *testing.T) {
 
 type noReport struct{ port.Checkout }
 
-func TestRecheckStoppedAtAHardCeilingIsUnavailableNotChanged(t *testing.T) {
-	for _, limited := range []bool{false, true} {
-		for _, bounded := range []bool{false, true} {
-			i, input, e, c := fixture()
-			_ = e
-			if limited {
-				c.RecheckLimited = true
-			} else {
-				c.Changed = true
-			}
-			var result port.Result
-			if bounded {
-				result = i.InspectBeforeEngineContext(context.Background(), input, nil)
-			} else {
-				result = i.Inspect(input)
-			}
-			want := port.CheckoutChanged
-			if limited {
-				want = port.CheckoutUnavailable
-			}
-			if result.Ready || len(result.Issues) != 1 || result.Issues[0].Kind != want {
-				t.Errorf("limited=%t bounded=%t: ready=%t issues=%v, want %v", limited, bounded, result.Ready, result.Issues, want)
-			}
+// limitedCheckout still claims its recheck stopped at a ceiling. No ceiling
+// exists, so that claim must change nothing: a failed recheck is a changed
+// checkout.
+type limitedCheckout struct{ *porttest.Checkout }
+
+func (limitedCheckout) ScanLimited() bool { return true }
+
+func TestRecheckFailureIsChanged(t *testing.T) {
+	for _, bounded := range []bool{false, true} {
+		i, input, _, c := fixture()
+		c.Changed = true
+		i.Checkout = limitedCheckout{c}
+		var result port.Result
+		if bounded {
+			result = i.InspectBeforeEngineContext(context.Background(), input, nil)
+		} else {
+			result = i.Inspect(input)
+		}
+		if result.Ready || len(result.Issues) != 1 || result.Issues[0].Kind != port.CheckoutChanged {
+			t.Errorf("bounded=%t: ready=%t issues=%v, want one %v", bounded, result.Ready, result.Issues, port.CheckoutChanged)
 		}
 	}
 }

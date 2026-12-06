@@ -167,7 +167,7 @@ func TestIndependenceWalkUsesPinnedTree(t *testing.T) {
 	if err := os.Link(original, filepath.Join(t.TempDir(), "alias")); err != nil {
 		t.Fatal(err)
 	}
-	if f, _, _ := independentFiles(root); f != port.CheckoutHardlink {
+	if f := scanFailure(independentFiles(root)); f != port.CheckoutHardlink {
 		t.Fatal("inspected replacement instead of pinned checkout", f)
 	}
 }
@@ -197,7 +197,7 @@ func TestIndependenceWalkRefusesMissingAndReplacedDirectories(t *testing.T) {
 	if err := root.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if f, _, _ := independentFiles(root); f != port.CheckoutUnavailable {
+	if f := scanFailure(independentFiles(root)); f != port.CheckoutUnavailable {
 		t.Fatal(f)
 	}
 }
@@ -268,3 +268,7 @@ func TestIndependenceUnavailableObservations(t *testing.T) {
 		t.Fatal("unobservable directory identity admitted", f)
 	}
 }
+
+// scanFailure keeps these tests independent of how many values beyond the
+// failure independentFiles returns.
+func scanFailure(failure port.Failure, _ ...any) port.Failure { return failure }
