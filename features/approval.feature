@@ -1095,9 +1095,23 @@ Feature: Review and record approval of exact settings
   # Linux amd64 native Docker CI only (T-120 installs the CLI there), with the cached engine
   # fixture image by its digested reference and no network: the feature is local and the image is
   # cached. New Givens: "an engine approval checkout on the native engine" is the approval checkout
-  # with the real CLI first on PATH instead of the fake (w.devcontainerDir's "devcontainer" is a
-  # symbolic link to the CLI the engine job installed, found by exec.LookPath on the harness's own
-  # PATH, since hiddenAlways hides it from callerPath) and DOCKER_HOST at the native daemon; "its local
+  # with DOCKER_HOST at the native daemon and the real CLI's whole runtime on the product's PATH,
+  # since the product hands the CLI only that PATH (above) and the CLI starts node and, for
+  # read-configuration, runs the docker program by name. The Given resolves three programs on the
+  # harness's own PATH (hiddenAlways hides them from callerPath): devcontainer, node and docker.
+  # Each is exec.LookPath's answer passed through filepath.EvalSymlinks; when that lands on a mise
+  # shim (the resolved file's base name is "mise"), the path `mise which <program>` prints, run
+  # from the repository root where mise.toml pins the CLI, resolved the same way. A shim is never
+  # linked or put on PATH: the product runs the CLI from "/" with a scratch HOME, where a shim
+  # finds no mise.toml. w.devcontainerDir's "devcontainer" is a symbolic link to the resolved CLI,
+  # and the product's PATH is w.devcontainerDir, the doctor fixture's host/bin, then the folders of
+  # the resolved node and docker, each once. A program that cannot be resolved fails the Given as
+  # a harness failure, never as the row's first Then. The red commit's devcontainerEngineCheckout
+  # links LookPath's answer unresolved and adds only node's folder, so on ubuntu-latest (docker in
+  # /usr/bin, node in /usr/local/bin) a correct product would report devcontainer.unavailable; the
+  # implementer corrects that step in a test commit before the feat commit. The row still fails
+  # at its first Then on the red tree, which reads no CLI, so the red evidence the person settled
+  # (the dispatch from a521ffd) stands. "its local
   # feature folder "<rel>" declares "privileged" as true" takes <rel> relative to the checkout
   # root, as "the checkout holds the local feature folder" does: ".devcontainer/itos-feature" is
   # <checkout>/.devcontainer/itos-feature, never <checkout>/.devcontainer/.devcontainer/itos-feature.
