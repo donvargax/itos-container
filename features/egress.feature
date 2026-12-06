@@ -679,7 +679,7 @@ Feature: Run through the approved egress proxy
   # and its cross-cutting "Refusal log" ("The proxy stops after 20,000 records").
   # The implementer may commit freely in its workspace; the host makes the
   # landing commits.
-  @wip @slice-85 @ID-EGRESS-22 @engine @linux
+  @slice-85 @ID-EGRESS-22 @engine @linux
   Scenario: Refusals past the log limit are still answered but not recorded, and the run goes on
     Given a CI egress checkout allowing "api.example.com" and matching protected approval
     And independent TLS endpoints for the canonical names with nonce receipts
