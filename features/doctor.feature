@@ -477,8 +477,9 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | a socket without listener |
       | permission denied         |
 
-  # Inspection requires host Linux amd64, server OS linux and architecture amd64
-  # (x86_64 from /info is normalized to amd64). Product names are reported, not
+  # Inspection requires host Linux with amd64 or arm64, server OS linux and one of
+  # those architectures (x86_64 and aarch64 from /info normalize to amd64 and
+  # arm64; slice-80 admits arm64). Product names are reported, not
   # refused; runtime support requires evidence independently of these names.
   # Require a nonempty /info ID and mutually compatible SDK/server API ranges.
   # SDK negotiation must not silently bypass an incompatible server minimum.
@@ -496,7 +497,6 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | server maximum below SDK minimum         | doctor.engine.api          |
       | server minimum above SDK maximum         | doctor.engine.api          |
       | server OS windows                        | doctor.engine.platform     |
-      | server architecture arm64                | doctor.engine.platform     |
       | version and info disagree on platform    | doctor.engine.platform     |
 
   # Identity, API and OS/architecture refusals above remain unchanged. Product is
@@ -556,6 +556,75 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | command       | mode  |
       | doctor --json | JSON  |
       | doctor        | plain |
+
+  # Slice-80, the refusal review the owner accepted on 2026-12-02 (docs/charter.md,
+  # "Refusal review, accepted 2026-12-02"): drop the amd64 half of the platform
+  # compares and keep linux. It is a drop, adds no guard, needs no threat model, and
+  # claims no arm64 support: README, PLAN and docs/CLI.md keep "Linux amd64 with
+  # native Docker" as the target, the release still builds amd64 only, and the
+  # harness still selects @local-engine-fixture rows on Linux amd64 alone.
+  # The rule, applied wherever a compare names amd64 today:
+  # - An accepted architecture is amd64 or arm64. /info's x86_64 normalizes to
+  #   amd64 as today, and aarch64 normalizes to arm64. Any other or empty
+  #   architecture stays refused under its current rule.
+  # - Host (doctor.host.unsupported; readiness credential inspection; run's
+  #   session store identity): linux with an accepted architecture.
+  # - Engine (doctor.engine.platform, and recovery.environment through
+  #   ValidateEngine): /version and /info both linux, both architectures accepted,
+  #   and equal after normalization, so ID-DOCTOR-12's "version and info disagree
+  #   on platform" row keeps refusing. Inspection reports the normalized value.
+  # - Images (doctor.image.platform for the worker image, doctor.egress-image for
+  #   the pinned proxy image): linux and the engine's own normalized architecture.
+  #   An image built for the other architecture stays refused, so ID-DOCTOR-17,
+  #   ID-DOCTOR-19, ID-RUN-11's image row and ID-EGRESS-08 keep passing unchanged.
+  # - Egress executable (doctor.egress-executable): a static Linux ELF whose
+  #   architecture equals the engine's, as the proxy runs it on that engine.
+  #   ID-EGRESS-07's contract passes the engine architecture amd64 as a value, so
+  #   its "ELF for another machine" (arm64) row keeps refusing.
+  # - Approval records (canonical schema 1): engine linux with an accepted
+  #   architecture and image linux with the engine's architecture, so an arm64
+  #   approval is written and read back. The settings shape is unchanged: every
+  #   amd64 candidate keeps its fingerprint and every stored approval stays valid.
+  # - The checkout socket detector treats linux/arm64 as it treats linux/amd64.
+  # - The fixes of doctor.host.unsupported, doctor.engine.platform,
+  #   doctor.image.platform and recovery.environment name "Linux amd64 or arm64";
+  #   messages and the egress fixes stay as they are (the release is amd64 only).
+  # No hosted runner is arm64 and no production switch may fake the host, so the
+  # host half is held by domain tests with value inputs and by ID-CREDAPPROVAL-40.
+  # In its fix commit slice-80 removes ID-DOCTOR-12's "server architecture arm64"
+  # row (ID-DOCTOR-36 holds it, with image inspection), changes ID-RUN-11's
+  # "engine reports linux arm64" row to doctor.image.platform with subject
+  # "requested image", changes ID-CREDAPPROVAL-30's linux arm64 row to riscv64,
+  # updates the amd64-only comments above ID-DOCTOR-12 and in egress.feature, and
+  # updates arc42's readiness and checkoutsockets rows with a decision record.
+  # New values of the existing "a local Engine API fixture with" step, set by the
+  # implementer's test commit in doctorObservation: "server and image architecture
+  # arm64" sets /version Arch arm64, /info Architecture aarch64 and the image's
+  # Architecture arm64; "server, info and image architecture arm64" does the same
+  # with /info Architecture arm64, Podman's spelling. Today both rows fail at the
+  # first Then with doctor.engine.platform. The implementer may commit freely in
+  # its workspace; the host makes the landing commits.
+  @slice-80 @ID-DOCTOR-35 @local-engine-fixture
+  Scenario Outline: Inspect a Linux arm64 engine and its arm64 cached image as ready
+    Given a doctor checkout
+    And a local Engine API fixture with "<observation>"
+    When itos-container runs with "doctor --json"
+    Then its JSON inspection outcome is "ready" with exit 0
+    And its JSON value at "/inspection/engine/architecture" is:
+      """
+      "arm64"
+      """
+    And its JSON value at "/inspection/image/architecture" is:
+      """
+      "arm64"
+      """
+    And the Engine API journal contains only ping, version, info and the requested image inspection
+    And the checkout and host control state are unchanged
+
+    Examples:
+      | observation                             |
+      | server and image architecture arm64     |
+      | server, info and image architecture arm64 |
 
   # Bound the whole engine inspection to 5 seconds, including connect, version,
   # info and image reads; no automatic retries. Local timing assertions allow up
@@ -667,6 +736,19 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | windows/amd64  |
       | missing OS     |
       | missing arch   |
+
+  # Slice-80: an arm64 engine is accepted, so its amd64 image is now refused for
+  # not matching the engine, after the image inspection. The existing "server
+  # architecture arm64" value keeps the image at amd64. Today this fails at the
+  # first Then: doctor reports doctor.engine.platform before any image inspection.
+  @slice-80 @ID-DOCTOR-36 @local-engine-fixture
+  Scenario: Refuse a cached image built for another architecture than the arm64 engine
+    Given a doctor checkout
+    And a local Engine API fixture with "server architecture arm64"
+    When itos-container runs with "doctor --json"
+    Then its JSON output has a doctor problem "doctor.image.platform" with exit 1
+    And the problem identifies the requested image reference
+    And no engine mutation or image acquisition was attempted
 
   # Config.User's UID uses slice-2's [1-9][0-9]* form, matching each explicitly
   # requested manifest containerUser/remoteUser. A :[0-9]+ GID suffix is allowed
