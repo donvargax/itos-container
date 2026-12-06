@@ -82,7 +82,9 @@ func (s Control) Begin(ctx context.Context, c port.Candidate, write bool) (port.
 	s.State.mu.Lock()
 	defer s.State.mu.Unlock()
 	if s.State.Replaced {
-		return nil, "state.path"
+		// The fake has no inodes: the replaced directory is the selected root, and the
+		// record to move aside has a fixed name, as the disk adapter's has a hashed one.
+		return nil, port.PathFailure(port.PathChange{Changed: s.Selected, Repair: s.Fixed + "/coordination/record.json", Location: s.Selected})
 	}
 	exposed := func(location, root string) bool {
 		return location == root || strings.HasPrefix(location, strings.TrimRight(root, "/")+"/")
