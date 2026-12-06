@@ -3359,17 +3359,9 @@ items:
     title: The proxy stops recording refusals at its log limit and keeps the run going
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: drop the stop at the 20,000th refused or
-      failed connection (run.proxy-exited; internal/engine/egress/domain/domain.go:22-23, :227-238;
-      internal/engine/egress/tcp/recorder.go:39;
-      internal/engine/session/domain/egress_watch.go:41-47). A client retrying a blocked host once a
-      second ends the run after 5.5 hours, and caps are soft. Stop writing records at the limit,
-      note that the log was cut, and keep the proxy up. See docs/charter.md "Refusal review,
-      accepted 2026-12-02".
     refs: [features/egress.feature, docs/charter.md]
   - id: slice-86
     title: A credential source may start with ~/, and the approve review shows the expanded path
