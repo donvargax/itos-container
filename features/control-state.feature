@@ -674,7 +674,7 @@ Feature: Doctor and approve keep control state outside another worker's checkout
   # path. The later Thens are not red evidence.
   # The implementer may commit freely in its workspace; the host makes the
   # landing commits.
-  @wip @bug-19 @ID-CONTROL-27 @local-engine-fixture
+  @bug-19 @ID-CONTROL-27 @local-engine-fixture
   Scenario Outline: A catalog identity mismatch names the changed directory and the entry to move aside
     Given a control-state fixture with shared tracking defect "<defect>" outside P active approval record
     When fresh P doctor and exact-fingerprint approve inspect the defect as JSON

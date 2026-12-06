@@ -311,7 +311,7 @@ func (t *controlTransaction) inspect(ctx context.Context, reservations port.Rese
 		}
 		t.pins = append(t.pins, p)
 		if enrolled {
-			if f = validateLocation(binding, p, end); f != "" {
+			if f = validateLocation(binding, p, end, t.fixed); f != "" {
 				return f
 			}
 		}
@@ -369,7 +369,7 @@ func pinIdentities(p *pin) []locationIdentity {
 	}
 	return identities
 }
-func validateLocation(b locationBinding, p *pin, end string) port.Failure {
+func validateLocation(b locationBinding, p *pin, end, fixed string) port.Failure {
 	identities := pinIdentities(p)
 	if len(b.Ancestors) > len(identities) {
 		return "state.unavailable"
@@ -390,7 +390,11 @@ func validateLocation(b locationBinding, p *pin, end string) port.Failure {
 		// owner and mode checks of the live pins, decide whether this is the tree
 		// that was enrolled. Within one transaction the pins still compare device.
 		if bound.Inode != identities[i].Inode {
-			return "state.path"
+			change := port.PathChange{Changed: identities[i].Path, Repair: fixed}
+			if b.Path != fixed {
+				change.Repair, change.Location = filepath.Join(fixed, "coordination", locationName(b.Path)), b.Path
+			}
+			return port.PathFailure(change)
 		}
 	}
 	if b.Complete {
