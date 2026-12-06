@@ -847,6 +847,19 @@ Feature: Review and record approval of exact settings
   #   devcontainer inputs have the defect "<defect>"" does either, or writes the lock file's defect.
   #   The named pipe is made with mkfifo and nothing ever opens it for writing, so a product that
   #   opens it blocking hangs and fails at the harness deadline.
+  #   The unreadable directory must sit where the checkout check cannot reach it: that check
+  #   (independentFiles, internal/engine/readiness/disk/links.go) walks the whole checkout without
+  #   following links, refuses a directory it cannot open as checkout.unavailable (exit 3), and
+  #   runs before the folder walk. So "is a link to a copy outside the checkout holding a directory
+  #   its owner cannot read" copies the folder's three entries (lib.sh still an absolute link to
+  #   tools/feature-lib.sh) into a third scratch folder, w.featureCopyDir =
+  #   os.MkdirTemp("", "itos-container-feature-copy-"), outside w.dir and w.devcontainerDir. It
+  #   adds there a directory "private" holding one empty file, sets that directory's mode to 0000,
+  #   and replaces .devcontainer/local-tool with a symbolic link to the copy. The report keeps
+  #   the folder's checkout path, so R resolves into the copy, and the folder walk reaches
+  #   "private" and cannot open it. The after hook, before it removes w.dir, sets "private" back to
+  #   0700 and removes w.featureCopyDir, whatever the row's outcome. A product that stops the walk
+  #   at the link, or skips an unreadable directory, reports no problem and fails the row.
   # - "the devcontainer CLI was called once with the read-configuration arguments for the
   #   checkout" reads the journal: exactly one record, the argv above with the fixture's absolute
   #   paths, working directory "/". "the devcontainer CLI saw exactly the environment names
@@ -1032,14 +1045,14 @@ Feature: Review and record approval of exact settings
     And no engine mutation or image acquisition was attempted
 
     Examples:
-      | defect                                         | command |
-      | holds a named pipe                             | doctor  |
-      | holds a directory its owner cannot read        | doctor  |
-      | holds a dangling link                          | doctor  |
-      | holds a link to its own parent directory       | doctor  |
-      | is replaced by a regular file                  | doctor  |
-      | holds 10001 entries                            | doctor  |
-      | holds a named pipe                             | approve |
+      | defect                                                                             | command |
+      | holds a named pipe                                                                 | doctor  |
+      | is a link to a copy outside the checkout holding a directory its owner cannot read | doctor  |
+      | holds a dangling link                                                              | doctor  |
+      | holds a link to its own parent directory                                           | doctor  |
+      | is replaced by a regular file                                                      | doctor  |
+      | holds 10001 entries                                                                | doctor  |
+      | holds a named pipe                                                                 | approve |
 
   @wip @slice-97 @ID-APPROVAL-83 @local-engine-fixture
   Scenario Outline: A devcontainer CLI that fails or answers in an unknown shape is refused
