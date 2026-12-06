@@ -187,6 +187,58 @@ func TestRootRemovalIsNotStable(t *testing.T) {
 	}
 }
 
+// Each identity check refuses on its own: the others hold in every case below,
+// so a recheck that needed two of them to differ would accept the change.
+func TestUnchangedRefusesEachIdentityChangeAlone(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(t *testing.T, path string)
+	}{
+		{"git removed", func(t *testing.T, path string) { mustRemove(t, filepath.Join(path, ".git")) }},
+		{"git replaced", func(t *testing.T, path string) {
+			git := filepath.Join(path, ".git")
+			if err := os.Rename(git, git+".old"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(git, 0700); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(git + ".old") })
+		}},
+		{"root replaced around the same git", func(t *testing.T, path string) {
+			if err := os.Rename(path, path+".old"); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(path + ".old") })
+			if err := os.Mkdir(path, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(path+".old/.git", filepath.Join(path, ".git")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := checkoutFixture(t)
+			c := &Checkout{}
+			if failure := c.Pin(path); failure != port.None {
+				t.Fatal(failure)
+			}
+			defer c.Close()
+			if _, failure := c.Inspect(); failure != port.None {
+				t.Fatal(failure)
+			}
+			if !c.Unchanged() {
+				t.Fatal("untouched checkout is unstable")
+			}
+			tc.change(t, path)
+			if c.Unchanged() {
+				t.Fatal("change accepted")
+			}
+		})
+	}
+}
+
 func checkoutFixture(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS != "linux" {

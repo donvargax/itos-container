@@ -33,11 +33,17 @@ func (w *world) checkoutOverBudget(kind string) error {
 			return err
 		}
 		h.longScans = true
+		// Alone, so the flush of these files stalls no other scenario's product.
+		if w.exclusive != nil {
+			w.exclusive()
+		}
 		for i := 0; i < 100001; i++ {
 			if err := os.WriteFile(filepath.Join(path, fmt.Sprint(i)), nil, 0600); err != nil {
 				return err
 			}
 		}
+		// Pay the disk flush here, not inside a call budget of the product.
+		flushDisks()
 	case "depth":
 		for i := 1; i < 65; i++ {
 			path = filepath.Join(path, "d")
@@ -80,7 +86,7 @@ func (w *world) checkoutBudgetRace(command string) error {
 // runLimit bounds a run process: scans that outlast the default need longer.
 func (w *world) runLimit() time.Duration {
 	if w.hardlinks != nil && w.hardlinks.longScans {
-		return 60 * time.Second
+		return 120 * time.Second
 	}
 	return 30 * time.Second
 }
