@@ -689,6 +689,25 @@ Feature: Review and record approval of exact settings
     Then it reports matching approval without prompting and exits with code 0
     And the active approval bytes and generation are unchanged
 
+  # Slice-80 (rule in doctor.feature above ID-DOCTOR-35): a stored approval whose
+  # engine and image are Linux arm64 is read back as valid. The NEW Given changes
+  # only the selected local Engine API fixture: /version Arch arm64, /info
+  # Architecture aarch64, the requested image's Architecture arm64 and, when the
+  # fixture serves one, the pinned proxy image's Architecture arm64. It then
+  # recomputes the independent approval oracle, which today writes amd64 for both,
+  # from those fixture values, so a seed that follows it carries arm64. It calls
+  # no product code and asserts nothing. Today this fails at the first Then:
+  # approve reports doctor.engine.platform. With only the readiness half done it
+  # still fails there, as the canonical decoder refuses an arm64 record.
+  @slice-80 @ID-APPROVAL-71 @local-engine-fixture
+  Scenario: A stored Linux arm64 approval reads back as matching without a prompt
+    Given an approval checkout and isolated host state
+    And the selected Engine API fixture reports Linux arm64 for the engine and every cached image
+    And a seeded matching approval at generation "7"
+    When bare approve runs at a terminal with no answer available
+    Then it reports matching approval without prompting and exits with code 0
+    And the active approval bytes and generation are unchanged
+
   @slice-4 @ID-APPROVAL-10 @local-engine-fixture
   Scenario: Re-approval reviews old and new values before replacing the active record
     Given an approval checkout and isolated host state
@@ -730,6 +749,18 @@ Feature: Review and record approval of exact settings
       | --json                     |
       | inherited ITOS_JSON=1      |
       | ITOS_JSON=1 with --no-json  |
+
+  # Slice-80: the exact fingerprint of a Linux arm64 candidate approves it, and the
+  # record stored is the oracle's arm64 settings. The Given is ID-APPROVAL-71's.
+  # Today this fails at the first Then: approve reports doctor.engine.platform.
+  @slice-80 @ID-APPROVAL-72 @local-engine-fixture
+  Scenario: The exact fingerprint approves a Linux arm64 candidate
+    Given an approval checkout and isolated host state
+    And the selected Engine API fixture reports Linux arm64 for the engine and every cached image
+    When approve runs without a terminal with the independently calculated exact fingerprint and "--json"
+    Then it reports matching approval for that fingerprint without a prompt and exits with code 0
+    And the sole active approval is the exact candidate at generation "1" in protected host state
+    And no engine mutation or image acquisition was attempted
 
   @slice-4 @ID-APPROVAL-13 @local-engine-fixture
   Scenario Outline: Malformed or stale fingerprints never grant consent

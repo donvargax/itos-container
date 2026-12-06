@@ -8,16 +8,17 @@ import (
 
 // ProxyExecutable judges one observation of the controller's own program for
 // delivery to the egress proxy. root is the pinned checkout's resolved root, as
-// a value. Only a regular static Linux amd64 ELF whose resolved path lies
+// a value. Only a regular static Linux ELF built for the architecture of the
+// engine whose proxy runs it (engine, a value), whose resolved path lies
 // outside that root is admitted: the proxy's inert image supplies no loader or
 // library, and a file the checkout can write is not the program that was
 // approved. An observation that could not be made is refused like any other,
 // never read as safe, and so is a path or root that cannot place the file.
-func ProxyExecutable(observed port.Executable, failure port.Failure, root string) port.Failure {
+func ProxyExecutable(observed port.Executable, failure port.Failure, root, engine string) port.Failure {
 	switch {
 	case failure != port.None:
 	case !observed.Regular:
-	case observed.OS != "linux" || observed.Architecture != "amd64":
+	case observed.OS != "linux" || !port.AcceptedArchitecture(observed.Architecture) || observed.Architecture != engine:
 	case observed.Interpreter || observed.Dynamic:
 	case !resolved(observed.Path) || !resolved(root):
 	case within(observed.Path, root):
