@@ -785,9 +785,32 @@ Feature: Review and record approval of exact settings
   # is not a route for the workload, which cannot run commands on the host.
   #
   # Fixture handoff (all slice-97 steps are NEW; everything else is reused):
-  # - Every approval, doctor and run fixture puts a harness-built fake devcontainer CLI first on
-  #   the child's PATH, which holds only fixture directories, so a CLI installed on the developer's
-  #   machine is never found. The fake finds its report and journal beside its own executable (the
+  # - Where the fake lives: setUp (steps_test.go) makes a second scratch folder for every scenario,
+  #   w.devcontainerDir = os.MkdirTemp("", "itos-container-devcontainer-"), OUTSIDE w.dir, and the
+  #   after hook removes it. So doctorTree(w.dir), and with it "the approval checkout and host state
+  #   are unchanged", "the checkout and host control state are unchanged" and the credential tree,
+  #   never see the fake, its report or its journal. The folder holds exactly three files:
+  #   "devcontainer" (a copy of a fake Go program the harness builds once per suite), report.json
+  #   and journal. A world literal a fixture builds copies the field, as it copies coverdir.
+  # - How it is found first: w.env() prepends w.devcontainerDir to the PATH it returns, after every
+  #   overlay (policyEnv, manifestEnv, doctorEnv) has set its own PATH, so it is first whatever a
+  #   fixture put there: the doctor fixture's host/bin, the policy fixture's bin-only PATH, and
+  #   offlineHostMarkers' slice-10-host-bin plus the caller's PATH (offline_runtime_steps_test.go:86)
+  #   alike. withEnv, approvalMode and the terminal runners all start from w.env(), so every product
+  #   child gets it. "devcontainer" joins hiddenAlways (steps_test.go), so callerPath never offers
+  #   the machine's own CLI either, and the offline override's raw os.Getenv("PATH") is shadowed by
+  #   the prepended fake. "the devcontainer CLI is not on PATH" (ID-APPROVAL-83) empties the folder.
+  # - The PATH-tool sentinels stop using the trusted CLI's name: "devcontainer" (and its ".exe"
+  #   alias) leaves the name lists of doctorSentinels (doctor_checkout_test.go:229), the manifest
+  #   sentinels (manifest_fixture_test.go:177), installPolicySentinels (policy_steps_test.go:343) and
+  #   TestPolicySentinelsKeepIndependentFilesAndRecorders. The fake writes nothing to any recorder.
+  #   So "no executable marker was created" and "no inspection helper sentinel was executed" now
+  #   mean: no untrusted checkout or host helper ran; the trusted CLI may have run once. Their
+  #   text and other names stay; they do not count the CLI's calls (ID-APPROVAL-73 does). This keeps
+  #   ID-DOCTOR-08, -09, -28 (doctor.feature:831's rows) and -35, ID-HARDLINK-01, ID-APPROVAL-28 and
+  #   ID-RUN-08, -09, -11, -12, -13, -14, -17 and -19 passing after the CLI call lands; a product
+  #   that ran a checkout-selected helper still fails them.
+  # - The fake finds its report and journal beside its own executable through os.Executable (the
   #   product passes it no variable for them): it appends one record of its argv, working
   #   directory, sorted environment names and DOCKER_HOST's value (no other value) to the journal,
   #   then prints the report's stdout bytes and exits with the report's code. The default report is
@@ -800,16 +823,26 @@ Feature: Review and record approval of exact settings
   #   mergedConfiguration. "the devcontainer CLI reports the feature sources:" writes one feature
   #   set per row (id, type, digest or path) and, for an oci or file-path row, adds the id to the
   #   manifest's features object, which today's manifest check refuses. "the checkout holds the
-  #   local feature folder "<rel>"" creates <rel> with devcontainer-feature.json and an executable
-  #   install.sh, adds it to the manifest's features, and reports it as a file-path set with the
-  #   absolute path. "the checkout holds the lock file" writes fixed lock bytes beside the manifest.
+  #   local feature folder "<rel>"" creates <rel> holding exactly three entries:
+  #   devcontainer-feature.json, an executable install.sh, and a symbolic link lib.sh whose target
+  #   is the absolute path of the checkout file tools/feature-lib.sh, which it also writes (fixed
+  #   bytes, outside the folder). It adds the folder to the manifest's features and reports it as a
+  #   file-path set with the absolute path. The link exists before the first inspection, so
+  #   ID-APPROVAL-81's link row changes only the target's bytes; an absolute target keeps the link
+  #   live in the "copy" row's copy. "the checkout holds the lock file" writes fixed lock bytes
+  #   beside the manifest.
   #   "the approval manifest names its image by the tag "<tag>"" writes that reference and serves
   #   the fixture image under it. "the caller's environment sets "<name>" to "<value>"" adds one
   #   variable to the product's environment. These Givens assert nothing.
   # - "doctor inspects before and after the devcontainer change "<change>"" is
   #   approvalTwoInspections with a new edit vocabulary: each row below names one edit, applied
-  #   between the two doctor --json runs, to the report, the folder or the lock file.
-  # - "the local feature folder <defect>" makes one defect inside the fixture's folder;
+  #   between the two doctor --json runs, to the report, the folder or the lock file. "rewrite the
+  #   bytes of the checkout file the folder's link points to" rewrites tools/feature-lib.sh in place
+  #   with other bytes of the same length and mode, and touches neither lib.sh nor anything else in
+  #   the folder, so a product that hashes link names or targets without following them reports
+  #   no change and fails.
+  # - "the local feature folder <defect>" makes one defect inside the fixture's folder ("holds
+  #   10001 entries" adds 9998 empty files to its three entries, one past the 10000 bound);
   #   "the devcontainer CLI <fault>" sets the report or removes the fake from PATH; "the
   #   devcontainer inputs have the defect "<defect>"" does either, or writes the lock file's defect.
   #   The named pipe is made with mkfifo and nothing ever opens it for writing, so a product that
@@ -985,7 +1018,7 @@ Feature: Review and record approval of exact settings
       | add an empty file beside install.sh                                     |
       | remove execute permission from install.sh                               |
       | rename install.sh to setup.sh                                           |
-      | edit a checkout file that a link inside the folder points to            |
+      | rewrite the bytes of the checkout file the folder's link points to      |
       | replace the folder with a link to a copy holding an edited install.sh   |
 
   @wip @slice-97 @ID-APPROVAL-82 @local-engine-fixture
@@ -1049,7 +1082,9 @@ Feature: Review and record approval of exact settings
   # Linux amd64 native Docker CI only (T-120 installs the CLI there), with the cached engine
   # fixture image by its digested reference and no network: the feature is local and the image is
   # cached. New Givens: "an engine approval checkout on the native engine" is the approval checkout
-  # with the real CLI on PATH instead of the fake and DOCKER_HOST at the native daemon; "its local
+  # with the real CLI first on PATH instead of the fake (w.devcontainerDir's "devcontainer" is a
+  # symbolic link to the CLI the engine job installed, found by exec.LookPath on the harness's own
+  # PATH, since hiddenAlways hides it from callerPath) and DOCKER_HOST at the native daemon; "its local
   # feature folder ".devcontainer/itos-feature" declares "privileged" as true" writes
   # devcontainer-feature.json {"id":"itos-feature","version":"1.0.0","privileged":true} and an
   # executable install.sh and adds "./itos-feature" to the manifest's features. "the engine's
@@ -1694,7 +1729,13 @@ Feature: Review and record approval of exact settings
   # NEW steps here: "run runs at a terminal with "<arguments>" and receives "<answer>" after the
   # review" is approvalTerminal for run: stdin and stdout share one PTY, standard error is a
   # separate pipe, and it waits for the prompt or an early exit under the same bounded deadline
-  # ("EOF" closes input after the prompt). "its standard output shows the review of the
+  # ("EOF" closes input after the prompt). It sets w.stdout to the PTY transcript, as
+  # finishApproval does, and w.stderr to the pipe's bytes. After a "y" it writes the terminal's
+  # EOF character, so the workload's forwarded stdin ends as an empty stdin would. "run then
+  # completes the inspected owned foreground worker with exit zero" is NEW for that reason: exit
+  # 0, empty standard error and localOfflineOwned, without localOfflineSuccess's empty-stdout
+  # check, because the review is on the PTY that is also standard output; the transcript step
+  # checks what the PTY shows. "its standard output shows the review of the
   # independently calculated candidate without a prompt" is approvalReview's check over standard
   # output, with no y/N anywhere. "it never records approval" is the record half of "it never
   # prompts or records approval", for a run that did prompt. The transcript steps read run's PTY.
@@ -1730,7 +1771,7 @@ Feature: Review and record approval of exact settings
     When run runs at a terminal with "run -- fixture-workload" and receives "y" after the review
     Then the transcript shows all effective settings and the worker's restrictions before exactly one y/N prompt
     And the sole active approval is the exact candidate at generation "1" in protected host state
-    And run completes the inspected owned foreground worker with exit zero
+    And run then completes the inspected owned foreground worker with exit zero
     And the protected run snapshot is exactly the independently calculated approval at generation "1"
 
   @wip @slice-97 @ID-APPROVAL-87 @local-engine-fixture
