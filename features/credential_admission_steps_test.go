@@ -56,14 +56,7 @@ func (w *world) credentialAdmissionSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the mismatching admission performs no engine access or consent after detecting the disagreement$`, func() error {
 		f := w.credentialApproval.admission
 		c := object(f.results[len(f.results)-1]["Calls"])
-		engines, prompts := float64(0), float64(0)
-		if f.checkpoint == "after engine inspection" || f.checkpoint == "after terminal consent" {
-			engines = 1
-		}
-		if f.checkpoint == "after terminal consent" {
-			prompts = 1
-		}
-		if c["engine opens"] != engines || c["prompts"] != prompts {
+		if c["engine opens"] != float64(0) || c["prompts"] != float64(0) {
 			return fmt.Errorf("admission continued past the root disagreement")
 		}
 		return nil

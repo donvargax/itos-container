@@ -26,6 +26,7 @@ type credentialApprovalWorld struct {
 	admission      *credentialAdmissionFixture
 	warnings       expectedWarnings
 	fromHome       bool // the policy file spells sources under the account home as ~/
+	pausedChmod    bool // the barrier chmod to 0640 succeeded after image inspection was reached
 }
 
 func (w *world) credentialApprovalSteps(sc *godog.ScenarioContext) {

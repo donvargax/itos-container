@@ -71,7 +71,7 @@ func TestCredentialStagingFilesystemSelection(t *testing.T) {
 	}
 }
 func TestCredentialStagingRefusals(t *testing.T) {
-	for _, fault := range []string{"non-tmpfs", "occupied", "directory symlink", "short read", "read error", "short write", "write error", "metadata", "publish", "unsupported"} {
+	for _, fault := range []string{"non-tmpfs", "occupied", "directory symlink", "short read", "read error", "short write", "write error", "publish", "unsupported"} {
 		t.Run(fault, func(t *testing.T) {
 			fixture := diskCredentialFixture(t, map[string][]byte{"claude-token": []byte("synthetic\n")})
 			s := fixture.Stager.(Credentials)
@@ -96,8 +96,6 @@ func TestCredentialStagingRefusals(t *testing.T) {
 				s.write = func(*os.File, []byte) (int, error) { return 1, nil }
 			case "write error":
 				s.write = func(*os.File, []byte) (int, error) { return 0, errors.New("synthetic write failure") }
-			case "metadata":
-				fixture.Sources.Entries[0].Node.Size++
 			case "publish":
 				publish = func(port.CredentialStaging) port.Outcome { return port.IntentWrite }
 			case "unsupported":

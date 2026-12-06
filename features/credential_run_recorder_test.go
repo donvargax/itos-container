@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -27,6 +28,9 @@ type credentialRunFaults struct {
 	LoseStart, FailRemoval bool
 	Barrier                string
 	StagedAbsent           func() (bool, error)
+	// HoldImage holds the first image inspection the recorder receives after
+	// arming: it runs before the request is forwarded and its error is logged.
+	HoldImage func() error
 }
 
 type credentialRunEnding struct {
@@ -43,6 +47,9 @@ type credentialRunFaultLog struct {
 	Barrier                          string
 	BarrierAt, BarrierEnded          time.Time
 	Ending                           *credentialRunEnding
+	ImageHeld                        bool
+	ImageChangeDone, ImageForwarded  time.Time
+	ImageChangeErr                   error
 }
 
 type credentialRunRecorder struct {
@@ -112,6 +119,16 @@ func (j *credentialRunJournal) applyFault(w http.ResponseWriter, r *http.Request
 	path := credentialRunAPIPath(entry.metadata.Path)
 	j.mu.Lock()
 	f := &j.faults
+	if f.armed && f.active && f.options.HoldImage != nil && !f.log.ImageHeld && r.Method == http.MethodGet &&
+		strings.HasPrefix(path, "/images/") && strings.HasSuffix(path, "/json") {
+		f.log.ImageHeld = true
+		entry.metadata.Fault = "image inspection held"
+		hold := f.options.HoldImage
+		j.mu.Unlock()
+		err := hold()
+		j.mu.Lock()
+		f.log.ImageChangeErr, f.log.ImageChangeDone, f.log.ImageForwarded = err, time.Now(), time.Now()
+	}
 	if !f.armed || f.log.Worker == "" {
 		j.mu.Unlock()
 		return false
