@@ -3142,15 +3142,9 @@ items:
     title: approval.state.path names the path that failed and how to repair it
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: []
     kind: bug
-    why: >
-      When the enrolled state catalog no longer matches the host, for example a coordination
-      directory whose inode changed, doctor and approve report only that the approval state path is
-      unsafe or was substituted. The message names neither the path whose identity changed nor what
-      to do, so the person cannot repair it without reading the code. The diagnostic must name the
-      mismatched path and the fix, such as moving the stale state tree aside.
   - id: T-110
     title: "STANDING.md records the person's 2026-12-02 calls: proof of concept first, and a threat model only when a guard is added"
     phase: 1
