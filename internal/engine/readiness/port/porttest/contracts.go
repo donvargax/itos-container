@@ -186,3 +186,57 @@ func CheckoutIndependenceContract(t Reporter, create func() (port.Checkout, stri
 		c.Close()
 	}
 }
+
+// CheckoutScanCapsContract requires the record of caps passed since the last Pin
+// on the real adapter and on the fake. The edits are "clean" (a layout within
+// the caps), "deep" (a layout past the depth cap) and "deep shared" (that layout
+// with a file linked outside it).
+func CheckoutScanCapsContract(t Reporter, create func() (port.Checkout, string, func(string))) {
+	t.Helper()
+	c, root, edit := create()
+	reporter, ok := c.(port.ScanCapReporter)
+	if !ok {
+		t.Fatalf("checkout does not report the caps its scans passed")
+	}
+	check := func(what string, want port.ScanCaps) {
+		t.Helper()
+		if got := reporter.ScanCaps(); got != want {
+			t.Errorf("%s: caps = %v, want %v", what, got, want)
+		}
+	}
+	if failure := c.Pin(root); failure != port.None {
+		t.Fatalf("pin = %v", failure)
+	}
+	check("fresh pin", 0)
+	if _, failure := c.Inspect(); failure != port.None || !c.Unchanged() {
+		t.Fatalf("clean layout refused: %v", failure)
+	}
+	check("clean scans", 0)
+	edit("deep")
+	if !c.Unchanged() {
+		t.Errorf("recheck refused a layout past the depth cap")
+	}
+	check("recheck past the depth cap", port.ScanDepth)
+	if failure := c.Pin(root); failure != port.None {
+		t.Fatalf("second pin = %v", failure)
+	}
+	check("second pin", 0)
+	if _, failure := c.Inspect(); failure != port.None {
+		t.Errorf("inspection refused a layout past the depth cap: %v", failure)
+	}
+	check("inspection past the depth cap", port.ScanDepth)
+	if line := port.ScanCapWarningLine(root, reporter.ScanCaps()); !strings.Contains(line, root) || !strings.Contains(line, port.ScanCapRule) {
+		t.Errorf("warning for the depth cap = %q", line)
+	}
+	c.Close()
+	check("after close", port.ScanDepth)
+	edit("deep shared")
+	if failure := c.Pin(root); failure != port.None {
+		t.Fatalf("third pin = %v", failure)
+	}
+	if _, failure := c.Inspect(); failure != port.CheckoutHardlink {
+		t.Errorf("shared inode past the depth cap = %v", failure)
+	}
+	check("refusal past the depth cap", port.ScanDepth)
+	c.Close()
+}

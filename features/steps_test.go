@@ -32,6 +32,9 @@ type world struct {
 	dir      string // the scratch folder
 	coverdir string // product coverage, outside the scenario's disposable state
 
+	// exclusive makes this scenario the only one running; see scenarioGate.
+	exclusive func()
+
 	exit           int
 	stdout, stderr string
 	deadline       time.Duration
@@ -76,8 +79,36 @@ func (w *world) fixtureSocketRoot() string {
 	return "/tmp"
 }
 
+// scenarioGate lets scenarios overlap, except one that writes a checkout so large
+// that the disk flush after it stalls every other scenario's product past its
+// call budgets. Each running scenario holds the read side; such a scenario trades
+// it for the write side, so it runs alone. No scenario deadline is lengthened.
+var scenarioGate sync.RWMutex
+
 func initializeScenario(sc *godog.ScenarioContext, root, bin string) *world {
 	w := &world{root: root, bin: bin}
+	held := ""
+	release := func() {
+		switch held {
+		case "r":
+			scenarioGate.RUnlock()
+		case "w":
+			scenarioGate.Unlock()
+		}
+		held = ""
+	}
+	w.exclusive = func() {
+		if held == "r" {
+			scenarioGate.RUnlock()
+			scenarioGate.Lock()
+			held = "w"
+		}
+	}
+	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
+		scenarioGate.RLock()
+		held = "r"
+		return ctx, nil
+	})
 	sc.Before(func(ctx context.Context, scenario *godog.Scenario) (context.Context, error) {
 		if err := w.initializeCoverage(scenario); err != nil {
 			return ctx, err
@@ -94,6 +125,14 @@ func initializeScenario(sc *godog.ScenarioContext, root, bin string) *world {
 	// The scenario's error is godog's already: returned here, it would be
 	// reported twice, as the hook's and as the step's.
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
+		defer func() {
+			if held == "w" {
+				// The next scenario's product must not pay for deleting what this one
+				// wrote: flush the removals before it may start.
+				flushDisks()
+			}
+			release()
+		}()
 		// Before the world is reset, whatever the row's outcome: a failing row is the
 		// one whose offsets matter, and godog skips the steps after a failure.
 		ctx = withSignalOffsets(ctx, w.lifecycle.signalOffsets())

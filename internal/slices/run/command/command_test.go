@@ -10,6 +10,7 @@ import (
 	"github.com/donvargax/itos-container/internal/cli"
 	approval "github.com/donvargax/itos-container/internal/engine/approval/port"
 	af "github.com/donvargax/itos-container/internal/engine/approval/port/porttest"
+	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 	session "github.com/donvargax/itos-container/internal/engine/session/port"
 	"github.com/donvargax/itos-container/internal/slices/run/command"
 	"github.com/donvargax/itos-container/internal/slices/run/domain"
@@ -262,5 +263,44 @@ func TestClassifierNamesNeedsApprovalAndDeclined(t *testing.T) {
 	code, problems = command.Classify(domain.ApprovalDeclined{})
 	if code != 1 || len(problems) != 1 || problems[0].Rule != "run.approval-declined" {
 		t.Fatalf("%d %+v", code, problems)
+	}
+}
+
+func TestRunPrintsTheScanCapWarningFirst(t *testing.T) {
+	t.Run("none", func(t *testing.T) {
+		a := &porttest.Approval{View: approval.View{
+			Status: "matching", Inspection: af.Ready(),
+			Candidate: approval.Candidate{Project: "p", Fingerprint: "hash", Canonical: "selected"},
+			Record:    approval.Record{Generation: "1"},
+		}}
+		request := command.CLI{Args: []string{"--", "git", "status"}, Approval: a, Snapshots: &af.Snapshots{}, Runner: &porttest.Runner{Result: session.RunResult{Exited: true}}}
+		var stdout, stderr strings.Builder
+		request.Run(&cli.UI{Classify: command.Classify, Stdout: &stdout, Stderr: &stderr})
+		if stderr.Len() != 0 {
+			t.Fatalf("stderr = %q", stderr.String())
+		}
+	})
+	for _, status := range []string{"matching", "missing"} {
+		t.Run(status, func(t *testing.T) {
+			ready := af.Ready()
+			ready.ScanCaps, ready.ScanRoot = readiness.ScanDepth|readiness.ScanTime, "/checkout"
+			a := &porttest.Approval{View: approval.View{
+				Status: status, Inspection: ready,
+				Candidate: approval.Candidate{Project: "p", Fingerprint: "hash", Canonical: "selected"},
+				Record:    approval.Record{Generation: "1"},
+			}}
+			runner := &porttest.Runner{ErrorOutput: []byte("workload\n")}
+			request := command.CLI{Args: []string{"--", "git", "status"}, Approval: a, Snapshots: &af.Snapshots{}, Runner: runner}
+			var stdout, stderr strings.Builder
+			ui := &cli.UI{Classify: command.Classify, Stdout: &stdout, Stderr: &stderr}
+			request.Run(ui)
+			warning := "itos-container: " + readiness.ScanCapWarningLine("/checkout", ready.ScanCaps) + "\n"
+			if !strings.HasPrefix(stderr.String(), warning) || strings.Count(stderr.String(), "scan-cap") != 1 {
+				t.Fatalf("stderr = %q", stderr.String())
+			}
+			if status == "missing" && !strings.Contains(stderr.String(), "run.approval-missing") {
+				t.Fatalf("refusal lost: %q", stderr.String())
+			}
+		})
 	}
 }

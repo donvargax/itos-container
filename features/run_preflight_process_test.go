@@ -258,7 +258,7 @@ func (w *world) startRun(env []string, args ...string) (*runProcess, error) {
 		env = append(env, "SLICE_17_LOCAL_RUN=1", "SLICE_17_LOCAL_MOUNT_ROOT="+w.doctor.checkout)
 	}
 	// The limit bounds the run, not a cold build of the assembly it runs.
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), w.runLimit())
 	r := w.runFixture()
 	bin = w.egressController(bin)
 	if r.mask != "" {

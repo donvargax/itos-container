@@ -18,7 +18,16 @@ type Checkout struct {
 	root, git         *os.Root
 	path              string
 	rootInfo, gitInfo fs.FileInfo
+	caps              port.ScanCaps
+	limited           bool
 }
+
+// ScanLimited reports whether the latest full link scan stopped at a hard
+// ceiling, so a failed recheck is unavailable rather than a changed checkout.
+func (c *Checkout) ScanLimited() bool { return c.limited }
+
+// ScanCaps is the caps passed by every full link scan since the last Pin.
+func (c *Checkout) ScanCaps() port.ScanCaps { return c.caps }
 
 // Pin validates and pins the selected root before reading policy or manifest.
 // Git layout and identity are inspected only after the file prerequisites pass.
@@ -30,6 +39,7 @@ func (c *Checkout) Pin(path string) port.Failure {
 // inspection and open, without relying on scheduler races or simulated files.
 func (c *Checkout) pin(path string, open func(string) (*os.Root, port.Failure)) port.Failure {
 	c.Close()
+	c.caps, c.limited = 0, false
 	if !filepath.IsAbs(path) {
 		return port.CheckoutRoot
 	}
@@ -74,7 +84,10 @@ func (c *Checkout) inspect(open func(*os.Root, string) (*os.Root, error)) (port.
 	if failure := c.openGit(open); failure != port.None {
 		return port.CheckoutIdentity{}, failure
 	}
-	if failure := independentFiles(c.root); failure != port.None {
+	failure, caps, limited := independentFiles(c.root)
+	c.caps |= caps
+	c.limited = limited
+	if failure != port.None {
 		return port.CheckoutIdentity{}, failure
 	}
 	device, inode := identity(c.rootInfo)
@@ -104,7 +117,13 @@ func (c *Checkout) Unchanged() bool {
 	defer func() { _ = current.Close() }()
 	root, rootErr := current.Stat(".")
 	git, gitErr := current.Lstat(".git")
-	return rootErr == nil && gitErr == nil && os.SameFile(c.rootInfo, root) && os.SameFile(c.gitInfo, git) && independentFiles(c.root) == port.None
+	if rootErr != nil || gitErr != nil || !os.SameFile(c.rootInfo, root) || !os.SameFile(c.gitInfo, git) {
+		return false
+	}
+	failure, caps, limited := independentFiles(c.root)
+	c.caps |= caps
+	c.limited = limited
+	return failure == port.None
 }
 
 // Close releases all pins; it is safe after a failed Open or an earlier Close.
