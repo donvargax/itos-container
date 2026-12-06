@@ -3004,7 +3004,7 @@ items:
     title: Real bind aliases of checkout and protected-state descendants, and file and directory mount crossings, through credential inspection in the namespace tier
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: [T-104]
     kind: task
   - id: T-106
