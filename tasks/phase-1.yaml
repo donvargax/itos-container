@@ -10616,3 +10616,112 @@
     Workflow. The implementer may commit the new tests red first in a test commit, then the
     change in a build commit with Task T-120. The implementer may commit freely in its workspace,
     and the host makes the landing commits and handles itos, submission, publication and review.
+- id: T-122
+  type: refactor
+  title: "The hard-link checkout scan has no hard ceiling: a long scan is an accepted limit, not a refusal"
+  why: >
+    Problem. slice-76 made the hard-link scan's entry, depth and time caps soft: passing one
+    prints the checkout.scan-cap warning and the scan goes on to the end (ID-HARDLINK-16 to 18,
+    features/hardlinks.feature; docs/CLI.md). Its last review repair (c73aa461 and ad4d74c9)
+    added hard ceilings that no scenario specifies. In internal/engine/readiness/disk/links.go,
+    checkoutHardEntries (10 x 100,000 entries), checkoutHardDepth (4 x depth 64) and
+    checkoutHardTime (6 x 10 s) make a scan that reaches one return doctor.checkout.unavailable
+    (exit 3). The repair also added the fileScan fields scanned, limited and hard, the Checkout
+    field limited, Checkout.ScanLimited, port.ScanLimitReporter, porttest's RecheckLimited, the
+    bounded wrapper's ScanLimited (domain/budget.go), and a branch in domain/inspect.go that turns
+    a failed recheck from doctor.checkout.changed into doctor.checkout.unavailable when the
+    checkout reports a limited scan. Decision 0013 gained two paragraphs ("Hard ceilings." and
+    "A recheck that reaches a hard ceiling ..."). It answered a P3 automated review finding that a
+    filesystem-sized checkout can keep ordinary doctor or approve scanning for as long as it
+    likes. No threat model the person approved names that guard. The person's 2026-12-02 call
+    (docs/decisions/STANDING.md:38-42) accepts no new guard before lock-down. So the guard comes
+    out in its own change. This removes a guard and adds none, so it needs no threat model
+    (STANDING.md:43-45).
+
+    The rule (settled in the registry item, not re-decided here). The scan has no hard ceiling.
+    It goes on until it ends, however many entries, however deep and however long, and only the
+    soft caps' single warning reports a large tree, exactly as slice-76's scenarios and
+    docs/CLI.md specify. Everything else slice-76 and slice-67 specify stays: batches of at most
+    128 entries, every directory pinned and identity-checked, no symlink followed, the
+    .git/objects link-count skip, and refusals for a multiply linked file anywhere, an unreadable
+    directory (doctor.checkout.unavailable) and a replaced one (doctor.checkout.changed). The
+    soft caps keep their values and check points. Each full scan keeps its own count, depth and
+    deadline. The caps record still belongs to the pin, and the warning line is unchanged. A
+    failed recheck after engine inspection is doctor.checkout.changed again, as before the repair.
+    Run's ten-second limit on each finite call (decision 0017) is unchanged, so a run scan slower
+    than that still ends the run as it does today. An ordinary doctor or approve on a very large
+    checkout keeps scanning until it ends or the person interrupts it. That is the accepted
+    limit. A hard scan limit is left as an open decision for the person at lock-down.
+
+    The work. (1) links.go: remove checkoutHardEntries, checkoutHardDepth and checkoutHardTime,
+    their comment, and the fileScan fields scanned, limited and hard. newFileScan sets no hard
+    deadline. Each time check stays at its current point, still records port.ScanTime once the
+    deadline is reached, and never ends the scan. Each `if s.late() { return
+    port.CheckoutUnavailable }` therefore becomes a plain call to a helper that only records the
+    cap. inspectDirectory records port.ScanDepth past depth 64 and goes on. independentFiles
+    returns (port.Failure, port.ScanCaps). Rewrite the fileScan and independentFiles comments to
+    say the scan goes on to the end. (2) disk/checkout.go: remove the limited field, ScanLimited
+    and their uses in pin, Inspect and Unchanged. (3) port/scan_caps.go: remove ScanLimitReporter
+    and its comment. (4) domain/budget.go: remove boundedCheckout.ScanLimited. (5)
+    domain/inspect.go: a false Unchanged always appends port.CheckoutChanged. (6)
+    port/porttest/fakes.go: remove RecheckLimited, limited and ScanLimited, and their uses in Pin
+    and Unchanged. (7) Tests: delete TestCheckoutScanHardCeilingsRefuse and
+    TestCheckoutScanReportsWhetherAHardCeilingStoppedIt (disk/links_budget_test.go). Rename
+    domain/scan_caps_test.go's TestRecheckStoppedAtAHardCeilingIsUnavailableNotChanged to
+    TestRecheckFailureIsChanged and keep only its unlimited half: Changed set, through both
+    Inspect and InspectBeforeEngineContext, one doctor.checkout.changed issue and not ready.
+    links_test.go's two `f, _, _ := independentFiles(root)` become `f, _ :=`. Every other test
+    stays as it is. No step definition depends on the ceilings, and no scenario, feature file,
+    step, docs/CLI.md or arc42 text changes. (8) New test TestCheckoutScanHasNoHardCeiling in
+    disk/links_budget_test.go, with three subtests, each building its scan with newFileScan.
+    "time": the injected clock reads one hour past the scan's deadline at every check, and the
+    scan of an empty temporary checkout returns port.None with caps exactly port.ScanTime.
+    "depth": inspectDirectory of a real empty directory at depth 1000 returns port.None with caps
+    exactly port.ScanDepth. "entries": an injected readDir yields 10*port.MetadataEntryLimit+1
+    entries (1,000,001) in batches of at most its n argument, then io.EOF. Each entry is
+    fs.FileInfoToDirEntry of one real regular file, and an injected lstat returns countedFile of
+    that file's info. The scan returns port.None with caps exactly port.ScanEntries, and lstat was
+    called 1,000,001 times, so nothing was pruned. The test uses only names that exist both before
+    and after the change (newFileScan, now, deadline, readDir, lstat, caps, inspectFiles,
+    inspectDirectory, countedFile, scanRoot, mustWrite), never scanned, limited or hard. It
+    therefore compiles on today's tree and fails at its assertions: each subtest gets
+    doctor.checkout.unavailable. A throwaway copy measured the entries case at about 0.15 s, and
+    all three pass once the ceilings are gone. (9) Decision 0013: replace the two hard-ceiling
+    paragraphs at its end with one sentence. It says the scan has no hard limit since T-122 and
+    links the new record. (10) A new decision record in the form of decision 0046, titled "The
+    hard-link checkout scan has no hard ceiling", status accepted, made with itos decision record
+    so that docs/decisions/README.md's generated list gains its line. Its number is the next free
+    one, 0047 at this spec's base. Its file name ends
+    the-hard-link-checkout-scan-has-no-hard-ceiling.md. Context: should the scan stop at a hard
+    limit, asked after slice-76's review repair. Options: keep refusing at 1,000,000 entries,
+    depth 256 or 60 seconds, or no hard limit. Outcome: no hard limit, with the rule above.
+    Consequences: the accepted limit; run's per-call limit unchanged; a hard scan limit an open
+    decision for the person at lock-down; the two 0013 paragraphs it replaces. More Information:
+    "Amends ADR-0013." (11) docs/security.md gains a short section, "Checkout hard-link scan",
+    after "Checkout Unix sockets: known milestone limit". It holds one line saying the same
+    accepted limit and open decision, with a markdown link to the new record
+    (decisions/<number>-the-hard-link-checkout-scan-has-no-hard-ceiling.md).
+
+    Checks and how each fails today. (1) TestCheckoutScanHasNoHardCeiling does not exist. go test
+    -run with a name that matches no test exits 0, so the check pipes go test -v to grep for the
+    test's own unindented PASS line, and the grep's status alone decides. Neither pipefail nor
+    the shell matters. Committed red first, it fails at its assertions as described in (8). (2)
+    The removal check finds the ceiling names, the limited bookkeeping, s.hard and 0013's "Hard
+    ceilings" text today. After the change no comment, test or doc under
+    internal/engine/readiness or in decision 0013 uses those names or the phrase "hard ceiling"
+    (say "no hard limit"). The new record is outside its paths. (3) The record, its README line
+    and the docs/security.md link do not exist, so the first grep fails on a missing file. The
+    readiness packages' other tests, ID-HARDLINK-16 to 18 and the whole suite keep passing in CI.
+    The changed functions sit under proof.code, so CI's sampled mutation and changed-line
+    coverage proof applies. Kill survivors with tests, as AGENTS.md says.
+
+    Workflow. The implementer may commit TestCheckoutScanHasNoHardCeiling red first in a test
+    commit, then the removal and docs in a refactor commit, each with Task T-122. The type is
+    refactor because no specified behaviour changes: the scenarios and docs/CLI.md already say
+    the scan goes on to the end. Only the unspecified ceiling goes. The implementer may commit
+    freely in its workspace, and the host makes the landing commits and handles itos,
+    submission, publication and review.
+  done_when:
+    - run: "go test ./internal/engine/readiness/disk -run '^TestCheckoutScanHasNoHardCeiling$' -v | grep -q '^--- PASS: TestCheckoutScanHasNoHardCeiling '"
+    - run: "! grep -rqE 'ScanLimit|RecheckLimited|checkoutHard|\\blimited\\b|\\.hard\\b|[Hh]ard ceiling' internal/engine/readiness docs/decisions/0013-refuse-shared-checkout-inodes.md"
+    - run: "grep -q '^status: accepted' docs/decisions/[0-9][0-9][0-9][0-9]-the-hard-link-checkout-scan-has-no-hard-ceiling.md && grep -q 'Amends ADR-0013' docs/decisions/[0-9][0-9][0-9][0-9]-the-hard-link-checkout-scan-has-no-hard-ceiling.md && grep -q '[0-9][0-9][0-9][0-9]-the-hard-link-checkout-scan-has-no-hard-ceiling.md' docs/decisions/README.md && grep -q 'decisions/[0-9][0-9][0-9][0-9]-the-hard-link-checkout-scan-has-no-hard-ceiling.md' docs/security.md"
