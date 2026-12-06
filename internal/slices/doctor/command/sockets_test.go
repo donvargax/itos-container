@@ -87,7 +87,7 @@ func TestDoctorUsesTheEngineInspectionDeadlineForSocketDetection(t *testing.T) {
 
 	result.EngineDeadline = time.Now().Add(-time.Second)
 	code, _, _, _, body := runSockets(t, result, sockets.Selection{Backend: sockets.Landlock}, true)
-	if code != 75 || body.OK || body.Inspection["ready"] != false || body.Inspection["checkout_sockets"] != nil || len(body.Problems) != 1 || body.Problems[0].Rule != "doctor.engine.timeout" {
+	if code != 0 || !body.OK || body.Inspection["ready"] != true || len(body.Problems) != 0 || !jsonEqual(body.Inspection["checkout_sockets"], map[string]any{"backend": "unknown"}) {
 		t.Fatalf("expired engine inspection reported exit %d and %+v", code, body)
 	}
 }
@@ -114,51 +114,39 @@ func TestPlainBackendLineFollowsTheImageLine(t *testing.T) {
 	if !strings.Contains(stdout, "image: img (sha256:x)\ncheckout socket backend: landlock\n") {
 		t.Fatalf("backend line is not right after the image line: %q", stdout)
 	}
+	_, stdout, _, _, _ = runSockets(t, result, sockets.Selection{Failure: sockets.ABIQuery}, false)
+	if !strings.Contains(stdout, "image: img (sha256:x)\ncheckout socket backend: unknown\n") {
+		t.Fatalf("unknown line is not right after the image line: %q", stdout)
+	}
 }
 
-func TestDetectionFailureNamesNoBackendAndRefusesReadiness(t *testing.T) {
+func TestDetectionThatDoesNotFinishReportsUnknownAndAddsNoProblem(t *testing.T) {
 	for _, c := range []struct {
-		failure sockets.Failure
-		rule    string
-		exit    int
-		field   string
+		name      string
+		selection sockets.Selection
 	}{
-		{sockets.ABIQuery, "doctor.sockets.kernel", 75, "landlock_abi"},
-		{sockets.ABIInvalid, "doctor.sockets.kernel", 75, "landlock_abi"},
-		{sockets.Unsupported, "doctor.sockets.kernel", 75, "landlock_abi"},
-		{sockets.NoProbe, "doctor.sockets.kernel", 75, "landlock_abi"},
-		{sockets.RuntimeInspect, "doctor.sockets.runtimes", 75, "runtimes"},
-		{sockets.RuntimeRegistration, "doctor.sockets.runsc", 1, "runtimes.runsc"},
-		{sockets.Cancelled, "doctor.engine.timeout", 75, "DOCKER_HOST"},
-		{sockets.None, "doctor.sockets.kernel", 75, "landlock_abi"}, // the zero selection confirms nothing
+		{"ABIQuery", sockets.Selection{Backend: sockets.Landlock, Failure: sockets.ABIQuery}},
+		{"ABIInvalid", sockets.Selection{Backend: sockets.Landlock, Failure: sockets.ABIInvalid}},
+		{"Unsupported", sockets.Selection{Backend: sockets.Landlock, Failure: sockets.Unsupported}},
+		{"NoProbe", sockets.Selection{Backend: sockets.Landlock, Failure: sockets.NoProbe}},
+		{"RuntimeInspect", sockets.Selection{Backend: sockets.Landlock, Failure: sockets.RuntimeInspect}},
+		{"RuntimeRegistration", sockets.Selection{Backend: sockets.Landlock, Failure: sockets.RuntimeRegistration}},
+		{"Cancelled", sockets.Selection{Backend: sockets.Landlock, Failure: sockets.Cancelled}},
+		{"zero selection", sockets.Selection{}},
 	} {
-		// A failure never carries a backend, even a misreported one.
-		code, _, stderr, _, body := runSockets(t, inspected(), sockets.Selection{Backend: sockets.Landlock, Failure: c.failure}, true)
-		if c.failure == sockets.None {
-			code, _, stderr, _, body = runSockets(t, inspected(), sockets.Selection{}, true)
+		code, _, stderr, _, body := runSockets(t, inspected(), c.selection, true)
+		if code != 0 || !body.OK || body.Inspection["ready"] != true || len(body.Problems) != 0 || stderr != "" {
+			t.Fatalf("%s: exit %d, stderr %q, %+v", c.name, code, stderr, body)
 		}
-		if code != c.exit || body.OK || body.Inspection["ready"] != false {
-			t.Fatalf("%v: exit %d, %+v", c.failure, code, body)
-		}
-		if _, present := body.Inspection["checkout_sockets"]; present {
-			t.Fatalf("%v: a failed detection reports a backend: %+v", c.failure, body.Inspection)
-		}
-		if len(body.Problems) != 1 {
-			t.Fatalf("%v: problems %+v", c.failure, body.Problems)
-		}
-		p := body.Problems[0]
-		if p.Rule != c.rule || p.Exit != c.exit || p.Field != c.field || p.Message == "" || p.Fix == "" {
-			t.Fatalf("%v: problem %+v", c.failure, p)
-		}
-		if !strings.Contains(stderr, p.Message) {
-			t.Fatalf("%v: stderr %q lacks the message", c.failure, stderr)
+		if got := body.Inspection["checkout_sockets"]; !jsonEqual(got, map[string]any{"backend": "unknown"}) {
+			t.Fatalf("%s: checkout_sockets = %#v", c.name, got)
 		}
 	}
 }
 
-func TestPlainDetectionFailureIsNotReady(t *testing.T) {
+func TestPlainDetectionFailureReportsUnknownAndStaysReady(t *testing.T) {
 	code, stdout, stderr, _, _ := runSockets(t, inspected(), sockets.Selection{Failure: sockets.RuntimeRegistration}, false)
-	if code != 1 || strings.Contains(stdout, "inspection ready") || strings.Contains(stdout, "checkout socket backend") || !strings.Contains(stderr, "runsc") {
+	if code != 0 || !strings.Contains(stdout, "checkout socket backend: unknown\n") || !strings.Contains(stdout, "inspection ready") || strings.Contains(stderr, "runsc") {
 		t.Fatalf("exit %d\nstdout %q\nstderr %q", code, stdout, stderr)
 	}
 }
@@ -166,8 +154,8 @@ func TestPlainDetectionFailureIsNotReady(t *testing.T) {
 func TestDetectionFollowsImageProblemsAndTheExitIsTheHighest(t *testing.T) {
 	result := inspected(port.Issue{Kind: port.ImageMissing, Subject: "img"})
 	code, _, _, fake, body := runSockets(t, result, sockets.Selection{Failure: sockets.RuntimeInspect}, true)
-	if code != 75 || len(fake.Checkouts) != 1 || len(body.Problems) != 2 || body.Problems[0].Rule != "doctor.image.missing" || body.Problems[1].Rule != "doctor.sockets.runtimes" {
-		t.Fatalf("exit %d, %+v", code, body.Problems)
+	if code != 3 || len(fake.Checkouts) != 1 || len(body.Problems) != 1 || body.Problems[0].Rule != "doctor.image.missing" || !jsonEqual(body.Inspection["checkout_sockets"], map[string]any{"backend": "unknown"}) {
+		t.Fatalf("exit %d, %+v", code, body)
 	}
 	// Whatever the image outcome, the backend is still named.
 	code, _, _, fake, body = runSockets(t, result, sockets.Selection{Backend: sockets.GVisor}, true)
@@ -206,7 +194,12 @@ func TestNoDetectionAfterACheckoutHostOrEngineRefusal(t *testing.T) {
 }
 
 func TestEveryImageOutcomeStillDetects(t *testing.T) {
-	for _, kind := range []port.Failure{port.ImageMissing, port.ImageInspect, port.ImageDigest, port.ImagePlatform, port.ImageUser, port.EgressImage, port.EgressImageMissing} {
+	for kind := port.Failure(0); kind < 64; kind++ {
+		if readinessDiagnostic(port.Issue{Kind: kind, Subject: "img"}).Rule == "doctor.image.digest" {
+			t.Fatalf("failure %d still reports the retired RepoDigests refusal", kind)
+		}
+	}
+	for _, kind := range []port.Failure{port.ImageMissing, port.ImageInspect, port.ImagePlatform, port.ImageUser, port.EgressImage, port.EgressImageMissing} {
 		_, _, _, fake, _ := runSockets(t, inspected(port.Issue{Kind: kind, Subject: "img"}), sockets.Selection{Backend: sockets.Neither}, true)
 		if len(fake.Checkouts) != 1 {
 			t.Fatalf("image failure %d skipped detection", kind)

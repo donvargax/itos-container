@@ -3,6 +3,7 @@ package domain
 
 import (
 	"context"
+	"slices"
 
 	"github.com/donvargax/itos-container/internal/engine/checkoutsockets/port"
 )
@@ -10,8 +11,8 @@ import (
 // MinimumLandlockABI is the first Landlock ABI with LANDLOCK_ACCESS_FS_RESOLVE_UNIX.
 const MinimumLandlockABI = 9
 
-// supported is the only platform whose kernel and daemon this detector reads.
-var supported = port.Platform{OS: "linux", Architecture: "amd64"}
+// supported lists the only platforms whose kernel and daemon this detector reads.
+var supported = []port.Platform{{OS: "linux", Architecture: "amd64"}, {OS: "linux", Architecture: "arm64"}}
 
 // Detector selects from observations made afresh on every call, so a change
 // since an earlier call is visible to the next. The zero value probes nothing
@@ -26,7 +27,7 @@ type Detector struct {
 // lookup. Only a completed lookup that confirms the absence of runsc, after the
 // kernel confirmed no usable Landlock, yields Neither.
 func (d Detector) Detect(ctx context.Context, platform port.Platform) port.Selection {
-	if platform != supported {
+	if !slices.Contains(supported, platform) {
 		return failed(port.Unsupported)
 	}
 	if ctx.Err() != nil {

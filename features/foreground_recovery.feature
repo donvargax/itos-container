@@ -39,6 +39,9 @@ Feature: Foreground failures retain owned cleanup authority
       | stderr |
       | stdin  |
 
+  # Smoke: owned cleanup survives writable checkout identity changes while retaining protected
+  # authority
+  @smoke
   @slice-10 @ID-OFFLINE-18
   Scenario Outline: Writable checkout changes cannot veto owned cleanup
     Given an approval checkout and isolated host state

@@ -116,8 +116,9 @@ func HomeStoreContract(t Reporter, store port.HomeStore, binding port.Binding) {
 	tx.Close()
 }
 
-// HomeEngineContract never starts a worker or reads worker file bodies.
-func HomeEngineContract(t Reporter, engine port.RunEngine, binding port.Binding, key string) {
+// HomeEngineContract never starts a worker or reads worker file bodies. The
+// drift function loosens the named worker's home root, as its workload could.
+func HomeEngineContract(t Reporter, engine port.RunEngine, binding port.Binding, key string, drift func(workerID string)) {
 	t.Helper()
 	ctx := context.Background()
 	c, f := engine.OpenRun(ctx, binding)
@@ -178,6 +179,21 @@ func HomeEngineContract(t Reporter, engine port.RunEngine, binding port.Binding,
 	}
 	if f = h.VerifyHomeRoot(ctx, id, binding.UID, "42"); f != port.HomeRefused {
 		t.Errorf("wrong root owner accepted: %s", f)
+	}
+	// A mode-only drift is reported apart from any other mismatch, and one
+	// more initialization copy sets the mode back.
+	drift(id)
+	if f = h.VerifyHomeRoot(ctx, id, binding.UID, binding.GID); f != port.HomeDrifted {
+		t.Errorf("mode drift reported as %q", f)
+	}
+	if f = h.VerifyHomeRoot(ctx, id, binding.UID, "42"); f != port.HomeRefused {
+		t.Errorf("drifted root with another owner reported as %q", f)
+	}
+	if f = h.InitializeHome(ctx, id, binding.UID, binding.GID); f != "" {
+		t.Errorf("repair copy: %s", f)
+	}
+	if f = h.VerifyHomeRoot(ctx, id, binding.UID, binding.GID); f != "" {
+		t.Errorf("repaired root verification: %s", f)
 	}
 	c.Remove(ctx, id)
 	anchor.RemoveAnchor(ctx, r.Anchor.Name)

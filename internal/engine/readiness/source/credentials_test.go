@@ -73,7 +73,13 @@ func TestCredentialObservationRequiresThePolicyPin(t *testing.T) {
 
 func TestUnsupportedCredentialHostDoesNotReadThePolicyIdentity(t *testing.T) {
 	grants := []policy.Credential{{Kind: "claude-token", Source: "/vault/token"}}
-	for _, host := range []struct{ os, arch string }{{"windows", "amd64"}, {"darwin", "amd64"}, {"linux", "arm64"}} {
+	arm := Credentials{Input: port.CredentialInput{OS: "linux", Architecture: "arm64"}, Account: &approvalfake.Account{Home: "/account"}}
+	for _, issue := range arm.Inspect(grants).Issues {
+		if issue.Rule == "host.unsupported" {
+			t.Fatalf("linux arm64 refused: %#v", issue)
+		}
+	}
+	for _, host := range []struct{ os, arch string }{{"windows", "amd64"}, {"darwin", "amd64"}, {"linux", "riscv64"}} {
 		t.Run(host.os+"/"+host.arch, func(t *testing.T) {
 			for _, state := range []string{"missing", "closed", "open"} {
 				t.Run(state, func(t *testing.T) {

@@ -380,6 +380,9 @@ Feature: Review and remember credential grants without delivering them
 
   # Review content is checked as complete ordered lines before input, not substrings
   # such as "token scope" that would also pass a false claim of restricted scope.
+  # Smoke: terminal review discloses the exact credential grants and exposure limits before consent
+  # publishes only approval state without reading source data
+  @smoke
   @slice-30 @ID-CREDAPPROVAL-05 @local-engine-fixture
   Scenario Outline: A yes follows a complete review of the files and their limits
     Given a credential approval checkout with private synthetic sources
@@ -1524,4 +1527,19 @@ Feature: Review and remember credential grants without delivering them
       | os      | architecture |
       | windows | amd64        |
       | darwin  | amd64        |
-      | linux   | arm64        |
+      | linux   | riscv64      |
+
+  # Slice-80 (rule in doctor.feature above ID-DOCTOR-35): a Linux arm64 host
+  # inspects credential sources as a Linux amd64 host does; the host is a value,
+  # so no arm64 runner is needed. Slice-80's fix commit changes the linux arm64
+  # row above to riscv64. Today this fails at the first Then: the contract exits
+  # 1 with doctor.host.unsupported.
+  @slice-80 @ID-CREDAPPROVAL-40 @linux
+  Scenario: A Linux arm64 credential inspection host reads the policy pin and its sources
+    Given a credential observation fixture for "checkout" with "distinct outside file"
+    And the credential observation host is "linux" with architecture "arm64"
+    When the credential observation contract runs in JSON mode
+    Then it exits with code 0
+    And its credential JSON reports exactly these grants and no problems:
+      | kind         | source | target                                       |
+      | claude-token | token  | /run/itos-container/credentials/claude-token |
