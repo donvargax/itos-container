@@ -248,9 +248,12 @@ Feature: Every refusal leaves one host-side log line with its rule, command and 
   # On today's tree every scenario's command already exits as written. Each fails at
   # "the refusal log holds exactly these lines", because no command writes refusals.jsonl,
   # and that step reports "no refusal log". After the fix each passes. The implementer
-  # may commit freely in its workspace; the host makes the landing commits. The fix
-  # commit removes @wip, and picks one live scenario of this file as @smoke under a
-  # "# Smoke:" comment (features/README.md, "The smoke set"); ID-REFUSALS-01 fits.
+  # may commit freely in its workspace; the host makes the landing commits. The smoke
+  # scenario is ID-REFUSALS-01 (features/README.md, "The smoke set"), and its "# Smoke:"
+  # comment is already in this spec. A @wip scenario may not also carry @smoke, so the
+  # fix commit removes @wip from each scenario and adds one line, "@smoke", on its own
+  # line between that comment and ID-REFUSALS-01's tag line. It changes nothing else in
+  # this file: no comment, step, body or example.
   #
   # Done when (each command fails before the change and passes after it):
   #   ```sh
@@ -265,6 +268,8 @@ Feature: Every refusal leaves one host-side log line with its rule, command and 
   # The policy fixture gives XDG_STATE_HOME its own directory; the Given adds the
   # itos-container directory approve would leave. Under umask 0000 only an explicit 0600
   # passes the mode check. Both output modes log the same line.
+  # Smoke: one doctor refusal appends one line, in its exact form and mode, with no engine
+  # and no approval fixture
   @wip @slice-90 @ID-REFUSALS-01
   Scenario Outline: A refusing doctor appends one line with its rule, command and time
     Given policy inspection has isolated host state and a recording engine endpoint
