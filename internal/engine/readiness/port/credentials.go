@@ -7,7 +7,8 @@ import (
 )
 
 // Checkout metadata inventories share these limits across readiness and source
-// inspection. Reaching the deadline refuses; count and depth limits are inclusive.
+// inspection. The credential scan refuses at its limits; the hard-link scan only
+// reports the caps it passed (ScanCaps). Count and depth limits are inclusive.
 const (
 	MetadataBatchSize  = 128
 	MetadataEntryLimit = 100000
