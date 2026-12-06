@@ -3710,3 +3710,26 @@ items:
       terminal yes. The terminal rule for network and credential grants stays. See docs/charter.md,
       "Refusal review, accepted 2026-12-02".
     refs: [features/approval.feature, docs/charter.md]
+  - id: T-122
+    title: "The hard-link checkout scan has no hard ceiling: a long scan is an accepted limit, not a refusal"
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: task
+    why: >
+      slice-76's last review repair added hard scan ceilings to
+      internal/engine/readiness/disk/links.go (checkoutHardEntries, checkoutHardDepth and
+      checkoutHardTime: 10x the entry cap, 4x the depth cap and 6x the time cap), with ScanLimited
+      and its port reporter, that refuse the checkout as unavailable once a scan reaches one. That
+      answered a P3 automated review finding: a filesystem-sized checkout can keep ordinary doctor
+      or approve scanning for as long as it likes. The guard traces to no threat model the person
+      approved and no scenario specifies it, and in this project a guard exists only if it does. So
+      it comes out in its own change. Remove the hard ceilings, the limited and scanned bookkeeping,
+      ScanLimited and port.ScanLimitReporter, and the tests and step definitions that exist only for
+      them. Keep the soft entry, depth and time caps and their single warning exactly as slice-76's
+      scenarios specify. Add a decision record, in the form decision 0046 used for the refusal-log
+      cap, that accepts the limit: an ordinary doctor or approve on a very large checkout keeps
+      scanning until it ends or the person interrupts it. It leaves a hard scan limit as an open
+      decision for the person at lock-down. Add one line to docs/security.md saying the same.
+    refs: [slice-76]
