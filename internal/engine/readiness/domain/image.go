@@ -55,9 +55,9 @@ func (i Inspector) attests(image port.Image, reference string) bool {
 	})
 }
 
-func (i Inspector) imageIssues(image port.Image, request manifest.Settings) []port.Issue {
+func (i Inspector) imageIssues(image port.Image, request manifest.Settings, engine string) []port.Issue {
 	var issues []port.Issue
-	if image.OS != "linux" || image.Architecture != "amd64" {
+	if image.OS != "linux" || !port.AcceptedArchitecture(image.Architecture) || image.Architecture != engine {
 		issues = append(issues, port.Issue{Kind: port.ImagePlatform, Subject: request.Image})
 	}
 	return issues
