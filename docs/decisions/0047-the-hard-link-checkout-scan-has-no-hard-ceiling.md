@@ -24,6 +24,8 @@ No hard limit. The scan goes on until it ends, however many entries, however dee
 
 An ordinary doctor or approve on a very large checkout keeps scanning until it ends or the person interrupts it. That is the accepted limit. Run's ten-second limit on each finite call (decision 0017) is unchanged, so a run scan slower than that still ends the run. A hard scan limit is left as an open decision for the person at lock-down.
 
+The same P3 finding was raised again on the pull request that lands this record, against ordinary doctor and approve. It is answered here and the decision stands. Restoring a refusal or adding a cancellable budget is a new guard, and the person's 2026-12-02 call (docs/decisions/STANDING.md) accepts none before lock-down.
+
 The two paragraphs at the end of decision 0013, on hard ceilings and on a recheck that reaches one, are replaced by one sentence that links this record. The checkout port no longer reports whether a scan was stopped, and the readiness domain no longer turns a failed recheck into doctor.checkout.unavailable.
 
 ## More Information
