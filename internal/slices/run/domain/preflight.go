@@ -103,7 +103,9 @@ func PreflightObserved(ctx context.Context, a port.Approval, snapshots approval.
 // unresolvedByApproval names the state refusals that fresh consent cannot fix: the
 // person must choose another location or finish recovery. Run presents the shared
 // diagnostic for them instead of the generic invalid-approval request to approve.
-func unresolvedByApproval(f approval.Failure) bool { return f == "state.path" || f == "state.exposed" }
+func unresolvedByApproval(f approval.Failure) bool {
+	return f.Rule() == "state.path" || f.Rule() == "state.exposed"
+}
 
 func hasIssues(v approval.View) bool {
 	r := v.Inspection

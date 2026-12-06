@@ -15,7 +15,10 @@ func Problems(v View) []Problem {
 		return problems
 	}
 	if strings.HasPrefix(string(v.Failure), "state.") {
-		return append(problems, readiness.StateDiagnostic(string(v.Failure), v.Field))
+		if change, ok := v.Failure.PathChange(); ok {
+			return append(problems, readiness.StatePathDiagnostic(v.Field, change.Changed, change.Repair, change.Location))
+		}
+		return append(problems, readiness.StateDiagnostic(string(v.Failure.Rule()), v.Field))
 	}
 	rule := string(v.Failure)
 	if !strings.HasPrefix(rule, "approve.") {
