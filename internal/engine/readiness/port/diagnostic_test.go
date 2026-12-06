@@ -69,7 +69,7 @@ func TestProblemsPreservesDiagnostics(t *testing.T) {
 			Message: "Checkout root is unavailable", Fix: "provide a readable checkout directory"},
 		{Rule: "doctor.engine.selection", Exit: 2, Field: "DOCKER_HOST",
 			Message: "Engine selection is unsupported",
-			Fix:     "use only DOCKER_HOST=unix:///absolute/socket without context, TLS or API overrides"},
+			Fix:     "use only DOCKER_HOST=unix:///absolute/socket, or leave it unset for unix:///var/run/docker.sock"},
 	}
 	if got := port.Problems(result); !reflect.DeepEqual(got, want) {
 		t.Fatalf("problems = %#v; want %#v", got, want)
@@ -84,7 +84,7 @@ func TestDiagnosticRefusals(t *testing.T) {
 	}{
 		{"unsupported host", port.Issue{Kind: port.HostUnsupported, Subject: "host"}, port.Problem{
 			Rule: "doctor.host.unsupported", Exit: 1, Field: "host",
-			Message: "Host is outside the inspection target", Fix: "use Linux amd64 with native Docker",
+			Message: "Host is outside the inspection target", Fix: "use Linux amd64 or arm64 with native Docker",
 		}},
 		{"image user", port.Issue{Kind: port.ImageUser, Subject: "image-subject"}, port.Problem{
 			Rule: "doctor.image.user", Exit: 1, Image: "image-subject",

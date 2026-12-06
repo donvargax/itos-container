@@ -9,9 +9,44 @@ coordinator made. A change to a line is the person's, and it replaces the line.
 
 ## The person's calls
 
+- Open network for the existing providers: harness runs on Anthropic and OpenAI, which hold
+  the person's token, may reach any host, private addresses and the person's own network
+  included: "open network mode is fine for existing providers ... We lock down later". Free
+  or untrusted providers keep the exact allowlist. Allowlists can name per-ecosystem presets,
+  and a run prints the hosts it blocked. Port 443 only, for now. 2026-12-02. `docs/charter.md`,
+  "Open network for the existing providers, 2026-12-02".
+- Refusal review accepted: "Accept all but devcontainer support to begin with may not be that
+  important IMO, it is needed but other features have higher priority". Its drops and
+  show-in-review changes are items that need no threat model; kept refusals with no named
+  attack stay for now, and every refusal logs one host-side line. The approval identity drops
+  the device number; the product repairs its own state catalog when no session is unfinished.
+  2026-12-02. `docs/charter.md`, "Refusal review, accepted 2026-12-02".
+- Built on the devcontainer CLI: "Sure go for it". The CLI does the container work, and every
+  devcontainer.json key and feature is supported, none refused. itos-container keeps only
+  approval of exact settings, the egress allowlist and proxy, credential delivery per provider
+  and the itos git shim. The merged configuration joins the approval fingerprint, the only new
+  guard. Docker only for now. 2026-12-04. `docs/charter.md`, "Built on the devcontainer CLI,
+  2026-12-04".
+- The devcontainer CLI spike reported and steps 3 and 4 are approved: "Go". The freeze on new
+  specs for what the CLI replaces is over. Step 3: the fingerprint takes the merged configuration
+  (`${localEnv}` unresolved), the image ID, feature digests and local feature folders, with a
+  terminal yes or a needs-approval exit. Step 4: `itos container run` on the CLI, and the engine
+  code it replaces deleted with no flag. slice-36, 89, 91, 93, 94, 95, bug-20 and bug-21 are
+  dropped; slice-92 folds into step 3; slice-70 and slice-88 move into step 4; the rest land.
+  2026-12-04. `docs/charter.md`, "The devcontainer CLI spike reported; steps 3 and 4 approved,
+  2026-12-04".
+- Proof of concept first: "every project starts without any security work in place, as a
+  PoC, and once we have something working we start the lock down". Lock-down starts only once
+  the product works end to end, for its real use, on the person's machine; until then no new
+  guard, check, lock-down or sandbox is briefed or accepted. For itos-container, basic
+  isolation is what has to work. 2026-12-02. `tasks/phase-1.yaml`, T-110.
+- A threat model is needed only when a guard is added: "why do we need a threat model for
+  something that doesn't even apply…". Work that adds no guard needs none, and drafters do
+  not ask for one. 2026-12-02. `tasks/phase-1.yaml`, T-110.
 - Measure first, lock down later. Threat models start from a cheap baseline: one container
   per project, running as non-root with all capabilities dropped, no path back to the
-  person's own network, open outbound internet, and GitHub tokens scoped to one repository
+  person's own network (except open-network runs on the existing providers, 2026-12-02),
+  open outbound internet, and GitHub tokens scoped to one repository
   with an expiry. The baseline is an upper bound, not a floor: fewer guards are fine, and
   guards already built stay for now. A heavier guard, such as an approved-names egress list,
   a credential broker, gVisor or Landlock, comes only after measurements show the baseline
@@ -96,11 +131,11 @@ coordinator made. A change to a line is the person's, and it replaces the line.
 - Milestone one is an offline owned run, implementation slices 1 to 3; milestone two is a
   coding agent inside the sandbox, steps 1 to 5. 2026-11-09. `docs/charter.md:16`,
   `docs/charter.md:47`
-- Not yet: LAN ingress, Compose services, platforms other than Linux amd64 with native
-  Docker, the Docker socket for any worker, and any support claim beyond what a scenario
-  proves. The runtime directions in `PLAN.md` are research only. `docs/charter.md:104`
-- No agent receives the Docker socket; scenarios that need a real engine run in CI, never on
-  the loop's host. `docs/charter.md:116`
+- Not yet: LAN ingress, platforms other than Linux amd64 with native Docker, the Docker
+  socket for any worker, and any support claim beyond what a scenario proves. The runtime directions in `PLAN.md` are research only. `docs/charter.md:104`
+- The sandboxed workload never receives the Docker socket. Agents on the host may drive the
+  host's Docker, including real-engine scenarios scoped to the change; engine scenarios still
+  run in CI. 2026-12-04. `docs/charter.md`, "How the work is done here".
 - No scenario uses a real model, account or credential; harness traffic goes to a fake
   endpoint, and a real harness run is the person's smoke check. `docs/charter.md:101`
 - The loop stops for the person on an open question, a change to the charter or contract, a

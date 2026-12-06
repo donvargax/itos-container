@@ -22,6 +22,8 @@ type hardlinkWorld struct {
 	ownedErr                       error
 	native                         []hardlinkNativeResult
 	resources                      map[string]string
+	pairs                          []hardlinkPair
+	longScans                      bool
 }
 
 type hardlinkEntry struct {

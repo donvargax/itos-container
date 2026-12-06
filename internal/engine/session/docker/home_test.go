@@ -89,7 +89,7 @@ func TestHomeInspectionPreservesEvidenceAndClassifiesErrors(t *testing.T) {
 }
 
 func TestHomeRootRequiresBothStatAndArchiveEvidence(t *testing.T) {
-	for _, defect := range []string{"valid", "directory without slash", "unavailable", "malformed archive", "not directory", "stat mode", "setuid", "setgid", "sticky", "link", "archive type", "archive name", "archive mode", "uid", "gid"} {
+	for _, defect := range []string{"valid", "directory without slash", "unavailable", "malformed archive", "not directory", "stat mode", "setuid", "setgid", "sticky", "link", "archive type", "archive name", "archive mode", "uid", "gid", "mode drift with uid", "mode drift with gid", "mode drift with link", "mode drift not directory", "mode drift with archive type"} {
 		t.Run(defect, func(t *testing.T) {
 			mode, link := os.ModeDir|0700, ""
 			h := tar.Header{Name: "itos/", Typeflag: tar.TypeDir, Mode: 0700, Uid: 1000, Gid: 1000}
@@ -103,22 +103,36 @@ func TestHomeRootRequiresBothStatAndArchiveEvidence(t *testing.T) {
 				want = sp.HomeUnavailable
 			case "not directory":
 				mode = 0700
-			case "stat mode":
-				mode = os.ModeDir | 0755
-			case "setuid":
-				mode |= os.ModeSetuid
-			case "setgid":
-				mode |= os.ModeSetgid
-			case "sticky":
-				mode |= os.ModeSticky
+			case "stat mode", "setuid", "setgid", "sticky", "archive mode":
+				want = sp.HomeDrifted
+				switch defect {
+				case "stat mode":
+					mode = os.ModeDir | 0755
+				case "setuid":
+					mode |= os.ModeSetuid
+				case "setgid":
+					mode |= os.ModeSetgid
+				case "sticky":
+					mode |= os.ModeSticky
+				case "archive mode":
+					h.Mode = 0755
+				}
+			case "mode drift with uid":
+				mode, h.Uid = os.ModeDir|0755, 1001
+			case "mode drift with gid":
+				mode, h.Gid = os.ModeDir|0777, 1001
+			case "mode drift with link":
+				mode, link = os.ModeDir|0755, "elsewhere"
+			case "mode drift not directory":
+				mode = 0755
+			case "mode drift with archive type":
+				h.Typeflag, h.Name, h.Mode = tar.TypeReg, "itos", 0755
 			case "link":
 				link = "elsewhere"
 			case "archive type":
 				h.Typeflag, h.Name = tar.TypeReg, "itos"
 			case "archive name":
 				h.Name = "another/"
-			case "archive mode":
-				h.Mode = 0755
 			case "uid":
 				h.Uid = 1001
 			case "gid":

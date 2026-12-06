@@ -15,11 +15,11 @@ var credentialRunIDs = []string{"@ID-CREDRUN-08", "@ID-CREDRUN-09", "@ID-CREDRUN
 func testCredentialRunRedInventory(t *testing.T, include []shardEntry) {
 	t.Helper()
 	for _, entry := range include {
-		selection, err := selectScenarios("", ".", shardEnvironment(map[string]string{
+		selection, err := selectScenarios("", ".", withPartition(shardEnvironment(map[string]string{
 			shardFeaturesVariable: entry.Features,
 			"GITHUB_EVENT_NAME":   "workflow_dispatch",
 			redVariable:           strings.Join(credentialRunIDs, " "),
-		}))
+		}), include))
 		if err != nil {
 			t.Fatal(err)
 		}

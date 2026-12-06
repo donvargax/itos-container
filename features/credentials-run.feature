@@ -551,6 +551,9 @@ Feature: Deliver the approved Claude token to one owned run
   # (runPreflightProcess, startRun) never calls credentialApprovalWatch, so the
   # read-only step here proves no publication and no marker, not an absent
   # source read; the title claims only what the rows prove.
+  # Smoke: run's github-token refusal through the real binary, with an empty engine journal, the
+  # exact diagnostic and no state change
+  @smoke
   @slice-65 @ID-CREDRUN-16 @local-engine-fixture @linux
   Scenario Outline: Run refuses a GitHub token request before contacting the engine
     Given a credential approval checkout with private synthetic sources

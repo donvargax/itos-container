@@ -696,6 +696,9 @@ Feature: Doctor and approve keep control state outside another worker's checkout
   # q-35 supersedes CONTROL-10's original home-lock ordering. The fixed private
   # bootstrap chain precedes exclusion; self-binding and approval remain inside
   # it. The later doctor and matching-reuse checks retain no-write guarantees.
+  # Smoke: first approval durably bootstraps the default control tree under account-home exclusion
+  # and fresh inspection and reuse preserve its bindings
+  @smoke
   @slice-21 @ID-CONTROL-10 @local-engine-fixture
   Scenario: First approval bootstraps private coordination before publishing its default-tree catalog
     Given a first-approval control-state fixture with HOME equal to the account home and XDG_STATE_HOME unset and no state directories

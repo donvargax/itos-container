@@ -1090,6 +1090,9 @@ Feature: Hardened offline foreground run
   # directly into exec argv; never pass it through commandWords or a host shell.
   # The trusted probe emits a length-delimited argument report, compared byte for
   # byte; glob matches and shell marker filenames exist to expose interpretation.
+  # Smoke: literal argv reaches one inspected owned worker and cleanup confirms its absence in the
+  # guarded CI engine tier
+  @smoke
   @slice-10 @ID-OFFLINE-06 @engine
   Scenario: The worker receives every supplied argument without shell interpretation
     Given a CI offline checkout with the cached image and an argument-reporting probe

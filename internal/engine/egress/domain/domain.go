@@ -217,13 +217,13 @@ func JudgeHello(hello port.Hello, name string) HelloVerdict {
 // is not safe for concurrent use: the adapter numbers under the lock it writes under.
 type Log struct{ limit, seq, counted int }
 
-// NewLog returns a log that ends after limit refused or upstream-failed records.
+// NewLog returns a log that is full after limit refused or upstream-failed records.
 func NewLog(limit int) *Log { return &Log{limit: limit} }
 
 // Stamp numbers the next record and gives it the schema and the time, in UTC to
 // the second. A ready or log-full record keeps no other field. The limit-th
 // refused or upstream-failed record reports full, and the adapter then stamps one
-// log-full record and ends the run.
+// log-full record, after which the adapter records nothing more.
 func (l *Log) Stamp(now time.Time, record port.Record) (stamped port.Record, full bool) {
 	l.seq++
 	record.Schema, record.Seq, record.Time = 1, l.seq, now.UTC().Format(time.RFC3339)

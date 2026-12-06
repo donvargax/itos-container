@@ -3,6 +3,7 @@ package porttest
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/donvargax/itos-container/internal/engine/readiness/port"
@@ -20,9 +21,23 @@ type Checkout struct {
 	Revalidations   int
 	LinkCounts      map[string]uint64
 	Unreadable      bool
+
+	// InspectCaps and UnchangedCaps are the caps a scan of that kind passes;
+	// either scan records them in whatever way it ends. Passed is the record
+	// since the last Pin.
+	InspectCaps, UnchangedCaps, Passed port.ScanCaps
+
+	// RecheckLimited makes the recheck stop at a hard scan ceiling.
+	RecheckLimited bool
+	limited        bool
 }
 
+func (c *Checkout) ScanLimited() bool { return c.limited }
+
+func (c *Checkout) ScanCaps() port.ScanCaps { return c.Passed }
+
 func (c *Checkout) Pin(root string) port.Failure {
+	c.Passed, c.limited = 0, false
 	c.Roots = append(c.Roots, root)
 	c.Opened = c.Failure == port.None
 	return c.Failure
@@ -35,6 +50,7 @@ func (c *Checkout) Inspect() (port.CheckoutIdentity, port.Failure) {
 	if c.InspectFailure != port.None {
 		return port.CheckoutIdentity{}, c.InspectFailure
 	}
+	c.Passed |= c.InspectCaps
 	if failure := c.independence(); failure != port.None {
 		return port.CheckoutIdentity{}, failure
 	}
@@ -44,8 +60,13 @@ func (c *Checkout) independence() port.Failure {
 	if c.Unreadable {
 		return port.CheckoutUnavailable
 	}
-	for _, links := range c.LinkCounts {
-		if links != 1 {
+	for path, links := range c.LinkCounts {
+		var scope port.LinkScope
+		names := strings.Split(path, "/")
+		for _, name := range names[:len(names)-1] {
+			scope = scope.Descend(name)
+		}
+		if !scope.LinkCountExempt() && links != 1 {
 			return port.CheckoutHardlink
 		}
 	}
@@ -53,7 +74,15 @@ func (c *Checkout) independence() port.Failure {
 }
 func (c *Checkout) Unchanged() bool {
 	c.Revalidations++
-	return c.Opened && !c.Changed && c.independence() == port.None
+	if !c.Opened || c.Changed {
+		return false
+	}
+	c.Passed |= c.UnchangedCaps
+	if c.RecheckLimited {
+		c.limited = true
+		return false
+	}
+	return c.independence() == port.None
 }
 func (c *Checkout) Close() { c.Opened = false }
 

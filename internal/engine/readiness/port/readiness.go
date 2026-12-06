@@ -27,14 +27,12 @@ const (
 	EngineUnavailable
 	EngineIdentityMissing
 	EngineAPI
-	EngineUnsupported
 	EnginePlatform
 	EngineTimeout
 	EngineInspect
 	EngineChanged
 	ImageMissing
 	ImageInspect
-	ImageDigest
 	ImagePlatform
 	ImageUser
 	// EgressExecutable refuses the controller's own program as the proxy's:
@@ -65,7 +63,8 @@ type CheckoutIdentity struct{ Root, Device, Inode, GitDevice, GitInode string }
 // regular file recursively below the root (including Git and ignored files) to
 // have exactly one filesystem link. Unavailable metadata/traversal fails closed.
 // Unchanged rechecks that independence as well as root/Git identity; approval
-// never caches layout safety. Recovery need not re-admit mutable checkout data.
+// never caches layout safety. Passing the scan's entry, depth or time cap only
+// warns (see ScanCapReporter). Recovery need not re-admit mutable checkout data.
 // Close releases the pin. A failed Pin never leaves a usable pin behind.
 type Checkout interface {
 	Pin(root string) Failure
@@ -102,7 +101,6 @@ type Session interface {
 
 // Version retains API ranges separately from the actually negotiated version.
 type Version struct {
-	Release                                              string
 	Product, OS, Architecture                            string
 	Minimum, Maximum, Negotiated, SDKMinimum, SDKMaximum string
 }
@@ -126,20 +124,28 @@ type Image struct {
 type Digests interface{ Canonical(reference string) string }
 
 // EngineIdentity and ImageIdentity are the observations safe to report.
-type EngineIdentity struct{ Endpoint, ID, APIVersion, OS, Architecture string }
+type EngineIdentity struct{ Endpoint, ID, APIVersion, OS, Architecture, Product string }
 type ImageIdentity struct{ Reference, ID, OS, Architecture string }
 
 // Result is a snapshot, not approval or runtime isolation evidence.
 type Result struct {
-	ProxyImage  *ImageIdentity
-	Checkout    *CheckoutIdentity
-	Engine      *EngineIdentity
-	Image       *ImageIdentity
-	Policy      *policy.Result
-	Manifest    *manifest.Result
-	Issues      []Issue
-	Ready       bool
-	Credentials *CredentialResult
+	// IgnoredSettings names the set Docker variables that selection never reads.
+	IgnoredSettings []string
+	ProxyImage      *ImageIdentity
+	Checkout        *CheckoutIdentity
+	Engine          *EngineIdentity
+	Image           *ImageIdentity
+	Policy          *policy.Result
+	Manifest        *manifest.Result
+	Issues          []Issue
+	Ready           bool
+	Credentials     *CredentialResult
+
+	// ScanCaps is the caps the hard-link scans passed since the pin, whatever
+	// the outcome. A failed pin scanned nothing, so it is none.
+	ScanCaps ScanCaps
+	// ScanRoot is the selected checkout root the scans ran on, set with ScanCaps.
+	ScanRoot string
 
 	// EngineDeadline also bounds doctor observations that follow engine readiness.
 	EngineDeadline time.Time
@@ -151,3 +157,7 @@ type ContextEngine interface {
 	OpenContext(context.Context, string, string) (Session, Failure)
 }
 type ContextSession interface{ ForContext(context.Context) Session }
+
+// AcceptedArchitecture is whether a normalized architecture name is one this
+// project's Linux observations admit: amd64 or arm64.
+func AcceptedArchitecture(value string) bool { return value == "amd64" || value == "arm64" }

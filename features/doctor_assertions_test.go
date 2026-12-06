@@ -149,9 +149,13 @@ func (w *world) doctorIdentifies() error {
 		return err
 	}
 	inspection := obj["inspection"].(map[string]any)
+	product := "Docker Engine - Community"
+	if w.doctor.real != nil {
+		product = w.doctor.real.serverProduct
+	}
 	expected := map[string]any{
 		"checkout": result.checkout,
-		"engine":   map[string]any{"endpoint": result.endpoint, "id": result.daemon, "api_version": w.doctor.api, "os": "linux", "architecture": "amd64"},
+		"engine":   map[string]any{"endpoint": result.endpoint, "id": result.daemon, "api_version": w.doctor.api, "os": "linux", "architecture": "amd64", "product": product},
 		"image":    map[string]any{"reference": w.doctor.image, "id": w.doctor.imageID, "os": "linux", "architecture": "amd64"},
 	}
 	for field, value := range expected {
@@ -195,23 +199,6 @@ func (w *world) doctorMetadataProblem(path string, exit int) error {
 		}
 	}
 	return fmt.Errorf("missing inspected image metadata subject at %q\n%s", path, w.report())
-}
-func (w *world) doctorIndependentProblems() error {
-	if err := w.doctorProblem("doctor.image.digest", 1); err != nil {
-		return err
-	}
-	if err := w.doctorProblem("doctor.image.platform", 1); err != nil {
-		return err
-	}
-	obj, err := w.doctorJSON()
-	if err != nil {
-		return err
-	}
-	p := obj["problems"].([]any)
-	if len(p) != 2 || p[0].(map[string]any)["rule"] != "doctor.image.digest" || p[1].(map[string]any)["rule"] != "doctor.image.platform" {
-		return fmt.Errorf("independent problems not in digest/platform order\n%s", w.report())
-	}
-	return nil
 }
 func (w *world) doctorProblemSubject(key, expected string) error {
 	obj, err := w.doctorJSON()
@@ -364,8 +351,9 @@ func (w *world) doctorAllowedJournal(allowImage bool) error {
 	if w.doctor.engine == nil {
 		return nil
 	} // unavailable socket has no responder
-	for _, r := range w.doctor.engine.requests() {
-		if !doctorAllowedRequest(r, w.doctor.image, allowImage) && !w.egressProxyInspection(r, allowImage) {
+	requests := w.doctor.engine.requests()
+	for i, r := range requests {
+		if !doctorAllowedAfter(requests[:i], r, w.doctor.image, allowImage) && !w.egressProxyInspection(r, allowImage) {
 			return fmt.Errorf("forbidden API attempt: %+v", r)
 		}
 	}

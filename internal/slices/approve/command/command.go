@@ -25,10 +25,13 @@ func (c CLI) Run(ui *cli.UI) int {
 	for _, line := range readiness.CredentialWarningLines(warnings.Values(), warnings.Omitted, "is not checked") {
 		ui.Line(line)
 	}
+	if line := view.Inspection.ScanCapWarning(); line != "" {
+		ui.Line(line)
+	}
 	return code
 }
 
 // Help states both the human flow and its deliberate host-agent limitation.
 func (CLI) Help() string {
-	return "\nBare approve at a terminal shows effective settings and changes since the last approval, then asks y/N.\nApproval is remembered until settings change; an unchanged approval does not ask again.\nUse doctor to inspect the fingerprint. Optional --fingerprint <value> approves only a matching offline grant without credentials and without a terminal.\nNetwork or credential grants require the person at a real terminal; --fingerprint refuses. Bare approve without terminal stdin and stdout, or with JSON, refuses.\n\nan agent on the host can approve offline settings through --fingerprint, or any settings through a faked terminal while unsandboxed.\n\nApproval records what was approved, not who.\n" + approval.CredentialHelp()
+	return "\nBare approve at a terminal shows effective settings and changes since the last approval, then asks y/N.\nApproval is remembered until settings change; an unchanged approval does not ask again.\nUse doctor to inspect the fingerprint. Optional --fingerprint <value> approves only a matching offline grant without credentials and without a terminal.\nNetwork or credential grants require the person at a real terminal; --fingerprint refuses. Bare approve without terminal stdin and stdout, or with JSON, refuses.\n\nan agent on the host can approve offline settings through --fingerprint, or any settings through a faked terminal while unsandboxed.\n\nApproval records what was approved, not who.\n\nA credential source written as ~/ is shown and approved as the path the account home expands it to.\n" + approval.CredentialHelp()
 }

@@ -379,7 +379,8 @@ func (w *world) localOfflineOwned() error {
 			return fmt.Errorf("run lost independently observed anchor ownership")
 		}
 	}
-	for _, r := range w.doctor.engine.requests() {
+	requests := w.doctor.engine.requests()
+	for i, r := range requests {
 		p := doctorRequestPath(r.Path)
 		if strings.HasPrefix(p, "/volumes/") {
 			name := strings.TrimPrefix(p, "/volumes/")
@@ -388,7 +389,7 @@ func (w *world) localOfflineOwned() error {
 			}
 			return fmt.Errorf("unowned volume operation")
 		}
-		if doctorAllowedRequest(r, w.doctor.image, true) || (r.Method == "GET" && p == "/images/"+doctorImageID+"/json") || (r.Method == "POST" && p == "/containers/create") {
+		if doctorAllowedAfter(requests[:i], r, w.doctor.image, true) || (r.Method == "GET" && p == "/images/"+doctorImageID+"/json") || (r.Method == "POST" && p == "/containers/create") {
 			continue
 		}
 		parts := strings.Split(strings.TrimPrefix(p, "/containers/"), "/")
@@ -427,8 +428,9 @@ func (w *world) localOfflineFirstRun() error {
 	if err := w.localOfflineOwned(); err != nil {
 		return err
 	}
-	for _, r := range w.run.results[1].journal {
-		if !doctorAllowedRequest(r, w.doctor.image, true) {
+	second := w.run.results[1].journal
+	for i, r := range second {
+		if !doctorAllowedAfter(second[:i], r, w.doctor.image, true) {
 			return fmt.Errorf("refused invocation mutated engine")
 		}
 	}

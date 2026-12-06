@@ -7,7 +7,8 @@ import (
 )
 
 // Checkout metadata inventories share these limits across readiness and source
-// inspection. Reaching the deadline refuses; count and depth limits are inclusive.
+// inspection. The credential scan refuses at its limits; the hard-link scan only
+// reports the caps it passed (ScanCaps). Count and depth limits are inclusive.
 const (
 	MetadataBatchSize  = 128
 	MetadataEntryLimit = 100000
@@ -79,11 +80,13 @@ type CredentialFS interface {
 }
 
 // AccountState is the fixed account-home control tree, independent of State.
-// Both boundaries are required whenever grants are inspected.
+// Both boundaries are required whenever grants are inspected. AccountHome is the
+// looked-up account home that replaces ~/ in a written source; it is empty when
+// the lookup failed, and AccountState is then empty too.
 type CredentialInput struct {
-	Root, State, AccountState, OS, Architecture string
-	UID                                         int64
-	PolicyDevice, PolicyInode                   string
+	Root, State, AccountState, AccountHome, OS, Architecture string
+	UID                                                      int64
+	PolicyDevice, PolicyInode                                string
 }
 
 // PinnedCheckout exposes the policy pin without a second pathname walk or a
@@ -106,7 +109,11 @@ type CredentialIssue struct {
 	Subject string
 }
 
+// CredentialResult's Grants are the requested grants with ~/ replaced by the
+// account home, in the written order. They are empty when the observation was
+// refused before any expansion, and callers then keep the grants as written.
 type CredentialResult struct {
+	Grants   []policy.Credential
 	Issues   []CredentialIssue
 	Warnings CredentialWarnings
 }

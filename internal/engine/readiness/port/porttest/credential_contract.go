@@ -248,6 +248,7 @@ func CredentialContract(t Reporter, observe func(*CredentialFiles, []policy.Cred
 	credentialExportContract(t, observe, grants, input)
 	credentialSeparateSuperblockContract(t, observe, grants, input)
 	credentialPathBoundContract(t, observe, grants, input)
+	credentialAccountHomeContract(t, observe, input)
 }
 
 func credentialPolicyPinContract(t Reporter, observe func(*CredentialFiles, []policy.Credential, port.CredentialInput) port.CredentialResult) {

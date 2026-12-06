@@ -48,7 +48,7 @@ func TestEngineFixtureWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	j := ready.Jobs["engine-shard"]
-	j.Steps = append(slices.Clone(j.Steps[:3]),
+	j.Steps = append(slices.Clone(j.Steps[:5]),
 		workflowStep{ID: "fixture", Name: "Prepare engine fixture registry", Shell: "bash", Timeout: 4, Run: "tools/bin/engine-fixture prepare"},
 		workflowStep{Name: "Engine scenarios", Shell: "bash", Timeout: 11, Env: maps.Clone(fixtureEnvironment), Run: engineInvocation},
 		workflowStep{Name: "Engine failure diagnostics", If: "${{ failure() }}", Shell: "bash", Timeout: 1, Run: engineFailureDiagnostics},
@@ -69,12 +69,12 @@ func TestEngineFixtureWorkflow(t *testing.T) {
 	}{
 		{"missing preparation", "preparation", func(w *engineWorkflow) {
 			j := w.Jobs["engine-shard"]
-			j.Steps = slices.Delete(j.Steps, 3, 4)
+			j.Steps = slices.Delete(j.Steps, 5, 6)
 			w.Jobs["engine-shard"] = j
 		}},
 		{"missing cleanup", "cleanup", func(w *engineWorkflow) {
 			j := w.Jobs["engine-shard"]
-			j.Steps = j.Steps[:5]
+			j.Steps = j.Steps[:7]
 			w.Jobs["engine-shard"] = j
 		}},
 		{"ignored preparation failure", "preparation", func(w *engineWorkflow) {
@@ -97,7 +97,7 @@ func TestEngineFixtureWorkflow(t *testing.T) {
 		}},
 		{"late preparation", "ordered", func(w *engineWorkflow) {
 			j := w.Jobs["engine-shard"]
-			j.Steps[3], j.Steps[4] = j.Steps[4], j.Steps[3]
+			j.Steps[5], j.Steps[6] = j.Steps[6], j.Steps[5]
 			w.Jobs["engine-shard"] = j
 		}},
 		{"wrong output", "output wiring", func(w *engineWorkflow) {
@@ -215,7 +215,7 @@ func engineFixtureWorkflowIssues(data []byte) []string {
 			}
 		}
 	}
-	require(slices.Equal(names, []string{"", "", "Docker server preflight", "Prepare engine fixture registry", "Engine scenarios", "Engine failure diagnostics", "Clean up engine fixture", redUploadStep}), "ordered preflight/preparation/scenarios/diagnostics/cleanup/upload")
+	require(slices.Equal(names, []string{"", "", "Docker server preflight", "Install devcontainer CLI", "Devcontainer CLI version", "Prepare engine fixture registry", "Engine scenarios", "Engine failure diagnostics", "Clean up engine fixture", redUploadStep}), "ordered preflight/preparation/scenarios/diagnostics/cleanup/upload")
 	require(prepare.ID == "fixture" && prepare.Run == "tools/bin/engine-fixture prepare" && prepare.Shell == "bash" && prepare.Timeout == 4 && prepare.If == "" && prepare.Uses == "" && len(prepare.Env) == 0 && !prepare.ContinueOnError, "required bounded preparation with failure propagation")
 	require(cleanup.Run == "tools/bin/engine-fixture cleanup" && cleanup.If == "${{ always() }}" && cleanup.Shell == "bash" && cleanup.Timeout == 1 && cleanup.Uses == "" && len(cleanup.Env) == 0 && !cleanup.ContinueOnError, "required always cleanup with failure propagation")
 	require(diagnostics.Run == engineFailureDiagnostics && diagnostics.If == "${{ failure() }}" && diagnostics.Shell == "bash" && diagnostics.Timeout == 1 && diagnostics.Uses == "" && len(diagnostics.Env) == 0 && !diagnostics.ContinueOnError, "required bounded failure diagnostics")

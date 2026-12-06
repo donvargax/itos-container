@@ -14,6 +14,8 @@ import (
 
 func (w *world) hardlinkSteps(sc *godog.ScenarioContext) {
 	w.checkoutBudgetSteps(sc)
+	w.hardlinkObjectSteps(sc)
+	w.hardlinkScanCapSteps(sc)
 	sc.Step(`^the hard-link fixture links "([^"]*)" to an "([^"]*)" name with mode "([^"]*)"$`, w.hardlinkLink)
 	sc.Step(`^an independent hard-link fixture file at "([^"]*)" with mode "([^"]*)"$`, w.hardlinkFile)
 	sc.Step(`^the hard-link fixture files are checkpointed$`, w.hardlinkCheckpoint)
