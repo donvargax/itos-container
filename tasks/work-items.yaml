@@ -2,7 +2,6 @@
 phases:
   1: null
 queue:
-  - T-120
   - slice-97
   - slice-98
   - slice-99
