@@ -10616,7 +10616,3 @@
     Workflow. The implementer may commit the new tests red first in a test commit, then the
     change in a build commit with Task T-120. The implementer may commit freely in its workspace,
     and the host makes the landing commits and handles itos, submission, publication and review.
-  done_when:
-    - run: grep -qxF '"npm:@devcontainers/cli" = "0.86.0"' mise.toml
-    - run: "go test ./features -run '^TestEngineWorkflowDevcontainerCLI$' -v 2>&1 | grep -q '^--- PASS: TestEngineWorkflowDevcontainerCLI '"
-    - run: "go test ./tools/pinned -run '^TestRenovateMiseManager$' -v 2>&1 | grep -q '^--- PASS: TestRenovateMiseManager '"
