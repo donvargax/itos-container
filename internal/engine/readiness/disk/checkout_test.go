@@ -239,6 +239,30 @@ func TestCheckoutContract(t *testing.T) {
 			}
 		})
 	}
+	porttest.CheckoutScanCapsContract(t, func() (port.Checkout, string, func(string)) {
+		path := checkoutFixture(t)
+		c := &Checkout{}
+		t.Cleanup(c.Close)
+		return c, path, func(change string) {
+			if change == "clean" {
+				return
+			}
+			deepest := filepath.Join(path, "slice-76-deep")
+			for i := 0; i < 65; i++ {
+				deepest = filepath.Join(deepest, "d")
+			}
+			if err := os.MkdirAll(deepest, 0700); err != nil {
+				t.Fatal(err)
+			}
+			file := filepath.Join(deepest, "file")
+			if _, err := os.Lstat(file); change == "deep shared" && err != nil {
+				mustWrite(t, file)
+				if err := os.Link(file, filepath.Join(t.TempDir(), "alias")); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	})
 }
 
 func TestReadersUsePinnedRoot(t *testing.T) {

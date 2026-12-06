@@ -21,9 +21,17 @@ type Checkout struct {
 	Revalidations   int
 	LinkCounts      map[string]uint64
 	Unreadable      bool
+
+	// InspectCaps and UnchangedCaps are the caps a scan of that kind passes;
+	// either scan records them in whatever way it ends. Passed is the record
+	// since the last Pin.
+	InspectCaps, UnchangedCaps, Passed port.ScanCaps
 }
 
+func (c *Checkout) ScanCaps() port.ScanCaps { return c.Passed }
+
 func (c *Checkout) Pin(root string) port.Failure {
+	c.Passed = 0
 	c.Roots = append(c.Roots, root)
 	c.Opened = c.Failure == port.None
 	return c.Failure
@@ -36,6 +44,7 @@ func (c *Checkout) Inspect() (port.CheckoutIdentity, port.Failure) {
 	if c.InspectFailure != port.None {
 		return port.CheckoutIdentity{}, c.InspectFailure
 	}
+	c.Passed |= c.InspectCaps
 	if failure := c.independence(); failure != port.None {
 		return port.CheckoutIdentity{}, failure
 	}
@@ -59,7 +68,11 @@ func (c *Checkout) independence() port.Failure {
 }
 func (c *Checkout) Unchanged() bool {
 	c.Revalidations++
-	return c.Opened && !c.Changed && c.independence() == port.None
+	if !c.Opened || c.Changed {
+		return false
+	}
+	c.Passed |= c.UnchangedCaps
+	return c.independence() == port.None
 }
 func (c *Checkout) Close() { c.Opened = false }
 

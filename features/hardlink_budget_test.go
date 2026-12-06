@@ -28,6 +28,11 @@ func (w *world) checkoutOverBudget(kind string) error {
 	}
 	switch kind {
 	case "entries":
+		h, err := w.hardlinkFixture()
+		if err != nil {
+			return err
+		}
+		h.longScans = true
 		for i := 0; i < 100001; i++ {
 			if err := os.WriteFile(filepath.Join(path, fmt.Sprint(i)), nil, 0600); err != nil {
 				return err
@@ -70,4 +75,12 @@ func (w *world) checkoutBudgetRace(command string) error {
 	}
 	w.doctor.engine.unpause()
 	return errors.Join(err, w.hardlinkFinish(p))
+}
+
+// runLimit bounds a run process: scans that outlast the default need longer.
+func (w *world) runLimit() time.Duration {
+	if w.hardlinks != nil && w.hardlinks.longScans {
+		return 60 * time.Second
+	}
+	return 30 * time.Second
 }
