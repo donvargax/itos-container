@@ -2,6 +2,7 @@ package port_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	manifest "github.com/donvargax/itos-container/internal/engine/manifest/port"
@@ -134,5 +135,18 @@ func TestCredentialDiagnosticsPreserveSourceLocationAndFailure(t *testing.T) {
 				t.Fatalf("credential diagnostic = %#v; want %#v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestStatePathDiagnosticEscapesSemicolons(t *testing.T) {
+	p := port.StatePathDiagnostic("state", "/s/a; b", "/s/c; d", "/l; m")
+	if strings.Contains(p.Message, ";") {
+		t.Fatalf("message %q holds an unescaped semicolon", p.Message)
+	}
+	if strings.Count(p.Fix, ";") != 1 {
+		t.Fatalf("fix %q holds a semicolon from a path; want only its own", p.Fix)
+	}
+	if !strings.Contains(p.Fix, `\x3b`) {
+		t.Fatalf("fix %q does not escape the path semicolon", p.Fix)
 	}
 }
