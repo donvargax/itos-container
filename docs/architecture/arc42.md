@@ -898,7 +898,7 @@ refuses. Old offline records need no sidecar and remain byte-compatible.
    see the HTTP Host or anything after that hello.
 4. **Failure closes; there is no fallback network.** A missing ready, a proxy exit or an
    unverifiable resource creates no worker. The proxy recovers no panic and ends on an
-   Accept error, a failed write to its stdout or the 20,000th refusal (`log-full`). During a
+   Accept error or a failed write to its stdout; the 20,000th refusal (`log-full`) only ends the log. During a
    run the controller also waits on the proxy, and its exit is a typed failure: the worker
    gets the existing termination, an observed exit keeps its precedence and run returns
    nonzero. Nothing reconnects the worker or restarts the proxy. Under A3 a lost controller leaves
@@ -1230,7 +1230,7 @@ session directory, with T-51's streaming writer, and a gap in `seq`, which slice
 is a reported failure. A lost tail is not detectable (a disk full to teardown, or the copier cut off at
 10 s), so the count status shows is the records stored, not a proof that every refusal is
 in it; approve, status and `docs/security.md` say so (slice-26 and slice-27), and closing
-that gap is an open decision for the person. The proxy stops after 20,000 records. Retention across sessions is open
+that gap is an open decision for the person. After 20,000 records the proxy writes one `log-full` record and no more, and keeps serving (decision 0046). Retention across sessions is open
 (`p3-session-state-retention`). See [the record](../decisions/0022-egress-proxy.md).
 
 T-47 identifies a separate **unresolved persisted-log conflict** with AC-36: an unlisted
