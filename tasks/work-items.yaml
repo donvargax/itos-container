@@ -3302,17 +3302,9 @@ items:
     title: Linux arm64 controllers, engines, images and approvals are no longer refused for their architecture
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: drop the amd64 half of the platform compares
-      and keep linux (doctor.engine.platform ID-DOCTOR-12, doctor.host.unsupported ID-DOCTOR-22,
-      doctor.image.platform ID-DOCTOR-17, recovery.environment;
-      internal/engine/readiness/domain/inspect.go:92-95, :218-219, :247-252; image.go:43-45;
-      executable.go:20; internal/engine/approval/canonical/json.go:268, :271). The code needs /proc
-      and Linux calls, not amd64. Dropping the refusal claims no support; low urgency. See
-      docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/doctor.feature, docs/charter.md]
   - id: slice-81
     title: A symbolic link in the state path or the account home's path is resolved once instead of refused
