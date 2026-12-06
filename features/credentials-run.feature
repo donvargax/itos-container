@@ -749,6 +749,36 @@ Feature: Deliver the approved Claude token to one owned run
   # go test ./features -run '^TestFeatures$' -scenarios='^@ID-CREDAPPROVAL-4[01]$'
   # with @wip removed locally. The implementer may commit freely in its own
   # workspace. The host makes the landing commits.
+  #
+  # The red commit. The person's answer of 2026-12-06: the red tree keeps the
+  # binary's ordinary path working, and only ID-CREDRUN-19's Then steps may fail
+  # on it. Red runs 47612901599 and 47613641456 at 5cfff4e are no evidence: they
+  # stopped at the engine-suite warm-up (features/README.md, "suite warm-up"),
+  # which builds the binary and runs run -- /bin/true, before any scenario ran.
+  # Red commit 1c4e464 stubbed run, credentialRunner.Run, sourceCapture.Open,
+  # CheckedSources.Boundary, Inspect and Revalidate, Credentials.copy and
+  # InspectCarrying with zero values, so it is replaced, not repaired. The
+  # test commit that publishes the red therefore touches only files under
+  # features/: the step definitions in the step handoff above and the
+  # inventory changes in the baseline paragraph. It changes no production
+  # file under cmd/ or internal/, adds no unit or contract test that names a
+  # symbol the feat commit introduces, and changes no existing unit test. So
+  # the red tree compiles with main's production code and needs no stub. The
+  # unit and contract test changes listed in the supersessions, and tests of
+  # any new seam (R2's carried observation, R3's held descriptors), go in the
+  # feat commit with the code they test. On the red tree production is main's:
+  # run's wiring, credentialRunner building a fresh CheckedSources,
+  # Revalidate's and copy's comparisons, and the second observation after
+  # engine inspection. The warm-up, every live scenario and every unit test
+  # pass there, and only the slice-83 scenarios fail, each at the step named
+  # in its comment. ID-CREDRUN-19's rows 1 and 2 pass the When and the
+  # held-inspection Then, because the hold comes before the second
+  # observation, and fail at the hash Then. Row 3 fails at the same Then
+  # with the replacement's hash. No hand-maintained file in the red or the
+  # feat commit carries a "Code generated ... DO NOT EDIT." header:
+  # golangci-lint skips such files, depguard included. Red evidence is 40 and
+  # 41 run locally as above, and 19 from a red_scenarios dispatch on the
+  # published red commit (STANDING.md:250-252).
 
   # Rule 2. Both written requests put github-token at index 0 (the fixture
   # writes it first), so both rows name /credentials/0/kind. Run's preflight path
