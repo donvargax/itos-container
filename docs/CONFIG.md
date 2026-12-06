@@ -505,10 +505,18 @@ credentials:
 ```
 
 Sources are literal absolute slash-separated paths of at most 4095 UTF-8 bytes, with
-at least one component after `/`. That is the longest path Linux names, since `PATH_MAX`
-counts the terminator. Empty, dot and dot-dot components, trailing slash,
-backslash and ASCII controls are refused. Nothing is trimmed, expanded or executed;
-`~` and `$` inside an absolute path are ordinary filename characters. JSON Schema's
+at least one component after `/`, or exactly `~/` followed by a relative path whose
+components obey the same rules. 4095 is the longest path Linux names, since `PATH_MAX`
+counts the terminator; the written text keeps that limit, `~/` included. Empty, dot and
+dot-dot components, trailing slash, backslash and ASCII controls are refused, as are `~`
+alone, `~/` alone, `~name/...` and any text before the `~`. Nothing is trimmed or
+executed; `~` and `$` after the leading `~/`, or inside an absolute path, are ordinary
+filename characters. The commands that observe sources replace `~/` with the effective
+user's account home (the local account record, never `HOME`) and one `/`, and show,
+compare and record the expanded path; an expanded path longer than 4095 UTF-8 bytes is
+`credential.path` (exit 2). `doctor --policy-only` and `--manifest-only` never look up the
+account home and show the source as written. Approval binds the expanded path, so writing
+an approved absolute source as `~/` to the same file keeps the approval. JSON Schema's
 character limit cannot express the UTF-8 byte limit. Network defaults and allowlist
 validation retain version 2's meaning. Effective output sorts requests by kind while
 problem indices retain their written order. Parsing never stats or opens sources.
@@ -679,6 +687,10 @@ it never allocates storage. This request grants neither networking nor credentia
 and does not lift version-3 run restrictions. The worker receives `HOME=/home/itos`,
 `TMPDIR=/tmp` and fixed XDG config, data, state and cache paths beneath that home.
 Image defaults cannot redirect them. `/tmp` remains a separate executable tmpfs.
+
+A retained home whose top directory mode drifted, for example after the workload
+ran `chmod 755 ~`, is set back to `0700` before the worker starts. Only the mode
+bits are repaired; a wrong owner or group still refuses the run.
 
 The protected catalog is fixed at
 `<account home>/.local/state/itos-container/homes`, independent of `HOME` and

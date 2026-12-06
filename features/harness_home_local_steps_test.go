@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -54,6 +55,8 @@ func (w *world) homeLocalSteps(sc *godog.ScenarioContext) {
 		"a home management fixture with substitution \"<defect>\" and an independent valid owned control",
 		"a home shared across state roots with reference \"<reference>\" and barriers at consent and durable retirement intent",
 		"an unreferenced owned home with management fault \"<fault>\" and independent timely and replacement-volume controls",
+		"a retained home fixture whose top directory has the approved owner and mode \"<mode>\" and an independent undrifted home control",
+		"a retained home fixture whose top directory has condition \"<condition>\" and an independent drifted home control with the approved owner",
 	}, func(text string) error { given = text; return nil })
 	bind([]string{
 		"run attempts each changed request then each independently approved matching request and finally an independently approved re-enabled home",
@@ -75,6 +78,7 @@ func (w *world) homeLocalSteps(sc *godog.ScenarioContext) {
 		"reset and delete receive terminal consent and the substitution is exercised after review and immediately before removal through both local backends",
 		"reset and delete contend with launch then ordinary stop recovers the referenced session and fresh consented management is retried through both local backends",
 		"consented reset and delete encounter the fault and fresh status and consented retries follow through both local backends",
+		"fresh run controllers reuse both homes through both local backends",
 	}, func(string) error {
 		bin, err := w.sessionProbeBinary()
 		if err != nil {
@@ -84,12 +88,29 @@ func (w *world) homeLocalSteps(sc *godog.ScenarioContext) {
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
 		args := []string{"-test.run=^TestHomeLocalContract$", "-test.count=1", "-test.v"}
-		if cover := w.coverageDir(); cover != "" {
-			args = append(args, "-test.gocoverdir="+cover)
+		cover, private := w.coverageDir(), ""
+		if cover != "" {
+			// Examples of one scenario share its coverage directory and run
+			// concurrently, so each invocation emits into its own and moves the
+			// files across afterwards.
+			var err error
+			if private, err = os.MkdirTemp(cover, "slice-86-home-"); err != nil {
+				result = doctorResult{exit: 1, stdout: err.Error()}
+				return nil
+			}
+			args = append(args, "-test.gocoverdir="+private)
 		}
 		command := exec.CommandContext(ctx, bin, args...)
-		command.Env = append(w.coverageEnv(os.Environ()), "SLICE_34_HOME_CASE="+id, "SLICE_34_HOME_GIVEN="+given)
+		command.Env = append(os.Environ(), "SLICE_34_HOME_CASE="+id, "SLICE_34_HOME_GIVEN="+given)
+		if private != "" {
+			command.Env = setEnv(command.Env, "GOCOVERDIR", private)
+		}
 		data, err := command.CombinedOutput()
+		if private != "" {
+			if moved := moveHomeCoverage(private, cover); moved != nil && err == nil {
+				err = moved
+			}
+		}
 		result = doctorResult{stdout: string(data)}
 		if err != nil {
 			result.exit = 1
@@ -147,10 +168,31 @@ func (w *world) homeLocalSteps(sc *godog.ScenarioContext) {
 		"fresh status retains the original action ownership and exact home retry and pending retirement refuses new run claims",
 		"after the fault clears retry confirms absence and durable completion without repeated successful removal or more than one successor",
 		"the replacement-volume control is refused before deletion and no expiry permits a late mutation or completion publication",
+		"the drifted run sets the home's top directory back to mode 0700 with exactly one archive copy before its worker starts and exits 0 like the undrifted control",
+		"the home keeps its volume, owner, protected scope record bytes and contents, the undrifted control sends no archive copy, and the drifted run's stdout, stderr and exit equal the control's",
+		"the defective run reports <rule> with exit <exit> after <copies> archive copies and no start while the drifted control is set back to 0700 and exits 0",
+		"no home is allocated, removed or replaced, the retained home's volume, protected scope record and contents stay intact, and session resources are removed or retained with the exact stop retry",
 	}, func(string) error {
 		if result.exit != 0 || !strings.Contains(result.stdout, "--- PASS: TestHomeLocalContract ") {
 			return fmt.Errorf("%s command contract failed at its behavior assertion: exit %d\n%s", id, result.exit, result.stdout)
 		}
 		return nil
 	})
+}
+
+func moveHomeCoverage(source, destination string) error {
+	entries, err := os.ReadDir(source)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.Type().IsRegular() || (!strings.HasPrefix(name, "covmeta.") && !strings.HasPrefix(name, "covcounters.")) {
+			continue
+		}
+		if err := os.Rename(filepath.Join(source, name), filepath.Join(destination, name)); err != nil {
+			return err
+		}
+	}
+	return os.Remove(source)
 }

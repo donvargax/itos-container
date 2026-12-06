@@ -41,7 +41,7 @@ func executableContractJudge(name string, backend rp.Executables, path, root str
 	if fake, ok := backend.(*rf.Executables); ok {
 		result.Calls = fake.Calls
 	}
-	refused := readiness.ProxyExecutable(observed, failure, root)
+	refused := readiness.ProxyExecutable(observed, failure, root, "amd64")
 	if refused == rp.None {
 		result.Admitted = true
 		return result

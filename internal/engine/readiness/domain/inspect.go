@@ -80,6 +80,13 @@ func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result)
 		}
 		observation = i.Sources.Inspect(p.Policy.Credentials)
 		result.Credentials = &observation
+		// Everything after the first observation sees the expanded sources, and
+		// the later observation expands nothing.
+		if len(observation.Grants) != 0 && len(observation.Grants) == len(p.Policy.Credentials) {
+			expanded := *p.Policy
+			expanded.Credentials = observation.Grants
+			p.Policy = &expanded
+		}
 		if len(observation.Issues) > 0 {
 			return result
 		}
@@ -89,7 +96,7 @@ func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result)
 	if m.Effective == nil || len(m.Issues) != 0 {
 		return result
 	}
-	if input.OS != "linux" || input.Architecture != "amd64" {
+	if input.OS != "linux" || !port.AcceptedArchitecture(input.Architecture) {
 		result.Issues = []port.Issue{{Kind: port.HostUnsupported, Subject: "host"}}
 		return result
 	}
@@ -190,7 +197,7 @@ func (i Inspector) inspectEngine(result *port.Result, session port.Session) {
 		return
 	}
 	result.Image = &port.ImageIdentity{Reference: request.Image, ID: image.ID, OS: image.OS, Architecture: image.Architecture}
-	result.Issues = append(result.Issues, i.imageIssues(image, *request)...)
+	result.Issues = append(result.Issues, i.imageIssues(image, *request, architecture(info.Architecture))...)
 	validated := manifest.WithMetadata(*result.Manifest, image.Label, i.Parser)
 	result.Manifest = &validated
 	if len(result.Issues) == 0 && len(validated.Issues) == 0 && result.Policy.Policy.Network.Mode == "allowlist" {
@@ -214,7 +221,7 @@ func engineFailure(version port.Version, info port.Info) port.Failure {
 	if strings.TrimSpace(info.ID) == "" {
 		return port.EngineIdentityMissing
 	}
-	if version.OS != "linux" || info.OS != "linux" || architecture(version.Architecture) != "amd64" || architecture(info.Architecture) != "amd64" {
+	if version.OS != "linux" || info.OS != "linux" || !port.AcceptedArchitecture(architecture(version.Architecture)) || architecture(version.Architecture) != architecture(info.Architecture) {
 		return port.EnginePlatform
 	}
 	return port.None
@@ -235,8 +242,11 @@ func engineProduct(version port.Version, info port.Info) string {
 }
 
 func architecture(value string) string {
-	if value == "x86_64" {
+	switch value {
+	case "x86_64":
 		return "amd64"
+	case "aarch64":
+		return "arm64"
 	}
 	return value
 }

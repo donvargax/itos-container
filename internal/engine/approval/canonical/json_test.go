@@ -156,3 +156,29 @@ func testRejectsSelfConsistentInvalidSettings(t *testing.T, change func(*setting
 		t.Errorf("invalid frozen settings decoded as %#v, failure %q; want empty record and state.invalid", got, failure)
 	}
 }
+
+func TestFrozenRecordAcceptsOnlyMatchingAmd64OrArm64Platforms(t *testing.T) {
+	codec := JSON{}
+	current := codec.Candidate(porttest.Ready(), "2000", "3000")
+	var base settings
+	if err := json.Unmarshal([]byte(current.Canonical), &base); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		engine, image string
+		valid         bool
+	}{
+		{"amd64", "amd64", true}, {"arm64", "arm64", true},
+		{"arm64", "amd64", false}, {"amd64", "arm64", false},
+		{"riscv64", "riscv64", false}, {"", "", false},
+	} {
+		s := base
+		s.Engine.Architecture, s.Image.Architecture = tc.engine, tc.image
+		changed := candidate(s)
+		frozen := port.Frozen{Settings: changed.Canonical, Fingerprint: changed.Fingerprint, Project: changed.Project, Generation: "1"}
+		got, failure := codec.FrozenRecord(frozen)
+		if tc.valid != (failure == "") || (tc.valid && got.Canonical != changed.Canonical) {
+			t.Errorf("engine %q, image %q: record %#v, failure %q; want valid %v", tc.engine, tc.image, got, failure, tc.valid)
+		}
+	}
+}

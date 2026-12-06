@@ -328,26 +328,23 @@ member. Landlock ABI 9 or later is chosen without consulting the engine; below t
 Landlock is absent (ENOSYS, EOPNOTSUPP), a path-based `runsc` runtime with the default host
 socket policy selects gVisor. Doctor persists nothing about the selection.
 
-JSON success adds `/inspection/checkout_sockets`, exactly `{"backend":"landlock"}`,
-`{"backend":"gvisor"}` or `{"backend":"neither"}`. Neither is a confirmed outcome, not a problem:
-`ok` and `inspection.ready` stay true and the exit stays 0. Plain output adds one line after the
-image line, `checkout socket backend: landlock`, `checkout socket backend: gvisor` or
-`checkout socket backend: neither; late host sockets reachable`, and still says
-"runtime isolation is not established".
+JSON success adds `/inspection/checkout_sockets`, exactly
+`{"backend":"landlock"}`, `{"backend":"gvisor"}`, `{"backend":"neither"}`
+or `{"backend":"unknown"}`. None of them is a problem: backend detection
+never sets `ok` or `inspection.ready` false and adds no exit. Plain
+output adds one line after the image line, `checkout socket backend:
+landlock`, `checkout socket backend: gvisor`, `checkout socket backend:
+neither; late host sockets reachable` or `checkout socket backend:
+unknown`, and still says "runtime isolation is not established".
 
-A typed detection failure omits the member, sets `ok` and `inspection.ready` false and adds one
-problem after any image problems; the exit is the highest problem exit. Each has `rule`, `exit`, `message`, `fix`
-and a flat string `field`:
-
-| Failure | rule | exit | field |
-| --- | --- | --- | --- |
-| kernel ABI query failed or invalid | `doctor.sockets.kernel` | 75 | `landlock_abi` |
-| runtime inventory unreadable | `doctor.sockets.runtimes` | 75 | `runtimes` |
-| `runsc` permits host sockets or cannot be identified | `doctor.sockets.runsc` | 1 | `runtimes.runsc` |
-
-A detection that the five-second bound cancels reports `doctor.engine.timeout` (75). Messages carry
-no errno text, daemon text or runtime arguments. Naming a backend is not enforcement: approve,
-run and status do not use it yet, and it enters no fingerprint or approval record.
+Unknown means detection did not finish: the kernel's Landlock answer
+could not be read or was not a usable ABI, the engine's runtime
+inventory could not be read, a `runsc` runtime is registered that cannot
+be identified as gVisor keeping host sockets unreachable, or the
+five-second engine inspection bound ran out during detection. Doctor
+reports no problem for any of these, because no run uses the backend
+yet. Naming a backend is not enforcement: approve, run and status do not
+use it yet, and it enters no fingerprint or approval record.
 
 JSON success has `schema: 1`, `scope: "manifest"`, `ok: true`, `problems: []` and
 `manifest` containing `valid`, `path`, all six `effective` fields, sorted `unused`

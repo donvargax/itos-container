@@ -51,6 +51,7 @@ type doctorAPI struct {
 	imageStatus              int
 	byID                     bool
 	failure                  string
+	holdInfo                 bool
 	trap                     *httptest.Server
 	trapConnections          atomic.Int64
 	paused                   bool
@@ -211,7 +212,7 @@ func (a *doctorAPI) serveEngine(response http.ResponseWriter, r *http.Request) {
 	}
 	path := doctorRequestPath(r.URL.Path)
 	a.mu.Lock()
-	failure := a.failure
+	failure, holdInfo := a.failure, a.holdInfo
 	var data any
 	switch path {
 	case "/version":
@@ -230,7 +231,7 @@ func (a *doctorAPI) serveEngine(response http.ResponseWriter, r *http.Request) {
 		http.Error(out, "fixture encoding failed", 500)
 		return
 	}
-	if (path == "/_ping" && failure == "never completes ping") || (path == "/info" && failure == "never completes info") || (strings.HasPrefix(path, "/images/") && failure == "never completes the image response") {
+	if (path == "/_ping" && failure == "never completes ping") || (path == "/info" && failure == "never completes info") || (strings.HasPrefix(path, "/images/") && failure == "never completes the image response") || (path == "/info" && holdInfo) {
 		select {
 		case <-r.Context().Done():
 		case <-a.release:
@@ -338,6 +339,13 @@ func (w *world) doctorObservation(observation string) error {
 	case "server architecture arm64":
 		a.version["Arch"] = "arm64"
 		a.info["Architecture"] = "aarch64"
+	case "server and image architecture arm64", "server, info and image architecture arm64":
+		a.version["Arch"] = "arm64"
+		a.info["Architecture"] = "aarch64"
+		if observation == "server, info and image architecture arm64" {
+			a.info["Architecture"] = "arm64"
+		}
+		a.image["Architecture"] = "arm64"
 	case "version and info disagree on platform":
 		a.info["Architecture"] = "aarch64"
 	default:

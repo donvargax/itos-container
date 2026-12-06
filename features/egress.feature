@@ -86,7 +86,7 @@ Feature: Run through the approved egress proxy
   #
   # The product proxy reference is exactly
   # docker.io/library/busybox@sha256:5624bb6777cf469b1fb50ae3f981b15d2715ee2fffaf20b9998cfb7843726835
-  # as slice-26 binds it. Inspect that cached image, its config, linux/amd64 and
+  # as slice-26 binds it. Inspect that cached image, its config, linux, the engine's architecture (amd64 or arm64) and
   # digest attestation; never pull/build or use the worker's image as a fallback.
   # Missing image uses doctor.image.missing (exit 3), with this exact fix:
   # docker pull docker.io/library/busybox@sha256:5624bb6777cf469b1fb50ae3f981b15d2715ee2fffaf20b9998cfb7843726835
@@ -99,7 +99,7 @@ Feature: Run through the approved egress proxy
   # mandatory because a version alone cannot prove isolated bridge support.
   #
   # Resolve the controller's own executable, not PATH or a checkout-supplied path.
-  # Require a readable regular static Linux amd64 ELF outside the pinned checkout;
+  # Require a readable regular static Linux ELF of the engine's architecture (amd64 or arm64) outside the pinned checkout;
   # inspect ELF headers without executing helpers. Wrong class/machine, PT_INTERP
   # or a dynamic dependency, unreadable/uninspectable input and a resolved path
   # inside the checkout refuse doctor.egress-executable, exit 3, before create,
@@ -418,6 +418,10 @@ Feature: Run through the approved egress proxy
   # A wrong-architecture executable cannot itself run the CLI. Reach the actual
   # observation adapter with ELF fixture bytes and the same readiness contract,
   # not a flag to make the product pretend its own executable has another shape.
+  # Smoke: the file's only live scenario until the allowlist run is built, and fast with no engine;
+  # the proxy executable rule and its ELF adapter admit the static control and refuse each unsafe
+  # delivery. Choose the run through the proxy in its place once that is live
+  @smoke
   @slice-27 @ID-EGRESS-07 @linux
   Scenario Outline: Proxy executable observations refuse unsafe delivery
     Given an egress executable contract with a static Linux amd64 control and defect "<defect>"
@@ -474,6 +478,24 @@ Feature: Run through the approved egress proxy
       | invalid image config ID          |
       | linux arm64                      |
       | a declared image volume          |
+
+  # Slice-80 (rule in doctor.feature above ID-DOCTOR-35): with the engine, the
+  # worker image and the proxy image all Linux arm64, the proxy image matches the
+  # engine, but the controller built for this amd64 runner cannot run in the proxy
+  # on that engine. The arm64 Given is approval.feature's ID-APPROVAL-71 Given,
+  # placed before the seed. Today this fails at the first Then: each command
+  # reports doctor.engine.platform with exit 1.
+  @slice-80 @ID-EGRESS-21 @local-engine-fixture @linux
+  Scenario: An arm64 engine refuses an amd64 controller as its egress proxy executable
+    Given an approval checkout and isolated host state
+    And an egress-capable local Engine API fixture
+    And the checkout requests the allowlist "api.example.com"
+    And the selected Engine API fixture reports Linux arm64 for the engine and every cached image
+    And a seeded matching approval at generation "1"
+    When doctor approve and run inspect that egress request
+    Then the egress prerequisite reports "doctor.egress-executable" with exit 3 and guidance to use the installed release outside the checkout
+    And no engine mutation or image acquisition was attempted
+    And the approval checkout and host state are unchanged
 
   # Report the grant of this session even after the current request changes.
   @slice-27 @ID-EGRESS-09 @local-engine-fixture @linux

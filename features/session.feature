@@ -250,6 +250,9 @@ Feature: Owned unstarted worker creation and cleanup
   # Expected first failing assertions are called out below; none has run in this spec.
 
   # Positive ownership and cleanup; today the session boundary is unavailable.
+  # Smoke: durable intent, unstarted ownership and confirmed cleanup through memory and local
+  # disk/SDK backends without a Docker daemon
+  @smoke
   @slice-9 @ID-SESSION-01 @linux
   Scenario Outline: A durable intent owns an unstarted worker through confirmed cleanup
     Given an approved session contract fixture with child umask "<umask>"
