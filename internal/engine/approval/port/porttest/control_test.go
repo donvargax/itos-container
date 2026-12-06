@@ -31,6 +31,7 @@ func TestControlContract(t *testing.T) {
 		return ControlFixture{First: first, Second: second, Candidate: port.Candidate{Root: "/checkout"}, Location: first.Selected,
 			Expose: reserve("/selected"), Inside: reserve(first.Selected + "/approvals"),
 			WriteFault: func(on bool) { state.WriteFault = on }, Snapshot: state.Snapshot, Durable: func() bool { return state.Bound[first.Selected] }, Replace: func() { state.Replaced = true },
+			Replaced: port.PathChange{Changed: first.Selected, Repair: first.Fixed + "/coordination/record.json", Location: first.Selected},
 		}
 	})
 }

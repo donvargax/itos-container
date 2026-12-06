@@ -363,7 +363,7 @@ func (s Store) Read(c port.Candidate) (port.Record, port.Failure) {
 	ctx, cancel := context.WithTimeout(context.Background(), budget.CallDuration)
 	defer cancel()
 	s.ctx = ctx
-	transaction, failure := s.control(ctx, c, false)
+	transaction, failure := s.controlDetail(ctx, c, false)
 	if failure != "" {
 		return port.Record{}, failure
 	}
@@ -385,7 +385,7 @@ func (s Store) Commit(c port.Candidate, generation string) (port.Record, port.Fa
 	ctx, cancel := context.WithTimeout(context.Background(), budget.CallDuration)
 	defer cancel()
 	s.ctx = ctx
-	transaction, failure := s.control(ctx, c, true)
+	transaction, failure := s.controlDetail(ctx, c, true)
 	if failure != "" {
 		return port.Record{}, failure
 	}
@@ -603,6 +603,13 @@ type localTransaction struct{}
 func (localTransaction) Close()          {}
 func (localTransaction) Unchanged() bool { return true }
 func (s Store) control(ctx context.Context, c port.Candidate, write bool) (port.ControlTransaction, port.Failure) {
+	transaction, failure := s.controlDetail(ctx, c, write)
+	return transaction, failure.Rule()
+}
+
+// controlDetail keeps the detail a failure carries, for the approval callers
+// that present it; every other caller compares failures by rule.
+func (s Store) controlDetail(ctx context.Context, c port.Candidate, write bool) (port.ControlTransaction, port.Failure) {
 	if s.Control == nil {
 		return localTransaction{}, ""
 	}
