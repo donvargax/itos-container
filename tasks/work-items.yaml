@@ -3330,7 +3330,7 @@ items:
     title: Credential sources are read once per command, without repeat inode, mode, size or link compares
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
@@ -3574,7 +3574,7 @@ items:
     title: The approval covers the merged devcontainer configuration, its resolved image ID, feature digests and local feature folders
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: [T-120]
     kind: slice
     why: >
