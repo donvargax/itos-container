@@ -27,8 +27,10 @@ Feature: Feature runs leave the real account's coordination catalog alone
   # scenarios stay @wip. Record local red with @wip lifted in the working tree only.
   # Commit 2 (fix, Upgrading none) makes the stubs real, points TestFeatures at
   # featureScenario, wires the scenario-end hook, adds the root registrations,
-  # removes @wip and adds
-  # "@ID-HARNESS-01" as this file's entry in features/smoke.yaml. Locally, run only the
+  # removes @wip and makes ID-HARNESS-01 this file's smoke scenario: a "# Smoke:" comment
+  # saying it is the fastest row and exercises the check every scenario's verdict uses,
+  # then @smoke on its own line above its other tags (features/README.md, "The smoke
+  # set"; features/smoke.yaml is gone). Locally, run only the
   # @bug-18 scenarios: they use stand-in account homes and never the real one. The whole
   # non-engine suite's verdict with the hook comes from CI, because a world that still
   # leaks writes the real account's catalog before any check can see it.
