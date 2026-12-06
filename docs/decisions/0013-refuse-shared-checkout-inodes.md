@@ -114,3 +114,9 @@ doctor, approve and run print one stderr warning for it
 fingerprint, approvals, JSON envelopes and exit codes are as before. Run's ten-second
 limit on each finite call (decision 0017) is unchanged, so a run scan slower than
 that still ends the run.
+
+Hard ceilings. The caps warn, but the scan is not unbounded: it refuses as
+`doctor.checkout.unavailable` (exit 3) at ten times the entry cap (1,000,000
+entries), four times the depth cap (depth 256) or six times the time cap (60
+seconds), so a filesystem-sized tree cannot hold the controller for ever. A scan
+that reaches one is refused whole, never accepted partial.

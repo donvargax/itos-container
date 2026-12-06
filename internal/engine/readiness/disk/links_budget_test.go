@@ -259,3 +259,56 @@ func TestCheckoutScanGoesOnPastEachCap(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckoutScanHardCeilingsRefuse(t *testing.T) {
+	t.Run("time", func(t *testing.T) {
+		s := newFileScan()
+		s.now = func() time.Time { return s.hard }
+		if got := s.inspectFiles(scanRoot(t, t.TempDir()), 0, 0, (*os.Root).Open); got != port.CheckoutUnavailable {
+			t.Fatal("scan past the hard time ceiling was not refused", got)
+		}
+		s = newFileScan()
+		s.now = func() time.Time { return s.hard.Add(-time.Nanosecond) }
+		if got := s.inspectFiles(scanRoot(t, t.TempDir()), 0, 0, (*os.Root).Open); got != port.None || s.caps != port.ScanTime {
+			t.Fatal("scan just inside the hard time ceiling was refused", got, s.caps)
+		}
+	})
+	t.Run("entries", func(t *testing.T) {
+		path := t.TempDir()
+		mustWrite(t, filepath.Join(path, "a"))
+		mustWrite(t, filepath.Join(path, "b"))
+		for _, tc := range []struct {
+			scanned int
+			want    port.Failure
+		}{{checkoutHardEntries - 2, port.None}, {checkoutHardEntries - 1, port.CheckoutUnavailable}} {
+			s := newFileScan()
+			s.scanned = tc.scanned
+			s.lstat = func(root *os.Root, name string) (fs.FileInfo, error) {
+				info, err := root.Lstat(name)
+				return countedFile{info}, err
+			}
+			if got := s.inspectFiles(scanRoot(t, path), 0, 0, (*os.Root).Open); got != tc.want {
+				t.Fatalf("scanned %d: got %v, want %v", tc.scanned, got, tc.want)
+			}
+		}
+	})
+	t.Run("depth", func(t *testing.T) {
+		for _, tc := range []struct {
+			depth int
+			want  port.Failure
+		}{{checkoutHardDepth, port.None}, {checkoutHardDepth + 1, port.CheckoutUnavailable}} {
+			path := t.TempDir()
+			if err := os.Mkdir(filepath.Join(path, "d"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			root := scanRoot(t, path)
+			before, err := root.Lstat("d")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := newFileScan().inspectDirectory(root, "d", before, tc.depth, 0, (*os.Root).OpenRoot); got != tc.want {
+				t.Fatalf("depth %d: got %v, want %v", tc.depth, got, tc.want)
+			}
+		}
+	})
+}
