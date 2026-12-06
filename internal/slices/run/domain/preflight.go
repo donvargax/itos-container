@@ -27,6 +27,12 @@ func Preflight(a port.Approval, snapshots approval.Snapshots) (approval.Durable,
 }
 
 func PreflightContext(ctx context.Context, a port.Approval, snapshots approval.Snapshots) (approval.Durable, error) {
+	return PreflightObserved(ctx, a, snapshots, nil)
+}
+
+// PreflightObserved calls inspected with the preflight inspection as soon as it
+// returns within the context, before any approval or refusal is decided.
+func PreflightObserved(ctx context.Context, a port.Approval, snapshots approval.Snapshots, inspected func(approval.View)) (approval.Durable, error) {
 	var view approval.View
 	if contextual, ok := a.(approval.ContextPreflight); ok {
 		view = contextual.InspectContext(ctx)
@@ -39,6 +45,9 @@ func PreflightContext(ctx context.Context, a port.Approval, snapshots approval.S
 	}
 	if ctx.Err() != nil {
 		return approval.Durable{}, context.Cause(ctx)
+	}
+	if inspected != nil {
+		inspected(view)
 	}
 	if strings.HasPrefix(string(view.Failure), "identity.") || unresolvedByApproval(view.Failure) || hasIssues(view) {
 		return approval.Durable{}, Prerequisite{view}

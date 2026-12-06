@@ -102,7 +102,7 @@ func (c CLI) Run(ui *cli.UI) int {
 			return reportRunError(ui, session.RunResult{}, err)
 		}
 	}
-	result, err := c.run(ctx, startup, args, session.Streams{In: ui.In, Out: ui.Stdout, Err: ui.Stderr, Terminal: lease})
+	result, err := c.run(ctx, startup, ui, args, session.Streams{In: ui.In, Out: ui.Stdout, Err: ui.Stderr, Terminal: lease})
 	if result.Deadline.IsZero() {
 		result.Deadline = time.Now().Add(30 * time.Second)
 	}
@@ -114,8 +114,12 @@ func (c CLI) Run(ui *cli.UI) int {
 	return reportRunError(ui, result, err)
 }
 
-func (c CLI) run(ctx, startup context.Context, args []string, streams session.Streams) (session.RunResult, error) {
-	frozen, err := domain.PreflightContext(startup, c.Approval, c.Snapshots)
+func (c CLI) run(ctx, startup context.Context, ui *cli.UI, args []string, streams session.Streams) (session.RunResult, error) {
+	frozen, err := domain.PreflightObserved(startup, c.Approval, c.Snapshots, func(view approvalport.View) {
+		if line := view.Inspection.ScanCapWarning(); line != "" {
+			ui.Line(line)
+		}
+	})
 	if err != nil {
 		if interrupted, ok := context.Cause(ctx).(session.Interrupt); ok {
 			return session.RunResult{Signal: interrupted.Signal}, nil

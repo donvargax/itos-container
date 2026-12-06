@@ -17,12 +17,14 @@ import (
 
 type egressStep struct {
 	Op, Name, Mode, Method, Target, Input, Nonce, URL string
+	Count                                             int
 }
 
 type egressProbeResult struct {
 	Op, Name, Mode, Method, Target, Input string
 	OK, Closed                            bool
 	Status, Body, Received                int
+	Sent, Answered                        int
 	Peer, Reply, Location, Error          string
 }
 
@@ -60,6 +62,8 @@ type egressNativeRun struct {
 	remaining      []string
 	snapshotPath   string
 	snapshot       []byte
+	session        string // the worker's registered session, read at the attach barrier when wanted
+	wantSession    bool
 	err            error
 }
 
@@ -274,6 +278,9 @@ func (n *egressNative) driveRun(run *egressNativeRun) (*egressNativeRun, error) 
 	}
 	run.observe("attach")
 	run.attach(run.observed["attach"])
+	if run.wantSession {
+		run.registerSession()
+	}
 	if err := run.release("attach"); err != nil {
 		return run, err
 	}
@@ -306,4 +313,21 @@ func (run *egressNativeRun) results(op string) []egressProbeResult {
 
 func (run *egressNativeRun) describe() string {
 	return fmt.Sprintf("product exit %d (timed out %v)\n--- stdout\n%s--- stderr\n%s--- probe\n%s", run.exit, run.timedOut, run.stdout.bytes(), run.stderr.bytes(), approvalJSON(run.report))
+}
+
+// registerSession finds the worker's protected session from its intent label, as
+// the product registered it, so the stored refusal log can be read after the run.
+func (run *egressNativeRun) registerSession() {
+	o := run.observed["attach"]
+	if o.worker == nil {
+		run.err = errors.Join(run.err, errors.New("no worker to find a session for"))
+		return
+	}
+	labels := map[string]any{}
+	for key, value := range o.worker.Config.Labels {
+		labels[key] = value
+	}
+	session, _, err := run.n.w.homeNativeRegistration(map[string]any{"Config": map[string]any{"Labels": labels}})
+	run.err = errors.Join(run.err, err)
+	run.session = session
 }

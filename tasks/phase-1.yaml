@@ -10378,3 +10378,265 @@
     when it refuses. The move edits only the pin's version and checksums: neither release adds,
     removes or renames a config key, so a branch still on 8.50.0 passes its config check after
     merging main.
+- id: T-117
+  type: test
+  title: The engine shard check exempts a feature file whose @engine scenarios are all @wip, and requires its shard entry once one is not
+  why: >
+    Problem. TestEngineShards (features/engine_shards_test.go) fails with "feature in no shard"
+    unless every feature file holding an @engine scenario, live or @wip, is listed in an engine
+    shard of .github/workflows/ci.yml. engineFeatureFiles builds that inventory, and
+    engineShardIssues and testShardPartition ("has an engine case and no shard") both demand a
+    shard for each file in it. A spec draft may change only feature files, the ledger and docs
+    prose, so a spec that adds a new engine feature file cannot be committed (slice-70 hit this).
+
+    The owner's call, settled. The repository side moves. The shard check exempts a feature file
+    whose @engine scenarios are all @wip. Its shard entry becomes required once any of its @engine
+    scenarios is no longer @wip, which happens at implement. The real-engine red step must still
+    record its proof. A red dispatch (ITOS_CONTAINER_RED_SCENARIOS) that names a scenario whose file
+    sits in no shard fails, instead of being skipped in every shard and leaving an empty red proof.
+    So the implementer adds the shard entry no later than the red step commit. The other shard
+    rules stay as they are: exactly four shards, no file in two shards, no unknown or misplaced
+    names, the pinned per-shard sets and the pending-feature map (pendingEngineFeatures).
+
+    The rule. A file is a live engine file when at least one of its pickles carries an effective
+    @engine tag and no effective @wip tag. Effective means the pickle's own tag or one it inherits
+    from its Feature, Rule or Examples, as godog compiles them. A file whose every @engine pickle
+    is @wip is exempt. Pickles without @engine do not count either way. Only live engine files must
+    be in a shard. engineShardIssues and the partition subtest apply this one rule through one
+    shared function, so the two checks cannot disagree. A shard may still name an exempt file: the
+    "unknown engine feature" check keeps accepting every file with an @engine pickle, live or @wip.
+    That way a shard entry can be added while the file's scenarios are still @wip, at the red step
+    commit. To let fixtures add a file without touching the real features folder, engineShardIssues
+    takes its engine inventory as an argument, built by the same reader: every file with an @engine
+    pickle, each marked live or exempt. The real check passes the inventory read from this folder.
+
+    The egress pin follows the same rule. Today egressShardFiles adds egress_lifecycle.feature
+    (slice-28's file) to the egress shard's pinned set whenever the inventory has it. From now on
+    the pinned set requires egress_lifecycle.feature when it is a live engine file. While it is
+    exempt, the set accepts the egress shard either naming it or not. With no such file, the set is
+    credentials-run.feature and egress.feature, as today. So a slice-28 spec draft can add an
+    all-@wip egress_lifecycle.feature without touching ci.yml, and its red step commit may name the
+    file in egress before any of its scenarios is live. shardBaseline's egress entry names it only
+    when it is live.
+
+    Red dispatch. In an engine shard run (ITOS_CONTAINER_ENGINE_FEATURES set) on a red dispatch,
+    selectScenarios refuses before any build or fixture. It refuses when a red ID matches an
+    @engine pickle in a file that no shard of the engine partition names. The error names the ID,
+    the file and the words "no engine shard", and selects nothing. Every shard's run therefore
+    fails, and the dispatch shows the cause. A red list that mixes sharded and unsharded IDs fails
+    the same way. Unchanged: a red ID in a file another shard names still skips as "other engine
+    shard", and a red ID of a scenario without @engine is still left to its tier. An unknown ID
+    still fails, and so do all the existing refusals.
+
+    The partition is data given to selection; selectScenarios never reads a file for it. The real
+    partition is ci.yml's engine-shard matrix: each entry's shard name and its whitespace-separated
+    files, parsed the way readShardWorkflow parses them. Pending names stay in it. It is what each
+    shard's run actually names, including an exempt file that the red step commit adds. A pinned Go
+    set cannot be that: while egress_lifecycle.feature is exempt, ci.yml may name it in egress or
+    not. A partition that disagreed with ci.yml would either refuse a red dispatch the egress shard
+    would run, or skip one that no shard runs. TestEngineShards still holds every entry to its
+    pinned set. Three callers run a red dispatch in a shard over the real features folder, and each
+    passes this real partition. TestFeatures reads it only when it runs an engine shard
+    (ITOS_CONTAINER_ENGINE_FEATURES set) on a red dispatch, and fails there on a read or parse
+    error. TestEngineShards' "home red inventory" subtest and testCredentialRunRedInventory
+    (credential_run_definitions_test.go) already hold ci.yml's include entries and pass them.
+    Shard runs without a red dispatch need no partition and are unchanged, for example
+    testShardPartition and those in engine_pending_test.go. Fixtures supply their own partition. The existing selector fixtures in engine_shards_selector_test.go
+    declare a partition that places alpha.feature, beta.feature and future.feature in shards, so
+    each of their expected outcomes stays exactly as it is. No workflow, scenario, step
+    definition, pendingEngineFeatures entry or product code changes.
+
+    Checks. TestEngineShardWipExemption builds the real inventory plus one fixture file read from
+    a temporary folder, and runs engineShardIssues over shardBaseline's workflow. (a) The file's
+    @engine scenarios are all @wip, one by its own tag and one by a @wip inherited from a Rule or
+    Examples, it has a live scenario without @engine, and it is in no shard: no issue, and the
+    partition rule does not name it. (b) The same file with @wip removed from one @engine
+    scenario: the issues contain "feature in no shard: " and the file's name, and the partition rule
+    names it. (c) The exempt file named in the other shard: neither "unknown engine feature" nor
+    "feature in no shard" is reported (the other shard's pinned-set issue is expected). (d) The
+    fixture is named egress_lifecycle.feature, and its @engine scenarios are all @wip. In no shard:
+    no issue. Named in the egress shard: no issue, in particular no "shard egress files". With @wip
+    removed from one @engine scenario and the file still not in egress, the issues contain both
+    "feature in no shard: egress_lifecycle.feature" and "shard egress files". Today the test does
+    not exist, so its check fails. With today's code, (a) would also fail on "feature in no shard",
+    and (d)'s exempt file in no shard on "shard egress files".
+
+    TestEngineShardRedUnsharded runs selectScenarios over a temporary folder holding a sharded
+    engine file, an unsharded file with a @wip @engine scenario, and an unsharded file without
+    @engine. The partition is given as data, with four shards. (a) A red dispatch naming the
+    unsharded @wip @engine ID: every shard's selection returns an error that names the ID, the file
+    and "no engine shard", and selects nothing. (b) The same ID with its file placed in one shard of
+    the partition: that shard selects it, and the other three skip it as "other engine shard". (c)
+    A red list of that ID and a sharded file's ID, with the file unsharded again: every shard fails
+    as in (a). (d) A red dispatch naming the scenario without @engine: no error, and the shard
+    skips. (e) The partition the real entry point supplies names exactly the shards and files that
+    ci.yml's engine-shard matrix names, shard by shard. It reads ci.yml itself, so (e) holds in
+    every state of egress_lifecycle.feature: absent, exempt and unnamed, exempt and named in egress,
+    or live. Today the test does not exist, so its check fails;
+    and (a) and (c) skip in every shard instead of failing.
+
+    TestEngineShards, the selector and red-selection tests and every other features test keep
+    passing; the whole suite runs in CI. Each check pipes go test -v to grep for the test's own PASS
+    line, because go test -run with a name that matches no test exits 0. The grep's status alone
+    decides, so the check does not depend on pipefail or on the shell.
+
+    Docs. The doc comments of engineFeatureFiles, engineShardIssues, egressShardFiles and
+    pendingEngineFeatures say which files must be sharded. features/README.md changes in three places.
+    First, the Shards paragraph gains one sentence: a file whose @engine scenarios are all @wip may
+    be in no shard until one is live, and a red dispatch naming it fails. The same paragraph also
+    says egress_lifecycle.feature joins egress once it is live. Second, the sentence on a red list
+    that matches only other shards' rows adds that a red ID in a file no shard names fails instead.
+    Third, TestEngineShards' summary says every live engine feature, not every feature with an
+    engine case, lands in exactly one shard. The README sits at 48910 of its 49152-byte doc-caps cap
+    (tools/bin/doc-caps), and the cap is never raised. Where the text does not fit, shorten the same
+    paragraphs' own wording.
+
+    Scope and workflow. Only features/*_test.go and features/README.md change. None of these is a
+    proof.code path, so no mutation proof applies. The implementer may commit the two new tests red
+    first in a test commit, then the change. The implementer may commit freely in its workspace, and
+    the host makes the landing commits.
+- id: T-118
+  type: docs
+  title: "The charter and STANDING.md record the owner's 2026-12-04 call to build on the devcontainer CLI"
+  why: >
+    On 2026-12-04 the owner approved building itos-container on the devcontainer CLI, with its
+    threat model: "Sure go for it". The CLI does the container work, every devcontainer.json key
+    and feature is supported with none refused, and itos-container keeps only approval of exact
+    settings, the egress allowlist and proxy, credential delivery per provider and the itos git
+    shim; the merged configuration joins the approval fingerprint as the only new guard. Drafters
+    read the charter and STANDING.md and send back a proposal that contradicts a line, and the
+    current text still says Dev Container support comes after other features with host-side keys
+    shown but not applied, and Compose services not yet. The charter gains the call under
+    "Settled by the person" and drops Compose from "Not yet", and STANDING.md gains a line for
+    the call and updates the two lines it changes. Docs only.
+- id: T-119
+  type: docs
+  title: "STANDING.md and the charter record that the devcontainer CLI spike reported and the owner approved steps 3 and 4"
+  why: >
+    On 2026-12-04 the devcontainer CLI spike reported and the owner approved steps 3 and 4
+    ("Go"). STANDING.md and the charter still say no new spec is drafted for what the CLI would
+    replace until the spike reports, so reviewers send step 3 and 4 specs, and items the spike
+    said should land, back as contradicting a settled line. The charter gains an entry under
+    "Settled by the person" with the spike's result, the two approved steps and the in-flight
+    calls, and STANDING.md drops the freeze sentence from its devcontainer line and gains a line
+    for the outcome. Docs only.
+- id: T-120
+  type: build
+  title: The devcontainer CLI is pinned through mise and installed in the engine CI jobs
+  why: >
+    Problem. The owner approved building itos container run on the official devcontainer CLI
+    (2026-12-04, "Go"; docs/charter.md, "The devcontainer CLI spike reported; steps 3 and 4
+    approved, 2026-12-04"; docs/decisions/STANDING.md:30). slice-97, slice-98 and the step-4
+    slices that follow will call @devcontainers/cli, and their engine scenarios run in CI's
+    engine shards. Today nothing pins that CLI or installs it. The repository has no mise
+    configuration, Renovate tracks no npm tool, and the engine-shard job installs only Go. A CLI
+    taken from whatever npm serves on the day would let local runs and CI drift apart, and the
+    approval fingerprint of slice-97 reads this CLI's merged-configuration output.
+
+    Settled (the item's own text, not re-decided here). Pin the CLI through mise as the npm tool
+    npm:@devcontainers/cli at 0.86.0, the version the spike measured, so local runs and CI use
+    the same CLI. Add mise configuration for this one tool only. Renovate tracks it. The engine
+    CI jobs install it through mise before the engine scenarios run, and the pinned version
+    prints from devcontainer --version there. This adds no guard, check on hostile input,
+    lock-down or credential handling, so no threat model applies (STANDING.md:43). The person
+    accepts dependencies judged on their merits with a pinned version (STANDING.md:125). Reason
+    for this one: the CLI is the reference implementation of the Dev Container specification,
+    and the spike already ran on it. It is MIT licensed and is not vendored or shipped in the
+    release, so THIRD_PARTY_NOTICES.md does not change. No Go module is added. go.mod and go.sum
+    stay unchanged.
+
+    The work, in five places.
+
+    1. mise.toml, new, at the repository root. One short comment saying why it exists (the
+    devcontainer CLI that itos container run will call, pinned for local runs and CI). Then a
+    [tools] table holding exactly one entry, the line "npm:@devcontainers/cli" = "0.86.0" with a
+    quoted key, no other key or table, and no Node entry. mise's npm backend uses the npm already
+    on the machine: GitHub's ubuntu-latest image has one, and so does the person's machine.
+    Locally, mise install installs the CLI, and mise exec -- devcontainer --version prints the
+    version.
+
+    2. .github/workflows/ci.yml, the engine-shard job only. Two steps go in after "Docker server
+    preflight" and before "Prepare engine fixture registry", so the job has ten steps. Steps 0
+    to 2 keep their indexes. (a) "Install devcontainer CLI" uses jdx/mise-action, pinned by its
+    full 40-character commit SHA with the release tag as a trailing comment, like every other
+    action in the file. Take its newest release, and check the SHA against that tag on GitHub, not
+    only against the comment. Its with: holds exactly one key, version, an exact mise release
+    (YYYY.M.N). mise-action then installs that mise, runs mise install over mise.toml and puts
+    the tool on PATH; its cache and install defaults stay as they are. Set timeout-minutes 3. Add
+    no if, env or continue-on-error. Renovate's github-actions manager keeps the action's digest
+    current. The mise version input moves by hand, and docs/upgrading.md says so. (b)
+    "Devcontainer CLI version", shell bash, timeout-minutes 1, with no if, env, uses or
+    continue-on-error. It reads the pinned version from mise.toml's npm:@devcontainers/cli line
+    (for example with sed), runs devcontainer --version, and prints both on one line. It fails
+    when the pin it read is empty or when the two differ. Because it reads the pin from mise.toml
+    and never repeats it, a Renovate update that moves only mise.toml lands without touching the
+    workflow. No other job (ci, platform, platform-macos, platform-windows, engine, release) and
+    no other workflow (e2e-claude.yml, release.yml) installs mise or runs devcontainer. The
+    Engine scenarios step, its 180-second soft budget and 600-second hang guard (decision 0024)
+    are unchanged. The two new steps sit outside that measured step.
+
+    3. The workflow pins in features/ follow, with no existing assertion weakened.
+    engineWorkflowIssues (features/engine_workflow_test.go) requires len(engine.Steps) == 10, and
+    its message names the two new steps. engineFixtureWorkflowIssues (features/engine_fixture_test.go)
+    requires the ordered names "", "", "Docker server preflight", "Install devcontainer CLI",
+    "Devcontainer CLI version", "Prepare engine fixture registry", "Engine scenarios", "Engine
+    failure diagnostics", "Clean up engine fixture" and redUploadStep. TestEngineFixtureWorkflow's
+    hand-built negative-control baseline keeps the real steps 0 to 4 (Steps[:5]), not [:3]. Its
+    index-based controls ("missing preparation", "missing cleanup", "late preparation") shift by
+    two, so each still breaks the same step and expects the same issue. A new function,
+    devcontainerCLIWorkflowIssues(data []byte) []string, in a new file
+    features/devcontainer_cli_workflow_test.go, holds the rules of item 2, and
+    engineWorkflowIssues appends its issues, as it does engineFixtureWorkflowIssues'. It also
+    holds item 1's shape: mise.toml's lines, other than comments and blank lines, are exactly
+    [tools] and one "npm:@devcontainers/cli" = "<major.minor.patch>" line. It accepts any exact
+    version, so a Renovate update keeps it green. It reads the files as text and adds no TOML
+    module.
+
+    TestEngineWorkflowDevcontainerCLI, in the same new file, does three things. (i) The real
+    ci.yml and mise.toml give no issue. (ii) Each negative control is a broken copy of the real
+    workflow, or a mise.toml written to a temporary folder, and each must report its own issue.
+    The controls are: the install step missing; the action pinned by a tag such as @v3 and not a
+    SHA; with.version missing or not an exact release; a second with key; the version step
+    missing; the two steps in the other order; either step with continue-on-error or an if; the
+    install step in the platform or ci job; and a mise.toml with a second tool, or with the
+    version as a range such as "^0.86". (iii) The version step's own run text runs under bash -eo
+    pipefail, as GitHub runs a bash step, in a temporary folder. That folder holds a copy of
+    mise.toml and, first on PATH, a fake devcontainer script that prints a chosen version. When
+    the fake prints the pinned version, the step exits 0. When it prints another version, or
+    mise.toml has no npm:@devcontainers/cli line, the step exits nonzero. No network, no mise and
+    no real CLI are needed, so the test runs in every tier.
+
+    4. .github/renovate.json5. enabledManagers gains "mise", so Renovate's built-in mise manager
+    reads mise.toml at its default file pattern and proposes npm:@devcontainers/cli updates from
+    npm. Add no custom manager or package rule. The existing "*" rule already makes such a
+    commit a build commit, and its Task: T-70 trailer runs T-70's checks, which a mise.toml-only
+    change leaves green. TestPinnedUpdateManagers' config subtest (tools/pinned/update_managers_test.go:179)
+    expects the new list ["gomod", "github-actions", "renovate-config", "custom.regex", "mise"].
+    A new TestRenovateMiseManager in the same file requires "mise" in enabledManagers. It also
+    requires that no managerFilePatterns override for mise exists, and that ../../mise.toml exists
+    with an npm:@devcontainers/cli entry.
+
+    5. docs/upgrading.md, Tooling section. One short paragraph says four things: the devcontainer
+    CLI is pinned in mise.toml as npm:@devcontainers/cli; mise install installs it locally;
+    Renovate's mise manager proposes its updates; and the engine shards install it with
+    jdx/mise-action and fail when devcontainer --version differs from the pin, while the action's
+    mise version input moves by hand.
+
+    Decisions made in this spec. The local print is the implementer's reported evidence, not a
+    done_when check, for two reasons. itos ci run executes ledger checks in the ci job, which has
+    no mise. And mise install fetches from registry.npmjs.org, which may be unreachable from an
+    agent's workspace. The engine shards' version step is the runtime evidence, and the required
+    "Engine scenarios (Linux amd64)" check gates on it. If the implementer can run mise install
+    locally, they report the devcontainer --version output. If not, they say so.
+
+    Checks and how each fails today. (1) mise.toml does not exist, so the grep fails. (2) and (3)
+    The named tests do not exist. go test -run with a name that matches no test exits 0, so each
+    check pipes go test -v to grep for the test's own unindented PASS line, and the grep's
+    status alone decides. TestEngineWorkflow, TestEngineFixtureWorkflow, TestPinnedUpdateManagers
+    and every other test keep passing; the whole suite runs in CI. Only ci.yml, mise.toml,
+    renovate.json5, features/*_test.go, tools/pinned/update_managers_test.go and
+    docs/upgrading.md change. None of these is a proof.code path, so no mutation proof applies.
+
+    Workflow. The implementer may commit the new tests red first in a test commit, then the
+    change in a build commit with Task T-120. The implementer may commit freely in its workspace,
+    and the host makes the landing commits and handles itos, submission, publication and review.

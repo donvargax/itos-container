@@ -120,6 +120,9 @@ func present(u *cli.UI, result port.Result, withJSON bool, approvalReport *appro
 	}
 	warnings := result.Credentials.FilesystemWarnings()
 	printCredentialWarnings(u, warnings)
+	if line := result.ScanCapWarning(); line != "" {
+		u.Line(line)
+	}
 	for _, p := range approvalProblems {
 		problems = append(problems, p)
 		code = max(code, p.Exit)

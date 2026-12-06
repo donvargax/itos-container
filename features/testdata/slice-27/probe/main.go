@@ -22,11 +22,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
 type step struct {
 	Op, Name, Mode, Method, Target, Input, Nonce, URL string
+	Count                                             int
 }
 
 type plan struct {
@@ -38,6 +40,7 @@ type result struct {
 	Op, Name, Mode, Method, Target, Input string
 	OK, Closed                            bool
 	Status, Body, Received                int
+	Sent, Answered                        int
 	Peer, Reply, Location, Error          string
 }
 
@@ -525,6 +528,8 @@ func main() {
 			err = barrier(dir, s)
 		case "tls":
 			err = exchange(s, roots, &r)
+		case "flood":
+			err = flood(s, &r)
 		case "raw":
 			err = raw(s, &r)
 		case "hello":
@@ -558,4 +563,45 @@ func main() {
 	out.Done = true
 	save(dir, out)
 	os.Exit(p.Exit)
+}
+
+// flood sends Count raw requests for Target, each on its own connection and up
+// to floodWidth at a time. It keeps one result: how many were answered 403 with
+// an empty body and closure, and the first request that was not.
+func flood(s step, r *result) error {
+	const floodWidth = 8
+	var (
+		mu       sync.Mutex
+		wg       sync.WaitGroup
+		first    error
+		answered int
+	)
+	next := make(chan struct{})
+	for range floodWidth {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range next {
+				var each result
+				err := raw(step{Method: s.Method, Target: s.Target}, &each)
+				if err == nil && (each.Status != http.StatusForbidden || each.Body != 0 || !each.Closed) {
+					err = fmt.Errorf("answered %d with %d body bytes (closed %v)", each.Status, each.Body, each.Closed)
+				}
+				mu.Lock()
+				if err == nil {
+					answered++
+				} else if first == nil {
+					first = fmt.Errorf("a request after %d answered: %w", answered, err)
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+	for range s.Count {
+		next <- struct{}{}
+	}
+	close(next)
+	wg.Wait()
+	r.Sent, r.Answered = s.Count, answered
+	return first
 }

@@ -120,6 +120,9 @@ func (s Service) InspectReadiness(result readiness.Result) port.View {
 // lock. No lock or writable state exists while a person is reading the review.
 func (s Service) Approve(review port.View) port.View {
 	fresh := s.Inspect()
+	// Both inspections report one union of the caps their scans passed.
+	review.Inspection.MergeScanCaps(fresh.Inspection)
+	fresh.Inspection.MergeScanCaps(review.Inspection)
 	// A publication refusal retains the reviewed settings and the latest
 	// observation's warnings.
 	if fresh.Inspection.Credentials != nil {
