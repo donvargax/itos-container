@@ -1,6 +1,9 @@
 package port
 
-import "strconv"
+import (
+	"strconv"
+	"strings"
+)
 
 // StateDiagnostic is shared by credential readiness and protected approval state.
 func StateDiagnostic(rule, field string) Problem {
@@ -44,18 +47,24 @@ func StateDiagnostic(rule, field string) Problem {
 	return p
 }
 
+// quoteState quotes a path and escapes each semicolon, so a path holding "; "
+// cannot start another field in the plain "message; fix" line.
+func quoteState(s string) string {
+	return strings.ReplaceAll(strconv.Quote(s), ";", `\x3b`)
+}
+
 // StatePathDiagnostic is state.path for a catalog identity mismatch: it names the
 // changed directory, the entry the person moves aside to repair it, and the
 // location whose catalog record that is. An empty location means the repair
 // entry is the fixed state tree. Paths are quoted so a control character cannot
-// start another output line; the message holds no "; " the plain line splits on.
+// start another output line; a semicolon in a path is escaped, so the plain line splits only where the diagnostic does.
 func StatePathDiagnostic(field, changed, repair, location string) Problem {
 	p := StateDiagnostic("state.path", field)
-	p.Message = "Approval state path " + strconv.Quote(changed) + " no longer has the identity the control-state catalog recorded"
-	p.Fix = "restore the original directory at " + strconv.Quote(changed) + ", or, after confirming no worker runs on this account, move " + strconv.Quote(repair) + " aside; then inspect again with itos container doctor"
+	p.Message = "Approval state path " + quoteState(changed) + " no longer has the identity the control-state catalog recorded"
+	p.Fix = "restore the original directory at " + quoteState(changed) + ", or, after confirming no worker runs on this account, move " + quoteState(repair) + " aside; then inspect again with itos container doctor"
 	if location != "" {
-		p.Fix = "restore the original directory at " + strconv.Quote(changed) + ", or, after confirming no worker uses state recorded under " + strconv.Quote(location) +
-			", move its catalog record " + strconv.Quote(repair) + " out of the coordination directory; then inspect again with itos container doctor"
+		p.Fix = "restore the original directory at " + quoteState(changed) + ", or, after confirming no worker uses state recorded under " + quoteState(location) +
+			", move its catalog record " + quoteState(repair) + " out of the coordination directory; then inspect again with itos container doctor"
 	}
 	p.Path = &changed
 	return p
