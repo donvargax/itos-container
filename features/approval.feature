@@ -1098,11 +1098,27 @@ Feature: Review and record approval of exact settings
   # with the real CLI first on PATH instead of the fake (w.devcontainerDir's "devcontainer" is a
   # symbolic link to the CLI the engine job installed, found by exec.LookPath on the harness's own
   # PATH, since hiddenAlways hides it from callerPath) and DOCKER_HOST at the native daemon; "its local
-  # feature folder ".devcontainer/itos-feature" declares "privileged" as true" writes
-  # devcontainer-feature.json {"id":"itos-feature","version":"1.0.0","privileged":true} and an
-  # executable install.sh and adds "./itos-feature" to the manifest's features. "the engine's
-  # container list is unchanged" compares the daemon's containers before and after. When this row
-  # loses @wip, approval.feature needs its engine shard entry (T-117's check says so).
+  # feature folder "<rel>" declares "privileged" as true" takes <rel> relative to the checkout
+  # root, as "the checkout holds the local feature folder" does: ".devcontainer/itos-feature" is
+  # <checkout>/.devcontainer/itos-feature, never <checkout>/.devcontainer/.devcontainer/itos-feature.
+  # It writes there devcontainer-feature.json {"id":"itos-feature","version":"1.0.0","privileged":true}
+  # and an executable install.sh, and adds to the manifest's features the folder's path relative
+  # to the manifest's directory with a leading "./", here "./itos-feature" (filepath.Rel from the
+  # manifest's directory, as devcontainerLocalFolder computes its id). The real CLI reports
+  # userFeatureId exactly as the manifest wrote it, so a step that joins ".devcontainer" onto
+  # <rel> again makes the CLI report "./.devcontainer/itos-feature" and fails the "first inspection
+  # reports one file-path feature" Then even after a correct implementation; the red commit's
+  # devcontainerEngineFolder must build the folder and id this way. "the engine's container list
+  # is unchanged" compares the daemon's containers before and after.
+  # Engine shard: approval.feature joins the engine shard "other"'s features list in
+  # .github/workflows/ci.yml in the red commit itself, while this row is still @wip, matching
+  # shardOtherFiles (features/engine_shards_test.go), which already names it; T-117 allows an
+  # all-@wip file in a shard. The person settled this in answer to the hold on red run 47614599286:
+  # a red_scenarios dispatch naming an @engine row in a file no shard names fails in every shard
+  # (features/features_test.go, the red shard check), and that dispatch on the published red
+  # commit is this row's only red evidence (STANDING.md:250). So the implementer publishes a new
+  # red commit with that ci.yml entry and the scenarios unchanged, and CI shows ID-APPROVAL-88 red
+  # there. This is approval.feature's only @engine row; no other file moves shards.
   @wip @slice-97 @ID-APPROVAL-88 @engine @linux
   Scenario: The pinned devcontainer CLI's merged configuration and local feature folder reach the fingerprint
     Given an engine approval checkout on the native engine
