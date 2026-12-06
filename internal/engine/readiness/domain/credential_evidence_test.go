@@ -470,9 +470,14 @@ func TestCredentialPathShape(t *testing.T) {
 		}
 	}
 	_, c, grants := credentialDomainFixture()
-	c.Input.Architecture = "arm64"
+	c.Input.Architecture = "riscv64"
 	if got := credentialInspect(c, grants); !reflect.DeepEqual(got.Issues, []port.CredentialIssue{{Rule: "host.unsupported", Index: -1}}) {
 		t.Fatalf("another architecture: %#v", got.Issues)
+	}
+	_, c, grants = credentialDomainFixture()
+	c.Input.Architecture = "arm64"
+	if got := credentialInspect(c, grants); len(got.Issues) != 0 {
+		t.Fatalf("linux arm64: %#v", got.Issues)
 	}
 	// The kernel names a descriptor in at most 4095 bytes. A pathname of
 	// exactly that length is evidence; one more byte is not.
@@ -559,5 +564,13 @@ func TestCredentialCheckoutEntriesAreNeverRead(t *testing.T) {
 		if got := credentialInspect(c, grants); len(got.Issues) != 0 || f.Calls["checkout traversal"] != 0 {
 			t.Fatalf("%s: %#v %v", tc.name, got.Issues, f.Calls)
 		}
+	}
+}
+
+func TestCredentialHostAcceptsLinuxArm64(t *testing.T) {
+	_, c, grants := credentialDomainFixture()
+	c.Input.Architecture = "arm64"
+	if got := credentialInspect(c, grants); len(got.Issues) != 0 {
+		t.Fatalf("linux arm64: %#v", got.Issues)
 	}
 }

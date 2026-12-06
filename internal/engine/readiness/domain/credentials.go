@@ -50,7 +50,7 @@ func (c Credentials) Inspect(grants []policy.Credential) port.CredentialResult {
 		}
 		return port.CredentialResult{Grants: expanded, Issues: []port.CredentialIssue{issue}}
 	}
-	if c.Input.OS != "linux" || c.Input.Architecture != "amd64" {
+	if c.Input.OS != "linux" || !port.AcceptedArchitecture(c.Input.Architecture) {
 		return boundary("host.unsupported")
 	}
 	if !absoluteCredentialPath(c.Input.Root) {
