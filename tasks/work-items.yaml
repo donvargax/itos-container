@@ -3128,7 +3128,7 @@ items:
     title: Feature tests write a coordination catalog into the real account's fixed state anchor instead of their own
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: bug
     why: >
@@ -3565,7 +3565,7 @@ items:
     title: The approval covers the merged devcontainer configuration, its resolved image ID, feature digests and local feature folders
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: [T-120]
     kind: slice
     why: >
