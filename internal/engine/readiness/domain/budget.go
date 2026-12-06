@@ -166,6 +166,17 @@ func (b boundedSession) current(ctx context.Context) port.Session {
 	return b.Session
 }
 
+// ScanLimited reads through the same gate and call budget; once the budget has
+// ended the inspection it reports false.
+func (b boundedCheckout) ScanLimited() bool {
+	reporter, ok := b.Checkout.(port.ScanLimitReporter)
+	if !ok {
+		return false
+	}
+	v, err := checkoutCall(b.ctx, b.gate, "checkout scan limit", reporter.ScanLimited)
+	return err == nil && v
+}
+
 // ScanCaps reads through the same gate and call budget as the other checkout
 // calls. Once the budget has ended the inspection, it reports none.
 func (b boundedCheckout) ScanCaps() port.ScanCaps {

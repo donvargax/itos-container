@@ -120,3 +120,7 @@ Hard ceilings. The caps warn, but the scan is not unbounded: it refuses as
 entries), four times the depth cap (depth 256) or six times the time cap (60
 seconds), so a filesystem-sized tree cannot hold the controller for ever. A scan
 that reaches one is refused whole, never accepted partial.
+
+A recheck that reaches a hard ceiling is refused the same way, as
+`doctor.checkout.unavailable`, not `doctor.checkout.changed`: the checkout is
+too large to confirm, not shown to have been replaced.

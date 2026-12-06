@@ -312,3 +312,38 @@ func TestCheckoutScanHardCeilingsRefuse(t *testing.T) {
 		}
 	})
 }
+
+func TestCheckoutScanReportsWhetherAHardCeilingStoppedIt(t *testing.T) {
+	path := t.TempDir()
+	mustWrite(t, filepath.Join(path, "file"))
+	root := scanRoot(t, path)
+	for _, tc := range []struct {
+		name  string
+		setup func(*fileScan)
+		want  bool
+	}{
+		{"none", func(*fileScan) {}, false},
+		{"soft time cap", func(s *fileScan) { s.now = func() time.Time { return s.deadline } }, false},
+		{"hard time", func(s *fileScan) { s.now = func() time.Time { return s.hard } }, true},
+		{"hard entries", func(s *fileScan) { s.scanned = checkoutHardEntries }, true},
+	} {
+		s := newFileScan()
+		s.lstat = func(root *os.Root, name string) (fs.FileInfo, error) {
+			info, err := root.Lstat(name)
+			return countedFile{info}, err
+		}
+		tc.setup(s)
+		got := s.inspectFiles(root, 0, 0, (*os.Root).Open)
+		if s.limited != tc.want || (got == port.CheckoutUnavailable) != tc.want {
+			t.Errorf("%s: failure %v limited %t, want limited %t", tc.name, got, s.limited, tc.want)
+		}
+	}
+	s := newFileScan()
+	before, err := root.Stat(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.inspectDirectory(root, ".", before, checkoutHardDepth+1, 0, (*os.Root).OpenRoot); got != port.CheckoutUnavailable || !s.limited {
+		t.Errorf("hard depth: failure %v limited %t", got, s.limited)
+	}
+}

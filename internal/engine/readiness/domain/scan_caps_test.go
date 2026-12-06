@@ -83,3 +83,30 @@ func TestBoundedCheckoutReportsNoneOnceTheBudgetEnded(t *testing.T) {
 }
 
 type noReport struct{ port.Checkout }
+
+func TestRecheckStoppedAtAHardCeilingIsUnavailableNotChanged(t *testing.T) {
+	for _, limited := range []bool{false, true} {
+		for _, bounded := range []bool{false, true} {
+			i, input, e, c := fixture()
+			_ = e
+			if limited {
+				c.RecheckLimited = true
+			} else {
+				c.Changed = true
+			}
+			var result port.Result
+			if bounded {
+				result = i.InspectBeforeEngineContext(context.Background(), input, nil)
+			} else {
+				result = i.Inspect(input)
+			}
+			want := port.CheckoutChanged
+			if limited {
+				want = port.CheckoutUnavailable
+			}
+			if result.Ready || len(result.Issues) != 1 || result.Issues[0].Kind != want {
+				t.Errorf("limited=%t bounded=%t: ready=%t issues=%v, want %v", limited, bounded, result.Ready, result.Issues, want)
+			}
+		}
+	}
+}

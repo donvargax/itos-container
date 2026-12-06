@@ -19,7 +19,12 @@ type Checkout struct {
 	path              string
 	rootInfo, gitInfo fs.FileInfo
 	caps              port.ScanCaps
+	limited           bool
 }
+
+// ScanLimited reports whether the latest full link scan stopped at a hard
+// ceiling, so a failed recheck is unavailable rather than a changed checkout.
+func (c *Checkout) ScanLimited() bool { return c.limited }
 
 // ScanCaps is the caps passed by every full link scan since the last Pin.
 func (c *Checkout) ScanCaps() port.ScanCaps { return c.caps }
@@ -34,7 +39,7 @@ func (c *Checkout) Pin(path string) port.Failure {
 // inspection and open, without relying on scheduler races or simulated files.
 func (c *Checkout) pin(path string, open func(string) (*os.Root, port.Failure)) port.Failure {
 	c.Close()
-	c.caps = 0
+	c.caps, c.limited = 0, false
 	if !filepath.IsAbs(path) {
 		return port.CheckoutRoot
 	}
@@ -79,8 +84,9 @@ func (c *Checkout) inspect(open func(*os.Root, string) (*os.Root, error)) (port.
 	if failure := c.openGit(open); failure != port.None {
 		return port.CheckoutIdentity{}, failure
 	}
-	failure, caps := independentFiles(c.root)
+	failure, caps, limited := independentFiles(c.root)
 	c.caps |= caps
+	c.limited = limited
 	if failure != port.None {
 		return port.CheckoutIdentity{}, failure
 	}
@@ -114,8 +120,9 @@ func (c *Checkout) Unchanged() bool {
 	if rootErr != nil || gitErr != nil || !os.SameFile(c.rootInfo, root) || !os.SameFile(c.gitInfo, git) {
 		return false
 	}
-	failure, caps := independentFiles(c.root)
+	failure, caps, limited := independentFiles(c.root)
 	c.caps |= caps
+	c.limited = limited
 	return failure == port.None
 }
 

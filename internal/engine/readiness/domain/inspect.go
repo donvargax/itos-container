@@ -133,7 +133,11 @@ func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result)
 		}
 	}
 	if !i.Checkout.Unchanged() {
-		result.Issues = append(result.Issues, port.Issue{Kind: port.CheckoutChanged, Subject: checkout.Root})
+		kind := port.CheckoutChanged
+		if reporter, ok := i.Checkout.(port.ScanLimitReporter); ok && reporter.ScanLimited() {
+			kind = port.CheckoutUnavailable
+		}
+		result.Issues = append(result.Issues, port.Issue{Kind: kind, Subject: checkout.Root})
 	}
 	result.Ready = len(result.Issues) == 0 && len(result.Manifest.Issues) == 0
 	return result

@@ -32,6 +32,7 @@ type fileScan struct {
 	caps      port.ScanCaps
 	remaining int
 	scanned   int
+	limited   bool
 	deadline  time.Time
 	hard      time.Time
 	now       func() time.Time
@@ -51,18 +52,22 @@ func (s *fileScan) late() bool {
 	if !now.Before(s.deadline) {
 		s.caps |= port.ScanTime
 	}
-	return !now.Before(s.hard)
+	if !now.Before(s.hard) {
+		s.limited = true
+	}
+	return s.limited
 }
 
 // Inspect only metadata for files; read permissions and Git's ignore/tracking
 // rules say nothing about shared writable inodes. Directory pins prevent a
 // replaced intermediate pathname from redirecting traversal. Symlinks are not
 // followed; existing root, Git and selected-file symlink rules still apply.
-// The caps the scan passed are returned whatever its outcome.
-func independentFiles(root *os.Root) (port.Failure, port.ScanCaps) {
+// The caps the scan passed are returned whatever its outcome, and whether it
+// stopped at a hard ceiling rather than on what the tree holds.
+func independentFiles(root *os.Root) (port.Failure, port.ScanCaps, bool) {
 	s := newFileScan()
 	failure := s.inspectFiles(root, 0, 0, (*os.Root).Open)
-	return failure, s.caps
+	return failure, s.caps, s.limited
 }
 
 // Keep handle acquisition separate so adapter tests can exercise disappearing
@@ -86,7 +91,10 @@ func (s *fileScan) inspectFiles(root *os.Root, depth int, scope port.LinkScope, 
 		}
 		for _, entry := range entries {
 			s.scanned++
-			if s.late() || s.scanned > checkoutHardEntries {
+			if s.scanned > checkoutHardEntries {
+				s.limited = true
+			}
+			if s.late() {
 				return port.CheckoutUnavailable
 			}
 			if s.remaining == 0 {
@@ -123,7 +131,10 @@ func (s *fileScan) inspectDirectory(parent *os.Root, name string, before fs.File
 	if depth > checkoutDepth {
 		s.caps |= port.ScanDepth
 	}
-	if depth > checkoutHardDepth || s.late() {
+	if depth > checkoutHardDepth {
+		s.limited = true
+	}
+	if s.late() {
 		return port.CheckoutUnavailable
 	}
 	child, err := open(parent, name)
