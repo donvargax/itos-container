@@ -102,7 +102,7 @@ func TestRepoDigestsDoNotSelectWorkerReadiness(t *testing.T) {
 }
 
 func TestPrerequisitesStopBeforeEngine(t *testing.T) {
-	for _, name := range []string{"darwin", "windows", "arm64", "root", "policy", "manifest"} {
+	for _, name := range []string{"darwin", "windows", "riscv64", "root", "policy", "manifest"} {
 		t.Run(name, func(t *testing.T) {
 			i, input, e, c := fixture()
 			want := port.None
@@ -110,7 +110,7 @@ func TestPrerequisitesStopBeforeEngine(t *testing.T) {
 			case "darwin", "windows":
 				input.OS = name
 				want = port.HostUnsupported
-			case "arm64":
+			case "riscv64":
 				input.Architecture = name
 				want = port.HostUnsupported
 			case "root":
@@ -138,6 +138,13 @@ func TestPrerequisitesStopBeforeEngine(t *testing.T) {
 				t.Fatal("unsupported host acquired checkout identity")
 			}
 		})
+	}
+	i, input, _, _ := fixture()
+	input.Architecture = "arm64"
+	for _, issue := range i.Inspect(input).Issues {
+		if issue.Kind == port.HostUnsupported {
+			t.Fatalf("linux arm64 refused as a host: %#v", issue)
+		}
 	}
 }
 
@@ -413,6 +420,70 @@ func TestInspectionAndApprovalReadACodexHarnessAndReserveItsName(t *testing.T) {
 	}
 	if got.Ready || got.Manifest == nil || !reflect.DeepEqual(got.Manifest.Issues, []manifest.Issue{{Kind: manifest.Reserved, Path: []string{"containerEnv", "Codex_Home"}}}) {
 		t.Fatalf("CODEX_HOME is not reserved: %#v", got.Manifest)
+	}
+}
+
+func TestArchitecturesAreAcceptedWhenTheEngineAndImageAgree(t *testing.T) {
+	for _, tc := range []struct {
+		name                       string
+		version, info, image, host string
+		wantEngine                 string
+		wantIssue                  port.Failure
+		wantImageIssue             bool
+	}{
+		{name: "amd64", version: "amd64", info: "x86_64", image: "amd64", host: "amd64", wantEngine: "amd64"},
+		{name: "arm64 spelled aarch64", version: "arm64", info: "aarch64", image: "arm64", host: "arm64", wantEngine: "arm64"},
+		{name: "arm64 spelled arm64", version: "arm64", info: "arm64", image: "arm64", host: "amd64", wantEngine: "arm64"},
+		{name: "arm64 engine with an amd64 image", version: "arm64", info: "aarch64", image: "amd64", host: "amd64", wantEngine: "arm64", wantImageIssue: true},
+		{name: "amd64 engine with an arm64 image", version: "amd64", info: "x86_64", image: "arm64", host: "amd64", wantEngine: "amd64", wantImageIssue: true},
+		{name: "engine halves disagree", version: "arm64", info: "x86_64", image: "arm64", host: "amd64", wantIssue: port.EnginePlatform},
+		{name: "unaccepted engine", version: "riscv64", info: "riscv64", image: "riscv64", host: "amd64", wantIssue: port.EnginePlatform},
+		{name: "empty engine", version: "", info: "", image: "", host: "amd64", wantIssue: port.EnginePlatform},
+		{name: "unaccepted image", version: "arm64", info: "aarch64", image: "riscv64", host: "arm64", wantEngine: "arm64", wantImageIssue: true},
+		{name: "unaccepted host", version: "amd64", info: "x86_64", image: "amd64", host: "riscv64", wantIssue: port.HostUnsupported},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			i, input, e, _ := fixture()
+			e.Session.VersionData.Architecture, e.Session.InfoData.Architecture = tc.version, tc.info
+			image := e.Session.Images[porttest.Reference]
+			image.Architecture = tc.image
+			e.Session.Images[porttest.Reference] = image
+			input.Architecture = tc.host
+			result := i.Inspect(input)
+			switch {
+			case tc.wantIssue != port.None:
+				if result.Ready || len(result.Issues) != 1 || result.Issues[0].Kind != tc.wantIssue {
+					t.Fatalf("result = %#v, want %v", result, tc.wantIssue)
+				}
+			case tc.wantImageIssue:
+				if result.Ready || len(result.Issues) != 1 || result.Issues[0].Kind != port.ImagePlatform || result.Engine.Architecture != tc.wantEngine {
+					t.Fatalf("result = %#v, want the image platform refused", result)
+				}
+			default:
+				if !result.Ready || len(result.Issues) != 0 || result.Engine.Architecture != tc.wantEngine || result.Image.Architecture != tc.image {
+					t.Fatalf("result = %#v, want ready on %s", result, tc.wantEngine)
+				}
+			}
+		})
+	}
+}
+
+func TestRecoveryEngineValidationAcceptsMatchingArchitectures(t *testing.T) {
+	for _, tc := range []struct {
+		version, info string
+		want          port.Failure
+	}{
+		{"amd64", "x86_64", port.None},
+		{"arm64", "aarch64", port.None},
+		{"arm64", "arm64", port.None},
+		{"arm64", "x86_64", port.EnginePlatform},
+		{"riscv64", "riscv64", port.EnginePlatform},
+	} {
+		session := porttest.HealthySession()
+		session.VersionData.Architecture, session.InfoData.Architecture = tc.version, tc.info
+		if got := ValidateEngine(session.VersionData, session.InfoData); got != tc.want {
+			t.Errorf("version %q, info %q: %v, want %v", tc.version, tc.info, got, tc.want)
+		}
 	}
 }
 

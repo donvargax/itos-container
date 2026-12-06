@@ -10496,3 +10496,123 @@
     "Settled by the person" with the spike's result, the two approved steps and the in-flight
     calls, and STANDING.md drops the freeze sentence from its devcontainer line and gains a line
     for the outcome. Docs only.
+- id: T-120
+  type: build
+  title: The devcontainer CLI is pinned through mise and installed in the engine CI jobs
+  why: >
+    Problem. The owner approved building itos container run on the official devcontainer CLI
+    (2026-12-04, "Go"; docs/charter.md, "The devcontainer CLI spike reported; steps 3 and 4
+    approved, 2026-12-04"; docs/decisions/STANDING.md:30). slice-97, slice-98 and the step-4
+    slices that follow will call @devcontainers/cli, and their engine scenarios run in CI's
+    engine shards. Today nothing pins that CLI or installs it. The repository has no mise
+    configuration, Renovate tracks no npm tool, and the engine-shard job installs only Go. A CLI
+    taken from whatever npm serves on the day would let local runs and CI drift apart, and the
+    approval fingerprint of slice-97 reads this CLI's merged-configuration output.
+
+    Settled (the item's own text, not re-decided here). Pin the CLI through mise as the npm tool
+    npm:@devcontainers/cli at 0.86.0, the version the spike measured, so local runs and CI use
+    the same CLI. Add mise configuration for this one tool only. Renovate tracks it. The engine
+    CI jobs install it through mise before the engine scenarios run, and the pinned version
+    prints from devcontainer --version there. This adds no guard, check on hostile input,
+    lock-down or credential handling, so no threat model applies (STANDING.md:43). The person
+    accepts dependencies judged on their merits with a pinned version (STANDING.md:125). Reason
+    for this one: the CLI is the reference implementation of the Dev Container specification,
+    and the spike already ran on it. It is MIT licensed and is not vendored or shipped in the
+    release, so THIRD_PARTY_NOTICES.md does not change. No Go module is added. go.mod and go.sum
+    stay unchanged.
+
+    The work, in five places.
+
+    1. mise.toml, new, at the repository root. One short comment saying why it exists (the
+    devcontainer CLI that itos container run will call, pinned for local runs and CI). Then a
+    [tools] table holding exactly one entry, the line "npm:@devcontainers/cli" = "0.86.0" with a
+    quoted key, no other key or table, and no Node entry. mise's npm backend uses the npm already
+    on the machine: GitHub's ubuntu-latest image has one, and so does the person's machine.
+    Locally, mise install installs the CLI, and mise exec -- devcontainer --version prints the
+    version.
+
+    2. .github/workflows/ci.yml, the engine-shard job only. Two steps go in after "Docker server
+    preflight" and before "Prepare engine fixture registry", so the job has ten steps. Steps 0
+    to 2 keep their indexes. (a) "Install devcontainer CLI" uses jdx/mise-action, pinned by its
+    full 40-character commit SHA with the release tag as a trailing comment, like every other
+    action in the file. Take its newest release, and check the SHA against that tag on GitHub, not
+    only against the comment. Its with: holds exactly one key, version, an exact mise release
+    (YYYY.M.N). mise-action then installs that mise, runs mise install over mise.toml and puts
+    the tool on PATH; its cache and install defaults stay as they are. Set timeout-minutes 3. Add
+    no if, env or continue-on-error. Renovate's github-actions manager keeps the action's digest
+    current. The mise version input moves by hand, and docs/upgrading.md says so. (b)
+    "Devcontainer CLI version", shell bash, timeout-minutes 1, with no if, env, uses or
+    continue-on-error. It reads the pinned version from mise.toml's npm:@devcontainers/cli line
+    (for example with sed), runs devcontainer --version, and prints both on one line. It fails
+    when the pin it read is empty or when the two differ. Because it reads the pin from mise.toml
+    and never repeats it, a Renovate update that moves only mise.toml lands without touching the
+    workflow. No other job (ci, platform, platform-macos, platform-windows, engine, release) and
+    no other workflow (e2e-claude.yml, release.yml) installs mise or runs devcontainer. The
+    Engine scenarios step, its 180-second soft budget and 600-second hang guard (decision 0024)
+    are unchanged. The two new steps sit outside that measured step.
+
+    3. The workflow pins in features/ follow, with no existing assertion weakened.
+    engineWorkflowIssues (features/engine_workflow_test.go) requires len(engine.Steps) == 10, and
+    its message names the two new steps. engineFixtureWorkflowIssues (features/engine_fixture_test.go)
+    requires the ordered names "", "", "Docker server preflight", "Install devcontainer CLI",
+    "Devcontainer CLI version", "Prepare engine fixture registry", "Engine scenarios", "Engine
+    failure diagnostics", "Clean up engine fixture" and redUploadStep. TestEngineFixtureWorkflow's
+    hand-built negative-control baseline keeps the real steps 0 to 4 (Steps[:5]), not [:3]. Its
+    index-based controls ("missing preparation", "missing cleanup", "late preparation") shift by
+    two, so each still breaks the same step and expects the same issue. A new function,
+    devcontainerCLIWorkflowIssues(data []byte) []string, in a new file
+    features/devcontainer_cli_workflow_test.go, holds the rules of item 2, and
+    engineWorkflowIssues appends its issues, as it does engineFixtureWorkflowIssues'. It also
+    holds item 1's shape: mise.toml's lines, other than comments and blank lines, are exactly
+    [tools] and one "npm:@devcontainers/cli" = "<major.minor.patch>" line. It accepts any exact
+    version, so a Renovate update keeps it green. It reads the files as text and adds no TOML
+    module.
+
+    TestEngineWorkflowDevcontainerCLI, in the same new file, does three things. (i) The real
+    ci.yml and mise.toml give no issue. (ii) Each negative control is a broken copy of the real
+    workflow, or a mise.toml written to a temporary folder, and each must report its own issue.
+    The controls are: the install step missing; the action pinned by a tag such as @v3 and not a
+    SHA; with.version missing or not an exact release; a second with key; the version step
+    missing; the two steps in the other order; either step with continue-on-error or an if; the
+    install step in the platform or ci job; and a mise.toml with a second tool, or with the
+    version as a range such as "^0.86". (iii) The version step's own run text runs under bash -eo
+    pipefail, as GitHub runs a bash step, in a temporary folder. That folder holds a copy of
+    mise.toml and, first on PATH, a fake devcontainer script that prints a chosen version. When
+    the fake prints the pinned version, the step exits 0. When it prints another version, or
+    mise.toml has no npm:@devcontainers/cli line, the step exits nonzero. No network, no mise and
+    no real CLI are needed, so the test runs in every tier.
+
+    4. .github/renovate.json5. enabledManagers gains "mise", so Renovate's built-in mise manager
+    reads mise.toml at its default file pattern and proposes npm:@devcontainers/cli updates from
+    npm. Add no custom manager or package rule. The existing "*" rule already makes such a
+    commit a build commit, and its Task: T-70 trailer runs T-70's checks, which a mise.toml-only
+    change leaves green. TestPinnedUpdateManagers' config subtest (tools/pinned/update_managers_test.go:179)
+    expects the new list ["gomod", "github-actions", "renovate-config", "custom.regex", "mise"].
+    A new TestRenovateMiseManager in the same file requires "mise" in enabledManagers. It also
+    requires that no managerFilePatterns override for mise exists, and that ../../mise.toml exists
+    with an npm:@devcontainers/cli entry.
+
+    5. docs/upgrading.md, Tooling section. One short paragraph says four things: the devcontainer
+    CLI is pinned in mise.toml as npm:@devcontainers/cli; mise install installs it locally;
+    Renovate's mise manager proposes its updates; and the engine shards install it with
+    jdx/mise-action and fail when devcontainer --version differs from the pin, while the action's
+    mise version input moves by hand.
+
+    Decisions made in this spec. The local print is the implementer's reported evidence, not a
+    done_when check, for two reasons. itos ci run executes ledger checks in the ci job, which has
+    no mise. And mise install fetches from registry.npmjs.org, which may be unreachable from an
+    agent's workspace. The engine shards' version step is the runtime evidence, and the required
+    "Engine scenarios (Linux amd64)" check gates on it. If the implementer can run mise install
+    locally, they report the devcontainer --version output. If not, they say so.
+
+    Checks and how each fails today. (1) mise.toml does not exist, so the grep fails. (2) and (3)
+    The named tests do not exist. go test -run with a name that matches no test exits 0, so each
+    check pipes go test -v to grep for the test's own unindented PASS line, and the grep's
+    status alone decides. TestEngineWorkflow, TestEngineFixtureWorkflow, TestPinnedUpdateManagers
+    and every other test keep passing; the whole suite runs in CI. Only ci.yml, mise.toml,
+    renovate.json5, features/*_test.go, tools/pinned/update_managers_test.go and
+    docs/upgrading.md change. None of these is a proof.code path, so no mutation proof applies.
+
+    Workflow. The implementer may commit the new tests red first in a test commit, then the
+    change in a build commit with Task T-120. The implementer may commit freely in its workspace,
+    and the host makes the landing commits and handles itos, submission, publication and review.

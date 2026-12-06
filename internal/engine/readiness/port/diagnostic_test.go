@@ -84,7 +84,7 @@ func TestDiagnosticRefusals(t *testing.T) {
 	}{
 		{"unsupported host", port.Issue{Kind: port.HostUnsupported, Subject: "host"}, port.Problem{
 			Rule: "doctor.host.unsupported", Exit: 1, Field: "host",
-			Message: "Host is outside the inspection target", Fix: "use Linux amd64 with native Docker",
+			Message: "Host is outside the inspection target", Fix: "use Linux amd64 or arm64 with native Docker",
 		}},
 		{"image user", port.Issue{Kind: port.ImageUser, Subject: "image-subject"}, port.Problem{
 			Rule: "doctor.image.user", Exit: 1, Image: "image-subject",

@@ -2,7 +2,6 @@
 phases:
   1: null
 queue:
-  - T-120
   - slice-97
   - slice-98
   - slice-99
@@ -15,7 +14,6 @@ queue:
   - slice-74
   - slice-76
   - slice-77
-  - slice-80
   - slice-81
   - slice-83
   - slice-84
@@ -3303,17 +3301,9 @@ items:
     title: Linux arm64 controllers, engines, images and approvals are no longer refused for their architecture
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: drop the amd64 half of the platform compares
-      and keep linux (doctor.engine.platform ID-DOCTOR-12, doctor.host.unsupported ID-DOCTOR-22,
-      doctor.image.platform ID-DOCTOR-17, recovery.environment;
-      internal/engine/readiness/domain/inspect.go:92-95, :218-219, :247-252; image.go:43-45;
-      executable.go:20; internal/engine/approval/canonical/json.go:268, :271). The code needs /proc
-      and Linux calls, not amd64. Dropping the refusal claims no support; low urgency. See
-      docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/doctor.feature, docs/charter.md]
   - id: slice-81
     title: A symbolic link in the state path or the account home's path is resolved once instead of refused
@@ -3393,7 +3383,7 @@ items:
     title: The approval identity and the retained harness home key drop the checkout's device number
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
@@ -3575,18 +3565,10 @@ items:
   - id: T-120
     title: The devcontainer CLI is pinned through mise and installed in the engine CI jobs
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: done
     depends_on: []
     kind: task
-    why: >
-      The owner approved running itos container run on the official devcontainer CLI (2026-12-04,
-      "Go"). The product will call @devcontainers/cli, so its version must be pinned. Pin it through
-      mise as an npm tool (npm:@devcontainers/cli), at 0.86.0, the version the spike measured, so
-      local runs and CI use the same CLI. The repository has no mise configuration yet; add it for
-      this one tool only, and let Renovate track it. The engine CI jobs install it through mise
-      before the engine scenarios run. Checks: the pinned version prints from devcontainer --version
-      under mise locally and in an engine CI job.
     refs: [docs/charter.md]
   - id: slice-97
     title: The approval covers the merged devcontainer configuration, its resolved image ID, feature digests and local feature folders
