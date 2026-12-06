@@ -20,6 +20,9 @@ Feature: Count
   # A file whose last line has no newline still counts, CRLF is one separator and
   # punctuation stays inside a word, so the counts a person reads are the foundation's
   # and not a second rule written in the UI.
+  # Smoke: count's whole path in one run, the counts on stdout and the hint on stderr, the file read
+  # through the disk adapter and the output shaped
+  @smoke
   @ID-COUNT-01 @count-cli
   Scenario: count prints a file's lines and words and hints at --json
     Given the file "notes.txt" contains "one two three", "four five"

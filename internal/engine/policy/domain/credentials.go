@@ -46,7 +46,7 @@ func inspectCredentials(value port.Value) ([]port.Credential, []port.Issue) {
 			issues = append(issues, issue(port.Required, index, "source"))
 		case source.Kind != port.String:
 			issues = append(issues, issue(port.Type, index, "source"))
-		case !credentialPath(source.Text):
+		case !writtenCredentialPath(source.Text):
 			issues = append(issues, issue(port.CredentialSource, index, "source"))
 		}
 		grants = append(grants, port.Credential{Kind: kind.Text, Source: source.Text})
@@ -57,15 +57,30 @@ func inspectCredentials(value port.Value) ([]port.Credential, []port.Issue) {
 // A source has at most 4095 bytes, the longest path Linux names: PATH_MAX
 // counts the terminator, so no file can be inspected under a longer one.
 func credentialPath(path string) bool {
-	if len(path) > 4095 || !strings.HasPrefix(path, "/") || strings.Contains(path, "\\") {
+	return strings.HasPrefix(path, "/") && literalCredentialPath(path[1:], len(path))
+}
+
+// A written source is that absolute path, or exactly ~/ and a relative path
+// whose components obey the same literal rules. The bound counts the ~/.
+func writtenCredentialPath(path string) bool {
+	if rest, home := strings.CutPrefix(path, "~/"); home {
+		return literalCredentialPath(rest, len(path))
+	}
+	return credentialPath(path)
+}
+
+// literalCredentialPath judges the components after the leading / or ~/, of a
+// source whose whole text has the given length.
+func literalCredentialPath(rest string, length int) bool {
+	if length > 4095 || strings.Contains(rest, "\\") {
 		return false
 	}
-	for _, c := range path {
+	for _, c := range rest {
 		if c < 32 || c == 127 {
 			return false
 		}
 	}
-	for _, component := range strings.Split(path[1:], "/") {
+	for _, component := range strings.Split(rest, "/") {
 		if component == "" || component == "." || component == ".." {
 			return false
 		}
@@ -73,5 +88,6 @@ func credentialPath(path string) bool {
 	return true
 }
 
-// ValidCredentialPath validates the literal grammar shared by approved grants.
+// ValidCredentialPath validates the literal absolute grammar shared by approved
+// grants. A source written under ~/ is not one: it is expanded before approval.
 func ValidCredentialPath(path string) bool { return credentialPath(path) }

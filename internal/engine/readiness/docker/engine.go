@@ -151,7 +151,7 @@ func (s *session) Version() (port.Version, port.Failure) {
 	if err != nil {
 		return port.Version{}, s.failure(err, port.EngineInspect)
 	}
-	return port.Version{Release: v.Version, Product: v.Platform.Name, OS: v.Os, Architecture: v.Arch, Minimum: v.MinAPIVersion, Maximum: v.APIVersion, Negotiated: s.api.ClientVersion(), SDKMinimum: client.MinAPIVersion, SDKMaximum: client.MaxAPIVersion}, port.None
+	return port.Version{Product: v.Platform.Name, OS: v.Os, Architecture: v.Arch, Minimum: v.MinAPIVersion, Maximum: v.APIVersion, Negotiated: s.api.ClientVersion(), SDKMinimum: client.MinAPIVersion, SDKMaximum: client.MaxAPIVersion}, port.None
 }
 
 func (s *session) Info() (port.Info, port.Failure) {
@@ -204,13 +204,26 @@ func (s *session) failure(err error, otherwise port.Failure) port.Failure {
 // The SDK's ping can retry a failed HEAD as GET. Keep that compatibility
 // fallback from issuing another request after any failure. Disabling idle
 // connection reuse also prevents net/http's transparent stale-connection retry.
+//
+// One request survives a failure: after an image inspection by a reference with a
+// sha256 digest is answered 404, the inspection by that digest read as an image ID
+// may follow. Any other next request fails as after any other failure.
 type onceFailed struct {
 	base        *http.Transport
 	failure     error
 	httpFailure bool
+	idLookup    string
 }
 
 func (t *onceFailed) RoundTrip(request *http.Request) (*http.Response, error) {
+	if t.failure == nil && t.idLookup != "" {
+		allowed := t.idLookup
+		t.idLookup = ""
+		if image, ok := inspectedImage(request); !ok || image != allowed {
+			t.failure = errors.New("engine request failed")
+			t.httpFailure = true
+		}
+	}
 	if t.failure != nil {
 		return nil, t.failure
 	}
@@ -218,10 +231,26 @@ func (t *onceFailed) RoundTrip(request *http.Request) (*http.Response, error) {
 	if err != nil {
 		t.failure = err
 	} else if response.StatusCode >= 300 {
+		if image, ok := inspectedImage(request); ok && response.StatusCode == http.StatusNotFound {
+			if _, digest, found := strings.Cut(image, "@sha256:"); found {
+				t.idLookup = "sha256:" + digest
+				return response, err
+			}
+		}
 		t.failure = errors.New("engine request failed")
 		t.httpFailure = true
 	}
 	return response, err
+}
+
+// inspectedImage names the image of a plain GET inspection without a query string.
+func inspectedImage(request *http.Request) (string, bool) {
+	if request.Method != http.MethodGet || request.URL.RawQuery != "" {
+		return "", false
+	}
+	_, rest, found := strings.Cut(request.URL.Path, "/images/")
+	image, suffix := strings.CutSuffix(rest, "/json")
+	return image, found && suffix && image != ""
 }
 
 // A request view shares the pinned socket/client, but never owns their closure.

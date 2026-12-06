@@ -17,10 +17,14 @@ func (w *world) approvalSteps(sc *godog.ScenarioContext) {
 			return err
 		}
 		if w.doctor.engine.offline != nil {
-			return w.seedControlLocations()
+			if err := w.seedControlLocations(); err != nil {
+				return err
+			}
+			return w.approvalCapture()
 		}
 		return nil
 	})
+	sc.Step(`^the selected Engine API fixture reports Linux arm64 for the engine and every cached image$`, w.approvalArm64Fixture)
 	sc.Step(`^a seeded prior approval at generation "([^"]*)" with a different application environment and workspace$`, func(g string) error { return w.approvalSeed(g, true) })
 	sc.Step(`^the approval manifest omits both users$`, func() error { return w.doctorUsers("omitted", "omitted") })
 	sc.Step(`^misleading USER, LOGNAME, UID, GID, SUDO_UID and SUDO_GID fixture values$`, func() {
@@ -307,4 +311,22 @@ func (w *world) approvalBadFingerprint(value string) error {
 		fingerprint = "sha256:abcd"
 	}
 	return w.runDoctor(w.env(), "approve", "--json", "--fingerprint="+fingerprint)
+}
+
+// The fixture changes only what the selected Engine API serves; the oracle is
+// then recomputed from those values and calls no product code.
+func (w *world) approvalArm64Fixture() error {
+	e := w.doctor.engine
+	e.mu.Lock()
+	e.version["Arch"] = "arm64"
+	e.info["Architecture"] = "aarch64"
+	e.image["Architecture"] = "arm64"
+	egress := e.egress
+	e.mu.Unlock()
+	if egress != nil {
+		egress.mu.Lock()
+		egress.proxyImage["Architecture"] = "arm64"
+		egress.mu.Unlock()
+	}
+	return w.approvalOracle()
 }

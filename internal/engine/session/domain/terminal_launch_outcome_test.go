@@ -93,15 +93,27 @@ func TestLateHangupPreservesHomeAndCredentialRefusals(t *testing.T) {
 				var frozen approval.Durable
 				var registry *f.Registry
 				var engine *f.RunEngine
+				var copies func() int
 				switch tc.name {
 				case "home":
 					x := domainHomeFixture()
 					g := x.seed()
-					// A retained home whose root another party opened up is
-					// refused once the worker exists, before it can start.
+					// A retained home whose root was loosened is set back once,
+					// then refused when its mode changes again before start.
 					r := x.engine.Roots[g.Name]
-					r.Mode = 0777
+					r.Mode = 0755
 					x.engine.Roots[g.Name] = r
+					roots := 0
+					x.engine.HomeBefore = func(event string) {
+						if event == "root" {
+							if roots++; roots == 2 {
+								r := x.engine.Roots[g.Name]
+								r.Mode = 0777
+								x.engine.Roots[g.Name] = r
+							}
+						}
+					}
+					copies = x.copies
 					runner, frozen, registry, engine = x.runner, x.frozen, x.registry, x.engine.RunEngine
 				case "credential":
 					runner, frozen, registry, engine, _ = registeredLifecycleFixture()
@@ -127,6 +139,9 @@ func TestLateHangupPreservesHomeAndCredentialRefusals(t *testing.T) {
 				}
 				if got.Outcome != tc.want || got.Started || got.Exited || got.Cleanup != port.Complete {
 					t.Errorf("late hangup replaced the launch refusal: %+v", got)
+				}
+				if copies != nil && copies() != 1 {
+					t.Errorf("home was not set back exactly once: %d copies", copies())
 				}
 				if slices.Contains(engine.Events, "start") || len(engine.Resources) != 0 || len(engine.Anchors) != 0 {
 					t.Errorf("refused launch kept owned resources: %v", engine.Events)

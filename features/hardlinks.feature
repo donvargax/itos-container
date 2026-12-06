@@ -402,6 +402,9 @@ Feature: Refuse checkout files that share writable host inodes
 
   # The retry also catches overbroad refusal of directories (which normally have
   # several links), read-only regular files, or bytes identical to outside files.
+  # Smoke: shared src/file.txt refuses inspection and an independent copy restores readiness with
+  # the original approval
+  @smoke
   @slice-20 @ID-HARDLINK-03 @linux @local-engine-fixture
   Scenario: An independent copy restores readiness without changing approved settings
     Given an approval checkout and isolated host state

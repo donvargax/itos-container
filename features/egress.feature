@@ -86,7 +86,7 @@ Feature: Run through the approved egress proxy
   #
   # The product proxy reference is exactly
   # docker.io/library/busybox@sha256:5624bb6777cf469b1fb50ae3f981b15d2715ee2fffaf20b9998cfb7843726835
-  # as slice-26 binds it. Inspect that cached image, its config, linux/amd64 and
+  # as slice-26 binds it. Inspect that cached image, its config, linux, the engine's architecture (amd64 or arm64) and
   # digest attestation; never pull/build or use the worker's image as a fallback.
   # Missing image uses doctor.image.missing (exit 3), with this exact fix:
   # docker pull docker.io/library/busybox@sha256:5624bb6777cf469b1fb50ae3f981b15d2715ee2fffaf20b9998cfb7843726835
@@ -99,7 +99,7 @@ Feature: Run through the approved egress proxy
   # mandatory because a version alone cannot prove isolated bridge support.
   #
   # Resolve the controller's own executable, not PATH or a checkout-supplied path.
-  # Require a readable regular static Linux amd64 ELF outside the pinned checkout;
+  # Require a readable regular static Linux ELF of the engine's architecture (amd64 or arm64) outside the pinned checkout;
   # inspect ELF headers without executing helpers. Wrong class/machine, PT_INTERP
   # or a dynamic dependency, unreadable/uninspectable input and a resolved path
   # inside the checkout refuse doctor.egress-executable, exit 3, before create,
@@ -361,11 +361,67 @@ Feature: Run through the approved egress proxy
       | version | api  |
       | 27.5.1  | 1.47 |
       | 28.0.0  | 1.47 |
-      | unknown | 1.48 |
+
+  # Slice-78, the refusal review the owner accepted on 2026-12-02 (docs/charter.md,
+  # "Refusal review, accepted 2026-12-02"; docs/decisions/STANDING.md:18). It drops a
+  # refusal and adds no guard, so it needs no threat model (STANDING.md:31).
+  # doctor.egress-engine no longer reads the daemon's release string: Docker's
+  # Version field takes suffixes (28.3.3-ce, -rc.N, +dfsg1) and may be absent. The
+  # only engine prerequisite for an allowlist is the negotiated API, 1.48 or newer,
+  # parsed as today by apiNumber; an unknown or malformed API still refuses. The
+  # rows 27.5.1/1.47 and 28.0.0/1.47 of ID-EGRESS-06 keep that floor. The real check
+  # stays the post-create verification of the internal, gateway-less network, which
+  # this slice does not touch. egressVersion in
+  # internal/engine/readiness/domain/egress.go becomes the API test alone, and
+  # port.Version.Release, which then has no reader, is dropped with the docker
+  # adapter's assignment (readiness/docker/engine.go:154); TestEgressVersionMinimum
+  # (egress_test.go:80-96) is rewritten to the API cases alone (1.48 and newer pass;
+  # "", "1.47" and "bad" refuse), and fixtures stop setting VersionData.Release. The
+  # problem's rule, exit 3, subject DOCKER_HOST and fix text stay as they are ("use
+  # native Docker 28.0 or newer with negotiated API 1.48 or newer": 28.0 is the
+  # release that brings API 1.48), so ID-EGRESS-06's guidance step is unchanged.
+  # Approve and run share the same inspection and stop refusing these releases too;
+  # only ordinary doctor is exercised here.
+  #
+  # Steps all exist: "the egress fixture advertises Docker "…" with negotiated API
+  # "…"" (egressDaemon) sets /version's Version, its Engine component and /info's
+  # ServerVersion to the text, or removes them for "unknown", and the ping and
+  # /version ApiVersion to the API; the rest are ID-EGRESS-04's.
+  # Red first: today each row is refused as doctor.egress-engine, exit 3, so it fails
+  # at its first Then, "doctor reports ready only after inspecting both pinned images
+  # and the installed static executable" (the JSON result is not ready).
+  # Landing: ID-EGRESS-06's "unknown | 1.48" row is live and contradicts this rule;
+  # the scenario-moves gate forbids changing it in the test commit, so the fix
+  # commit deletes that row. The fix also updates the "Docker 28.0 or newer" wording
+  # in docs/CLI.md, docs/CONFIG.md and docs/architecture/arc42.md's readiness row to
+  # say the release string is not read and API 1.48 is the floor. The implementer
+  # may commit freely in its workspace; the host makes the landing commits.
+  @slice-78 @ID-EGRESS-21 @local-engine-fixture @linux
+  Scenario Outline: Egress readiness accepts any Docker release string once the negotiated API is 1.48 or newer
+    Given an approval checkout and isolated host state
+    And an egress-capable local Engine API fixture
+    And the checkout requests the allowlist "api.example.com"
+    And the egress fixture advertises Docker "<version>" with negotiated API "<api>"
+    When ordinary doctor inspects the egress request in plain and JSON modes
+    Then doctor reports ready only after inspecting both pinned images and the installed static executable
+    And both doctor outputs report the same independently calculated allowlist candidate with approval missing
+    And no engine mutation or image acquisition was attempted
+    And the approval checkout and host state are unchanged
+
+    Examples:
+      | version      | api  |
+      | 28.3.3-ce    | 1.48 |
+      | 29.1.0-rc.1  | 1.52 |
+      | 28.5.1+dfsg1 | 1.51 |
+      | unknown      | 1.48 |
 
   # A wrong-architecture executable cannot itself run the CLI. Reach the actual
   # observation adapter with ELF fixture bytes and the same readiness contract,
   # not a flag to make the product pretend its own executable has another shape.
+  # Smoke: the file's only live scenario until the allowlist run is built, and fast with no engine;
+  # the proxy executable rule and its ELF adapter admit the static control and refuse each unsafe
+  # delivery. Choose the run through the proxy in its place once that is live
+  @smoke
   @slice-27 @ID-EGRESS-07 @linux
   Scenario Outline: Proxy executable observations refuse unsafe delivery
     Given an egress executable contract with a static Linux amd64 control and defect "<defect>"
@@ -422,6 +478,24 @@ Feature: Run through the approved egress proxy
       | invalid image config ID          |
       | linux arm64                      |
       | a declared image volume          |
+
+  # Slice-80 (rule in doctor.feature above ID-DOCTOR-35): with the engine, the
+  # worker image and the proxy image all Linux arm64, the proxy image matches the
+  # engine, but the controller built for this amd64 runner cannot run in the proxy
+  # on that engine. The arm64 Given is approval.feature's ID-APPROVAL-71 Given,
+  # placed before the seed. Today this fails at the first Then: each command
+  # reports doctor.engine.platform with exit 1.
+  @slice-80 @ID-EGRESS-21 @local-engine-fixture @linux
+  Scenario: An arm64 engine refuses an amd64 controller as its egress proxy executable
+    Given an approval checkout and isolated host state
+    And an egress-capable local Engine API fixture
+    And the checkout requests the allowlist "api.example.com"
+    And the selected Engine API fixture reports Linux arm64 for the engine and every cached image
+    And a seeded matching approval at generation "1"
+    When doctor approve and run inspect that egress request
+    Then the egress prerequisite reports "doctor.egress-executable" with exit 3 and guidance to use the installed release outside the checkout
+    And no engine mutation or image acquisition was attempted
+    And the approval checkout and host state are unchanged
 
   # Report the grant of this session even after the current request changes.
   @slice-27 @ID-EGRESS-09 @local-engine-fixture @linux

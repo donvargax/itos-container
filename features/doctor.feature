@@ -124,6 +124,9 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
   # A failed lookup leaves image_metadata checked=false, present=null, unused=[];
   # only a successful image inspection can establish an absent or present label.
 
+  # Smoke: read-only inspection identifies the checkout, local engine and exact cached image without
+  # granting approval
+  @smoke
   @slice-3 @ID-DOCTOR-01 @local-engine-fixture
   Scenario: Inspect a standalone checkout and the exact cached worker image
     Given a doctor checkout
@@ -297,26 +300,166 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | checkout-owned socket             | doctor.engine.untrusted  | 1    |
       | outside alias to checkout socket  | doctor.engine.untrusted  | 1    |
 
-  # A named context is refused even alongside DOCKER_HOST, so inspection cannot
-  # silently inspect a different daemon than the host user's Docker selection.
-  # DOCKER_API_VERSION is also refused: the supported SDK negotiates the API.
-  @slice-3 @ID-DOCTOR-10 @local-engine-fixture
-  Scenario Outline: Refuse alternate engine configuration without loading host credentials
+  # Slice-78, the refusal review the owner accepted on 2026-12-02 (docs/charter.md,
+  # "Refusal review, accepted 2026-12-02"; docs/decisions/STANDING.md:18). It drops a
+  # refusal and adds no guard, so it needs no threat model (STANDING.md:31).
+  # DOCKER_CONTEXT, DOCKER_TLS_VERIFY, DOCKER_CERT_PATH and DOCKER_API_VERSION are
+  # the owner's environment. They no longer refuse doctor.engine.selection; the
+  # product keeps reading none of them, nor any Docker context store, config.json or
+  # credential helper, and the engine stays DOCKER_HOST alone (unset or empty means
+  # unix:///var/run/docker.sock), validated exactly as ID-DOCTOR-09 says. The
+  # readiness and session adapters already build their clients without FromEnv.
+  # Two refusals read these variables today, and the change removes both:
+  # - alternateSelection in internal/engine/readiness/domain/inspect.go (doctor,
+  #   approve and run's readiness), deleted with its call;
+  # - the four-variable part of Store.identity in
+  #   internal/engine/session/disk/store.go:38. identity() is shared by
+  #   Store.candidate (intent Prepare and acquisition), Registry.candidate
+  #   (Register) and Registry.lookup (the List and Open behind status and stop),
+  #   and by the intent check at store.go:287. Its UID/GID checks and its
+  #   linux/amd64 check stay as they are.
+  # doctor.engine.selection stays for a malformed DOCKER_HOST (ID-DOCTOR-09); its fix
+  # becomes "use only DOCKER_HOST=unix:///absolute/socket, or leave it unset for
+  # unix:///var/run/docker.sock", without the words about context, TLS or API overrides.
+  # Approve, run, status and stop therefore go on with DOCKER_HOST when these
+  # variables are set; they print no notice. ID-RUN-20 in run.feature covers run end
+  # to end on the local owned foreground fixture. Status and stop reach the same
+  # identity() through Registry.lookup; the implementer covers them in
+  # internal/engine/session/disk with rows, all four variables set, in
+  # TestStoreAcquisitionRefusesUnusableEvidence ("new" and "open", no refusal) and a
+  # new TestRegistryDiscoveryIgnoresDockerContextVariables (List and Open find the
+  # same entries as with none set); the existing "unsupported host" rows keep refusing.
+  # The ignored names are a report only: they enter no approval record, fingerprint,
+  # frozen snapshot or session record, so an approval made without them still
+  # matches (ID-RUN-20 asserts the snapshot).
+  # Unit tests to rewrite, never weaken: the alternateSelection cases in the readiness
+  # domain tests become cases that the Inspector goes on to the engine and records
+  # the names; port/diagnostic_test.go's doctor.engine.selection case takes the new
+  # fix text, which no scenario pins.
+  #
+  # The report. A variable counts as set when it is present with a nonempty value,
+  # as today. The four names are listed in this fixed order, whatever order the
+  # environment holds: DOCKER_CONTEXT, DOCKER_TLS_VERIFY, DOCKER_CERT_PATH,
+  # DOCKER_API_VERSION. Only names are reported, never a value. cmd reads the
+  # variables, as it does now; the readiness Inspector records the set names in its
+  # port.Result first, before any check (the root length and the checkout pin
+  # included), so the list is there whatever refusal follows (ID-DOCTOR-37).
+  # Ordinary doctor (not the --policy-only, --manifest-only or --credentials-only
+  # scopes, and not a usage error that inspects nothing) then reports it in both
+  # modes, success or problem:
+  # - JSON: a top-level "ignored_engine_settings" array of those names, beside
+  #   "problems"; the member is omitted when none is set, as credential_warnings is.
+  # - stderr, in plain and JSON modes alike, once, through the shared cli.UI.Line,
+  #   which adds the "itos-container: " prefix itself (internal/cli/cli.go:94). The
+  #   message the product builds is
+  #     notice: Docker contexts are not read; ignored <names>; the engine is selected by DOCKER_HOST alone
+  #   with <names> joined by ", ". With one name set the full stderr line is
+  #     itos-container: notice: Docker contexts are not read; ignored DOCKER_CERT_PATH; the engine is selected by DOCKER_HOST alone
+  # It is a notice, never a problem: it changes neither ok, inspection.ready nor the exit.
+  #
+  # Steps. "itos-container runs with "…" and the environment "…"" exists
+  # (features/steps_test.go:116, withEnv): it starts from the scenario environment,
+  # which already drops every caller DOCKER_* variable and sets the fixture's own
+  # DOCKER_HOST, DOCKER_CONFIG and HOME, then splits the text on ";" and sets each
+  # NAME=value, replacing a variable of the same name (setEnv). No value here holds a
+  # ";". So "DOCKER_HOST=unix://relative.sock;DOCKER_CONTEXT=remote" replaces the
+  # fixture's DOCKER_HOST and adds DOCKER_CONTEXT.
+  # The context fixture is the existing Given "marker fixtures at Docker context and
+  # credential-helper locations" (doctorCredentialSentinels,
+  # features/doctor_checkout_test.go:256). Inside the doctor fixture's scratch
+  # DOCKER_CONFIG directory, the one Docker's CLI reads in preference to HOME/.docker,
+  # it writes config.json {"currentContext":"remote","credsStore":"slice-3"}, a
+  # context "remote" whose docker endpoint is ssh://127.0.0.1
+  # (contexts/meta/slice-3/meta.json) and synthetic TLS text; through doctorSentinels
+  # it also puts ssh and docker-credential-slice-3 markers on the scratch PATH. A
+  # product that honoured DOCKER_CONTEXT or currentContext would either fail to
+  # resolve "remote" in that store (Docker keys the meta directory by the name's
+  # SHA-256, not "slice-3"), so the first Then finds no ready inspection, or follow it
+  # to ssh, so a marker appears; one that loaded the credential store runs the helper
+  # marker. Every row therefore also asserts that the inspection used the fixture's
+  # DOCKER_HOST socket alone. The Given stays when ID-DOCTOR-10 is deleted.
+  # Every step below exists, so TestDoctorStepDefinitions (which needs exactly one
+  # definition for each doctor.feature step, @wip included) stays green. The stderr
+  # check is "its error output says", a containment over the whole message from
+  # the prefix to "alone"; the product prints it once.
+  #
+  # Red first. Today alternateSelection refuses each of these environments with
+  # doctor.engine.selection, exit 2, before the engine is opened. ID-DOCTOR-35 and
+  # ID-DOCTOR-36 fail at their first Then (no ready inspection). ID-DOCTOR-37: the
+  # tcp row fails at its first Then (exit 2, not doctor.engine.remote's 1); the
+  # checkout-root and malformed-selection rows pass their first Then today and fail
+  # at the "/ignored_engine_settings" value, which no output has yet.
+  # Landing. ID-DOCTOR-10 is live and contradicts this rule; the scenario-moves gate
+  # forbids changing it in the test commit, so the fix commit deletes ID-DOCTOR-10
+  # and its comment. The fix also updates docs/CLI.md's doctor section and
+  # docs/CONFIG.md where they describe engine selection. The implementer may commit
+  # freely in its workspace; the host makes the landing commits.
+  @slice-78 @ID-DOCTOR-35 @local-engine-fixture
+  Scenario Outline: Inspect through DOCKER_HOST while Docker context, TLS and API variables are set
     Given a doctor checkout
     And a local Engine API fixture
     And marker fixtures at Docker context and credential-helper locations
-    When itos-container runs with "doctor --json" and the environment "<setting>"
-    Then its JSON output has a doctor problem "doctor.engine.selection" with exit 2
-    And the Engine API journal is empty
+    When itos-container runs with "doctor --json" and the environment "<environment>"
+    Then its JSON inspection identifies the checkout, selected engine and requested cached image
+    And it exits with code 0
+    And its JSON value at "/ignored_engine_settings" is:
+      """
+      <ignored>
+      """
+    And the Engine API journal contains only ping, version, info and the requested image inspection
     And no executable marker was created
+    And the checkout and host control state are unchanged
 
     Examples:
-      | setting                     |
-      | DOCKER_CONTEXT=remote       |
-      | DOCKER_CONTEXT=default      |
-      | DOCKER_TLS_VERIFY=1         |
-      | DOCKER_CERT_PATH=/unused    |
-      | DOCKER_API_VERSION=1.24     |
+      | environment                                                                           | ignored                                                                         |
+      | DOCKER_CONTEXT=remote                                                                 | ["DOCKER_CONTEXT"]                                                              |
+      | DOCKER_CONTEXT=default                                                                | ["DOCKER_CONTEXT"]                                                              |
+      | DOCKER_TLS_VERIFY=1                                                                   | ["DOCKER_TLS_VERIFY"]                                                           |
+      | DOCKER_CERT_PATH=/unused                                                              | ["DOCKER_CERT_PATH"]                                                            |
+      | DOCKER_API_VERSION=1.24                                                               | ["DOCKER_API_VERSION"]                                                          |
+      | DOCKER_API_VERSION=1.24;DOCKER_CERT_PATH=/unused;DOCKER_TLS_VERIFY=1;DOCKER_CONTEXT=remote | ["DOCKER_CONTEXT","DOCKER_TLS_VERIFY","DOCKER_CERT_PATH","DOCKER_API_VERSION"] |
+
+  # The plain report: the whole stderr message, its "itos-container: " prefix
+  # coming from cli.UI.Line once. The second row gives the names in reverse to show
+  # the fixed order.
+  @slice-78 @ID-DOCTOR-36 @local-engine-fixture
+  Scenario Outline: Say in plain doctor which Docker variables were not read
+    Given a doctor checkout
+    And a local Engine API fixture
+    When itos-container runs with "doctor" and the environment "<environment>"
+    Then its standard output says "inspection ready"
+    And it exits with code 0
+    And its error output says "<line>"
+    And the Engine API journal contains only ping, version, info and the requested image inspection
+
+    Examples:
+      | environment                                  | line                                                                                                                              |
+      | DOCKER_CERT_PATH=/unused                     | itos-container: notice: Docker contexts are not read; ignored DOCKER_CERT_PATH; the engine is selected by DOCKER_HOST alone                  |
+      | DOCKER_API_VERSION=1.24;DOCKER_CONTEXT=remote | itos-container: notice: Docker contexts are not read; ignored DOCKER_CONTEXT, DOCKER_API_VERSION; the engine is selected by DOCKER_HOST alone |
+
+  # The notice and the member do not depend on how far inspection got: a refusal of
+  # the effective root, a malformed DOCKER_HOST and a remote DOCKER_HOST each keep
+  # their own rule and exit, and the report still names DOCKER_CONTEXT. A remote
+  # DOCKER_HOST is now refused as doctor.engine.remote, which the context variable
+  # used to mask. Nothing reaches the fixture's socket.
+  @slice-78 @ID-DOCTOR-37 @local-engine-fixture
+  Scenario Outline: Report the unread Docker variables beside a refusal before or at engine selection
+    Given a doctor checkout
+    And a local Engine API fixture
+    When itos-container runs with "doctor --json" and the environment "<environment>"
+    Then its JSON output has a doctor problem "<rule>" with exit <exit>
+    And its JSON value at "/ignored_engine_settings" is:
+      """
+      ["DOCKER_CONTEXT"]
+      """
+    And its error output says "itos-container: notice: Docker contexts are not read; ignored DOCKER_CONTEXT; the engine is selected by DOCKER_HOST alone"
+    And the Engine API journal is empty
+
+    Examples:
+      | environment                                         | rule                    | exit |
+      | ITOS_ROOT=relative;DOCKER_CONTEXT=remote             | doctor.checkout.root    | 2    |
+      | DOCKER_HOST=unix://relative.sock;DOCKER_CONTEXT=remote | doctor.engine.selection | 2    |
+      | DOCKER_HOST=tcp://127.0.0.1:2375;DOCKER_CONTEXT=remote | doctor.engine.remote    | 1    |
 
   @slice-3 @ID-DOCTOR-11 @local-engine-fixture
   Scenario Outline: Distinguish an unavailable local socket from a policy refusal
@@ -334,8 +477,9 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | a socket without listener |
       | permission denied         |
 
-  # Inspection requires host Linux amd64, server OS linux and architecture amd64
-  # (x86_64 from /info is normalized to amd64). Product names are reported, not
+  # Inspection requires host Linux with amd64 or arm64, server OS linux and one of
+  # those architectures (x86_64 and aarch64 from /info normalize to amd64 and
+  # arm64; slice-80 admits arm64). Product names are reported, not
   # refused; runtime support requires evidence independently of these names.
   # Require a nonempty /info ID and mutually compatible SDK/server API ranges.
   # SDK negotiation must not silently bypass an incompatible server minimum.
@@ -353,7 +497,6 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | server maximum below SDK minimum         | doctor.engine.api          |
       | server minimum above SDK maximum         | doctor.engine.api          |
       | server OS windows                        | doctor.engine.platform     |
-      | server architecture arm64                | doctor.engine.platform     |
       | version and info disagree on platform    | doctor.engine.platform     |
 
   # Identity, API and OS/architecture refusals above remain unchanged. Product is
@@ -414,6 +557,75 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | doctor --json | JSON  |
       | doctor        | plain |
 
+  # Slice-80, the refusal review the owner accepted on 2026-12-02 (docs/charter.md,
+  # "Refusal review, accepted 2026-12-02"): drop the amd64 half of the platform
+  # compares and keep linux. It is a drop, adds no guard, needs no threat model, and
+  # claims no arm64 support: README, PLAN and docs/CLI.md keep "Linux amd64 with
+  # native Docker" as the target, the release still builds amd64 only, and the
+  # harness still selects @local-engine-fixture rows on Linux amd64 alone.
+  # The rule, applied wherever a compare names amd64 today:
+  # - An accepted architecture is amd64 or arm64. /info's x86_64 normalizes to
+  #   amd64 as today, and aarch64 normalizes to arm64. Any other or empty
+  #   architecture stays refused under its current rule.
+  # - Host (doctor.host.unsupported; readiness credential inspection; run's
+  #   session store identity): linux with an accepted architecture.
+  # - Engine (doctor.engine.platform, and recovery.environment through
+  #   ValidateEngine): /version and /info both linux, both architectures accepted,
+  #   and equal after normalization, so ID-DOCTOR-12's "version and info disagree
+  #   on platform" row keeps refusing. Inspection reports the normalized value.
+  # - Images (doctor.image.platform for the worker image, doctor.egress-image for
+  #   the pinned proxy image): linux and the engine's own normalized architecture.
+  #   An image built for the other architecture stays refused, so ID-DOCTOR-17,
+  #   ID-DOCTOR-19, ID-RUN-11's image row and ID-EGRESS-08 keep passing unchanged.
+  # - Egress executable (doctor.egress-executable): a static Linux ELF whose
+  #   architecture equals the engine's, as the proxy runs it on that engine.
+  #   ID-EGRESS-07's contract passes the engine architecture amd64 as a value, so
+  #   its "ELF for another machine" (arm64) row keeps refusing.
+  # - Approval records (canonical schema 1): engine linux with an accepted
+  #   architecture and image linux with the engine's architecture, so an arm64
+  #   approval is written and read back. The settings shape is unchanged: every
+  #   amd64 candidate keeps its fingerprint and every stored approval stays valid.
+  # - The checkout socket detector treats linux/arm64 as it treats linux/amd64.
+  # - The fixes of doctor.host.unsupported, doctor.engine.platform,
+  #   doctor.image.platform and recovery.environment name "Linux amd64 or arm64";
+  #   messages and the egress fixes stay as they are (the release is amd64 only).
+  # No hosted runner is arm64 and no production switch may fake the host, so the
+  # host half is held by domain tests with value inputs and by ID-CREDAPPROVAL-40.
+  # In its fix commit slice-80 removes ID-DOCTOR-12's "server architecture arm64"
+  # row (ID-DOCTOR-36 holds it, with image inspection), changes ID-RUN-11's
+  # "engine reports linux arm64" row to doctor.image.platform with subject
+  # "requested image", changes ID-CREDAPPROVAL-30's linux arm64 row to riscv64,
+  # updates the amd64-only comments above ID-DOCTOR-12 and in egress.feature, and
+  # updates arc42's readiness and checkoutsockets rows with a decision record.
+  # New values of the existing "a local Engine API fixture with" step, set by the
+  # implementer's test commit in doctorObservation: "server and image architecture
+  # arm64" sets /version Arch arm64, /info Architecture aarch64 and the image's
+  # Architecture arm64; "server, info and image architecture arm64" does the same
+  # with /info Architecture arm64, Podman's spelling. Today both rows fail at the
+  # first Then with doctor.engine.platform. The implementer may commit freely in
+  # its workspace; the host makes the landing commits.
+  @slice-80 @ID-DOCTOR-35 @local-engine-fixture
+  Scenario Outline: Inspect a Linux arm64 engine and its arm64 cached image as ready
+    Given a doctor checkout
+    And a local Engine API fixture with "<observation>"
+    When itos-container runs with "doctor --json"
+    Then its JSON inspection outcome is "ready" with exit 0
+    And its JSON value at "/inspection/engine/architecture" is:
+      """
+      "arm64"
+      """
+    And its JSON value at "/inspection/image/architecture" is:
+      """
+      "arm64"
+      """
+    And the Engine API journal contains only ping, version, info and the requested image inspection
+    And the checkout and host control state are unchanged
+
+    Examples:
+      | observation                             |
+      | server and image architecture arm64     |
+      | server, info and image architecture arm64 |
+
   # Bound the whole engine inspection to 5 seconds, including connect, version,
   # info and image reads; no automatic retries. Local timing assertions allow up
   # to 7 seconds to observe process exit. These are inspection limits only, not
@@ -466,9 +678,9 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | socket device/inode  |
 
   # Inspect exactly the digest-pinned reference from the effective manifest, not
-  # its tag or an image with a similar name. An image ID is a config digest, not
-  # the requested repository manifest digest. Require the requested RepoDigest
-  # AND a nonempty sha256 image ID; retain both for later approval/run binding.
+  # its tag or an image with a similar name. Require a nonempty sha256 image ID and
+  # retain it for later approval/run binding; the image's RepoDigests are not read
+  # (features/image-pin.feature).
   # No registry/distribution lookup, pull, build, load, create or tag fallback.
   # Compare repository names and sha256 digests with the already-pinned
   # github.com/distribution/reference v0.6.0 behind a readiness port. Docker's
@@ -509,22 +721,6 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
     And its fix asks the host operator to prepare the exact image outside doctor
     And the Engine API journal contains only ping, version, info and the requested image inspection
 
-  @slice-3 @ID-DOCTOR-16 @local-engine-fixture
-  Scenario Outline: Reject a cached image that does not attest the requested repository digest
-    Given a doctor checkout
-    And a local Engine API fixture with image RepoDigests "<digests>"
-    When itos-container runs with "doctor --json"
-    Then its JSON output has a doctor problem "doctor.image.digest" with exit 1
-    And the problem identifies the requested image reference
-    And no engine mutation or image acquisition was attempted
-
-    Examples:
-      | digests                                              |
-      | empty                                                |
-      | same repository with a different digest               |
-      | same digest under a different repository only         |
-      | image config ID instead of the requested RepoDigest   |
-
   @slice-3 @ID-DOCTOR-17 @local-engine-fixture
   Scenario Outline: Reject cached image platforms incompatible with the offline target
     Given a doctor checkout
@@ -540,6 +736,19 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | windows/amd64  |
       | missing OS     |
       | missing arch   |
+
+  # Slice-80: an arm64 engine is accepted, so its amd64 image is now refused for
+  # not matching the engine, after the image inspection. The existing "server
+  # architecture arm64" value keeps the image at amd64. Today this fails at the
+  # first Then: doctor reports doctor.engine.platform before any image inspection.
+  @slice-80 @ID-DOCTOR-36 @local-engine-fixture
+  Scenario: Refuse a cached image built for another architecture than the arm64 engine
+    Given a doctor checkout
+    And a local Engine API fixture with "server architecture arm64"
+    When itos-container runs with "doctor --json"
+    Then its JSON output has a doctor problem "doctor.image.platform" with exit 1
+    And the problem identifies the requested image reference
+    And no engine mutation or image acquisition was attempted
 
   # Config.User's UID uses slice-2's [1-9][0-9]* form, matching each explicitly
   # requested manifest containerUser/remoteUser. A :[0-9]+ GID suffix is allowed
@@ -655,20 +864,10 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | HTTP 500                 |
 
   # Stop after unsafe checkout/selection/engine prerequisites. Once an image is
-  # available, collect independent digest and platform refusals in that order.
+  # available, collect independent refusals in order.
   # Each problem keeps its own exit; multiple inspection problems use the highest
   # numeric exit, consistent with the inherited wrapper convention. No cascaded
   # "missing image" when the engine could not be contacted.
-  @slice-3 @ID-DOCTOR-19 @local-engine-fixture
-  Scenario: Report both independent cached image defects deterministically
-    Given a doctor checkout
-    And a local Engine API fixture with the wrong image digest and platform linux/arm64
-    When itos-container runs with "doctor --json"
-    Then its JSON output lists doctor.image.digest and doctor.image.platform in that order with exit 1 each
-    And it exits with code 1
-    And its JSON inspection is not ready
-    And its JSON output gives each problem a rule, a message and a fix
-
   # Synthetic canaries are not credentials. Never copy raw engine response bodies,
   # proxy URLs, image environment, labels, config commands or helper data into
   # diagnostics. Select only the specified identity fields for success output.

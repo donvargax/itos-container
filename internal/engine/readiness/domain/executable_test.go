@@ -8,7 +8,7 @@ import (
 
 func TestProxyExecutableAdmitsOnlyAnOutsideStaticLinuxAmd64File(t *testing.T) {
 	static := port.Executable{Path: "/usr/local/bin/itos-container", Regular: true, OS: "linux", Architecture: "amd64"}
-	if got := ProxyExecutable(static, port.None, "/home/person/checkout"); got != port.None {
+	if got := ProxyExecutable(static, port.None, "/home/person/checkout", "amd64"); got != port.None {
 		t.Fatalf("the installed static program was refused as %v", got)
 	}
 	change := func(apply func(*port.Executable)) port.Executable {
@@ -33,7 +33,7 @@ func TestProxyExecutableAdmitsOnlyAnOutsideStaticLinuxAmd64File(t *testing.T) {
 		"a dynamic segment":                     {change(func(e *port.Executable) { e.Dynamic = true }), port.None},
 		"an interpreter and a dynamic segment":  {change(func(e *port.Executable) { e.Interpreter, e.Dynamic = true, true }), port.None},
 	} {
-		if got := ProxyExecutable(tc.observed, tc.failure, "/home/person/checkout"); got != port.EgressExecutable {
+		if got := ProxyExecutable(tc.observed, tc.failure, "/home/person/checkout", "amd64"); got != port.EgressExecutable {
 			t.Errorf("%s: judged %v", name, got)
 		}
 	}
@@ -71,8 +71,29 @@ func TestProxyExecutableMustLieOutsideTheCheckout(t *testing.T) {
 		{"/usr/local/bin/itos-container", "/home/person//checkout", port.EgressExecutable},
 		{"/usr/local/bin/itos-container", "/home/./checkout", port.EgressExecutable},
 	} {
-		if got := ProxyExecutable(at(tc.path), port.None, tc.root); got != tc.want {
+		if got := ProxyExecutable(at(tc.path), port.None, tc.root, "amd64"); got != tc.want {
 			t.Errorf("%q with checkout %q: judged %v, want %v", tc.path, tc.root, got, tc.want)
+		}
+	}
+}
+
+func TestProxyExecutableMustMatchTheEngineArchitecture(t *testing.T) {
+	built := func(architecture string) port.Executable {
+		return port.Executable{Path: "/usr/local/bin/itos-container", Regular: true, OS: "linux", Architecture: architecture}
+	}
+	for _, tc := range []struct {
+		built, engine string
+		want          port.Failure
+	}{
+		{"amd64", "amd64", port.None},
+		{"arm64", "arm64", port.None},
+		{"amd64", "arm64", port.EgressExecutable},
+		{"arm64", "amd64", port.EgressExecutable},
+		{"unsupported", "unsupported", port.EgressExecutable},
+		{"", "", port.EgressExecutable},
+	} {
+		if got := ProxyExecutable(built(tc.built), port.None, "/home/person/checkout", tc.engine); got != tc.want {
+			t.Errorf("built for %q on engine %q: judged %v, want %v", tc.built, tc.engine, got, tc.want)
 		}
 	}
 }

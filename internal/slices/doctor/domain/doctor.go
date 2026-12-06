@@ -25,6 +25,12 @@ func InspectCredentials(policies port.Policies, sources port.Credentials) (polic
 		return p, nil
 	}
 	r := sources.Inspect(p.Policy.Credentials)
+	if len(r.Grants) != 0 && len(r.Grants) == len(p.Policy.Credentials) {
+		// Every grant shown from here on carries the expanded path.
+		expanded := *p.Policy
+		expanded.Credentials = r.Grants
+		p.Policy = &expanded
+	}
 	return p, &r
 }
 

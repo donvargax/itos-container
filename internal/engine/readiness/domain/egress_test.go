@@ -19,7 +19,6 @@ func egressFixture() (Inspector, port.Input, *porttest.Engine, *porttest.Checkou
 	i.Executables = &porttest.Executables{Observed: port.Executable{Path: "/installed/itos-container", Regular: true, OS: "linux", Architecture: "amd64"}}
 	i.ProxyImage = proxyReference
 	i.Digests.(porttest.Digests)[proxyReference] = proxyReference
-	e.Session.VersionData.Release = "28.0.0"
 	e.Session.VersionData.Negotiated = "1.48"
 	e.Session.Images[proxyReference] = port.Image{ID: "sha256:" + strings.Repeat("d", 64), OS: "linux", Architecture: "amd64", ConfigPresent: true, RepoDigests: []string{proxyReference}}
 	return i, input, e, c
@@ -34,15 +33,12 @@ func TestEgressReadinessObservesOriginalProxyConfigID(t *testing.T) {
 }
 
 func TestEgressPrerequisiteFailures(t *testing.T) {
-	for _, defect := range []string{"release", "api", "missing", "config", "id", "digest", "platform", "volumes", "executable", "no observer"} {
+	for _, defect := range []string{"api", "missing", "config", "id", "digest", "platform", "volumes", "executable", "no observer"} {
 		t.Run(defect, func(t *testing.T) {
 			i, input, e, _ := egressFixture()
 			image := e.Session.Images[proxyReference]
 			want := port.EgressImage
 			switch defect {
-			case "release":
-				e.Session.VersionData.Release = "unknown"
-				want = port.EgressEngine
 			case "api":
 				e.Session.VersionData.Negotiated = "1.47"
 				want = port.EgressEngine
@@ -78,18 +74,13 @@ func TestEgressPrerequisiteFailures(t *testing.T) {
 }
 
 func TestEgressVersionMinimum(t *testing.T) {
-	for _, release := range []string{"28.0.0", "28.0.1", "29.1.2"} {
-		if !egressVersion(port.Version{Release: release, Negotiated: "1.48"}) {
-			t.Fatal(release)
+	for _, api := range []string{"1.48", "1.49", "1.52"} {
+		if !egressVersion(port.Version{Negotiated: api}) {
+			t.Fatal(api)
 		}
 	}
-	for _, release := range []string{"", "unknown", "27.9.9", "28", "28.0", "28.0.0.1", "28.-1.0", "28.0.x", "999999999999999999999999.0.0"} {
-		if egressVersion(port.Version{Release: release, Negotiated: "1.48"}) {
-			t.Fatal(release)
-		}
-	}
-	for _, api := range []string{"", "1.47", "bad"} {
-		if egressVersion(port.Version{Release: "28.0.0", Negotiated: api}) {
+	for _, api := range []string{"", "1.47", "1.4", "bad", "1.x", "2.48"} {
+		if egressVersion(port.Version{Negotiated: api}) {
 			t.Fatal(api)
 		}
 	}

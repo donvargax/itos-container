@@ -221,16 +221,23 @@ func main() {
     traceAccess := os.Getenv("SLICE_17_ACCESS_TRACE") == "1"
     if unix.PtraceSyscall(pid, 0) != nil { fail() }
     exit := 96
+    observed := false
+    gone := map[int]bool{}
     for len(calls) != 0 {
         tid, err := unix.Wait4(-1, &status, unix.WALL, nil)
         if errors.Is(err, unix.EINTR) { continue }
+        // A thread's exit can be reaped before its parent's clone event is read,
+        // leaving an entry no wait will ever report: the traced exit still stands.
+        if errors.Is(err, unix.ECHILD) && observed { break }
         if err != nil { fail() }
         c := calls[tid]
         if c == nil { c = &call{}; calls[tid] = c }
         if status.Exited() || status.Signaled() {
             if tid == pid {
                 if status.Exited() { exit = status.ExitStatus() } else { exit = 128+int(status.Signal()) }
+                observed = true
             }
+            gone[tid] = true
             delete(calls, tid)
             continue
         }
@@ -266,7 +273,7 @@ func main() {
             case unix.PTRACE_EVENT_CLONE, unix.PTRACE_EVENT_FORK, unix.PTRACE_EVENT_VFORK:
                 child, err := unix.PtraceGetEventMsg(tid)
                 if err != nil { fail() }
-                if calls[int(child)] == nil { calls[int(child)] = &call{} }
+                if calls[int(child)] == nil && !gone[int(child)] { calls[int(child)] = &call{} }
                 signal = 0
             }
         } else if signal == int(unix.SIGSTOP) {

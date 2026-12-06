@@ -315,7 +315,7 @@ func engineWorkflowIssues(data []byte) []string {
 	require(engine.Timeout == 15 && !engine.ContinueOnError && len(engine.Needs) == 0, "engine job budget and independence")
 	require(len(engine.Env) == 0, "engine switch must be step-local")
 	enabledPath := ""
-	require(len(engine.Steps) == 8, "engine must have checkout, setup-go, preflight, preparation, scenarios, failure diagnostics, cleanup and red report upload only")
+	require(len(engine.Steps) == 10, "engine must have checkout, setup-go, preflight, devcontainer CLI install, devcontainer CLI version, preparation, scenarios, failure diagnostics, cleanup and red report upload only")
 	if len(engine.Steps) >= 3 {
 		checkout, setup, preflight := engine.Steps[0], engine.Steps[1], engine.Steps[2]
 		require(checkout.Uses == "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" && checkout.With["ref"] == "${{ env.TO }}", "checkout head and pin")
@@ -330,6 +330,7 @@ func engineWorkflowIssues(data []byte) []string {
 	}
 	require(enabledPath != "", "complete invocation missing")
 	issues = append(issues, engineFixtureWorkflowIssues(data)...)
+	issues = append(issues, devcontainerCLIWorkflowIssues(data)...)
 	issues = append(issues, engineRedWorkflowIssues(data)...)
 	for _, name := range []string{"platform", "platform-macos", "platform-windows"} {
 		job, ok := workflow.Jobs[name]

@@ -192,7 +192,7 @@ func (w *world) runProblem(rule string, code int, subject string) error {
 	causes := map[string][]string{
 		"policy.missing": {"policy", "create"}, "policy.network_mode": {"offline", "use"}, "manifest.missing": {"manifest", "create"}, "manifest.unsupported": {"supported", "remove"}, "manifest.duplicate": {"repeated", "once"},
 		"approval.identity.mismatch": {"effective host UID", "omit"}, "doctor.checkout.path": {"checkout", "use"}, "doctor.checkout.changed": {"changed", "inspect again"}, "doctor.engine.changed": {"changed", "inspecting again"},
-		"doctor.engine.identity": {"identity", "engine"}, "doctor.engine.platform": {"linux", "amd64"}, "doctor.image.missing": {"image", "host"}, "doctor.image.digest": {"digest", "image"}, "doctor.image.platform": {"linux", "amd64"}, "doctor.image.inspect": {"image", "host operator"}, "manifest.metadata": {"metadata", "strict JSON"},
+		"doctor.engine.identity": {"identity", "engine"}, "doctor.engine.platform": {"linux", "amd64"}, "doctor.image.missing": {"image", "host"}, "doctor.image.platform": {"linux", "amd64"}, "doctor.image.inspect": {"image", "host operator"}, "manifest.metadata": {"metadata", "strict JSON"},
 		"run.snapshot.unsafe": {"unsafe", "state"}, "run.snapshot.invalid": {"invalid", "state"},
 	}
 	for _, word := range causes[rule] {
@@ -210,8 +210,8 @@ func (w *world) runJournal(journal []doctorRequest, class string, image bool) er
 		return nil
 	}
 	seen := map[string]bool{}
-	for _, r := range journal {
-		if !doctorAllowedRequest(r, w.doctor.image, true) {
+	for i, r := range journal {
+		if !doctorAllowedAfter(journal[:i], r, w.doctor.image, true) {
 			return fmt.Errorf("forbidden API request: %v", r)
 		}
 		seen[doctorRequestPath(r.Path)] = true
@@ -244,18 +244,18 @@ type runProcess struct {
 
 func (w *world) startRun(env []string, args ...string) (*runProcess, error) {
 	originalArgs := append([]string{}, args...)
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	bin := w.bin
 	if w.doctor.engine.offline != nil && len(args) > 0 && args[0] == "run" {
 		var err error
 		bin, err = w.sessionProbeBinary()
 		if err != nil {
-			cancel()
 			return nil, err
 		}
 		args = append([]string{"-test.run=^TestLocalRunCommand$", "-test.count=1", "--"}, args...)
 		env = append(env, "SLICE_17_LOCAL_RUN=1", "SLICE_17_LOCAL_MOUNT_ROOT="+w.doctor.checkout)
 	}
+	// The limit bounds the run, not a cold build of the assembly it runs.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	r := w.runFixture()
 	bin = w.egressController(bin)
 	if r.mask != "" {
@@ -451,8 +451,8 @@ func (w *world) runUnchangedRecords() error {
 }
 func (w *world) runNoEffects() error {
 	for _, o := range w.run.results {
-		for _, r := range o.journal {
-			if !doctorAllowedRequest(r, w.doctor.image, true) {
+		for i, r := range o.journal {
+			if !doctorAllowedAfter(o.journal[:i], r, w.doctor.image, true) {
 				return fmt.Errorf("forbidden request %v", r)
 			}
 		}

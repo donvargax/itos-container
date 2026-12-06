@@ -221,5 +221,19 @@ func (w *world) chooseRuntimeInventory(name string) error {
 	if w.doctor == nil || w.doctor.engine == nil {
 		return errors.New("socket backend fixture: the world has no fixture daemon")
 	}
+	if name == "inventory never answered" {
+		// The daemon answers normally until the invocation's Landlock query
+		// arrives, then holds every /info request until its client gives up.
+		api := w.doctor.engine
+		if err := api.chooseRuntimes("runc and runsc"); err != nil {
+			return err
+		}
+		return w.onNextLandlockQuery(func() error {
+			api.mu.Lock()
+			defer api.mu.Unlock()
+			api.holdInfo = true
+			return nil
+		})
+	}
 	return w.doctor.engine.chooseRuntimes(name)
 }

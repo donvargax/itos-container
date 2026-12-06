@@ -20,6 +20,7 @@ func TestStoreAcquisitionRefusesUnusableEvidence(t *testing.T) {
 		want             sp.Outcome
 	}{
 		{"new", "valid", ""},
+		{"new", "docker context variables set", ""},
 		{"new", "invalid token", sp.Invalid},
 		{"new", "invalid project", sp.Invalid},
 		{"new", "invalid frozen handoff", sp.Invalid},
@@ -33,6 +34,7 @@ func TestStoreAcquisitionRefusesUnusableEvidence(t *testing.T) {
 		{"new", "record exists", sp.Refused},
 		{"new", "publish failure", sp.IntentWrite},
 		{"open", "valid", ""},
+		{"open", "docker context variables set", ""},
 		{"open", "invalid reference", sp.Invalid},
 		{"open", "unsupported host", sp.Refused},
 		{"open", "checkout pin failure", sp.Refused},
@@ -72,6 +74,8 @@ func TestStoreAcquisitionRefusesUnusableEvidence(t *testing.T) {
 				codec.Value.Frozen = durable.Frozen
 			case "invalid frozen handoff":
 				durable.Frozen.Settings = "unrecognized frozen settings"
+			case "docker context variables set":
+				store.Input.Context, store.Input.TLSVerify, store.Input.CertPath, store.Input.APIVersion = "remote", "1", "/unused", "1.24"
 			case "unsupported host":
 				store.Input.OS = "windows"
 			case "checkout pin failure":
@@ -339,11 +343,15 @@ func TestSnapshotReadFailurePreservesRecovery(t *testing.T) {
 }
 
 func TestHostAndStorageFailureClassification(t *testing.T) {
-	for _, tc := range []struct{ uid, gid, os, arch string }{{"0", "1000", "linux", "amd64"}, {"-1", "1000", "linux", "amd64"}, {"01", "1000", "linux", "amd64"}, {"1000", "bad", "linux", "amd64"}, {"1000", "1000", "darwin", "amd64"}, {"1000", "1000", "linux", "arm64"}} {
+	for _, tc := range []struct{ uid, gid, os, arch string }{{"0", "1000", "linux", "amd64"}, {"-1", "1000", "linux", "amd64"}, {"01", "1000", "linux", "amd64"}, {"1000", "bad", "linux", "amd64"}, {"1000", "1000", "darwin", "amd64"}, {"1000", "1000", "linux", "riscv64"}} {
 		store := Store{Host: &af.Host{UID: tc.uid, GID: tc.gid}, Input: rp.Input{OS: tc.os, Architecture: tc.arch}}
 		if _, _, f := store.identity(); f != sp.Refused {
 			t.Fatal(tc, f)
 		}
+	}
+	arm := Store{Host: &af.Host{UID: "1000", GID: "1000"}, Input: rp.Input{OS: "linux", Architecture: "arm64"}}
+	if _, _, f := arm.identity(); f != "" {
+		t.Fatal("linux arm64 refused", f)
 	}
 	for _, tc := range []struct {
 		f     ap.Failure
@@ -397,6 +405,15 @@ func TestWithStagingKeepsTheEgressGrantOnlyWhereEgressCanExist(t *testing.T) {
 	} {
 		if got := withStaging(tc.binding, tc.record).Egress; got != tc.want {
 			t.Errorf("%s: egress %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestIdentityAcceptsLinuxAmd64AndArm64(t *testing.T) {
+	for _, arch := range []string{"amd64", "arm64"} {
+		store := Store{Host: &af.Host{UID: "1000", GID: "1000"}, Input: rp.Input{OS: "linux", Architecture: arch}}
+		if uid, gid, f := store.identity(); f != "" || uid != "1000" || gid != "1000" {
+			t.Fatal(arch, uid, gid, f)
 		}
 	}
 }
