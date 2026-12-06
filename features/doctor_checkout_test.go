@@ -227,7 +227,7 @@ func (w *world) doctorSentinels() error {
 	// These cases run only on Linux. Absolute /bin/sh and its builtin printf do
 	// not depend on any caller tool or interpreter selected by the checkout.
 	code := "#!/bin/sh\nprintf executed > '" + filepath.Join(d.recorder, "executed") + "'\n"
-	for _, name := range []string{"git", "docker", "devcontainer", "ssh", "sh", "bash", "npm", "make", "docker-credential-slice-3"} {
+	for _, name := range []string{"git", "docker", "ssh", "sh", "bash", "npm", "make", "docker-credential-slice-3"} {
 		if err := writeManifestFixture(filepath.Join(d.env["PATH"], name), []byte(code), 0700); err != nil {
 			return err
 		}

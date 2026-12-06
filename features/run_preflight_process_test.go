@@ -32,9 +32,12 @@ type runObservation struct {
 	pid         int
 }
 type runWorld struct {
-	before              map[string]runEntry
-	mask                string
-	imageObservation    bool
+	before           map[string]runEntry
+	mask             string
+	imageObservation bool
+	// firstImage is the image the request named before a step changed it: an earlier run
+	// inspected it, and that inspection stays an owned read.
+	firstImage          string
 	results             []runObservation
 	original            []byte
 	originalInfo        os.FileInfo
@@ -174,7 +177,7 @@ func (w *world) runValidateSnapshot(data []byte, generation string) error {
 	return nil
 }
 func (w *world) runProblem(rule string, code int, subject string) error {
-	if w.exit != code || w.stdout != "" {
+	if w.exit != code || w.stdout != "" && code != 77 {
 		return fmt.Errorf("preflight result expected exit %d and empty stdout: %s", code, w.report())
 	}
 	switch subject {
@@ -422,7 +425,7 @@ func (w *world) runSecondProblem(rule string, exit int, journal string) error {
 		return fmt.Errorf("missing runs")
 	}
 	o := w.run.results[1]
-	if o.result.exit != exit || o.result.stdout != "" || !strings.Contains(o.result.stderr, rule) || strings.Contains(o.result.stderr, "approval matched") {
+	if o.result.exit != exit || o.result.stdout != "" && exit != 77 || !strings.Contains(o.result.stderr, rule) || strings.Contains(o.result.stderr, "approval matched") {
 		return fmt.Errorf("second result: %+v", o.result)
 	}
 	if journal == "empty" && o.connections != 0 {

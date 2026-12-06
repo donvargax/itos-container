@@ -26,9 +26,13 @@ func (w *world) credentialApprovalHistorySteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^run makes no engine connection and publishes no approval snapshot or session$`, func() error {
-		if w.doctor.engine.listener.connections.Load() != 0 {
-			return fmt.Errorf("run contacted engine")
+	sc.Step(`^run makes no engine mutation and publishes no approval snapshot or session$`, func() error {
+		// The review needs the engine's answers, so run reads; it changes nothing.
+		journal := w.doctor.engine.requests()
+		for i, r := range journal {
+			if !doctorAllowedAfter(journal[:i], r, w.doctor.image, true) {
+				return fmt.Errorf("run made the forbidden request %v", r)
+			}
 		}
 		return w.credentialApprovalNoPublication()
 	})
@@ -128,6 +132,13 @@ func (w *world) credentialApprovalHistorySteps(sc *godog.ScenarioContext) {
 		return nil
 	})
 	sc.Step(`^neither status reads current grants or repairs protected records$`, w.credentialApprovalStatusUnchanged)
+
+	sc.Step(`^run makes no engine connection and publishes no approval snapshot or session$`, func() error {
+		if w.doctor.engine.listener.connections.Load() != 0 {
+			return fmt.Errorf("run contacted engine")
+		}
+		return w.credentialApprovalNoPublication()
+	})
 }
 
 func (w *world) credentialApprovalSession(network string) error {

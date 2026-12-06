@@ -100,6 +100,13 @@ func (w *world) approvalOracle() error {
 		"policy":   map[string]any{"version": 1, "manifest": path, "network": map[string]any{"mode": "offline"}},
 		"manifest": map[string]any{"name": name, "image": d.manifest["image"], "workspaceFolder": workspace, "containerEnv": env, "containerUser": a.uid, "remoteUser": a.uid},
 		"image":    map[string]any{"reference": d.manifest["image"], "id": imageID, "os": "linux", "architecture": imageArchitecture}}
+	// The merged devcontainer configuration, its feature digests and its lock file
+	// (slice-97), calculated from the fake CLI's report and the fixture's files.
+	member, err := w.devcontainerMember()
+	if err != nil {
+		return err
+	}
+	a.settings["devcontainer"] = member
 	if a.policyVersion != 0 {
 		a.settings["policy"].(map[string]any)["version"] = a.policyVersion
 	}

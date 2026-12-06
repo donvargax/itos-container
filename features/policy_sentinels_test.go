@@ -24,7 +24,7 @@ func TestPolicySentinelsKeepIndependentFilesAndRecorders(t *testing.T) {
 			t.Fatal("fixture setup executed a sentinel", entries, err)
 		}
 	}
-	names := []string{"git", "docker", "devcontainer", "sh", "bash", "npm"}
+	names := []string{"git", "docker", "sh", "bash", "npm"}
 	// The fixture writes .exe aliases on every host; native Go binaries remain
 	// executable under that name on Unix too.
 	const suffix = ".exe"

@@ -11,6 +11,7 @@ import (
 
 func (w *world) approvalSteps(sc *godog.ScenarioContext) {
 	w.approvalNetworkSteps(sc)
+	w.devcontainerSteps(sc)
 	sc.Step(`^an approval checkout and isolated host state$`, w.approvalCheckout)
 	sc.Step(`^a seeded matching approval at generation "([^"]*)"$`, func(g string) error {
 		if err := w.approvalSeed(g, false); err != nil {
@@ -216,8 +217,8 @@ func (w *world) approvalSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the first records generation "5" and exits with code 0$`, w.approvalFirstWinner)
 	sc.Step(`^the second reports "approve.conflict" with exit 1 without another write$`, func() error { return w.approvalTerminalRefusal("approve.conflict", 1) })
 	sc.Step(`^the only active record is the first process's complete canonical approval$`, func() error { return w.approvalStored("5") })
-	sc.Step(`^run refuses approval "([^"]*)" with exit 1 and names "itos container approve"$`, func(reason string) error {
-		if err := w.exitsWith(1); err != nil {
+	sc.Step(`^run refuses approval "([^"]*)" with exit (\d+) and names "itos container approve"$`, func(reason string, exit int) error {
+		if err := w.exitsWith(exit); err != nil {
 			return err
 		}
 		return w.approvalContains(reason, "itos container approve")
@@ -235,6 +236,13 @@ func (w *world) approvalSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the terminal review escapes "([^"]*)" controls from the "([^"]*)" environment before consent$`, w.approvalUnicodeReview)
 	sc.Step(`^the plain approval status escapes "([^"]*)" controls and preserves the effective settings$`, w.approvalUnicodeStatus)
 	w.approvalContractSteps(sc)
+
+	sc.Step(`^run refuses approval "([^"]*)" with exit 1 and names "itos container approve"$`, func(reason string) error {
+		if err := w.exitsWith(1); err != nil {
+			return err
+		}
+		return w.approvalContains(reason, "itos container approve")
+	})
 }
 
 func (w *world) approvalTwoInspections(edit string) error {
