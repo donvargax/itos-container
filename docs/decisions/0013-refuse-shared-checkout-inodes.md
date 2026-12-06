@@ -84,3 +84,33 @@ sharing). Two workers on clones that share objects are both admitted. Hard links
 worker makes inside `.git/objects` no longer refuse the next run. Submodule stores
 under `.git/modules/*/objects` still refuse. Whether the rule should stay at all
 is parked as p2-revisit-hard-link-rule.
+
+## Caps warn since slice-76
+
+Decided by the person ("Refusal review, accepted 2026-12-02" in
+[the charter](../charter.md) and the soft-caps line in
+[STANDING.md](STANDING.md)); specified by HARDLINK-16 to 18 in
+[hardlinks.feature](../../features/hardlinks.feature), implemented by slice-76.
+A checkout with `node_modules` can pass 100,000 entries, and refusing it did not
+make the person safer. The slice-20 paragraph on bounded traversal and slice-67's
+"counts entries against the same budgets and deadline" therefore change as
+follows; the rest of this decision stands.
+
+The 100,000-entry, depth-64 and 10-second values and their check points are
+unchanged, but passing one no longer refuses. The scan goes on to the end with the
+same rules: batches of at most 128 entries, every directory pinned and
+identity-checked, no symlink followed, and still a refusal for a multiply linked
+file anywhere (the part past a cap included), an unreadable directory
+(`doctor.checkout.unavailable`, exit 3) and a replaced one
+(`doctor.checkout.changed`). No scan is pruned and no partial scan is accepted.
+Initial inspection and every recheck (after engine inspection, at registration,
+at intent publication and at create and start) never refuse for a cap. The
+credential scan's own use of these limits is unchanged.
+
+The checkout port keeps the caps its full scans passed since the last pin, as a
+union, and clears them at each pin. The readiness result carries that record and
+doctor, approve and run print one stderr warning for it
+(`checkout.scan-cap`, in [CLI.md](../CLI.md)). Nothing else changes: the
+fingerprint, approvals, JSON envelopes and exit codes are as before. Run's ten-second
+limit on each finite call (decision 0017) is unchanged, so a run scan slower than
+that still ends the run.

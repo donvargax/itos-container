@@ -59,16 +59,18 @@ Feature: Refuse checkout files that share writable host inodes
   # running worker is claimed. Overlapping workers and binding the actual mount
   # to the validated root remain slice-16/slice-17's separate requirements.
 
-  # Enumeration is bounded even when every inode is independent. Each full scan,
-  # including Unchanged rechecks, reads batches of at most 128 entries and shares
-  # a 100,000-entry allowance and a 10-second monotonic deadline across the whole
-  # tree. Count every returned entry, including symlinks and directories. The
-  # root is depth zero; allow descendants through directory depth 64. Check time
+  # Enumeration is bounded even when every inode is independent, but the bounds
+  # only warn since slice-76 (see below). Each full scan, including Unchanged
+  # rechecks, reads batches of at most 128 entries and shares a 100,000-entry
+  # allowance and a 10-second monotonic deadline across the whole tree. Count
+  # every returned entry, including symlinks and directories. The root is depth
+  # zero; descendants beyond directory depth 64 pass the depth cap. Check time
   # between filesystem operations; this does not promise to interrupt a blocked
   # kernel filesystem call. No detached scanner may outlive a refusal.
-  # Exhaustion cannot establish safety: initial inspection reports the existing
-  # doctor.checkout.unavailable (exit 3); revalidation fails closed through its
-  # existing changed/ownership refusal. Never prune or accept a partial scan.
+  # Passing a cap prints a warning and the scan goes on to the end: initial
+  # inspection and revalidation still refuse an unreadable directory
+  # (doctor.checkout.unavailable, exit 3), a replaced one and a shared inode.
+  # Never prune or accept a partial scan.
   # Reuse pinned Go standard-library directory batching and monotonic time;
   # no library, subprocess, user-configurable limit or production test switch.
   # Adapter tests exercise exact entry/depth boundaries, cumulative accounting,
@@ -168,9 +170,10 @@ Feature: Refuse checkout files that share writable host inodes
   #
   # Only the link-count decision is skipped. Inside .git/objects the scan still
   # pins and descends every directory with its identity check, counts every
-  # entry against the 100,000-entry and depth-64 budgets and the 10-second
-  # deadline, never follows symlinks, and refuses an unreadable subtree as
-  # doctor.checkout.unavailable, exit 3. The order is unchanged: the Git-layout
+  # entry against the 100,000-entry and depth-64 caps and the 10-second
+  # deadline (passing one warns; see slice-76 below), never follows symlinks,
+  # and refuses an unreadable subtree as doctor.checkout.unavailable, exit 3.
+  # The order is unchanged: the Git-layout
   # check runs before any link scan, so a .git symlink (doctor.checkout.path),
   # a .git file (linked worktree or gitdir pointer), commondir,
   # objects/info/alternates and objects/info/http-alternates
@@ -397,7 +400,6 @@ Feature: Refuse checkout files that share writable host inodes
     Examples:
       | entry                                 | rule                        | code |
       | unreadable subtree                    | doctor.checkout.unavailable | 3    |
-      | directory chain past the depth budget | doctor.checkout.unavailable | 3    |
       | objects/info/alternates file          | doctor.checkout.layout      | 1    |
 
   # The retry also catches overbroad refusal of directories (which normally have
@@ -826,7 +828,7 @@ Feature: Refuse checkout files that share writable host inodes
   #   warning ...", since nothing prints a warning today;
   # - 18 at "the hard-link command is otherwise admitted ...": the recheck
   #   refuses with doctor.checkout.changed, exit 1.
-  @wip @slice-76 @ID-HARDLINK-16 @linux @local-engine-fixture
+  @slice-76 @ID-HARDLINK-16 @linux @local-engine-fixture
   Scenario Outline: A checkout past the scan's entry or depth cap is admitted with one warning naming the cap
     Given an approval checkout and isolated host state
     And a local owned foreground Engine API fixture
@@ -848,7 +850,7 @@ Feature: Refuse checkout files that share writable host inodes
 
   # The scan goes on past the cap: a shared inode or an unreadable directory
   # below it still refuses, and the warning is printed with the refusal.
-  @wip @slice-76 @ID-HARDLINK-17 @linux @local-engine-fixture
+  @slice-76 @ID-HARDLINK-17 @linux @local-engine-fixture
   Scenario Outline: Past the depth cap the scan still refuses what it finds, and still warns
     Given an approval checkout and isolated host state
     And a local owned foreground Engine API fixture
@@ -874,7 +876,7 @@ Feature: Refuse checkout files that share writable host inodes
   # passed only by the recheck, on the same pin, so the warning shows that
   # the recheck's caps reach the output. Run's later scans (registration,
   # intent publication, create and start) pass the same chain without refusing.
-  @wip @slice-76 @ID-HARDLINK-18 @linux @local-engine-fixture
+  @slice-76 @ID-HARDLINK-18 @linux @local-engine-fixture
   Scenario Outline: A recheck that passes the depth cap keeps the command admitted and warns
     Given an approval checkout and isolated host state
     And a local owned foreground Engine API fixture
@@ -885,43 +887,6 @@ Feature: Refuse checkout files that share writable host inodes
     And the checkout budget action reached the image barrier
     And the hard-link command printed exactly one scan-cap warning, naming the "depth" cap
     And the hard-link checkout is unchanged
-
-    Examples:
-      | command |
-      | doctor  |
-      | run     |
-
-  @slice-20 @ID-HARDLINK-10 @linux @local-engine-fixture
-  Scenario Outline: Checkout enumeration refuses excessive size or depth before side effects
-    Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture
-    And a seeded matching approval at generation "1"
-    And the checkout enumeration fixture exceeds the "<budget>" budget
-    And the hard-link fixture files are checkpointed
-    When the hard-link fixture invokes "<command>" with valid arguments
-    Then the hard-link command reports "doctor.checkout.unavailable" with exit 3
-    And the Engine API journal is empty
-    And no endpoint connection was attempted
-    And the hard-link fixture trees and link relationships are unchanged
-
-    Examples:
-      | command | budget  |
-      | doctor  | entries |
-      | doctor  | depth   |
-      | approve | depth   |
-      | run     | depth   |
-
-  @slice-20 @ID-HARDLINK-11 @linux @local-engine-fixture
-  Scenario Outline: Checkout revalidation has the same enumeration budgets
-    Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture
-    And a seeded matching approval at generation "1"
-    And the hard-link fixture files are checkpointed
-    When "<command>" runs and the checkout exceeds the depth budget before its image response
-    Then the hard-link command reports "doctor.checkout.changed" with exit 1
-    And the checkout budget action reached the image barrier
-    And no engine mutation or image acquisition was attempted
-    And the hard-link fixture trees and link relationships are unchanged
 
     Examples:
       | command |

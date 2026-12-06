@@ -40,8 +40,8 @@ func (i Inspector) Inspect(input port.Input) port.Result { return i.InspectBefor
 
 // InspectBeforeEngine retains the checkout pin across the local checkpoint and
 // every subsequent engine observation. A refusal never opens an engine session.
-func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result) bool) port.Result {
-	result := port.Result{IgnoredSettings: ignoredSettings(input)}
+func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result) bool) (result port.Result) {
+	result = port.Result{IgnoredSettings: ignoredSettings(input)}
 	if i.AllowVersion3 && len(input.Root) > 4095 {
 		result.Issues = []port.Issue{{Kind: port.CheckoutRoot, Subject: input.Root}}
 		return result
@@ -51,6 +51,13 @@ func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result)
 		return result
 	}
 	defer i.Checkout.Close()
+	defer func() {
+		if reporter, ok := i.Checkout.(port.ScanCapReporter); ok {
+			if caps := reporter.ScanCaps(); caps != 0 {
+				result.ScanCaps, result.ScanRoot = caps, input.Root
+			}
+		}
+	}()
 	p := policy.Inspect(i.Policy, i.Names)
 	if p.Policy != nil && p.Policy.Version != 1 && p.Policy.Version != 2 && (p.Policy.Version != 3 || !i.AllowVersion3) {
 		p = policyport.Result{Issues: []policyport.Issue{{Kind: policyport.Version, Path: []string{"version"}, Version: p.Policy.Version}}}

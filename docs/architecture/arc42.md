@@ -292,9 +292,10 @@ the checkout's own top-level `.git/objects`
 Its disk adapter enumerates
 pinned directories, reads link metadata without file contents or symlink traversal,
 and refuses unavailable observations. Each scan, including revalidation, reads
-at most 128 entries per batch and shares a 100,000-entry limit and 10-second
-monotonic deadline across descendants through directory depth 64 (root depth 0).
-Exhaustion refuses safety; time checks between synchronous filesystem calls do
+at most 128 entries per batch and shares a 100,000-entry cap and 10-second
+monotonic cap across descendants through directory depth 64 (root depth 0).
+Passing a cap only warns and the scan goes on to the end
+([decision 0013, slice-76](../decisions/0013-refuse-shared-checkout-inodes.md#caps-warn-since-slice-76)); an unreadable directory still refuses. Time checks between synchronous filesystem calls do
 not preempt a blocked kernel call. Approval does not cache this layout property;
 the [shared-inode decision](../decisions/0013-refuse-shared-checkout-inodes.md)
 extends admission and revalidation without adding link counts to the fingerprint.
