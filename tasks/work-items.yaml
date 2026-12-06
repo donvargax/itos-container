@@ -3394,7 +3394,7 @@ items:
     title: Every refusal writes one host-side log line with its rule ID, command and time
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
