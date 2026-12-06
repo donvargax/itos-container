@@ -1113,7 +1113,7 @@ Feature: Review and record approval of exact settings
   # Engine shard: approval.feature joins the engine shard "other"'s features list in
   # .github/workflows/ci.yml in the red commit itself, while this row is still @wip, matching
   # shardOtherFiles (features/engine_shards_test.go), which already names it; T-117 allows an
-  # all-@wip file in a shard. The person settled this in answer to the hold on red run 47614599286:
+  # all-@wip file in a shard. The coordinator settled this in answer to the hold on red run 47614599286:
   # a red_scenarios dispatch naming an @engine row in a file no shard names fails in every shard
   # (features/features_test.go, the red shard check), and that dispatch on the published red
   # commit is this row's only red evidence (STANDING.md:250). So the implementer publishes a new
