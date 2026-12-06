@@ -2,10 +2,14 @@ package features
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -81,6 +85,62 @@ func (w *world) egressNativeAssertions(sc lifecycleStepRegistrar) {
 		// A refused hello may have opened the upstream connection, never used it.
 		return n.endpoints["recorded"].onlyExchanges(true)
 	}))
+	sc.Step(`^the canonical controls before and after the unlisted requests both complete their TLS nonce exchange$`, last(func(n *egressNative, run *egressNativeRun) error {
+		return n.exchanged(run, 2)
+	}))
+	sc.Step(`^all (\d+) unlisted requests receive 403 with an empty body and closure, those past the log limit included$`, func(count int) error {
+		return last(func(_ *egressNative, run *egressNativeRun) error {
+			results := run.results("flood")
+			if len(results) != 1 {
+				return fmt.Errorf("the worker reported %d floods, not one", len(results))
+			}
+			if r := results[0]; !r.OK || r.Sent != count || r.Answered != count {
+				return fmt.Errorf("%d of %d requests were answered 403 with an empty body and closure (sent %d): %s", r.Answered, count, r.Sent, r.Error)
+			}
+			return nil
+		})()
+	})
+	sc.Step(`^the stored refusal log holds exactly (\d+) not-listed records for "([^"]*)" port "([^"]*)" with consecutive seq and then one log-full record and nothing after it$`, func(count int, target, port string) error {
+		return last(func(_ *egressNative, run *egressNativeRun) error {
+			if run.session == "" {
+				return errors.New("the worker's session was not found at the attach barrier")
+			}
+			path := filepath.Join(w.doctor.env["XDG_STATE_HOME"], "itos-container", "sessions", w.recoveryIndexKey(), run.session, "egress-refusals.jsonl")
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			lines := strings.SplitAfter(string(data), "\n")
+			if lines[len(lines)-1] != "" {
+				return errors.New("the stored log does not end in a newline")
+			}
+			lines = lines[:len(lines)-1]
+			if len(lines) != count+1 {
+				return fmt.Errorf("the stored log holds %d lines, not %d records and log-full", len(lines), count)
+			}
+			for i, line := range lines {
+				var got map[string]any
+				decoder := json.NewDecoder(strings.NewReader(line))
+				decoder.UseNumber()
+				if err := decoder.Decode(&got); err != nil {
+					return fmt.Errorf("line %d is not JSON: %w", i+1, err)
+				}
+				want := map[string]any{"schema": json.Number("1"), "seq": json.Number(strconv.Itoa(i + 2)), "event": "refused", "method": "CONNECT", "target": target, "port": port, "reason": "not-listed"}
+				final := i == count
+				if final {
+					want = map[string]any{"schema": json.Number("1"), "seq": json.Number(strconv.Itoa(i + 2)), "event": "log-full"}
+				}
+				if _, stamped := got["time"].(string); !stamped {
+					return fmt.Errorf("line %d has no time: %s", i+1, line)
+				}
+				delete(got, "time")
+				if !reflect.DeepEqual(got, want) {
+					return fmt.Errorf("line %d is %s; want %v", i+1, strings.TrimSpace(line), want)
+				}
+			}
+			return nil
+		})()
+	})
 	sc.Step(`^the worker completes every table row and the product confirms owned cleanup$`, last(func(n *egressNative, run *egressNativeRun) error {
 		if got := len(run.results("raw")) + len(run.results("hello")); got != len(n.rows) || len(n.rows) == 0 {
 			return fmt.Errorf("the worker completed %d of %d rows", got, len(n.rows))

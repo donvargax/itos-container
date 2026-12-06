@@ -26,7 +26,6 @@ const (
 	ListenFailed Failure = "egress proxy could not listen"
 	AcceptFailed Failure = "egress proxy stopped accepting connections"
 	LogFailed    Failure = "egress proxy could not write its refusal log"
-	LogExhausted Failure = "egress proxy refusal log is full"
 )
 
 // Error returns the failure's text.
