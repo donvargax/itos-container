@@ -3716,7 +3716,7 @@ items:
     title: "The hard-link checkout scan has no hard ceiling: a long scan is an accepted limit, not a refusal"
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: task
     why: >
