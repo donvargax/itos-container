@@ -10215,9 +10215,10 @@
     real bind aliases at a credential source path of each protected root and of a descendant of
     each: the source bound from the protected tree, the inverse bind of the source's directory
     into it, a protected descendant on another device, and a protected tree later covered by a
-    tmpfs. TestCredentialNamespaceCrossing makes a file bind-mounted over a credential source, the
-    inverse file bind into each protected root, and a directory mount from each protected root
-    crossed while walking the source path, nested crossings included. Every protected layout has
+    tmpfs. TestCredentialNamespaceCrossing makes, from each protected root, a file bind-mounted over
+    a credential source, the inverse file bind into it, a directory mount crossed while walking the
+    source path, and a nested crossing (/w/other bound onto /w/vault/a, then the root's private
+    directory bound onto /w/vault/a/private). Every protected layout has
     its own control, built the same way from /w/other or /w/other/private in place of the
     protected tree, so no protected row can pass because the adapter refuses the layout itself
     rather than its reach into protected state. TestCredentialNamespaceAlias's controls are an
@@ -10238,11 +10239,33 @@
     checkout: no row expects a refusal for a layout that reaches only the checkout, since slice-68
     accepts those and the approved model adds no refusal. Each row runs the real CredentialFiles
     adapter through domain.Credentials.Inspect and asserts the outcome the synthetic row already
-    asserts for that layout. These tests mirror refusals that already exist and change no product
-    code, so they pass on the base product tree; their red is the missing tests, which the check
-    sees as fewer than two passing tests. A layout where the real kernel disagrees with the
+    asserts for that layout. The rows live in
+    internal/engine/readiness/disk/credential_namespace_rows_linux_test.go, which an earlier take
+    started with runNamespaceRows and 18 of the rows; extend that file, keep the existing row names
+    and add the missing ones. Each row is one t.Run subtest of its parent, named exactly as
+    follows. TestCredentialNamespaceAlias, 19 rows: control_independent, control_other_dir
+    (/w/other onto /w/vault), control_other_descendant (/w/other/private onto /w/vault),
+    control_inverse_directory, control_different_device, control_covered and
+    control_covered_root, then for each of state and fixed the rows <root>_root,
+    <root>_descendant, <root>_inverse_directory, <root>_different_device, <root>_covered and
+    <root>_covered_root. TestCredentialNamespaceCrossing, 12 rows: control_other_file,
+    control_inverse_file, control_other_intermediate and control_nested_intermediate, then for
+    each of state and fixed the rows <root>_file, <root>_inverse_file, <root>_intermediate and
+    <root>_nested_intermediate. Missing at the pinned head are control_other_descendant,
+    control_inverse_directory, control_different_device, control_covered, control_covered_root,
+    fixed_root, fixed_inverse_directory, fixed_different_device and fixed_covered in the alias
+    test, and control_inverse_file, control_nested_intermediate, fixed_file and
+    fixed_nested_intermediate in the crossing test. These tests mirror refusals that already
+    exist and change no product code, so they pass on the base product tree. Their red is the
+    missing rows: the check compares the exact sorted set of passing test and subtest names with
+    the 33 names above, so the base tree (no tests) and the pinned head (20 names) both fail it,
+    and a row that is missing, renamed, extra, failing or skipped fails it too. Each subtest's
+    child output reaches the parent's output only inside a failure message, indented deeper, so
+    the check's pattern cannot match it. A layout where the real kernel disagrees with the
     synthetic row is committed red and repaired in a separate fix commit, never weakened. The
     filesystem-type warning from decision 0041 is out of scope. Start files are
+    internal/engine/readiness/disk/credential_namespace_rows_linux_test.go (the rows to extend,
+    with runNamespaceRows, bindOnto and the base tree),
     internal/engine/readiness/disk/credential_namespace_linux_test.go (the T-104 harness:
     credentialNamespace, credentialBind and the CI refusal rule), the shared contract
     internal/engine/readiness/port/porttest/credential_contract.go, which
@@ -10255,7 +10278,7 @@
     may commit freely in its workspace; the host makes the landing commits. Broken down from
     p2-native-mount-evidence-credential-inspection.
   done_when:
-    - run: test "$(env CI=1 go test ./internal/engine/readiness/disk -run '^TestCredentialNamespace(Alias|Crossing)$' -v | grep -cE '^--- PASS:.TestCredentialNamespace(Alias|Crossing) ')" = 2
+    - run: test "$(env CI=1 go test ./internal/engine/readiness/disk -run '^TestCredentialNamespace(Alias|Crossing)$' -v | sed -nE 's/^(    )?--- PASS:.(TestCredentialNamespace(Alias|Crossing)[^ ]*) .*/\2/p' | LC_ALL=C sort | tr '\n' ' ')" = "TestCredentialNamespaceAlias TestCredentialNamespaceAlias/control_covered TestCredentialNamespaceAlias/control_covered_root TestCredentialNamespaceAlias/control_different_device TestCredentialNamespaceAlias/control_independent TestCredentialNamespaceAlias/control_inverse_directory TestCredentialNamespaceAlias/control_other_descendant TestCredentialNamespaceAlias/control_other_dir TestCredentialNamespaceAlias/fixed_covered TestCredentialNamespaceAlias/fixed_covered_root TestCredentialNamespaceAlias/fixed_descendant TestCredentialNamespaceAlias/fixed_different_device TestCredentialNamespaceAlias/fixed_inverse_directory TestCredentialNamespaceAlias/fixed_root TestCredentialNamespaceAlias/state_covered TestCredentialNamespaceAlias/state_covered_root TestCredentialNamespaceAlias/state_descendant TestCredentialNamespaceAlias/state_different_device TestCredentialNamespaceAlias/state_inverse_directory TestCredentialNamespaceAlias/state_root TestCredentialNamespaceCrossing TestCredentialNamespaceCrossing/control_inverse_file TestCredentialNamespaceCrossing/control_nested_intermediate TestCredentialNamespaceCrossing/control_other_file TestCredentialNamespaceCrossing/control_other_intermediate TestCredentialNamespaceCrossing/fixed_file TestCredentialNamespaceCrossing/fixed_intermediate TestCredentialNamespaceCrossing/fixed_inverse_file TestCredentialNamespaceCrossing/fixed_nested_intermediate TestCredentialNamespaceCrossing/state_file TestCredentialNamespaceCrossing/state_intermediate TestCredentialNamespaceCrossing/state_inverse_file TestCredentialNamespaceCrossing/state_nested_intermediate "
 - id: T-106
   type: test
   title: Overlong mount roots and readlink path-length bounds through credential inspection in the namespace tier
