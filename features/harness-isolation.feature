@@ -20,7 +20,8 @@ Feature: Feature runs leave the real account's coordination catalog alone
   # landing commits, and the loop pushes and watches CI. Commit 1 (test) adds the step
   # definitions and the check, the verdict, decodeAccountProbe and featureScenario as
   # stubs: the first three return errors.New("account catalog check not implemented"),
-  # and the featureScenario stub calls initializeScenario and adds a Before hook that
+  # and the featureScenario stub calls initializeGatedScenario (below, added whole in
+  # commit 1) with its gate and adds a Before hook that
   # returns that error. Commit 1 leaves TestFeatures unchanged and adds to the After
   # hook only closeAccountCatalogFixture (below), so the suite runs as before, while
   # every row below reaches its Then and fails there;
@@ -107,16 +108,23 @@ Feature: Feature runs leave the real account's coordination catalog alone
   # otherwise filepath.Clean(Home) and nil. The hook turns a lookup error into exactly
   #   account catalog check: unverified: account lookup: <error text>
   #
-  # The hook. world gains accountCheck bool and accountLookup accountLookup. A new
-  #   func featureScenario(sc *godog.ScenarioContext, duringQuiet func(), root, bin string, engine bool) *world
-  # calls initializeScenario(sc, root, bin), sets w.duringQuiet = duringQuiet,
+  # The hook. world gains accountCheck bool and accountLookup accountLookup. The body of
+  # initializeScenario moves unchanged into
+  #   func initializeGatedScenario(sc *godog.ScenarioContext, root, bin string, gate *sync.RWMutex) *world
+  # except that its read-side Before hook, release and w.exclusive lock and unlock gate
+  # where they named scenarioGate. initializeScenario becomes exactly
+  #   return initializeGatedScenario(sc, root, bin, &scenarioGate)
+  # so every existing caller keeps the package gate. A new
+  #   func featureScenario(sc *godog.ScenarioContext, duringQuiet func(), root, bin string, engine bool, gate *sync.RWMutex) *world
+  # calls initializeGatedScenario(sc, root, bin, gate), sets w.duringQuiet = duringQuiet,
   # w.accountCheck = !engine and w.accountLookup to the cached real lookup, and
   # returns w. TestFeatures's initializer becomes exactly
-  #   func(sc *godog.ScenarioContext, duringQuiet func()) { featureScenario(sc, duringQuiet, root, bin, selection.engine) }
+  #   func(sc *godog.ScenarioContext, duringQuiet func()) { featureScenario(sc, duringQuiet, root, bin, selection.engine, &scenarioGate) }
   # Only a nested test (ID-HARNESS-04) replaces w.accountLookup, after featureScenario
-  # returns and before any scenario runs. initializeScenario itself leaves both fields
+  # returns and before any scenario runs, and only it passes a gate other than
+  # &scenarioGate. initializeGatedScenario itself leaves both fields
   # at their zero values, so the nested suites other harness tests build stay unchecked.
-  # The existing scenario After hook in initializeScenario (steps_test.go) then, after
+  # The existing scenario After hook in initializeGatedScenario (steps_test.go) then, after
   # the fixture close calls and before os.RemoveAll(w.dir), when w.accountCheck is set,
   # calls w.accountLookup(): an error becomes the unverified line above, "" passes, and
   # a home gives w.accountCatalogVerdict(home). That error is joined with errors.Join
@@ -274,13 +282,22 @@ Feature: Feature runs leave the real account's coordination catalog alone
   # (initializeCoverage) finds exactly one ID tag; the inner world runs no product.
   # init is
   #   func(sc *godog.ScenarioContext, duringQuiet func()) {
-  #     inner := featureScenario(sc, duringQuiet, w.root, w.bin, engine)
+  #     inner := featureScenario(sc, duringQuiet, w.root, w.bin, engine, gate)
   #     inner.accountLookup = func() (string, error) { return decodeAccountProbe(stdout, runErr) }
   #     sc.Step(`^the inner world does its part$`, <the row's inner action on inner>)
   #   }
-  # with engine true for the "engine" tier and false for "non-engine", and stdout and
-  # runErr the row's canned probe answer. Only that nested initializer registers the
+  # with engine true for the "engine" tier and false for "non-engine", stdout and
+  # runErr the row's canned probe answer, and gate a fresh &sync.RWMutex{} the When
+  # makes for this nested run alone. Only that nested initializer registers the
   # inner step, so the main suite has no definition for it.
+  # Why the inner world never touches scenarioGate: the outer scenario holds its read
+  # side for the whole When. TestFeatures runs four scenarios at once, and a scenario
+  # that calls w.exclusive (ID-HARDLINK-16's entries rows) can be waiting for the write
+  # side behind that hold; a second RLock of scenarioGate from the inner Before would
+  # then wait behind that writer, and the run would hang. The outer hold already keeps
+  # every exclusive scenario out for the whole nested run, so the inner world needs no
+  # hold of its own on the package gate. The outer step neither releases its hold nor
+  # calls w.exclusive: neither is needed once the inner world has its own gate.
   # S and C are the outer world's stand-in home and its catalog, as above, created
   # empty. Inner actions:
   #   enrolls its state tree: writes into C the binding for
