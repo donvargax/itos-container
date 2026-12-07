@@ -412,6 +412,25 @@ The second line appears only when entries are omitted. Doctor prints warnings af
 credential problems and before approval problems. Approve prints them after its
 result. Warnings leave the fingerprint, approval and exit code unchanged.
 
+The hard-link scan of the checkout reads at most 128 entries per batch and has an
+entry cap of 100,000, a depth cap of 64 (the checkout root is depth 0) and a time cap
+of 10 seconds per scan. Passing a cap is a warning, not a refusal: the scan goes on
+to the end and still refuses a multiply linked file or an unreadable directory
+anywhere in the checkout. Ordinary doctor, approve and run write one line to stderr,
+in plain and JSON modes, when any scan since the pin passed a cap. Quoted values
+use Go string quoting; `<root>` is the selected checkout root.
+
+```text
+itos-container: warning checkout.scan-cap "<root>": the hard-link scan passed <caps> and went on to the end
+```
+
+`<caps>` lists the passed caps in this order, joined by `, `: `the 100000-entry cap`,
+`the depth-64 cap`, `the 10-second cap`. The warning leaves the fingerprint, approval,
+JSON stdout and exit code unchanged. Doctor prints it for its one inspection; approve
+once for the review inspection and the inspection after consent together; run as soon
+as its preflight inspection returns, before any other line it writes. Run's own
+ten-second limit on each finite call still ends a slower run scan.
+
 Ordinary doctor/approve reject an effective root or selected state root above 4095 UTF-8
 bytes with `doctor.checkout.root` or `approval.state.location` (exit 2). Both message and
 fix name the limit. Root text is checked before policy pinning; state text after valid

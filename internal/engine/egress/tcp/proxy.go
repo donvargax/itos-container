@@ -80,8 +80,8 @@ type run struct {
 }
 
 // Serve validates names, listens, writes the ready record and then accepts one
-// goroutine per connection until ctx ends (nil), accepting fails, a record cannot
-// be written or the log is full. Before it returns, it stops the log, closes the
+// goroutine per connection until ctx ends (nil), accepting fails or a record cannot
+// be written. A full log only stops recording. Before it returns, it stops the log, closes the
 // listener and every socket it holds and waits for its goroutines, so no record
 // follows its return. It recovers no panic: one in any goroutine ends the process.
 func (p *Proxy) Serve(parent context.Context, names []string) error {

@@ -119,7 +119,13 @@ directory that is gone or unreadable is `approval.state.unavailable`, and one re
 the same path is `approval.state.path` (exit 1), because the catalog binds the original
 directory's inode. Doctor and approve report those rules, exit 3 and exit 1. Run reports a
 recreated directory as `approval.state.path` and a missing one as `run.approval-invalid`
-(both exit 1; the second one's advice to approve cannot help). `status` takes no control
+(both exit 1; the second one's advice to approve cannot help). The `approval.state.path`
+diagnostic for a recreated directory names the changed directory, the first recorded
+ancestor from `/` whose identity differs, and the entry to move aside: the location's
+record under the coordination directory, or the whole fixed tree when the coordination
+directory itself was replaced. JSON adds the changed path as `path`. The product moves
+nothing; the host user does, after confirming that no worker uses that state, and then
+inspects again with `itos container doctor`. `status` takes no control
 lock and keeps working. `stop` still removes the worker of a session in a surviving
 location, then cannot record its completion and exits 75 (`recovery.temporary`). For
 example, after `XDG_STATE_HOME=/tmp/x itos container approve` and a reboot that clears

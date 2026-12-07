@@ -3,6 +3,7 @@ package domain
 import (
 	"github.com/donvargax/itos-container/internal/engine/approval/port"
 	"github.com/donvargax/itos-container/internal/engine/approval/port/porttest"
+	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 	"strings"
 	"testing"
 )
@@ -142,5 +143,33 @@ func TestFingerprintFormat(t *testing.T) {
 		if ValidFingerprint(value) != (value == good) {
 			t.Fatal(value)
 		}
+	}
+}
+
+func TestApproveReportsTheUnionOfBothInspectionsCaps(t *testing.T) {
+	for _, kind := range []string{"success", "settings", "prerequisite", "write"} {
+		t.Run(kind, func(t *testing.T) {
+			service, ready, host, store := serviceFixture()
+			ready.Result.ScanCaps, ready.Result.ScanRoot = readiness.ScanEntries, "/checkout"
+			next := ready.Result
+			next.ScanCaps, next.ScanRoot = readiness.ScanDepth, "/checkout"
+			ready.Next = &next
+			review := service.Inspect()
+			if review.Inspection.ScanCaps != readiness.ScanEntries {
+				t.Fatalf("review caps = %v", review.Inspection.ScanCaps)
+			}
+			switch kind {
+			case "settings":
+				host.GID = "4000"
+			case "prerequisite":
+				ready.Next.Ready = false
+			case "write":
+				store.CommitFailure = "state.write"
+			}
+			got := service.Approve(review).Inspection
+			if got.ScanCaps != readiness.ScanEntries|readiness.ScanDepth || got.ScanRoot != "/checkout" {
+				t.Fatalf("caps = %v root = %q", got.ScanCaps, got.ScanRoot)
+			}
+		})
 	}
 }

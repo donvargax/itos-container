@@ -10,6 +10,8 @@ import (
 	"github.com/donvargax/itos-container/internal/cli"
 	approval "github.com/donvargax/itos-container/internal/engine/approval/port"
 	af "github.com/donvargax/itos-container/internal/engine/approval/port/porttest"
+	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
+	session "github.com/donvargax/itos-container/internal/engine/session/port"
 	"github.com/donvargax/itos-container/internal/slices/run/command"
 	"github.com/donvargax/itos-container/internal/slices/run/domain"
 	"github.com/donvargax/itos-container/internal/slices/run/port/porttest"
@@ -149,5 +151,57 @@ func TestHelpExplainsForegroundScope(t *testing.T) {
 		if !strings.Contains(help, text) {
 			t.Errorf("help lacks %q", text)
 		}
+	}
+}
+
+func TestPrerequisiteNamesTheChangedPathAsItsSubject(t *testing.T) {
+	view := approval.View{Failure: approval.PathFailure(approval.PathChange{Changed: "/state/p", Repair: "/fixed"})}
+	view.Inspection.Ready = true
+	code, problems := command.Classify(domain.Prerequisite{View: view})
+	if code != 1 || len(problems) != 1 {
+		t.Fatalf("classification = %d, %+v", code, problems)
+	}
+	want := `approval.state.path "/state/p": Approval state path "/state/p" no longer has the identity the control-state catalog recorded; `
+	if p := problems[0]; p.Rule != "approval.state.path" || !strings.HasPrefix(p.Message, want) || !strings.Contains(p.Message, `move "/fixed" aside`) {
+		t.Fatalf("problem = %+v", p)
+	}
+}
+
+func TestRunPrintsTheScanCapWarningFirst(t *testing.T) {
+	t.Run("none", func(t *testing.T) {
+		a := &porttest.Approval{View: approval.View{
+			Status: "matching", Inspection: af.Ready(),
+			Candidate: approval.Candidate{Project: "p", Fingerprint: "hash", Canonical: "selected"},
+			Record:    approval.Record{Generation: "1"},
+		}}
+		request := command.CLI{Args: []string{"--", "git", "status"}, Approval: a, Snapshots: &af.Snapshots{}, Runner: &porttest.Runner{Result: session.RunResult{Exited: true}}}
+		var stdout, stderr strings.Builder
+		request.Run(&cli.UI{Classify: command.Classify, Stdout: &stdout, Stderr: &stderr})
+		if stderr.Len() != 0 {
+			t.Fatalf("stderr = %q", stderr.String())
+		}
+	})
+	for _, status := range []string{"matching", "missing"} {
+		t.Run(status, func(t *testing.T) {
+			ready := af.Ready()
+			ready.ScanCaps, ready.ScanRoot = readiness.ScanDepth|readiness.ScanTime, "/checkout"
+			a := &porttest.Approval{View: approval.View{
+				Status: status, Inspection: ready,
+				Candidate: approval.Candidate{Project: "p", Fingerprint: "hash", Canonical: "selected"},
+				Record:    approval.Record{Generation: "1"},
+			}}
+			runner := &porttest.Runner{ErrorOutput: []byte("workload\n")}
+			request := command.CLI{Args: []string{"--", "git", "status"}, Approval: a, Snapshots: &af.Snapshots{}, Runner: runner}
+			var stdout, stderr strings.Builder
+			ui := &cli.UI{Classify: command.Classify, Stdout: &stdout, Stderr: &stderr}
+			request.Run(ui)
+			warning := "itos-container: " + readiness.ScanCapWarningLine("/checkout", ready.ScanCaps) + "\n"
+			if !strings.HasPrefix(stderr.String(), warning) || strings.Count(stderr.String(), "scan-cap") != 1 {
+				t.Fatalf("stderr = %q", stderr.String())
+			}
+			if status == "missing" && !strings.Contains(stderr.String(), "run.approval-missing") {
+				t.Fatalf("refusal lost: %q", stderr.String())
+			}
+		})
 	}
 }

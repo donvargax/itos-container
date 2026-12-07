@@ -2,8 +2,9 @@
 phases:
   1: null
 queue:
-  - T-120
+  - T-124
   - slice-97
+  - T-122
   - slice-98
   - slice-99
   - slice-100
@@ -13,13 +14,10 @@ queue:
   - slice-72
   - slice-73
   - slice-74
-  - slice-76
   - slice-77
-  - slice-80
   - slice-81
   - slice-83
   - slice-84
-  - slice-85
   - slice-87
   - slice-90
   - T-100
@@ -3008,7 +3006,7 @@ items:
     title: Real bind aliases of checkout and protected-state descendants, and file and directory mount crossings, through credential inspection in the namespace tier
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: [T-104]
     kind: task
   - id: T-106
@@ -3146,15 +3144,9 @@ items:
     title: approval.state.path names the path that failed and how to repair it
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: []
     kind: bug
-    why: >
-      When the enrolled state catalog no longer matches the host, for example a coordination
-      directory whose inode changed, doctor and approve report only that the approval state path is
-      unsafe or was substituted. The message names neither the path whose identity changed nor what
-      to do, so the person cannot repair it without reading the code. The diagnostic must name the
-      mismatched path and the fix, such as moving the stale state tree aside.
   - id: T-110
     title: "STANDING.md records the person's 2026-12-02 calls: proof of concept first, and a threat model only when a guard is added"
     phase: 1
@@ -3258,15 +3250,9 @@ items:
     title: A checkout past the hard-link scan's entry, depth or time cap gets a warning, not a refusal
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: drop the doctor.checkout.unavailable refusal
-      at the scan cap (ID-HARDLINK-10 and -11; internal/engine/readiness/disk/links.go:65-66, :93;
-      limits in internal/engine/readiness/port/credentials.go:12-15). A checkout with node_modules
-      can pass 100,000 entries, and caps are soft by the owner's rule. Keep scanning, and print a
-      warning that names the cap passed. See docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/hardlinks.feature, docs/charter.md]
   - id: slice-77
     title: A checkout path with a symbolic link above the checkout is resolved once and admitted
@@ -3303,17 +3289,9 @@ items:
     title: Linux arm64 controllers, engines, images and approvals are no longer refused for their architecture
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: drop the amd64 half of the platform compares
-      and keep linux (doctor.engine.platform ID-DOCTOR-12, doctor.host.unsupported ID-DOCTOR-22,
-      doctor.image.platform ID-DOCTOR-17, recovery.environment;
-      internal/engine/readiness/domain/inspect.go:92-95, :218-219, :247-252; image.go:43-45;
-      executable.go:20; internal/engine/approval/canonical/json.go:268, :271). The code needs /proc
-      and Linux calls, not amd64. Dropping the refusal claims no support; low urgency. See
-      docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/doctor.feature, docs/charter.md]
   - id: slice-81
     title: A symbolic link in the state path or the account home's path is resolved once instead of refused
@@ -3340,7 +3318,7 @@ items:
     title: Credential sources are read once per command, without repeat inode, mode, size or link compares
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
@@ -3369,17 +3347,9 @@ items:
     title: The proxy stops recording refusals at its log limit and keeps the run going
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: drop the stop at the 20,000th refused or
-      failed connection (run.proxy-exited; internal/engine/egress/domain/domain.go:22-23, :227-238;
-      internal/engine/egress/tcp/recorder.go:39;
-      internal/engine/session/domain/egress_watch.go:41-47). A client retrying a blocked host once a
-      second ends the run after 5.5 hours, and caps are soft. Stop writing records at the limit,
-      note that the log was cut, and keep the proxy up. See docs/charter.md "Refusal review,
-      accepted 2026-12-02".
     refs: [features/egress.feature, docs/charter.md]
   - id: slice-86
     title: A credential source may start with ~/, and the approve review shows the expanded path
@@ -3576,22 +3546,14 @@ items:
     title: The devcontainer CLI is pinned through mise and installed in the engine CI jobs
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: task
-    why: >
-      The owner approved running itos container run on the official devcontainer CLI (2026-12-04,
-      "Go"). The product will call @devcontainers/cli, so its version must be pinned. Pin it through
-      mise as an npm tool (npm:@devcontainers/cli), at 0.86.0, the version the spike measured, so
-      local runs and CI use the same CLI. The repository has no mise configuration yet; add it for
-      this one tool only, and let Renovate track it. The engine CI jobs install it through mise
-      before the engine scenarios run. Checks: the pinned version prints from devcontainer --version
-      under mise locally and in an engine CI job.
     refs: [docs/charter.md]
   - id: slice-97
     title: The approval covers the merged devcontainer configuration, its resolved image ID, feature digests and local feature folders
     phase: 1
-    owner: null
+    owner: donvargax
     status: todo
     depends_on: [T-120]
     kind: slice
@@ -3750,3 +3712,46 @@ items:
       terminal yes. The terminal rule for network and credential grants stays. See docs/charter.md,
       "Refusal review, accepted 2026-12-02".
     refs: [features/approval.feature, docs/charter.md]
+  - id: T-122
+    title: "The hard-link checkout scan has no hard ceiling: a long scan is an accepted limit, not a refusal"
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: task
+    why: >
+      slice-76's last review repair added hard scan ceilings to
+      internal/engine/readiness/disk/links.go (checkoutHardEntries, checkoutHardDepth and
+      checkoutHardTime: 10x the entry cap, 4x the depth cap and 6x the time cap), with ScanLimited
+      and its port reporter, that refuse the checkout as unavailable once a scan reaches one. That
+      answered a P3 automated review finding: a filesystem-sized checkout can keep ordinary doctor
+      or approve scanning for as long as it likes. The guard traces to no threat model the person
+      approved and no scenario specifies it, and in this project a guard exists only if it does. So
+      it comes out in its own change. Remove the hard ceilings, the limited and scanned bookkeeping,
+      ScanLimited and port.ScanLimitReporter, and the tests and step definitions that exist only for
+      them. Keep the soft entry, depth and time caps and their single warning exactly as slice-76's
+      scenarios specify. Add a decision record, in the form decision 0046 used for the refusal-log
+      cap, that accepts the limit: an ordinary doctor or approve on a very large checkout keeps
+      scanning until it ends or the person interrupts it. It leaves a hard scan limit as an open
+      decision for the person at lock-down. Add one line to docs/security.md saying the same.
+    refs: [slice-76]
+  - id: T-124
+    title: approval.feature is in the other engine shard on main, so slice-97's red tree can run ID-APPROVAL-88
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: task
+    why: >
+      slice-97's red dispatches for @ID-APPROVAL-88 are refused in every engine shard because
+      approval.feature is in no engine shard list in .github/workflows/ci.yml (features_test.go's
+      red shard check, from T-117). weir builds the red tree from the base plus test paths only, so
+      the shard entry slice-97's branch carries in ci.yml (67fd08e) never reaches red. The entry has
+      to be on main first. On main approval.feature has no @engine scenario yet, so it goes in the
+      way claude-home.feature and credentials-run-native.feature went in before their items landed.
+      Add approval.feature to the other shard's features list in .github/workflows/ci.yml. Add it to
+      shardOtherFiles in features/engine_shards_test.go. Add an entry approval.feature: {item:
+      slice-97, shard: other} to pendingEngineFeatures in features/features_test.go.
+      TestEngineShards must still pass. No scenario, step or product code changes. slice-97's red
+      commit 0ea4f62 makes the same shardOtherFiles edit, so its branch should merge main cleanly.
+    refs: [slice-97, T-117]

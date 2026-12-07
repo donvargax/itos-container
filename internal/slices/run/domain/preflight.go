@@ -27,6 +27,12 @@ func Preflight(a port.Approval, snapshots approval.Snapshots) (approval.Durable,
 }
 
 func PreflightContext(ctx context.Context, a port.Approval, snapshots approval.Snapshots) (approval.Durable, error) {
+	return PreflightObserved(ctx, a, snapshots, nil)
+}
+
+// PreflightObserved calls inspected with the preflight inspection as soon as it
+// returns within the context, before any approval or refusal is decided.
+func PreflightObserved(ctx context.Context, a port.Approval, snapshots approval.Snapshots, inspected func(approval.View)) (approval.Durable, error) {
 	var view approval.View
 	if contextual, ok := a.(approval.ContextPreflight); ok {
 		view = contextual.InspectContext(ctx)
@@ -39,6 +45,9 @@ func PreflightContext(ctx context.Context, a port.Approval, snapshots approval.S
 	}
 	if ctx.Err() != nil {
 		return approval.Durable{}, context.Cause(ctx)
+	}
+	if inspected != nil {
+		inspected(view)
 	}
 	if strings.HasPrefix(string(view.Failure), "identity.") || unresolvedByApproval(view.Failure) || hasIssues(view) {
 		return approval.Durable{}, Prerequisite{view}
@@ -94,7 +103,9 @@ func PreflightContext(ctx context.Context, a port.Approval, snapshots approval.S
 // unresolvedByApproval names the state refusals that fresh consent cannot fix: the
 // person must choose another location or finish recovery. Run presents the shared
 // diagnostic for them instead of the generic invalid-approval request to approve.
-func unresolvedByApproval(f approval.Failure) bool { return f == "state.path" || f == "state.exposed" }
+func unresolvedByApproval(f approval.Failure) bool {
+	return f.Rule() == "state.path" || f.Rule() == "state.exposed"
+}
 
 func hasIssues(v approval.View) bool {
 	r := v.Inspection
