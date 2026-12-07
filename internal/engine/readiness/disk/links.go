@@ -36,7 +36,9 @@ func newFileScan() *fileScan {
 }
 
 // checkTime records the time cap when a deadline check finds the deadline
-// reached. It never ends the scan.
+// reached. It never ends the scan: a long scan is an accepted limit, not a
+// refusal (docs/decisions/0047-the-hard-link-checkout-scan-has-no-hard-ceiling.md).
+// A cancellable budget would be a new guard, left to the person at lock-down.
 func (s *fileScan) checkTime() {
 	if !s.now().Before(s.deadline) {
 		s.caps |= port.ScanTime
