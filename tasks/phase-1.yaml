@@ -10206,17 +10206,77 @@
   title: Real bind aliases of checkout and protected-state descendants, and file and directory mount crossings, through credential inspection in the namespace tier
   why: >
     Slice-29's source-exclusion claim, which slice-30 reuses and the harness slices rely on, has so
-    far been shown only through simulated mountinfo and statx. These rows use the harness to make
-    real bind aliases of a checkout descendant and a protected-state descendant at a credential
-    source path. They also make a file bind-mounted over a credential source and a directory mount
-    crossed while walking the path. Each row runs the real adapter and asserts the same outcome the
-    slice-29 synthetic row asserts for that layout. The intent is to mirror the existing rows in
-    credential_contract_test.go, not to invent new refusals. A layout where the real kernel
-    disagrees with the synthetic row is committed red and repaired in a separate fix commit, never
-    weakened. The filesystem-type warning from decision 0041 is out of scope. Broken down from
+    far been shown only through simulated mountinfo and statx. Scope is the threat model the person
+    approved on 2026-12-01 (docs/charter.md, the slice-68 model): rows 1 to 3, with the
+    checkout-descendant alias rows left out and its listed risks accepted. The title keeps its old
+    wording until the coordinator changes it; this why is the scope. Protected state means the
+    selected XDG state root (CredentialInput.State) and the fixed account control-state root
+    (CredentialInput.AccountState). Using the T-104 harness, TestCredentialNamespaceAlias makes
+    real bind aliases at a credential source path of each protected root and of a descendant of
+    each: the source bound from the protected tree, the inverse bind of the source's directory
+    into it, a protected descendant on another device, and a protected tree later covered by a
+    tmpfs. TestCredentialNamespaceCrossing makes, from each protected root, a file bind-mounted over
+    a credential source, the inverse file bind into it, a directory mount crossed while walking the
+    source path, and a nested crossing (/w/other bound onto /w/vault/a, then the root's private
+    directory bound onto /w/vault/a/private). Every protected layout has
+    its own control, built the same way from /w/other or /w/other/private in place of the
+    protected tree, so no protected row can pass because the adapter refuses the layout itself
+    rather than its reach into protected state. TestCredentialNamespaceAlias's controls are an
+    independent source, /w/other bound onto /w/vault (root and descendant), /w/vault bound onto
+    /w/other/private (inverse directory), a tmpfs on /w/other/private bound onto /w/vault
+    (different device), and /w/other/private or /w/other bound onto /w/vault and then covered by a
+    tmpfs (covered and covered root). TestCredentialNamespaceCrossing's controls are
+    /w/other/token bound over /w/vault/token (file), /w/vault/token bound onto
+    /w/other/private/token (inverse file), /w/other bound onto /w/vault/a (intermediate), and
+    /w/other bound onto /w/vault/a followed by /w/other/private bound onto /w/vault/a/private
+    (nested intermediate). Each control asserts the same layout facts as its protected row (the
+    alias inode, the covered device or the other device) before inspection. Every protected row
+    expects credential.location and every control expects no issue; the domain matches a source
+    to protected state only by device and path under a reserved tree
+    (internal/engine/readiness/domain/credential_projection.go), so these controls are accepted.
+    A control the real kernel refuses is reported to the coordinator, not repaired here, because
+    loosening a refusal is outside the approved model. No row is about the
+    checkout: no row expects a refusal for a layout that reaches only the checkout, since slice-68
+    accepts those and the approved model adds no refusal. Each row runs the real CredentialFiles
+    adapter through domain.Credentials.Inspect and asserts the outcome the synthetic row already
+    asserts for that layout. The rows live in
+    internal/engine/readiness/disk/credential_namespace_rows_linux_test.go, which an earlier take
+    started with runNamespaceRows and 18 of the rows; extend that file, keep the existing row names
+    and add the missing ones. Each row is one t.Run subtest of its parent, named exactly as
+    follows. TestCredentialNamespaceAlias, 19 rows: control_independent, control_other_dir
+    (/w/other onto /w/vault), control_other_descendant (/w/other/private onto /w/vault),
+    control_inverse_directory, control_different_device, control_covered and
+    control_covered_root, then for each of state and fixed the rows <root>_root,
+    <root>_descendant, <root>_inverse_directory, <root>_different_device, <root>_covered and
+    <root>_covered_root. TestCredentialNamespaceCrossing, 12 rows: control_other_file,
+    control_inverse_file, control_other_intermediate and control_nested_intermediate, then for
+    each of state and fixed the rows <root>_file, <root>_inverse_file, <root>_intermediate and
+    <root>_nested_intermediate. Missing at the pinned head are control_other_descendant,
+    control_inverse_directory, control_different_device, control_covered, control_covered_root,
+    fixed_root, fixed_inverse_directory, fixed_different_device and fixed_covered in the alias
+    test, and control_inverse_file, control_nested_intermediate, fixed_file and
+    fixed_nested_intermediate in the crossing test. These tests mirror refusals that already
+    exist and change no product code, so they pass on the base product tree. Their red is the
+    missing rows: the check compares the exact sorted set of passing test and subtest names with
+    the 33 names above, so the base tree (no tests) and the pinned head (20 names) both fail it,
+    and a row that is missing, renamed, extra, failing or skipped fails it too. Each subtest's
+    child output reaches the parent's output only inside a failure message, indented deeper, so
+    the check's pattern cannot match it. A layout where the real kernel disagrees with the
+    synthetic row is committed red and repaired in a separate fix commit, never weakened. The
+    filesystem-type warning from decision 0041 is out of scope. Start files are
+    internal/engine/readiness/disk/credential_namespace_rows_linux_test.go (the rows to extend,
+    with runNamespaceRows, bindOnto and the base tree),
+    internal/engine/readiness/disk/credential_namespace_linux_test.go (the T-104 harness:
+    credentialNamespace, credentialBind and the CI refusal rule), the shared contract
+    internal/engine/readiness/port/porttest/credential_contract.go, which
+    credential_contract_test.go runs, and
+    internal/engine/readiness/domain/credential_evidence_test.go: these hold the synthetic alias and
+    crossing rows. There is no fake: this tier runs the real adapter in a private user
+    and mount namespace. The check sets CI=1 so a host that refuses the namespace fails instead of
+    skipping. On hosted CI the namespace needs T-107's sysctl step, which is done; it is not added
+    to depends_on because this entry's registry dependencies are the coordinator's. The implementer
+    may commit freely in its workspace; the host makes the landing commits. Broken down from
     p2-native-mount-evidence-credential-inspection.
-  done_when:
-    - run: go test ./internal/engine/readiness/disk -run '^TestCredentialNamespace(Alias|Crossing)'
 - id: T-106
   type: test
   title: Overlong mount roots and readlink path-length bounds through credential inspection in the namespace tier
