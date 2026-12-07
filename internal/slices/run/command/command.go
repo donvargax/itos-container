@@ -373,7 +373,10 @@ func Classify(err error) (int, []cli.Problem) {
 		code := 0
 		for _, p := range approvalport.Problems(prerequisite.View) {
 			subject := p.File + p.Field + p.Image
-			if p.Path != nil {
+			if p.Path != nil && p.Field != "" {
+				// A problem that names the changed path is about that path alone.
+				subject = *p.Path
+			} else if p.Path != nil {
 				subject += *p.Path
 			}
 			problems = append(problems, cli.Problem{Rule: p.Rule, Exit: p.Exit, Message: p.Rule + " " + strconv.QuoteToASCII(subject) + ": " + p.Message + "; " + p.Fix, Fix: p.Fix})

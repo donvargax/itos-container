@@ -154,6 +154,19 @@ func TestHelpExplainsForegroundScope(t *testing.T) {
 	}
 }
 
+func TestPrerequisiteNamesTheChangedPathAsItsSubject(t *testing.T) {
+	view := approval.View{Failure: approval.PathFailure(approval.PathChange{Changed: "/state/p", Repair: "/fixed"})}
+	view.Inspection.Ready = true
+	code, problems := command.Classify(domain.Prerequisite{View: view})
+	if code != 1 || len(problems) != 1 {
+		t.Fatalf("classification = %d, %+v", code, problems)
+	}
+	want := `approval.state.path "/state/p": Approval state path "/state/p" no longer has the identity the control-state catalog recorded; `
+	if p := problems[0]; p.Rule != "approval.state.path" || !strings.HasPrefix(p.Message, want) || !strings.Contains(p.Message, `move "/fixed" aside`) {
+		t.Fatalf("problem = %+v", p)
+	}
+}
+
 func TestRunPrintsTheScanCapWarningFirst(t *testing.T) {
 	t.Run("none", func(t *testing.T) {
 		a := &porttest.Approval{View: approval.View{

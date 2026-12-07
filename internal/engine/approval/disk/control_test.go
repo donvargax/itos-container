@@ -93,6 +93,7 @@ func TestProtectedControlContract(t *testing.T) {
 				var b locationBinding
 				return err == nil && json.Unmarshal(data, &b) == nil && b.Complete
 			},
+			Replaced: port.PathChange{Changed: selected, Repair: filepath.Join(home, ".local/state/itos-container/coordination", locationName(selected)), Location: selected},
 			Replace: func() {
 				if err := os.Rename(selected, selected+"-old"); err != nil {
 					t.Fatal(err)
@@ -408,8 +409,14 @@ func TestControlBindingsRefuseMalformedOrReplacedEvidence(t *testing.T) {
 			if tx != nil {
 				tx.Close()
 			}
-			if f != want {
+			if f.Rule() != want {
 				t.Fatal(f, want)
+			}
+			if kind == "changed inode" {
+				record := filepath.Join(catalog, locationName(selected))
+				if change, ok := f.PathChange(); !ok || change != (port.PathChange{Changed: b.Ancestors[0].Path, Repair: record, Location: selected}) {
+					t.Fatalf("changed inode names %+v", change)
+				}
 			}
 		})
 	}

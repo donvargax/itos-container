@@ -2,7 +2,9 @@
 phases:
   1: null
 queue:
+  - T-124
   - slice-97
+  - T-122
   - slice-98
   - slice-99
   - slice-100
@@ -3004,7 +3006,7 @@ items:
     title: Real bind aliases of checkout and protected-state descendants, and file and directory mount crossings, through credential inspection in the namespace tier
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: [T-104]
     kind: task
   - id: T-106
@@ -3142,15 +3144,9 @@ items:
     title: approval.state.path names the path that failed and how to repair it
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: []
     kind: bug
-    why: >
-      When the enrolled state catalog no longer matches the host, for example a coordination
-      directory whose inode changed, doctor and approve report only that the approval state path is
-      unsafe or was substituted. The message names neither the path whose identity changed nor what
-      to do, so the person cannot repair it without reading the code. The diagnostic must name the
-      mismatched path and the fix, such as moving the stale state tree aside.
   - id: T-110
     title: "STANDING.md records the person's 2026-12-02 calls: proof of concept first, and a threat model only when a guard is added"
     phase: 1
@@ -3322,7 +3318,7 @@ items:
     title: Credential sources are read once per command, without repeat inode, mode, size or link compares
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
@@ -3716,3 +3712,46 @@ items:
       terminal yes. The terminal rule for network and credential grants stays. See docs/charter.md,
       "Refusal review, accepted 2026-12-02".
     refs: [features/approval.feature, docs/charter.md]
+  - id: T-122
+    title: "The hard-link checkout scan has no hard ceiling: a long scan is an accepted limit, not a refusal"
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: task
+    why: >
+      slice-76's last review repair added hard scan ceilings to
+      internal/engine/readiness/disk/links.go (checkoutHardEntries, checkoutHardDepth and
+      checkoutHardTime: 10x the entry cap, 4x the depth cap and 6x the time cap), with ScanLimited
+      and its port reporter, that refuse the checkout as unavailable once a scan reaches one. That
+      answered a P3 automated review finding: a filesystem-sized checkout can keep ordinary doctor
+      or approve scanning for as long as it likes. The guard traces to no threat model the person
+      approved and no scenario specifies it, and in this project a guard exists only if it does. So
+      it comes out in its own change. Remove the hard ceilings, the limited and scanned bookkeeping,
+      ScanLimited and port.ScanLimitReporter, and the tests and step definitions that exist only for
+      them. Keep the soft entry, depth and time caps and their single warning exactly as slice-76's
+      scenarios specify. Add a decision record, in the form decision 0046 used for the refusal-log
+      cap, that accepts the limit: an ordinary doctor or approve on a very large checkout keeps
+      scanning until it ends or the person interrupts it. It leaves a hard scan limit as an open
+      decision for the person at lock-down. Add one line to docs/security.md saying the same.
+    refs: [slice-76]
+  - id: T-124
+    title: approval.feature is in the other engine shard on main, so slice-97's red tree can run ID-APPROVAL-88
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: task
+    why: >
+      slice-97's red dispatches for @ID-APPROVAL-88 are refused in every engine shard because
+      approval.feature is in no engine shard list in .github/workflows/ci.yml (features_test.go's
+      red shard check, from T-117). weir builds the red tree from the base plus test paths only, so
+      the shard entry slice-97's branch carries in ci.yml (67fd08e) never reaches red. The entry has
+      to be on main first. On main approval.feature has no @engine scenario yet, so it goes in the
+      way claude-home.feature and credentials-run-native.feature went in before their items landed.
+      Add approval.feature to the other shard's features list in .github/workflows/ci.yml. Add it to
+      shardOtherFiles in features/engine_shards_test.go. Add an entry approval.feature: {item:
+      slice-97, shard: other} to pendingEngineFeatures in features/features_test.go.
+      TestEngineShards must still pass. No scenario, step or product code changes. slice-97's red
+      commit 0ea4f62 makes the same shardOtherFiles edit, so its branch should merge main cleanly.
+    refs: [slice-97, T-117]
