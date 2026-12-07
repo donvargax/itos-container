@@ -3129,7 +3129,7 @@ items:
     title: Feature tests write a coordination catalog into the real account's fixed state anchor instead of their own
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: bug
     why: >
@@ -3363,7 +3363,7 @@ items:
     title: The approval identity and the retained harness home key drop the checkout's device number
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
