@@ -13,9 +13,11 @@ Feature: Refuse checkout files that share writable host inodes
   # every pnpm-installed checkout is refused (HARDLINK-13's node_modules/.pnpm
   # row). This loosens a guard and adds none, so it needs no threat model
   # (docs/decisions/STANDING.md, "A threat model is needed only when a guard is
-  # added"). It replaces STANDING.md's line "Every regular file under the
-  # checkout has exactly one link" (docs/decisions/STANDING.md:212); the new
-  # fact is the person's 2026-12-07 call above. It answers the parked idea
+  # added"). Main already records the person's call at
+  # docs/decisions/STANDING.md:62-69, which replaces the hard-link part of the
+  # queue-audit line (:56-61), and makes the one-link line conditional, "When
+  # the hard-link check is on" (:220-224). Those lines are this slice's
+  # authority; this slice does not edit them. It answers the parked idea
   # p2-revisit-hard-link-rule.
   #
   # Rule. By default no command scans the checkout for shared inodes: not
@@ -143,8 +145,9 @@ Feature: Refuse checkout files that share writable host inodes
   #   HARDLINK-01 to 09 and 12 to 18. Their steps and assertions stay as they
   #   are, so each proves that "on" keeps today's scan, refusals and warnings;
   # - adds "And the hard-link command printed no hard-link-check-off warning"
-  #   as HARDLINK-16's last Then, so "on" also shows that doctor prints no off
-  #   line (run's row already needs an empty stderr apart from scan-cap);
+  #   as HARDLINK-16's last Then, so "on" also shows that doctor and run print
+  #   no off line (run's row no longer shows it through localOfflineSuccess,
+  #   which tolerates the line under the rule below);
   # - amends the feature description above and the slice-20, slice-67 and
   #   slice-76 comment blocks to say they describe the check when it is on;
   # - adds a section "Off by default since slice-104" to decision 0013, after
@@ -160,13 +163,52 @@ Feature: Refuse checkout files that share writable host inodes
   #   ITOS_CONTAINER_HARDLINK_CHECK=on, and adds the off line and its meaning
   #   beside checkout.scan-cap, and the variable beside the ITOS_CONTAINER_
   #   naming rule;
-  # - replaces docs/decisions/STANDING.md:212-215 with one line recording the
-  #   person's 2026-12-07 call: the hard-link scan is off by default, doctor
-  #   and run say so, ITOS_CONTAINER_HARDLINK_CHECK=on turns it on, and then
-  #   the one-link rule, .git/objects exemption and caps apply as before,
-  #   citing decision 0013's new section. AGENTS.md has no hard-link line
-  #   today; if one is there when the feat commit is made, keep it in line.
-  # No other live scenario, step or assertion changes.
+  # - leaves docs/decisions/STANDING.md unchanged: main already records the
+  #   call at :62-69 and the conditional one-link line at :220-224, and a
+  #   standing line is the person's to change (:8). AGENTS.md has no hard-link
+  #   line today; if one is there when the feat commit is made, keep it in line.
+  #
+  # Other files' stderr checks. With the check off by default, every ordinary
+  # doctor and every run whose preflight readiness inspection returns prints
+  # the off line, so a step that compares a whole stderr would turn red. The
+  # same feat commit adds one shared helper in features/ and routes those
+  # comparisons through it. The rule: before comparing, remove the off line
+  # if it is present. A line counts as the off line only when it is matched in
+  # full: "itos-container: warning checkout.hardlink-check-off ", then a Go
+  # quoted root that strconv.Unquote accepts, then ": the hard-link check is
+  # off, so a checkout file may share its inode with a file outside the
+  # checkout; set ITOS_CONTAINER_HARDLINK_CHECK=on to refuse such files" and
+  # its line ending. Two or more such lines fail the step. A line that differs
+  # in any other way stays, so the comparison still fails on it. The helper
+  # does not require the line, so these steps assert nothing new; HARDLINK-19
+  # to 21 own its presence and exact root. The comparisons it applies to:
+  # - localOfflineSuccess (offline_local_engine_test.go:344), behind "run
+  #   completes the inspected owned foreground worker with exit zero"
+  #   (APPROVAL-26, EGRESS-03, RUN-06, RUN-07, RUN-20 and the others that use
+  #   it), and hardlinkAdmitted's run case through it;
+  # - runThreeCompletions (offline_local_engine_test.go:448), per result;
+  # - egressRunCompleted (egress_local_assertions_test.go:183);
+  # - the three foreground recovery steps (foreground_recovery_test.go:73, 79
+  #   and 86): the prefix check against recoveryTailErr and the exact and
+  #   empty checks;
+  # - the plain and TTY terminal steps (run_terminal_local_linux_test.go:120
+  #   and 131) and the native raw-stream step
+  #   (run_terminal_native_linux_test.go:115, engine tier, CI only).
+  # These stay as they are, because their command prints no off line:
+  # recoveryHelp (recovery_local_steps_test.go:208) and recoveryJSONFormats
+  # (recovery_json_steps_test.go:69) run status and stop, which never pin the
+  # checkout through readiness; "its error output is exactly:"
+  # (policy_steps_test.go:77) is used only with doctor --policy-only; the
+  # run-exit and socket probes (run_exit_steps_test.go, sockets_harness_test.go)
+  # assemble their own services in-process; HARDLINK-09's native check
+  # (hardlink_native_test.go:259) runs with the setting "on". Doctor's
+  # assertions read the JSON on stdout (doctorJSON, doctorReady,
+  # doctorProblem) or look for one rule's line among stderr's lines
+  # (approvalProblem, the control-state path check), so an extra stderr line
+  # leaves them as they are, in plain mode too. If the feat commit turns any
+  # other whole-stderr comparison red only by the off line, it routes that one
+  # through the same helper and names it in the commit body. No assertion
+  # changes in any other way, and no other live scenario changes.
   #
   # Red-first handoff. The implementer may commit freely in its own workspace;
   # the host makes the landing commits. All three new scenarios are
