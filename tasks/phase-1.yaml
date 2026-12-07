@@ -10217,9 +10217,24 @@
     into it, a protected descendant on another device, and a protected tree later covered by a
     tmpfs. TestCredentialNamespaceCrossing makes a file bind-mounted over a credential source, the
     inverse file bind into each protected root, and a directory mount from each protected root
-    crossed while walking the source path, nested crossings included. Each test also has controls
-    with the same layouts from an unprotected directory, which must be accepted. Every protected
-    row expects credential.location and every control expects no issue. No row is about the
+    crossed while walking the source path, nested crossings included. Every protected layout has
+    its own control, built the same way from /w/other or /w/other/private in place of the
+    protected tree, so no protected row can pass because the adapter refuses the layout itself
+    rather than its reach into protected state. TestCredentialNamespaceAlias's controls are an
+    independent source, /w/other bound onto /w/vault (root and descendant), /w/vault bound onto
+    /w/other/private (inverse directory), a tmpfs on /w/other/private bound onto /w/vault
+    (different device), and /w/other/private or /w/other bound onto /w/vault and then covered by a
+    tmpfs (covered and covered root). TestCredentialNamespaceCrossing's controls are
+    /w/other/token bound over /w/vault/token (file), /w/vault/token bound onto
+    /w/other/private/token (inverse file), /w/other bound onto /w/vault/a (intermediate), and
+    /w/other bound onto /w/vault/a followed by /w/other/private bound onto /w/vault/a/private
+    (nested intermediate). Each control asserts the same layout facts as its protected row (the
+    alias inode, the covered device or the other device) before inspection. Every protected row
+    expects credential.location and every control expects no issue; the domain matches a source
+    to protected state only by device and path under a reserved tree
+    (internal/engine/readiness/domain/credential_projection.go), so these controls are accepted.
+    A control the real kernel refuses is reported to the coordinator, not repaired here, because
+    loosening a refusal is outside the approved model. No row is about the
     checkout: no row expects a refusal for a layout that reaches only the checkout, since slice-68
     accepts those and the approved model adds no refusal. Each row runs the real CredentialFiles
     adapter through domain.Credentials.Inspect and asserts the outcome the synthetic row already
