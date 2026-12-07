@@ -3755,3 +3755,22 @@ items:
       TestEngineShards must still pass. No scenario, step or product code changes. slice-97's red
       commit 0ea4f62 makes the same shardOtherFiles edit, so its branch should merge main cleanly.
     refs: [slice-97, T-117]
+  - id: bug-22
+    title: "TestCredentialNamespaceAlias and TestCredentialNamespaceCrossing fail under the changed-code coverage run: the child process cannot write its coverage data"
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: bug
+    why: >
+      T-105's namespace-tier tests in
+      internal/engine/readiness/disk/credential_namespace_rows_linux_test.go re-run the test binary
+      as a child (line 119). Under CI's changed-code proof the binary is built with coverage, and
+      the child inherits a GOCOVERDIR it cannot reach from its namespace and temporary directory.
+      The child's subtest passes, then the child exits 2 with 'coverage meta-data emit failed:
+      output directory ... inaccessible', so the parent reports every row failed. T-105 landed green
+      because its own proof did not run these tests with coverage. Any later change to the disk
+      package does, so T-122's pull request fails on these rows (CI run 47773897109). The fix gives
+      the child a coverage directory it can write, or runs it without one, and changes no assertion.
+      Done when go test -cover ./internal/engine/readiness/disk -run
+      'TestCredentialNamespace(Alias|Crossing)' passes on Linux. It blocks T-122.
