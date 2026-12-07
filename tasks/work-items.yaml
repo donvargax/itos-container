@@ -3777,8 +3777,8 @@ items:
   - id: slice-104
     title: "The checkout hard-link scan is off by default: doctor and run say so, and one project or run setting turns it on"
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: []
     kind: slice
     why: >
