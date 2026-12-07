@@ -3679,7 +3679,7 @@ items:
     phase: 1
     owner: null
     status: todo
-    depends_on: [slice-98, slice-100]
+    depends_on: [slice-98, slice-100, slice-104]
     kind: slice
     why: >
       Replaces slice-70, re-scoped into step 4 of moving onto the devcontainer CLI (the owner,
