@@ -160,36 +160,58 @@ func runNamespaceRows(t *testing.T, rows []namespaceRow) {
 	}
 }
 
+// differentDevice puts a tmpfs on dir, writes a token in it and binds it onto
+// the vault, so the source's device differs from the checkout's.
+func differentDevice(dir string) func(t *testing.T) unix.Stat_t {
+	return func(t *testing.T) unix.Stat_t {
+		credentialTmpfs(t, dir)
+		credentialToken(t, dir+"/token")
+		st := credentialStat(t, dir+"/token")
+		credentialBind(t, dir, "/w/vault")
+		return st
+	}
+}
+
+// covered binds dir onto the vault, then covers dir with a tmpfs.
+func covered(token, dir string) func(t *testing.T) unix.Stat_t {
+	return func(t *testing.T) unix.Stat_t {
+		st := bindOnto(token, dir, "/w/vault")(t)
+		credentialTmpfs(t, dir)
+		return st
+	}
+}
+
+// nestedIntermediate binds /w/other onto /w/vault/a, then dir onto
+// /w/vault/a/private.
+func nestedIntermediate(token, dir string) func(t *testing.T) unix.Stat_t {
+	return func(t *testing.T) unix.Stat_t {
+		st := bindOnto(token, "/w/other", "/w/vault/a")(t)
+		credentialBind(t, dir, "/w/vault/a/private")
+		return st
+	}
+}
+
 func TestCredentialNamespaceAlias(t *testing.T) {
 	runNamespaceRows(t, []namespaceRow{
 		{name: "control_independent", mounts: func(t *testing.T) unix.Stat_t { return credentialStat(t, credentialVault) }},
 		{name: "control_other_dir", mounts: bindOnto("/w/other/token", "/w/other", "/w/vault")},
+		{name: "control_other_descendant", mounts: bindOnto("/w/other/private/token", "/w/other/private", "/w/vault")},
+		{name: "control_inverse_directory", alias: "/w/other/private/token", mounts: bindOnto(credentialVault, "/w/vault", "/w/other/private")},
+		{name: "control_different_device", otherDevice: true, mounts: differentDevice("/w/other/private")},
+		{name: "control_covered", covered: "/w/other/private", mounts: covered("/w/other/private/token", "/w/other/private")},
+		{name: "control_covered_root", covered: "/w/other", mounts: covered("/w/other/token", "/w/other")},
 		{name: "state_root", refused: true, mounts: bindOnto("/w/state/token", "/w/state", "/w/vault")},
 		{name: "state_descendant", refused: true, mounts: bindOnto("/w/state/private/token", "/w/state/private", "/w/vault")},
 		{name: "state_inverse_directory", refused: true, alias: "/w/state/private/token", mounts: bindOnto(credentialVault, "/w/vault", "/w/state/private")},
-		{name: "state_different_device", refused: true, otherDevice: true, mounts: func(t *testing.T) unix.Stat_t {
-			credentialTmpfs(t, "/w/state/private")
-			credentialToken(t, "/w/state/private/token")
-			st := credentialStat(t, "/w/state/private/token")
-			credentialBind(t, "/w/state/private", "/w/vault")
-			return st
-		}},
-		{name: "state_covered", refused: true, covered: "/w/state/private", mounts: func(t *testing.T) unix.Stat_t {
-			st := bindOnto("/w/state/private/token", "/w/state/private", "/w/vault")(t)
-			credentialTmpfs(t, "/w/state/private")
-			return st
-		}},
-		{name: "state_covered_root", refused: true, covered: "/w/state", mounts: func(t *testing.T) unix.Stat_t {
-			st := bindOnto("/w/state/token", "/w/state", "/w/vault")(t)
-			credentialTmpfs(t, "/w/state")
-			return st
-		}},
+		{name: "state_different_device", refused: true, otherDevice: true, mounts: differentDevice("/w/state/private")},
+		{name: "state_covered", refused: true, covered: "/w/state/private", mounts: covered("/w/state/private/token", "/w/state/private")},
+		{name: "state_covered_root", refused: true, covered: "/w/state", mounts: covered("/w/state/token", "/w/state")},
+		{name: "fixed_root", refused: true, mounts: bindOnto("/w/fixed/token", "/w/fixed", "/w/vault")},
 		{name: "fixed_descendant", refused: true, mounts: bindOnto("/w/fixed/private/token", "/w/fixed/private", "/w/vault")},
-		{name: "fixed_covered_root", refused: true, covered: "/w/fixed", mounts: func(t *testing.T) unix.Stat_t {
-			st := bindOnto("/w/fixed/token", "/w/fixed", "/w/vault")(t)
-			credentialTmpfs(t, "/w/fixed")
-			return st
-		}},
+		{name: "fixed_inverse_directory", refused: true, alias: "/w/fixed/private/token", mounts: bindOnto(credentialVault, "/w/vault", "/w/fixed/private")},
+		{name: "fixed_different_device", refused: true, otherDevice: true, mounts: differentDevice("/w/fixed/private")},
+		{name: "fixed_covered", refused: true, covered: "/w/fixed/private", mounts: covered("/w/fixed/private/token", "/w/fixed/private")},
+		{name: "fixed_covered_root", refused: true, covered: "/w/fixed", mounts: covered("/w/fixed/token", "/w/fixed")},
 	})
 }
 
@@ -197,16 +219,16 @@ func TestCredentialNamespaceCrossing(t *testing.T) {
 	const deep = "/w/vault/a/private/token"
 	runNamespaceRows(t, []namespaceRow{
 		{name: "control_other_file", mounts: bindOnto("/w/other/token", "/w/other/token", credentialVault)},
+		{name: "control_inverse_file", alias: "/w/other/private/token", mounts: bindOnto(credentialVault, credentialVault, "/w/other/private/token")},
 		{name: "control_other_intermediate", source: deep, mounts: bindOnto("/w/other/private/token", "/w/other", "/w/vault/a")},
+		{name: "control_nested_intermediate", source: deep, mounts: nestedIntermediate("/w/other/private/token", "/w/other/private")},
 		{name: "state_file", refused: true, mounts: bindOnto("/w/state/private/token", "/w/state/private/token", credentialVault)},
 		{name: "state_inverse_file", refused: true, alias: "/w/state/private/token", mounts: bindOnto(credentialVault, credentialVault, "/w/state/private/token")},
-		{name: "fixed_inverse_file", refused: true, alias: "/w/fixed/private/token", mounts: bindOnto(credentialVault, credentialVault, "/w/fixed/private/token")},
 		{name: "state_intermediate", refused: true, source: deep, mounts: bindOnto("/w/state/private/token", "/w/state", "/w/vault/a")},
+		{name: "state_nested_intermediate", refused: true, source: deep, mounts: nestedIntermediate("/w/state/private/token", "/w/state/private")},
+		{name: "fixed_file", refused: true, mounts: bindOnto("/w/fixed/private/token", "/w/fixed/private/token", credentialVault)},
+		{name: "fixed_inverse_file", refused: true, alias: "/w/fixed/private/token", mounts: bindOnto(credentialVault, credentialVault, "/w/fixed/private/token")},
 		{name: "fixed_intermediate", refused: true, source: deep, mounts: bindOnto("/w/fixed/private/token", "/w/fixed", "/w/vault/a")},
-		{name: "state_nested_intermediate", refused: true, source: deep, mounts: func(t *testing.T) unix.Stat_t {
-			st := bindOnto("/w/state/private/token", "/w/other", "/w/vault/a")(t)
-			credentialBind(t, "/w/state/private", "/w/vault/a/private")
-			return st
-		}},
+		{name: "fixed_nested_intermediate", refused: true, source: deep, mounts: nestedIntermediate("/w/fixed/private/token", "/w/fixed/private")},
 	})
 }
