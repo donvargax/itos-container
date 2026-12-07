@@ -3363,7 +3363,7 @@ items:
     title: The approval identity and the retained harness home key drop the checkout's device number
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
@@ -3394,7 +3394,7 @@ items:
     title: Every refusal writes one host-side log line with its rule ID, command and time
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
@@ -3716,7 +3716,7 @@ items:
     title: "The hard-link checkout scan has no hard ceiling: a long scan is an accepted limit, not a refusal"
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: task
     why: >
