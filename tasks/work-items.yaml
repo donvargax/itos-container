@@ -3792,3 +3792,21 @@ items:
       no threat model. The person wants itos-container runs first and copy mode after, so this goes
       ahead of slice-101 and slice-102. It answers the parked idea p2-revisit-hard-link-rule.
     refs: [docs/decisions/0013-refuse-shared-checkout-inodes.md, docs/charter.md, docs/CLI.md, features/hardlinks.feature, docs/decisions/STANDING.md]
+  - id: slice-105
+    title: A devcontainer CLI run passes a piped stdin to its command, so a stream-json harness turn can run
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-98]
+    kind: slice
+    why: >
+      On the path to running agents from an unattended driver inside the sandbox (the owner,
+      2026-12-08). slice-98 runs the command through devcontainer exec with stdin from /dev/null,
+      which a headless claude -p with nothing to read needs. A driver runs Claude Code headless with
+      --input-format stream-json: the prompt and its answers to permission requests arrive on stdin,
+      and it reads the turn from stdout as it streams. When the stdin of itos container run is a
+      pipe or a file, the command gets that stdin through devcontainer exec, and its stdout and
+      stderr pass through as they are written. When stdin is a terminal or closed, /dev/null stays,
+      as slice-98 has it. The run's exit code stays the command's. A scenario pipes two lines into a
+      command that echoes them back in order, and its output shows both before the run exits.
+    refs: [features/run.feature, docs/charter.md]
