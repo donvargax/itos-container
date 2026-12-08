@@ -3916,3 +3916,17 @@ items:
       2026-12-08. The feature's scenarios pass only because they use the fake CLI. Reword them to
       the tag form and drop the image-ID form.
     refs: [features/image-pin.feature]
+  - id: bug-24
+    title: devcontainer.unavailable tells the user to install the CLI even when the CLI is present and the image is the problem
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-97]
+    kind: bug
+    why: >
+      The devcontainer.unavailable diagnostic in internal/engine/readiness/port/diagnostic.go says
+      to install the pinned devcontainer CLI for every failure of the configuration read. slice-97
+      saw it on a host where the CLI was installed and the configuration named an image the CLI
+      could not resolve, so the advice sent the user the wrong way. The message should name what
+      failed: the CLI missing, or the CLI's own error.
+    refs: [internal/engine/readiness/port/diagnostic.go]
