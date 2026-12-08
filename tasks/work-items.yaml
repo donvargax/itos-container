@@ -3901,3 +3901,18 @@ items:
       threat that slice-97's approval covers, and they enter no approval fingerprint: a per-turn
       path must never need a terminal yes, or every turn would wait for the owner.
     refs: [features/run.feature, docs/CLI.md, docs/charter.md]
+  - id: bug-23
+    title: image-pin.feature promises a local image named by its image ID, which the real devcontainer CLI cannot read
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-97]
+    kind: bug
+    why: >
+      features/image-pin.feature:4-7 still documents a local image written name@sha256:<image ID>.
+      The real devcontainer CLI 0.86.0 cannot read that form: it tries to pull the reference and
+      fails. slice-97 found this and moved e2e-claude.yml and the docs to the image tag, while the
+      approval still pins the resolved image ID; the owner accepted the tag as the CLI's limit on
+      2026-12-08. The feature's scenarios pass only because they use the fake CLI. Reword them to
+      the tag form and drop the image-ID form.
+    refs: [features/image-pin.feature]
