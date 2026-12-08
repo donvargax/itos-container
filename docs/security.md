@@ -44,6 +44,10 @@ Continuous enforcement is deferred to milestone 2 under
 [decision](decisions/0019-checkout-socket-milestone-limit.md) and
 [Landlock/gVisor research](plans/checkout-socket-enforcement.md).
 
+## Checkout hard-link scan
+
+The hard-link scan of the checkout has no hard limit. Passing its entry, depth or time cap prints one warning and the scan goes on to the end, so doctor or approve on a very large checkout may scan until it ends or the person interrupts it. This is an accepted limit, and a hard scan limit is an open decision for the person at lock-down; see the [decision](decisions/0047-the-hard-link-checkout-scan-has-no-hard-ceiling.md).
+
 ## Allowlist egress and its limits
 
 An approved allowlist run uses an isolated internal IPv4 bridge with no gateway.

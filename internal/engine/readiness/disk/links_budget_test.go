@@ -260,90 +260,59 @@ func TestCheckoutScanGoesOnPastEachCap(t *testing.T) {
 	}
 }
 
-func TestCheckoutScanHardCeilingsRefuse(t *testing.T) {
+func TestCheckoutScanHasNoHardCeiling(t *testing.T) {
 	t.Run("time", func(t *testing.T) {
 		s := newFileScan()
-		s.now = func() time.Time { return s.hard }
-		if got := s.inspectFiles(scanRoot(t, t.TempDir()), 0, 0, (*os.Root).Open); got != port.CheckoutUnavailable {
-			t.Fatal("scan past the hard time ceiling was not refused", got)
-		}
-		s = newFileScan()
-		s.now = func() time.Time { return s.hard.Add(-time.Nanosecond) }
+		s.now = func() time.Time { return s.deadline.Add(time.Hour) }
 		if got := s.inspectFiles(scanRoot(t, t.TempDir()), 0, 0, (*os.Root).Open); got != port.None || s.caps != port.ScanTime {
-			t.Fatal("scan just inside the hard time ceiling was refused", got, s.caps)
+			t.Fatal("a scan far past its deadline did not go on", got, s.caps)
+		}
+	})
+	t.Run("depth", func(t *testing.T) {
+		path := t.TempDir()
+		root := scanRoot(t, path)
+		before, err := root.Stat(".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := newFileScan()
+		if got := s.inspectDirectory(root, ".", before, 1000, 0, (*os.Root).OpenRoot); got != port.None || s.caps != port.ScanDepth {
+			t.Fatal("a scan far past the depth cap did not go on", got, s.caps)
 		}
 	})
 	t.Run("entries", func(t *testing.T) {
 		path := t.TempDir()
-		mustWrite(t, filepath.Join(path, "a"))
-		mustWrite(t, filepath.Join(path, "b"))
-		for _, tc := range []struct {
-			scanned int
-			want    port.Failure
-		}{{checkoutHardEntries - 2, port.None}, {checkoutHardEntries - 1, port.CheckoutUnavailable}} {
-			s := newFileScan()
-			s.scanned = tc.scanned
-			s.lstat = func(root *os.Root, name string) (fs.FileInfo, error) {
-				info, err := root.Lstat(name)
-				return countedFile{info}, err
-			}
-			if got := s.inspectFiles(scanRoot(t, path), 0, 0, (*os.Root).Open); got != tc.want {
-				t.Fatalf("scanned %d: got %v, want %v", tc.scanned, got, tc.want)
-			}
+		file := filepath.Join(path, "file")
+		mustWrite(t, file)
+		info, err := os.Lstat(file)
+		if err != nil {
+			t.Fatal(err)
 		}
-	})
-	t.Run("depth", func(t *testing.T) {
-		for _, tc := range []struct {
-			depth int
-			want  port.Failure
-		}{{checkoutHardDepth, port.None}, {checkoutHardDepth + 1, port.CheckoutUnavailable}} {
-			path := t.TempDir()
-			if err := os.Mkdir(filepath.Join(path, "d"), 0700); err != nil {
-				t.Fatal(err)
-			}
-			root := scanRoot(t, path)
-			before, err := root.Lstat("d")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := newFileScan().inspectDirectory(root, "d", before, tc.depth, 0, (*os.Root).OpenRoot); got != tc.want {
-				t.Fatalf("depth %d: got %v, want %v", tc.depth, got, tc.want)
-			}
-		}
-	})
-}
-
-func TestCheckoutScanReportsWhetherAHardCeilingStoppedIt(t *testing.T) {
-	path := t.TempDir()
-	mustWrite(t, filepath.Join(path, "file"))
-	root := scanRoot(t, path)
-	for _, tc := range []struct {
-		name  string
-		setup func(*fileScan)
-		want  bool
-	}{
-		{"none", func(*fileScan) {}, false},
-		{"soft time cap", func(s *fileScan) { s.now = func() time.Time { return s.deadline } }, false},
-		{"hard time", func(s *fileScan) { s.now = func() time.Time { return s.hard } }, true},
-		{"hard entries", func(s *fileScan) { s.scanned = checkoutHardEntries }, true},
-	} {
+		entry := fs.FileInfoToDirEntry(info)
+		total := 10*port.MetadataEntryLimit + 1
+		sent, statted := 0, 0
 		s := newFileScan()
-		s.lstat = func(root *os.Root, name string) (fs.FileInfo, error) {
-			info, err := root.Lstat(name)
-			return countedFile{info}, err
+		s.readDir = func(_ *os.File, n int) ([]os.DirEntry, error) {
+			if sent >= total {
+				return nil, io.EOF
+			}
+			batch := min(n, total-sent)
+			entries := make([]os.DirEntry, batch)
+			for i := range entries {
+				entries[i] = entry
+			}
+			sent += batch
+			return entries, nil
 		}
-		tc.setup(s)
-		got := s.inspectFiles(root, 0, 0, (*os.Root).Open)
-		if s.limited != tc.want || (got == port.CheckoutUnavailable) != tc.want {
-			t.Errorf("%s: failure %v limited %t, want limited %t", tc.name, got, s.limited, tc.want)
+		s.lstat = func(*os.Root, string) (fs.FileInfo, error) {
+			statted++
+			return countedFile{info}, nil
 		}
-	}
-	s := newFileScan()
-	before, err := root.Stat(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := s.inspectDirectory(root, ".", before, checkoutHardDepth+1, 0, (*os.Root).OpenRoot); got != port.CheckoutUnavailable || !s.limited {
-		t.Errorf("hard depth: failure %v limited %t", got, s.limited)
-	}
+		if got := s.inspectFiles(scanRoot(t, path), 0, 0, (*os.Root).Open); got != port.None || s.caps != port.ScanEntries {
+			t.Fatal("a scan far past the entry cap did not go on", got, s.caps)
+		}
+		if statted != total {
+			t.Fatalf("lstat called %d times, want %d", statted, total)
+		}
+	})
 }

@@ -46,5 +46,6 @@ file and leaves this list, which itos decision record writes.
 - [ADR-0044: A credential source may start with ~/](0044-a-credential-source-may-start-with-the-account-home-mark.md)
 - [ADR-0045: Accept Linux arm64 for controllers, engines, images and approvals](0045-accept-linux-arm64-for-controllers-engines-images-and-approvals.md)
 - [ADR-0046: The proxy keeps running after its refusal log is full](0046-the-proxy-keeps-running-after-its-refusal-log-is-full.md)
+- [ADR-0047: The hard-link checkout scan has no hard ceiling](0047-the-hard-link-checkout-scan-has-no-hard-ceiling.md)
 
 <!-- itos:decisions:end -->

@@ -115,12 +115,4 @@ fingerprint, approvals, JSON envelopes and exit codes are as before. Run's ten-s
 limit on each finite call (decision 0017) is unchanged, so a run scan slower than
 that still ends the run.
 
-Hard ceilings. The caps warn, but the scan is not unbounded: it refuses as
-`doctor.checkout.unavailable` (exit 3) at ten times the entry cap (1,000,000
-entries), four times the depth cap (depth 256) or six times the time cap (60
-seconds), so a filesystem-sized tree cannot hold the controller for ever. A scan
-that reaches one is refused whole, never accepted partial.
-
-A recheck that reaches a hard ceiling is refused the same way, as
-`doctor.checkout.unavailable`, not `doctor.checkout.changed`: the checkout is
-too large to confirm, not shown to have been replaced.
+Since T-122 the scan has no hard limit, as [decision 0047](0047-the-hard-link-checkout-scan-has-no-hard-ceiling.md) records.
