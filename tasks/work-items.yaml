@@ -3554,7 +3554,7 @@ items:
     title: The approval covers the merged devcontainer configuration, its resolved image ID, feature digests and local feature folders
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: [T-120]
     kind: slice
     why: >
