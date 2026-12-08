@@ -44,10 +44,29 @@ Feature: Refuse checkout files that share writable host inodes
   # itos-container knows nothing about providers: whoever launches a run on an
   # untrusted provider turns the check on. The variable follows docs/CLI.md's
   # ITOS_CONTAINER_ naming rule. Only cmd reads it, once per invocation, and
-  # passes the value to every checkout pin it assembles: the readiness disk
-  # Checkout for doctor, approve and run, the session store's Checkout and
-  # the credential runner's. No domain or port reads the environment, and
-  # the variable never reaches the worker. It is not a policy key, because a
+  # passes the value to the two checkout pins that scan: the readiness disk
+  # Checkout that approvalServices builds for doctor, approve and run
+  # (cmd/itos-container/main.go:325), and the session store's Checkout
+  # (main.go:221), which serves run's later rechecks. The third pin,
+  # credentialInspection's (main.go:371, doctor --credentials-only), only
+  # calls Pin and PinnedIdentity and never scans, so it does not take the
+  # value and stays as it is. The disk Checkout gains a field
+  # HardLinkCheckOff bool: its zero value keeps today's scan, so existing
+  # adapter tests stay as they are, and cmd sets it true unless the variable
+  # is exactly "on". No domain or port reads the environment, and the
+  # variable never reaches the worker.
+  #
+  # How the domain learns the check is off, as slice-76 did for ScanCaps: a
+  # new optional port interface beside ScanCapReporter,
+  #   type HardLinkCheckReporter interface{ HardLinkCheckOff() bool }
+  # served by the disk Checkout (its field), the porttest fake (a field of its
+  # own, default on) and budget.go's boundedCheckout, which reads it through
+  # the same gate and call budget as ScanCaps and reports false once the
+  # budget has ended the inspection. A Checkout that does not implement it is
+  # treated as on. The readiness domain reads it in the same deferred block
+  # that reads ScanCaps and sets the Result's off record and ScanRoot from it.
+  # So an inspection the budget ended prints no off line, as it prints no
+  # scan-cap line. It is not a policy key, because a
   # new key needs a new policy version (docs/CONFIG.md rule 7) and
   # itos-container.yaml sits in the checkout the workload writes. It is not a
   # flag, because doctor, approve and run must agree, and one variable reaches
@@ -68,8 +87,8 @@ Feature: Refuse checkout files that share writable host inodes
   # as Go's %q quotes it. One formatter in the readiness port, beside the
   # scan-cap formatter, builds the line. The readiness Result records that the
   # check was off at the returns where it copies the scan-cap record: every
-  # return after a successful Pin, whatever the outcome. A failed Pin prints
-  # none.
+  # return after a successful Pin, whatever the outcome, unless the budget
+  # ended the inspection (see above). A failed Pin prints none.
   # - doctor prints it for its one ordinary inspection. File-only modes
   #   (--policy-only, --manifest-only, --credentials-only) print none.
   # - run prints it at the point where it prints checkout.scan-cap: as soon as
@@ -193,7 +212,25 @@ Feature: Refuse checkout files that share writable host inodes
   #   empty checks;
   # - the plain and TTY terminal steps (run_terminal_local_linux_test.go:120
   #   and 131) and the native raw-stream step
-  #   (run_terminal_native_linux_test.go:115, engine tier, CI only).
+  #   (run_terminal_native_linux_test.go:115, engine tier, CI only);
+  # - runProblem (run_preflight_process_test.go:176), behind "run reports
+  #   preflight problem ..." and the hard-link and control-state steps that
+  #   call it. It runs its Contains checks for "itos-container:", the rule,
+  #   the subject and the cause words on the stderr with the off line
+  #   removed. Otherwise the off line alone, which holds "itos-container:",
+  #   the quoted checkout root, "checkout" and "use" (in "refuse"), would meet
+  #   the subject check of RUN-08's ".git is a symlink" row and RUN-12's two
+  #   checkout rows, and both cause words of doctor.checkout.path;
+  # - the Codex run gate step (harness_home_codex_steps_test.go:522), whose
+  #   gate refusal comes after Pin (readiness domain inspect.go), so its
+  #   stderr must equal the gate line once the off line is removed;
+  # - TestCredentialRunRefusalsWithoutEngine (credential_run_local_test.go:82),
+  #   a Go test whose missing manifest is refused after a successful Pin, so
+  #   its stderr must equal the diagnostic once the off line is removed.
+  # The same applies to any other whole-stderr check on doctor or run output,
+  # exact or strings.Contains, that the off line could satisfy or break: it
+  # runs on the stderr with the off line removed, and still does not require
+  # the line.
   # These stay as they are, because their command prints no off line:
   # recoveryHelp (recovery_local_steps_test.go:208) and recoveryJSONFormats
   # (recovery_json_steps_test.go:69) run status and stop, which never pin the
@@ -205,10 +242,11 @@ Feature: Refuse checkout files that share writable host inodes
   # assertions read the JSON on stdout (doctorJSON, doctorReady,
   # doctorProblem) or look for one rule's line among stderr's lines
   # (approvalProblem, the control-state path check), so an extra stderr line
-  # leaves them as they are, in plain mode too. If the feat commit turns any
-  # other whole-stderr comparison red only by the off line, it routes that one
-  # through the same helper and names it in the commit body. No assertion
-  # changes in any other way, and no other live scenario changes.
+  # leaves them as they are, in plain mode too. If the feat commit finds any
+  # other whole-stderr check that the off line turns red or lets pass on its
+  # own, it routes that one through the same helper and names it in the
+  # commit body. No assertion changes in any other way, and no other live
+  # scenario changes.
   #
   # Red-first handoff. The implementer may commit freely in its own workspace;
   # the host makes the landing commits. All three new scenarios are
