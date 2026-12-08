@@ -29,7 +29,7 @@ func TestProblemsDistinguishesUnavailableStateFromUncertainPublication(t *testin
 			want: port.Problem{
 				Rule: "approval.state.path", Exit: 1, Field: "approval",
 				Message: "Approval state path is unsafe or was substituted",
-				Fix:     "use a stable state tree outside the checkout without symbolic links; the account home's own path must have none either, and XDG_STATE_HOME cannot move that anchor",
+				Fix:     "use a stable state tree outside the checkout; a symbolic link above itos-container in the selected state path or in the account home's .local/state path is resolved once per command, but no link may lie at or below itos-container, dangle, loop or name a file",
 			},
 		},
 		{

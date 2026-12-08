@@ -95,6 +95,16 @@ func accountDirectory(p *pin) bool {
 	owner, _, ok := ownership(info)
 	return ok && owner == p.uid && info.Mode().Perm()&0022 == 0
 }
+
+// account is the account home and the state directory beneath it, each resolved.
+func (s Store) account(home string) (string, string) {
+	state := filepath.Join(home, ".local", "state")
+	if s.Paths == nil {
+		return home, state
+	}
+	return s.Paths.Resolve(home), s.Paths.Resolve(state)
+}
+
 func (s Control) Begin(ctx context.Context, c port.Candidate, write bool) (port.ControlTransaction, port.Failure) {
 	ctx, cancel := context.WithTimeout(ctx, budget.CallDuration)
 	defer cancel()
@@ -103,6 +113,10 @@ func (s Control) Begin(ctx context.Context, c port.Candidate, write bool) (port.
 	}
 	home, failure := s.Account.AccountHome()
 	if failure != "" || !filepath.IsAbs(home) || home == "/" || !utf8.ValidString(home) {
+		return nil, "state.unavailable"
+	}
+	home, state := s.Store.account(home)
+	if home == "/" || !utf8.ValidString(home) || !utf8.ValidString(state) {
 		return nil, "state.unavailable"
 	}
 	selected, failure := s.Store.locationAt(c, "approvals")
@@ -117,7 +131,7 @@ func (s Control) Begin(ctx context.Context, c port.Candidate, write bool) (port.
 	if !utf8.ValidString(selected) {
 		return nil, "state.location"
 	}
-	fixed := filepath.Join(home, ".local", "state", "itos-container")
+	fixed := filepath.Join(state, "itos-container")
 	if domain.Overlaps(fixed, c.Root) {
 		return nil, "state.path"
 	}
@@ -265,6 +279,11 @@ func (t *controlTransaction) inspect(ctx context.Context, reservations port.Rese
 			}
 			if binding.Schema != 1 || binding.UID != t.candidate.UID || !filepath.IsAbs(binding.Path) || filepath.Clean(binding.Path) != binding.Path || binding.Path == "/" || len(binding.Ancestors) == 0 {
 				return "state.invalid"
+			}
+			// The anchor tree was moved after it was bound, and a link left in its
+			// place resolves here.
+			if name == "self.json" && binding.Path != t.fixed {
+				return "state.path"
 			}
 			expected := locationName(binding.Path)
 			if binding.Path == t.fixed {

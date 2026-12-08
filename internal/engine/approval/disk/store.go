@@ -23,9 +23,13 @@ type Store struct {
 	StateHome, Home string
 	Records         port.Records
 	Control         port.Control
-	ops             *operations
-	ctx             context.Context
+	// Paths resolves the links above itos-container once per command; nil
+	// resolves nothing.
+	Paths port.Paths
+	ops   *operations
+	ctx   context.Context
 }
+
 type operations struct {
 	// Keep filesystem failures injectable while retaining real pinned handles.
 	openRoot      func(string) (*os.Root, error)

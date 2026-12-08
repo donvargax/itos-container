@@ -161,8 +161,8 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 		if filepath.IsAbs(root) {
 			root = filepath.Clean(root)
 		}
-		state := readinesssource.SelectedState(os.Getenv("XDG_STATE_HOME"), os.Getenv("HOME"))
-		c.Doctor.RootPolicies, c.Doctor.Credentials = credentialInspection(readinessport.CredentialInput{
+		store, state := protectedState(service)
+		c.Doctor.RootPolicies, c.Doctor.Credentials = credentialInspection(store.Paths, readinessport.CredentialInput{
 			Root: root, State: state, OS: runtime.GOOS, Architecture: runtime.GOARCH, UID: int64(os.Geteuid()),
 		})
 		return c.Doctor.Run(ui)
@@ -179,7 +179,8 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 		c.Run.Approval = approvaldomain.Preflight{Service: service, Local: service.Readiness.(approvalport.StagedReadiness), Canonical: approvalcanonical.JSON{}}
 		c.Run.Snapshots = approvaldisk.Snapshots{Store: service.Store.(approvaldisk.Store), Records: approvalcanonical.JSON{}}
 		runner, _ := sessionServices(service)
-		c.Run.Runner = credentialRunner{Runner: runner, state: readinesssource.SelectedState(os.Getenv("XDG_STATE_HOME"), os.Getenv("HOME")), codec: sessioncodec.JSON{Approval: approvalcanonical.JSON{}, Parser: jsonc.Parser{}}}
+		store, state := protectedState(service)
+		c.Run.Runner = credentialRunner{Runner: runner, state: state, paths: store.Paths, codec: sessioncodec.JSON{Approval: approvalcanonical.JSON{}, Parser: jsonc.Parser{}}}
 		interrupts, release := signals.Capture(context.Background(), c.Run.TTY)
 		defer release()
 		c.Run.Context = interrupts
@@ -330,7 +331,9 @@ func approvalServices(command string, in io.Reader, out, errout io.Writer) (appr
 	if filepath.IsAbs(root) {
 		root = filepath.Clean(root)
 	}
-	credentialSources := readinesssource.Credentials{FS: &readinessdisk.CredentialFiles{}, Checkout: checkout, Account: accountLookup, Input: readinessport.CredentialInput{Root: root, State: readinesssource.SelectedState(os.Getenv("XDG_STATE_HOME"), os.Getenv("HOME")), UID: int64(os.Geteuid()), OS: runtime.GOOS, Architecture: runtime.GOARCH}}
+	paths := &approvaldisk.Paths{}
+	stateHome, home := resolvedState(paths)
+	credentialSources := readinesssource.Credentials{FS: &readinessdisk.CredentialFiles{}, Checkout: checkout, Account: accountLookup, Paths: paths, Input: readinessport.CredentialInput{Root: root, State: readinesssource.SelectedState(stateHome, home), UID: int64(os.Geteuid()), OS: runtime.GOOS, Architecture: runtime.GOARCH}}
 	source := inspection.Readiness{Inspector: readiness.Inspector{
 		AllowVersion3: command == "doctor" || command == "approve" || command == "run", Run: command == "run",
 		Sources:     credentialSources,
@@ -342,7 +345,7 @@ func approvalServices(command string, in io.Reader, out, errout io.Writer) (appr
 		Host: os.Getenv("DOCKER_HOST"), Context: os.Getenv("DOCKER_CONTEXT"), TLSVerify: os.Getenv("DOCKER_TLS_VERIFY"), CertPath: os.Getenv("DOCKER_CERT_PATH"), APIVersion: os.Getenv("DOCKER_API_VERSION"),
 	}}
 	codec := approvalcanonical.JSON{}
-	service := approvaldomain.Service{Readiness: source, Host: approvalhost.Process{}, Codec: codec, Store: approvaldisk.Store{StateHome: os.Getenv("XDG_STATE_HOME"), Home: os.Getenv("HOME"), Records: codec}}
+	service := approvaldomain.Service{Readiness: source, Host: approvalhost.Process{}, Codec: codec, Store: approvaldisk.Store{StateHome: stateHome, Home: home, Paths: paths, Records: codec}}
 	service = coordinatedApproval(service, accountLookup)
 	return service, approvalpresentation.UI{In: in, Out: out, Err: errout}
 }
@@ -367,10 +370,10 @@ func doctorPolicies() inspection.Policies {
 // credentialInspection gives the credentials scope's policy reader and source
 // observation one checkout pin. The policy is read only through the root that
 // bounds the sources, never from a working directory that names another tree.
-func credentialInspection(input readinessport.CredentialInput) (inspection.Policies, inspection.Credentials) {
+func credentialInspection(paths approvalport.Paths, input readinessport.CredentialInput) (inspection.Policies, inspection.Credentials) {
 	pin := &readinessdisk.Checkout{}
 	policies := inspection.Policies{Source: policyyaml.Source{Files: disk.Files{OpenRoot: pin.OpenRoot}}, Names: policyidna.Names{}}
-	observer := readinesssource.Credentials{FS: &readinessdisk.CredentialFiles{}, Input: input, Account: accountLookup, Checkout: pin}
+	observer := readinesssource.Credentials{FS: &readinessdisk.CredentialFiles{}, Input: input, Account: accountLookup, Checkout: pin, Paths: paths}
 	return policies, inspection.Credentials{Input: input, Checkout: pin, Observer: observer}
 }
 
@@ -392,3 +395,22 @@ func coordinatedApproval(service approvaldomain.Service, account approvalport.Ac
 }
 
 var accountLookup approvalport.Account = approvalhost.Process{}
+
+// resolvedState selects the state directory once per command and resolves the
+// links in it through paths. A relative selection is left as written, for the
+// store's location rules to refuse. The store keeps what this returns, and every
+// credential input derives its selection from the store.
+func resolvedState(paths approvalport.Paths) (stateHome, home string) {
+	stateHome, home = os.Getenv("XDG_STATE_HOME"), os.Getenv("HOME")
+	if stateHome == "" && filepath.IsAbs(home) {
+		stateHome = filepath.Join(home, ".local", "state")
+	}
+	return paths.Resolve(stateHome), home
+}
+
+// protectedState is the store the service holds and the selection that credential
+// inspection walks: the same resolved paths the store pins.
+func protectedState(service approvaldomain.Service) (approvaldisk.Store, string) {
+	store := service.Store.(approvaldisk.Store)
+	return store, readinesssource.SelectedState(store.StateHome, store.Home)
+}

@@ -173,8 +173,16 @@ worker's checkout contains, equals or lies inside. The account home is read from
 effective UID's local `/etc/passwd` record, never from HOME, USER or LOGNAME, which a
 checkout or caller could set. An account with no such record (LDAP or SSSD only) is
 refused as `approval.state.unavailable` by doctor and approve (run reports `run.approval-invalid`), as is
-a home that is missing, relative, `/` or not valid UTF-8, and a home reached through a
-symbolic link refuses as `approval.state.path`; see [CONFIG.md](CONFIG.md). The home directory itself is never locked, because another
+a home that is missing, relative, `/` or not valid UTF-8. A symbolic link
+in the home's path or in the selected state path above `itos-container` is
+resolved once per command, since that state is never mounted into a worker; see [CONFIG.md](CONFIG.md).
+The link itself must lie in a directory that no worker can write. A link inside a
+worker's checkout, or inside a bind-mounted alias of it or of part of it, is not covered: the
+worker could retarget it between commands, so a later status or stop would resolve another
+tree and not find the live session. The product does not detect that, since it resolves a path
+as it is at the time and records no link or its identity across commands. Whether to refuse
+such links, or to bind a link's identity across commands, is an open security decision for the
+person, not a protection this release provides. The home directory itself is never locked, because another
 user can lock a readable home and stall every command. A person who changes XDG_STATE_HOME
 keeps every earlier location in the catalog; a state tree another worker's checkout could
 reach refuses with `approval.state.exposed`, which reapproval alone cannot resolve.
@@ -212,6 +220,6 @@ ends within the 10-second call budget as the retryable `approval.state.busy` (ex
 `run.call-timeout` for run). The budget also covers the discovery scan that follows the
 lock, so a scan the budget interrupts ends the same way, never as a path or state
 refusal.
-Symlinks, hard-linked records, foreign ownership and unsafe permissions are refused,
+Symlinks at or below `itos-container`, hard-linked records, foreign ownership and unsafe permissions are refused,
 not repaired. State ancestors must be trusted; root-owned sticky `/tmp` above a
 private fixture parent is allowed.

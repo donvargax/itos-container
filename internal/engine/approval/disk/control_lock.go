@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/donvargax/itos-container/internal/engine/approval/port"
 )
@@ -41,8 +42,7 @@ func (t *controlTransaction) openCatalog(create bool) port.Failure {
 
 func (t *controlTransaction) lockUnchanged() bool {
 	if t.lock == nil {
-		_, err := t.home.ops.lstat(t.home.root(), ".local/state/itos-container/coordination/"+controlLockName)
-		return errors.Is(err, os.ErrNotExist)
+		return t.lockAbsent()
 	}
 	p := t.catalog
 	info, err := p.ops.statFile(t.lock)
@@ -51,6 +51,25 @@ func (t *controlTransaction) lockUnchanged() bool {
 	}
 	latest, err := p.ops.lstat(p.root(), controlLockName)
 	return err == nil && recordSafety(latest, p.uid) == "" && os.SameFile(info, latest)
+}
+
+// lockAbsent looks for the lock through the pinned home when the resolved anchor
+// lies below it, and through the filesystem root when a link put it elsewhere.
+func (t *controlTransaction) lockAbsent() bool {
+	lock := filepath.Join(t.fixed, "coordination", controlLockName)
+	root, name := t.home.root(), ""
+	if rel, err := filepath.Rel(t.home.path, lock); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		name = rel
+	} else {
+		top, err := t.home.ops.openRoot(string(filepath.Separator))
+		if err != nil {
+			return false
+		}
+		defer func() { _ = top.Close() }()
+		root, name = top, strings.TrimPrefix(lock, string(filepath.Separator))
+	}
+	_, err := t.home.ops.lstat(root, name)
+	return errors.Is(err, os.ErrNotExist)
 }
 
 func (t *controlTransaction) acquire(ctx context.Context, create, write bool) port.Failure {

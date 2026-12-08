@@ -30,6 +30,8 @@ type approvalWorld struct {
 	firstBytes                               []byte
 	literal                                  string
 	home                                     map[string]any
+	state, anchor                            string
+	links                                    []approvalLink
 }
 
 func approvalJSON(value any) []byte { b, _ := json.Marshal(value); return b }
@@ -125,6 +127,9 @@ func (w *world) approvalOracle() error {
 	state := d.env["XDG_STATE_HOME"]
 	if state == "" {
 		state = filepath.Join(d.env["HOME"], ".local/state")
+	}
+	if a.state != "" {
+		state = a.state
 	}
 	a.record = filepath.Join(state, "itos-container", "approvals", a.project, "current.json")
 	return nil
@@ -344,14 +349,41 @@ func (w *world) approvalUnsafe(layout string) error {
 	a, d := w.approval, w.doctor
 	managed := filepath.Join(d.env["XDG_STATE_HOME"], "itos-container")
 	target := filepath.Join(w.dir, "outside-target")
+	// point makes a link and selects it as the state directory, after the
+	// approval was seeded.
+	point := func(target, link string) error {
+		d.env["XDG_STATE_HOME"] = link
+		return os.Symlink(target, link)
+	}
 	switch layout {
 	case "XDG_STATE_HOME beneath the checkout":
 		d.env["XDG_STATE_HOME"] = filepath.Join(d.checkout, "state")
-	case "a symlinked state ancestor":
-		if err := os.Rename(d.env["XDG_STATE_HOME"], target); err != nil {
+	case "XDG_STATE_HOME links into the checkout":
+		inside := filepath.Join(d.checkout, "state-inside")
+		if err := os.Mkdir(inside, 0700); err != nil {
 			return err
 		}
-		if err := os.Symlink(target, d.env["XDG_STATE_HOME"]); err != nil {
+		if err := point(inside, filepath.Join(d.host, "state-into-checkout")); err != nil {
+			return err
+		}
+	case "XDG_STATE_HOME is a dangling link":
+		if err := point(filepath.Join(d.host, "absent"), filepath.Join(d.host, "dangling")); err != nil {
+			return err
+		}
+	case "XDG_STATE_HOME is a link loop":
+		if err := os.Symlink("loop-b", filepath.Join(d.host, "loop-a")); err != nil {
+			return err
+		}
+		if err := point("loop-a", filepath.Join(d.host, "loop-b")); err != nil {
+			return err
+		}
+		d.env["XDG_STATE_HOME"] = filepath.Join(d.host, "loop-a")
+	case "XDG_STATE_HOME links to a regular file":
+		file := filepath.Join(d.host, "state-file")
+		if err := os.WriteFile(file, nil, 0600); err != nil {
+			return err
+		}
+		if err := point(file, filepath.Join(d.host, "file-link")); err != nil {
 			return err
 		}
 	case "itos-container is a symlink", "approvals project directory is a symlink", "current.json is a symlink":

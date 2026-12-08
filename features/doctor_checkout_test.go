@@ -425,6 +425,12 @@ func (w *world) runDoctor(env []string, args ...string) error {
 		expected, _ = doctorCheckoutIdentityPortable(d.checkout)
 	}
 	w.deadline = 8 * time.Second
+	if w.approval != nil && len(w.approval.links) > 0 {
+		// A linked layout makes the product create and fsync both state trees on a
+		// cold disk. Its own call budget is 10 s, so an independent guard must
+		// outlast that budget rather than kill a slow but healthy run at 8 s.
+		w.deadline = 15 * time.Second
+	}
 	start := time.Now()
 	err := w.runEnv(d.cwd, env, w.bin, args...)
 	result := doctorResult{stdout: w.stdout, stderr: w.stderr, exit: w.exit, elapsed: time.Since(start), checkout: expected, daemon: d.engineID}
