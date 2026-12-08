@@ -3632,7 +3632,7 @@ items:
     phase: 1
     owner: null
     status: todo
-    depends_on: [slice-98, slice-99]
+    depends_on: [slice-98, slice-106]
     kind: slice
     why: >
       Step 4 of moving onto the devcontainer CLI, approved by the owner on 2026-12-04 ("Go"). The
