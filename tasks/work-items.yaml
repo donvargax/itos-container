@@ -3627,6 +3627,10 @@ items:
       and the allowlist stay the product's; only network creation and the container's join move onto
       the CLI's runArgs.
     refs: [features/egress.feature, docs/charter.md]
+    deferred: >
+      The allowlist on the devcontainer CLI path comes with lock-down (the owner, 2026-12-08).
+      slice-106 runs open egress through the same per-run network and proxy for now, the
+      measure-first baseline. Resume this when lock-down starts.
   - id: slice-100
     title: A devcontainer CLI run delivers the approved credentials and installs the harness when the project lacks it
     phase: 1
