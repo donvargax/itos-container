@@ -447,7 +447,7 @@ func anchorMemorySafeEntry(t *testing.T, m publicMemory) string {
 	id, token, worker := strings.Repeat("c", 64), strings.Repeat("c", 63)+"1", strings.Repeat("c", 63)+"2"
 	r := b.Intent(token)
 	r.Schema, r.Stage, r.ContainerID = 2, "absent", worker
-	r.Anchor = sp.Anchor{Session: id, Name: "itos-container-anchor-" + token, Source: "/proc/2147483646/fd/9", Device: b.Checkout.Device, Inode: b.Checkout.Inode, Created: "2026-11-07T16:00:00Z", Stage: "absent"}
+	r.Anchor = sp.Anchor{Session: id, Name: "itos-container-anchor-" + token, Source: "/proc/2147483646/fd/9", Device: m.b.Checkout.Device, Inode: b.Checkout.Inode, Created: "2026-11-07T16:00:00Z", Stage: "absent"}
 	m.storage.Directories["intents/"+project] = &af.Directory{Files: map[string][]byte{token + ".json": m.registry.Store.Codec.Encode(r)}}
 	p := sp.PublicRecord{Schema: 1, ID: id, Project: project, Intent: sp.Reference(project, token), State: "stopped"}
 	m.files.Sessions[m.index().Project+"/"+id] = &af.SessionFiles{Data: m.registry.Codec.EncodePublic(p)}

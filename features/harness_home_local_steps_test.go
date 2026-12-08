@@ -21,7 +21,7 @@ func (w *world) homeLocalSteps(sc *godog.ScenarioContext) {
 	sc.Before(func(ctx context.Context, s *godog.Scenario) (context.Context, error) {
 		id, given, result = "", "", doctorResult{}
 		for _, tag := range s.Tags {
-			if strings.HasPrefix(tag.Name, "@ID-HOME-") {
+			if strings.HasPrefix(tag.Name, "@ID-HOME-") || tag.Name == "@ID-APPROVAL-64" {
 				id = strings.TrimPrefix(tag.Name, "@ID-")
 			}
 		}
@@ -57,6 +57,7 @@ func (w *world) homeLocalSteps(sc *godog.ScenarioContext) {
 		"an unreferenced owned home with management fault \"<fault>\" and independent timely and replacement-volume controls",
 		"a retained home fixture whose top directory has the approved owner and mode \"<mode>\" and an independent undrifted home control",
 		"a retained home fixture whose top directory has condition \"<condition>\" and an independent drifted home control with the approved owner",
+		"a home launch fixture whose approved volume home was recorded without the checkout's device and no home record or volume",
 	}, func(text string) error { given = text; return nil })
 	bind([]string{
 		"run attempts each changed request then each independently approved matching request and finally an independently approved re-enabled home",
@@ -79,6 +80,7 @@ func (w *world) homeLocalSteps(sc *godog.ScenarioContext) {
 		"reset and delete contend with launch then ordinary stop recovers the referenced session and fresh consented management is retried through both local backends",
 		"consented reset and delete encounter the fault and fresh status and consented retries follow through both local backends",
 		"fresh run controllers reuse both homes through both local backends",
+		"a fresh run controller executes one run through the local owned backend and then status --homes lists the homes as JSON",
 	}, func(string) error {
 		bin, err := w.sessionProbeBinary()
 		if err != nil {
@@ -172,6 +174,8 @@ func (w *world) homeLocalSteps(sc *godog.ScenarioContext) {
 		"the home keeps its volume, owner, protected scope record bytes and contents, the undrifted control sends no archive copy, and the drifted run's stdout, stderr and exit equal the control's",
 		"the defective run reports <rule> with exit <exit> after <copies> archive copies and no start while the drifted control is set back to 0700 and exits 0",
 		"no home is allocated, removed or replaced, the retained home's volume, protected scope record and contents stay intact, and session resources are removed or retained with the exact stop retry",
+		"the run exits 0 and status --homes lists exactly one retained home",
+		"its project is the independently calculated device-free project and its scope is the SHA-256 of canonical schema 1, project, uid, gid and engine endpoint and id over that project",
 	}, func(string) error {
 		if result.exit != 0 || !strings.Contains(result.stdout, "--- PASS: TestHomeLocalContract ") {
 			return fmt.Errorf("%s command contract failed at its behavior assertion: exit %d\n%s", id, result.exit, result.stdout)

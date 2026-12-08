@@ -7,6 +7,22 @@ Callers that previously used it to check policy alone must use `doctor --policy-
 `doctor --manifest-only` explicitly requests file and workspace validation without
 image metadata, host readiness or approval checks. Neither mode authorizes a run.
 
+## Approval identity without the checkout's device number
+
+The approval identity and the retained harness home's key no longer include the checkout's
+device number, which can change across boots and disk changes. Canonical settings hold the
+checkout as `{root, inode, git_inode}`, and the project key hashes only the effective UID and
+that checkout. Nothing is migrated, and no approval or home recorded by an earlier build is
+read again.
+
+Before upgrading, finish or stop every session an earlier build started
+(`itos container stop`); those sessions are not supported afterwards. After upgrading, each
+checkout reports approval missing: run `itos container approve` once for each. The earlier
+records stay unread under their old `approvals/<project>/` paths in the host state directory
+and may be deleted by hand. A home retained under the earlier scope becomes obsolete. It stays
+listed by `itos container status --homes` and is removed with
+`itos container stop --home <id> --delete`; nothing adopts or moves it.
+
 ## Tooling
 
 Read the current branch's configuration and tool comments before moving a pin. Use

@@ -22,7 +22,7 @@ func mountOracleFixture() (*isolationWorld, *isolationRun) {
 		"HostConfig": map[string]any{"ReadonlyRootfs": true, "Tmpfs": map[string]any{"/tmp": "rw,exec,nosuid,nodev,mode=1777"}, "Mounts": []any{map[string]any{"Type": "volume", "Source": name, "Target": "/workspace", "VolumeOptions": map[string]any{"NoCopy": true}}}},
 		"Mounts":     []any{map[string]any{"Type": "volume", "Name": name, "Driver": "local", "Source": volume["Mountpoint"], "Destination": "/workspace", "RW": true}},
 	}
-	s := &isolationWorld{w: &world{approval: &approvalWorld{uid: "1001", project: "project", fingerprint: "fingerprint", settings: map[string]any{"checkout": map[string]any{"device": "2049", "inode": "42"}}}}}
+	s := &isolationWorld{observed: map[string]any{"device": "2049", "inode": "42"}, w: &world{approval: &approvalWorld{uid: "1001", project: "project", fingerprint: "fingerprint", settings: map[string]any{"checkout": map[string]any{"inode": "42"}}}}}
 	r := &isolationRun{id: id, sessionID: session, requests: []offlineRequest{{Method: "POST", Path: "/containers/" + id + "/start", Observation: worker, Anchor: volume, Record: sessionRecord{Bytes: string(approvalJSON(record)), UID: "1001", Mode: 0600, Inode: "90"}}}}
 	return s, r
 }
@@ -60,7 +60,7 @@ func TestOfflineMountOracleAcceptsOnlyExactOwnedAnchor(t *testing.T) {
 			case "registration":
 				run.sessionID = strings.Repeat("d", 64)
 			case "inode":
-				object(s.w.approval.settings["checkout"])["inode"] = "43"
+				s.observed["inode"] = "43"
 			case "record":
 				r.Record.Bytes = "{}"
 			case "record-mode":

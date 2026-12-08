@@ -76,7 +76,7 @@ func (w *world) anchorRecoveryAdd(phase, worker, volume, completion, exit string
 	}
 	var frozen struct {
 		Settings struct {
-			Checkout struct{ Device, Inode string }
+			Checkout struct{ Inode string }
 		}
 	}
 	data, err := os.ReadFile(w.sessionSnapshotPath())
@@ -86,12 +86,17 @@ func (w *world) anchorRecoveryAdd(phase, worker, volume, completion, exit string
 	if err = json.Unmarshal(data, &frozen); err != nil {
 		return err
 	}
+	// The approval holds no device: the anchor's is an independent stat of the checkout.
+	observed, err := doctorCheckoutIdentity(w.doctor.checkout)
+	if err != nil {
+		return err
+	}
 	stage := "owned"
 	if completion == "durable" {
 		stage = "absent"
 	}
 	r["schema"] = 2
-	r["anchor"] = map[string]any{"session": w.recoveryLocal.id, "name": a.name, "source": "/proc/2147483647/fd/17", "device": frozen.Settings.Checkout.Device, "inode": frozen.Settings.Checkout.Inode, "created": "2026-11-07T17:00:00Z", "stage": stage}
+	r["anchor"] = map[string]any{"session": w.recoveryLocal.id, "name": a.name, "source": "/proc/2147483647/fd/17", "device": observed["device"], "inode": frozen.Settings.Checkout.Inode, "created": "2026-11-07T17:00:00Z", "stage": stage}
 	a.intent = r
 	if err = os.WriteFile(w.sessionRecordPath(), approvalJSON(r), 0600); err != nil {
 		return err

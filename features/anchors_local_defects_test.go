@@ -169,6 +169,10 @@ func (w *world) anchorRecoverySafeSeed() error {
 	object(settings["manifest"])["containerUser"], object(settings["manifest"])["remoteUser"] = uid, uid
 	object(settings["engine"])["id"] = w.doctor.engine.info["ID"]
 	checkout := object(settings["checkout"])
+	observed, err := doctorCheckoutIdentity(w.doctor.checkout)
+	if err != nil {
+		return err
+	}
 	checkout["inode"] = fmt.Sprint(checkout["inode"]) + "1"
 	project := approvalHash(map[string]any{"schema": 1, "uid": uid, "checkout": checkout})
 	fingerprint := "sha256:" + approvalHash(settings)
@@ -179,7 +183,7 @@ func (w *world) anchorRecoverySafeSeed() error {
 	}
 	r["project"], r["generation"], r["fingerprint"], r["snapshot"] = project, "2", fingerprint, "snapshots/"+project+"/2.json"
 	r["uid"], r["gid"], r["engine_id"] = uid, gid, w.doctor.engine.info["ID"]
-	r["anchor"] = map[string]any{"session": a.legacyID, "name": "itos-container-anchor-" + token, "source": "/proc/2147483646/fd/9", "device": checkout["device"], "inode": checkout["inode"], "created": "2026-11-07T16:00:00Z", "stage": "absent"}
+	r["anchor"] = map[string]any{"session": a.legacyID, "name": "itos-container-anchor-" + token, "source": "/proc/2147483646/fd/9", "device": observed["device"], "inode": checkout["inode"], "created": "2026-11-07T16:00:00Z", "stage": "absent"}
 	if err := writeManifestFixture(filepath.Join(root, "intents", project, token+".json"), approvalJSON(r), 0600); err != nil {
 		return err
 	}

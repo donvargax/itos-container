@@ -4,6 +4,7 @@ package main
 type homeLocalCase struct{ id, given string }
 
 var homeLocalCases = []homeLocalCase{
+	{"APPROVAL-64", "a home launch fixture whose approved volume home was recorded without the checkout's device and no home record or volume"},
 	{"HOME-03", "home approval mismatch fixtures for adding and removing the home request"},
 	{"HOME-04", "a home launch fixture with approved home settings A and independently approved omitted-home settings B"},
 	{"HOME-05", "a home launch fixture with synthetic approved UID 1000 GID 1000 and no home record or volume and two sequential runs"},

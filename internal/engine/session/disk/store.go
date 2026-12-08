@@ -18,6 +18,10 @@ type Store struct {
 	Host     approval.Host
 	Checkout readiness.Checkout
 	Input    readiness.Input
+	// Observation is the run's own whole inspected checkout identity. A store bound
+	// to one takes its devices from it; without one it takes the root device from
+	// the intent record's anchor. No protected record holds the .git device.
+	Observation *readiness.CheckoutIdentity
 }
 type intent struct {
 	store     Store
@@ -86,7 +90,14 @@ func (s Store) Prepare(ctx context.Context, durable approval.Durable, token stri
 	return s.newIntent(ctx, durable, token, "reserved")
 }
 func (s Store) newIntent(ctx context.Context, durable approval.Durable, token, stage string) (port.Intent, port.Outcome) {
+	if o := observed(durable.Checkout); o != nil {
+		s.Observation = o
+	}
 	binding, failure := s.Codec.Frozen(durable.Frozen)
+	if failure != "" {
+		return nil, failure
+	}
+	binding, failure = s.bind(binding, nil)
 	if failure != "" {
 		return nil, failure
 	}
@@ -245,6 +256,9 @@ func (t *intent) snapshot() (port.Binding, port.Outcome) {
 		return port.Binding{}, port.Invalid
 	}
 	b, failure := t.store.Codec.Snapshot(data)
+	if failure == "" {
+		b, failure = t.store.bind(b, &t.record)
+	}
 	if failure != "" {
 		return port.Binding{}, failure
 	}
@@ -294,7 +308,16 @@ func (t *intent) validateRecord() port.Outcome {
 // validateCheckout runs the two full checkout scans against the pinned root.
 func (t *intent) validateCheckout() port.Outcome {
 	checkout, f := t.store.Checkout.Inspect()
-	if f != readiness.None || checkout != t.binding.Checkout || !t.store.Checkout.Unchanged() {
+	want := t.binding.Checkout
+	// A device the binding does not hold is not compared: the .git device is
+	// held by a run's observation only, and the root device by it or an anchor.
+	if want.Device == "" {
+		checkout.Device = ""
+	}
+	if want.GitDevice == "" {
+		checkout.GitDevice = ""
+	}
+	if f != readiness.None || checkout != want || !t.store.Checkout.Unchanged() {
 		return port.Refused
 	}
 	return ""
@@ -347,4 +370,31 @@ func (t *intent) Save(next port.Record) port.Outcome {
 	}
 	t.record, t.bytes = next, data
 	return ""
+}
+
+// observed treats an empty identity as no observation.
+func observed(c readiness.CheckoutIdentity) *readiness.CheckoutIdentity {
+	if c == (readiness.CheckoutIdentity{}) {
+		return nil
+	}
+	return &c
+}
+
+// bind completes a binding built from an approval snapshot, which holds the
+// checkout by root and inodes only, with the devices it now lacks. A run's
+// observation supplies both, once its root and inodes equal the snapshot's.
+// Without one the root device is the intent record's anchor's, which a schema 1
+// record does not have, and the .git device stays empty.
+func (s Store) bind(b port.Binding, r *port.Record) (port.Binding, port.Outcome) {
+	if o := s.Observation; o != nil {
+		if o.Root != b.Checkout.Root || o.Inode != b.Checkout.Inode || o.GitInode != b.Checkout.GitInode {
+			return port.Binding{}, port.Invalid
+		}
+		b.Checkout.Device, b.Checkout.GitDevice = o.Device, o.GitDevice
+		return b, ""
+	}
+	if r != nil && r.Schema >= 2 {
+		b.Checkout.Device = r.Anchor.Device
+	}
+	return b, ""
 }

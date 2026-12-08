@@ -21,7 +21,14 @@ type Registry struct {
 	frozen   *approval.Durable
 }
 
-func (s Registry) ForRun(frozen approval.Durable) port.Registry { s.frozen = &frozen; return s }
+func (s Registry) ForRun(frozen approval.Durable) port.Registry {
+	s.frozen = &frozen
+	// Every intent this registry opens binds the run's observed devices.
+	if o := observed(frozen.Checkout); o != nil {
+		s.Store.Observation = o
+	}
+	return s
+}
 
 // The public registry is a protected index, not an approval identity. Its key
 // must survive changes to writable checkout contents, including the Git inode.

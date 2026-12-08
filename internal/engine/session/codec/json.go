@@ -165,9 +165,8 @@ func binding(r approval.Record, f approval.Frozen) port.Binding {
 	var settings struct {
 		Credentials []approval.CredentialGrant
 		Checkout    struct {
-			Root, Device, Inode string
-			GitDevice           string `json:"git_device"`
-			GitInode            string `json:"git_inode"`
+			Root, Inode string
+			GitInode    string `json:"git_inode"`
 		}
 		Engine   struct{ Endpoint, ID string }
 		Image    struct{ Reference, ID string }
@@ -191,8 +190,9 @@ func binding(r approval.Record, f approval.Frozen) port.Binding {
 	b := port.Binding{Frozen: f, UID: r.UID, GID: r.GID, Endpoint: settings.Engine.Endpoint, EngineID: settings.Engine.ID, ImageReference: settings.Image.Reference, ImageID: settings.Image.ID}
 	copy(b.Credentials[:], settings.Credentials)
 	b.CredentialNetwork = settings.Policy.Network.Mode == "allowlist" && len(settings.Credentials) > 0
-	b.Checkout.Root, b.Checkout.Device, b.Checkout.Inode = settings.Checkout.Root, settings.Checkout.Device, settings.Checkout.Inode
-	b.Checkout.GitDevice, b.Checkout.GitInode = settings.Checkout.GitDevice, settings.Checkout.GitInode
+	// The approval holds no device. The store adds the devices it observes or the anchor records.
+	b.Checkout.Root, b.Checkout.Inode = settings.Checkout.Root, settings.Checkout.Inode
+	b.Checkout.GitInode = settings.Checkout.GitInode
 	b.Workspace, b.Environment = settings.Manifest.WorkspaceFolder, string(settings.Manifest.ContainerEnv)
 	b.Home = settings.Home != nil
 	// FrozenRecord has already refused any harness but the approved OpenCode one.

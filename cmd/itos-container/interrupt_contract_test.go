@@ -11,6 +11,7 @@ import (
 	"github.com/donvargax/itos-container/internal/cli"
 	ap "github.com/donvargax/itos-container/internal/engine/approval/port"
 	af "github.com/donvargax/itos-container/internal/engine/approval/port/porttest"
+	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 	session "github.com/donvargax/itos-container/internal/engine/session/domain"
 	sp "github.com/donvargax/itos-container/internal/engine/session/port"
 	sf "github.com/donvargax/itos-container/internal/engine/session/port/porttest"
@@ -38,7 +39,11 @@ func TestForegroundInterruptContract(t *testing.T) {
 	defer cancel(nil)
 	runner := session.Runner{Store: store, Entropy: sf.Entropy{Value: strings.Repeat("1", 64)}, Workspace: sf.MountWorkspace(b),
 		Engine: interruptContractEngine{worker, phase, cancel}}
-	approval := &rf.Approval{View: ap.View{Status: "matching", Inspection: af.Ready(),
+	// The run's observation must name the fixture's checkout for the intent to bind.
+	inspection := af.Ready()
+	inspection.Checkout = &readiness.CheckoutIdentity{Root: b.Checkout.Root, Device: b.Checkout.Device, Inode: b.Checkout.Inode,
+		GitDevice: b.Checkout.GitDevice, GitInode: b.Checkout.GitInode}
+	approval := &rf.Approval{View: ap.View{Status: "matching", Inspection: inspection,
 		Candidate: ap.Candidate{Project: b.Frozen.Project, Fingerprint: b.Frozen.Fingerprint, Canonical: b.Frozen.Settings},
 		Record:    ap.Record{Generation: b.Frozen.Generation}}}
 	var stdout, stderr bytes.Buffer

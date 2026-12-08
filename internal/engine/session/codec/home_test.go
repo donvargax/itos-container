@@ -202,7 +202,7 @@ func TestFrozenBindingCarriesTheApprovedOpenCodeHarness(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			b, _, _ := f.Fixture()
 			settings := map[string]any{
-				"checkout": map[string]string{"root": b.Checkout.Root, "device": "1", "inode": "2", "git_device": "1", "git_inode": "3"},
+				"checkout": map[string]string{"root": b.Checkout.Root, "device": "1", "inode": "2", "git_device": "1", "git_inode": "3"}, // a device in the approval is never trusted
 				"engine":   map[string]string{"endpoint": b.Endpoint, "id": b.EngineID},
 				"image":    map[string]string{"reference": b.ImageReference, "id": b.ImageID},
 			}
@@ -217,7 +217,7 @@ func TestFrozenBindingCarriesTheApprovedOpenCodeHarness(t *testing.T) {
 			record := ap.Record{Candidate: ap.Candidate{Project: b.Frozen.Project, Fingerprint: b.Frozen.Fingerprint, Canonical: b.Frozen.Settings, UID: b.UID, GID: b.GID, Root: b.Checkout.Root}, Generation: b.Frozen.Generation}
 			approval := af.FrozenRecords{Values: map[ap.Frozen]ap.Record{b.Frozen: record}, Bytes: map[ap.Record]string{record: "{}"}}
 			got, failure := (JSON{Approval: approval}).Frozen(b.Frozen)
-			if failure != "" || got.Home != tc.hasHome || got.OpenCode != tc.opencode {
+			if failure != "" || got.Home != tc.hasHome || got.OpenCode != tc.opencode || got.Checkout.Device != "" || got.Checkout.GitDevice != "" {
 				t.Fatalf("binding home %v opencode %v (%s), want %v and %v", got.Home, got.OpenCode, failure, tc.hasHome, tc.opencode)
 			}
 		})

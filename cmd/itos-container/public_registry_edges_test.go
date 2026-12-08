@@ -15,7 +15,7 @@ func TestPublicRegistryAcquisitionFailures(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			m := publicMemoryFixture(t)
 			id, _ := m.seed("a")
-			frozen := ap.Durable{Frozen: m.b.Frozen}
+			frozen := ap.Durable{Frozen: m.b.Frozen, Checkout: m.checkout.Identity}
 			token := strings.Repeat("b", 64)
 			want := sp.Refused
 			registry := sp.Registry(m.registry)

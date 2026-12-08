@@ -393,6 +393,8 @@ func runHomeLocalCase(t *testing.T, id, given string) {
 	}
 
 	switch id {
+	case "APPROVAL-64":
+		homeDeviceFreeKey(t)
 	case "HOME-03":
 		homeApprovalChanges(t)
 	case "HOME-04":

@@ -74,6 +74,7 @@ type isolationControl struct {
 }
 type isolationWorld struct {
 	w                                     *world
+	observed                              map[string]any
 	cli                                   *client.Client
 	mode                                  string
 	config                                isolationConfig

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"github.com/donvargax/itos-container/internal/engine/approval/port"
 	"github.com/donvargax/itos-container/internal/engine/approval/port/porttest"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -154,6 +155,41 @@ func testRejectsSelfConsistentInvalidSettings(t *testing.T, change func(*setting
 	frozen.Settings, frozen.Fingerprint = changed.Canonical, changed.Fingerprint
 	if got, failure := codec.FrozenRecord(frozen); failure != "state.invalid" || got != (port.Record{}) {
 		t.Errorf("invalid frozen settings decoded as %#v, failure %q; want empty record and state.invalid", got, failure)
+	}
+}
+
+// Slice-87: the approval holds the checkout by root and inodes only, so a renumbered
+// device changes neither the candidate nor the project, and a record with the earlier
+// device members is invalid rather than read.
+func TestCheckoutIdentityHasNoDevice(t *testing.T) {
+	r := porttest.Ready()
+	codec := JSON{}
+	c := codec.Candidate(r, "2000", "3000")
+	var settings struct{ Checkout map[string]string }
+	if err := json.Unmarshal([]byte(c.Canonical), &settings); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"root": r.Checkout.Root, "inode": r.Checkout.Inode, "git_inode": r.Checkout.GitInode}
+	if !reflect.DeepEqual(settings.Checkout, want) {
+		t.Fatalf("checkout = %v, want %v", settings.Checkout, want)
+	}
+	renumbered := porttest.Ready()
+	identity := *renumbered.Checkout
+	identity.Device, identity.GitDevice = "900", "901"
+	renumbered.Checkout = &identity
+	again := codec.Candidate(renumbered, "2000", "3000")
+	if again != c || codec.Project(identity, "2000") != c.Project {
+		t.Fatal("a renumbered device changed the candidate or its project")
+	}
+	record := port.Record{Candidate: c, Generation: "1"}
+	var obj map[string]any
+	if err := json.Unmarshal(codec.Encode(record), &obj); err != nil {
+		t.Fatal(err)
+	}
+	obj["settings"].(map[string]any)["checkout"].(map[string]any)["device"] = "1"
+	earlier, _ := json.Marshal(obj)
+	if _, f := codec.Decode(c, earlier); f != "state.invalid" {
+		t.Fatalf("an earlier-format record was read: %s", f)
 	}
 }
 

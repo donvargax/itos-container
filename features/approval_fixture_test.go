@@ -30,6 +30,10 @@ type approvalWorld struct {
 	firstBytes                               []byte
 	literal                                  string
 	home                                     map[string]any
+	doctorOut                                string
+	doctorExit                               int
+	earlier                                  string
+	earlierBytes                             []byte
 }
 
 func approvalJSON(value any) []byte { b, _ := json.Marshal(value); return b }
@@ -92,6 +96,7 @@ func (w *world) approvalOracle() error {
 	imageID := d.engine.image["Id"]
 	d.engine.mu.Unlock()
 	endpoint := d.env["DOCKER_HOST"]
+	checkout = deviceCheckout(checkout)
 	d.engine.mu.Lock()
 	engineArchitecture, imageArchitecture := fixtureArchitecture(d.engine.info["Architecture"]), fixtureArchitecture(d.engine.image["Architecture"])
 	d.engine.mu.Unlock()

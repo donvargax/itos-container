@@ -180,6 +180,10 @@ func (s Homes) checkClaim(ctx context.Context, scope port.HomeScope, g port.Home
 		return failure
 	}
 	b, failure := codec.Snapshot(data)
+	if failure == "" && r.Schema >= 2 {
+		// The approval holds no device; the anchor's is the one the record expects.
+		b.Checkout.Device = r.Anchor.Device
+	}
 	if failure != "" {
 		return failure
 	}

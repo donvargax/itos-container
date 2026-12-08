@@ -47,7 +47,7 @@ Feature: Review and record approval of exact settings
   # Canonical settings v1 (offline-v1's complete field set, all members always present;
   # slice-26's block below adds the allowlist-v1 profile and the members only it has):
   # {schema:1, profile:"offline-v1", host:{uid,gid},
-  #  checkout:{root,device,inode,git_device,git_inode},
+  #  checkout:{root,inode,git_inode},
   #  engine:{endpoint,id,os,architecture},
   #  policy:{version:1 or 2,manifest,network:{mode:"offline"}},
   #  manifest:{name,image,workspaceFolder,containerEnv,containerUser,remoteUser},
@@ -358,7 +358,7 @@ Feature: Review and record approval of exact settings
   #
   # Canonical settings v1 gain a second profile:
   # {schema:1, profile:"allowlist-v1", host:{uid,gid},
-  #  checkout:{root,device,inode,git_device,git_inode},
+  #  checkout:{root,inode,git_inode},
   #  engine:{endpoint,id,os,architecture},
   #  policy:{version:2,manifest,network:{mode:"allowlist",allow:[names]}},
   #  proxy:{image:"docker.io/library/busybox@sha256:5624bb6777cf469b1fb50ae3f981b15d2715ee2fffaf20b9998cfb7843726835"},
@@ -1042,6 +1042,198 @@ Feature: Review and record approval of exact settings
     Then doctor reports approval "changed" and names "itos container approve"
     And its current approval generation is "2" and its candidate fingerprint is A
     And the active approval bytes and generation are unchanged
+
+  # Slice-87: the approval identity and the retained harness home key drop the checkout's
+  # device number. The owner accepted this in the refusal review of 2026-12-02 (docs/charter.md,
+  # "Refusal review, accepted 2026-12-02"; docs/decisions/STANDING.md:21). st_dev is not
+  # stable across boots or disk changes, so a renumbered disk made every approval missing
+  # (run.approval-missing) and left every retained home unselected. ID-CONTROL-23 already
+  # dropped the device from the state catalog. This removes a refusal and adds no guard.
+  #
+  # The rule: what is persisted and compared across commands holds the checkout by root
+  # path and inodes only.
+  # - The canonical settings' checkout object is exactly {root,inode,git_inode}, in every
+  #   profile. This supersedes device and git_device in the offline-v1 and allowlist-v1
+  #   field sets above (this file's lines 50 and 361), which the feat commit updates.
+  # - project = lowercase hex SHA-256 of canonical {schema:1,uid,checkout:{root,inode,git_inode}}.
+  # - The protected run snapshot is that record's encoding, so it holds no device either.
+  # - The retained home scope key stays SHA-256 of canonical
+  #   {schema:1,project,uid,gid,engine:{endpoint,id}} (harness-home.feature). Only its
+  #   project changes, so the key drops the device with no home code of its own.
+  #   ID-APPROVAL-64 observes the key; no harness-home behaviour is specified here.
+  # - Decided here: schema stays 1 in settings and envelope, and every profile name is kept.
+  #   An earlier record sits under its old project path, which is never read again; one moved
+  #   to the new path carries unknown members and fails closed as approval.state.invalid.
+  #
+  # Observations made and compared inside one command keep the device:
+  # - Doctor's inspection.checkout still reports {root,device,inode,git_device,git_inode}
+  #   (doctor.feature). It is a report of what was observed, not an identity.
+  # - The credential policy pin (credentials-approval.feature, ID-CREDAPPROVAL-27) takes
+  #   both its device and its inode from the same command's pinned checkout descriptor,
+  #   PinnedIdentity, in internal/engine/readiness/source/credentials.go. It never reads
+  #   approved settings or the snapshot, so nothing about it changes and its rows stay.
+  #   Run's own re-observation of the sources takes its pin from the run's observation,
+  #   as the next section says.
+  #
+  # Where the devices come from once the snapshot stops holding them. The session binding
+  # (internal/engine/session/codec/json.go:164-205, binding()) is rebuilt from the snapshot,
+  # so its Checkout holds root, inode and git_inode, with Device and GitDevice empty.
+  # The production runner has a Registry (cmd/itos-container/main.go:229), so run goes
+  # through registeredRun (internal/engine/session/domain/registered_run.go), not
+  # Runner.launch. The intent Store.Prepare returns is closed at once (registered_run.go:
+  # 67-68), and the launch reopens it through Registry.ForRun(frozen) (registered_run.go:
+  # 98-99, :225, :295), which reads it back from the protected records. So the devices must
+  # reach every binding the run's own store builds, not only the one Prepare returns:
+  # - The run's observation. Run carries its whole inspected checkout identity
+  #   {root,device,inode,git_device,git_inode} beside the snapshot in approval.Durable, as
+  #   it already carries ProxyImageID. Preflight fills it from the approval View's
+  #   Inspection.Checkout (internal/slices/run/domain/preflight.go:87). It is fresh
+  #   execution evidence, never approved and never written to the snapshot or any record.
+  # - The rule for a binding. Wherever the session store builds a binding from a snapshot,
+  #   it takes Device and GitDevice from the run's observation when it holds one, after
+  #   refusing with Invalid unless the observation's root, inode and git_inode equal the
+  #   snapshot's. With no observation it takes the root Device from the intent record's
+  #   anchor (schema 2 and later), leaves it empty for a schema-1 record (which has no
+  #   anchor), and leaves GitDevice empty.
+  # - Who holds the observation. Store.New and Prepare (internal/engine/session/disk/
+  #   store.go:88-145) take it from the Durable they are given. Registry.ForRun(frozen)
+  #   (internal/engine/session/disk/registry.go:24), which already holds the run's Durable,
+  #   binds its Store to that observation, so every intent the bound registry opens uses
+  #   it: Registry.Open's Store.transaction (registry.go:159, :289-297), every
+  #   transactionIntent.open (registry.go:301-312) and the store.open it calls, with that
+  #   open's snapshot() (store.go:231-252) and validateRecord (store.go:265-292). Both sides
+  #   of the equality checks at registry.go:307 and store.go:270 are built by the same bound
+  #   store, so they stay equal before and after prepareAnchor saves the anchor. cmd's
+  #   credentialRunner (cmd/itos-container/credential_runner.go:36-40) takes PolicyDevice
+  #   and PolicyInode from the observation too, not from the frozen binding.
+  # - Checks that keep comparing live devices at launch, as today. entry.ValidateLaunch
+  #   (registered_run.go:340 and :415; registry.go:207-225) reopens with fresh=true through
+  #   transactionIntent.open, so validateCheckout (store.go:295-301) compares the whole live
+  #   identity, both devices included, with the observation. Store.New and Prepare run the
+  #   same validateCheckout before publication. prepareAnchor (internal/engine/session/
+  #   domain/anchor.go:11-31) compares the descriptor's device and inode with the bound
+  #   binding and records them in the intent record's anchor. The credential source pin
+  #   (internal/engine/readiness/domain/credentials.go:94-97) compares the live root device
+  #   with PolicyDevice.
+  # - Opens with no observation: fresh status and stop through Recovery's unbound registry,
+  #   run's own teardown through Store.OpenCleanup (Runner.Cleanup, interrupt and the
+  #   reconciling wait in internal/engine/session/domain/run.go), and home-claim validation
+  #   (internal/engine/session/disk/home.go:182-191, used by status --homes and home stop),
+  #   which builds its binding from the claim's snapshot and record by the same rule. These
+  #   are fresh=false and never ran validateCheckout. A fresh=true open with no observation,
+  #   such as Service.Cleanup's Store.Open (internal/engine/session/domain/session.go:87),
+  #   compares the live .git directory by git_inode only, and the live root device with the
+  #   anchor's when the record has one. ValidAnchor (internal/engine/session/port/
+  #   anchor.go:65-74) still checks the anchor's inode against the snapshot's root inode and
+  #   still requires a device; its device equality holds by construction on these opens,
+  #   which decision 0037 accepts since no persisted device remains. The anchor's device
+  #   stays the expected device for the mount checks (anchor.go:81, :144), as today.
+  # - The .git directory's device. No protected record holds it after this change. Decision
+  #   0037 drops persisted device fields with no replacement, so the intent record gains no
+  #   git_device, and its schema and the anchor's shape stay as they are. This weakens no
+  #   recovery check: no fresh=false open ever compared the .git device with the live
+  #   checkout, and launch still compares it, as above.
+  # - The in-memory fakes follow the same rule, so the shared contract runs unchanged
+  #   against fake and adapter: the fake Store's open and memoryIntent.Validate
+  #   (internal/engine/session/port/porttest/memory.go:39-85 and :167-181) build bindings by
+  #   it, and the fake run-bound registry (porttest/registry.go:30-41, boundRegistry) passes
+  #   its Durable's observation to every intent it opens, memorySession.ValidateLaunch
+  #   (:198) included.
+  # The existing anchors.feature, recovery.feature and harness-home.feature rows are the
+  # regression guard for home and recovery behaviour. Their scenario text stays as it is,
+  # and they must stay green.
+  #
+  # Upgrade, under decision 0037 (STANDING.md:236-241): no migration, and a documented manual
+  # cleanup that the feat commit writes in docs/upgrading.md. Before upgrading, the person
+  # finishes or stops every session an earlier build started; those sessions are not
+  # supported afterwards. After upgrading, each checkout reports approval missing and needs
+  # one new approve. Earlier records stay unread at their old approvals/<project>/ paths and
+  # may be deleted by hand. A home retained under the earlier scope becomes obsolete. It stays
+  # listed by status --homes and is removed with itos container stop --home <id> --delete;
+  # nothing adopts or moves it. The same commit corrects every doc that names the device as
+  # part of the approval identity (docs/CONFIG.md, docs/security.md,
+  # docs/architecture/arc42.md).
+  #
+  # Handoff. Every step below that does not already exist is new. The test commit adds them,
+  # red, with these four scenarios still @wip. Local red comes from lifting @wip
+  # temporarily, as AGENTS.md says. Their oracles compute bytes independently, never through
+  # the production canonicalizer. The feat commit implements the rule and removes @wip from
+  # all four, so the finished tree has them live and the Done-when commands below select and
+  # run them. While a scenario is @wip the harness skips it, so a command counts as evidence
+  # only on a tree where @wip is lifted. In the same feat commit, the shared oracles of the
+  # live scenarios drop device and git_device: the independently calculated fingerprint,
+  # project and record of ID-APPROVAL-01 and its siblings, the seeded approvals, and the
+  # home fixture's approval. The same commit updates the session and anchor fixtures that
+  # copy the anchor's device out of the approved settings or the snapshot
+  # (features/anchors_local_steps_test.go:94, features/egress_status_steps_test.go:87,
+  # features/anchors_local_defects_test.go:182,
+  # features/offline_isolation_assertions_test.go:262 and :277). They take the device from
+  # an independent stat of the fixture's checkout instead. Their scenario text stays
+  # unchanged. The implementer may commit
+  # freely in its workspace; the host makes the landing commits.
+  #
+  # Done when, each failing before the change and passing after it:
+  # ```
+  # go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-APPROVAL-61)$'
+  # go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-APPROVAL-62)$'
+  # go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-APPROVAL-63)$'
+  # go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-APPROVAL-64)$'
+  # ```
+
+  # "Doctor's effective checkout" is the JSON path approval.effective.checkout, never
+  # inspection.checkout, which keeps the device. Red today at the first Then:
+  # approval.effective.checkout still holds device and git_device.
+  @slice-87 @ID-APPROVAL-61 @local-engine-fixture
+  Scenario: The approval candidate and its project key bind the checkout without its device
+    Given an approval checkout and isolated host state
+    When doctor inspects the checkout as JSON and approve records doctor's exact fingerprint
+    Then doctor's effective checkout is exactly root, inode and git_inode with the fixture's observed values
+    And doctor's fingerprint is the independently calculated device-free fingerprint
+    And the only active approval is at the independently calculated device-free project path with the independently calculated record bytes at generation "1"
+
+  # A real renumbering needs privileges no fixture has. If no persisted record holds the
+  # device, a renumbering has nothing to contradict. Run must then get the device for its
+  # anchor from its own inspection. Red today at the first Then: the project key still
+  # includes the device, so doctor never reads the device-free record and reports missing.
+  @slice-87 @ID-APPROVAL-62 @local-engine-fixture
+  Scenario: An approval that records no device authorizes run, which anchors the checkout at its live device
+    Given an approval checkout and isolated host state
+    And a local owned foreground Engine API fixture
+    And a seeded device-free matching approval at generation "1"
+    And the run preflight files are snapshotted
+    When doctor inspects the checkout as JSON and then itos-container runs "run -- fixture-workload --json"
+    Then doctor reports approval "matching" at generation "1" with exit 0
+    And run completes the inspected owned foreground worker with exit zero
+    And it never prompts or records approval
+    And the protected run snapshot is exactly the seeded device-free approval at generation "1"
+    And the session's protected intent record anchors the checkout at the device and inode the fixture observes
+
+  # Decision 0037: no migration. Red today at the first Then. In the first row, today's
+  # project path is the device-keyed one, so the earlier record is the active matching
+  # approval. In the second, today's path is not the device-free one, so doctor reports
+  # missing rather than invalid.
+  @slice-87 @ID-APPROVAL-63 @local-engine-fixture
+  Scenario Outline: An approval recorded with the device is not carried forward
+    Given an approval checkout and isolated host state
+    And an approval of the current settings in the earlier format with device and git_device placed "<placement>"
+    When doctor inspects the checkout as JSON and then itos-container runs "run -- fixture-workload"
+    Then doctor reports approval "<status>" and run refuses approval "<status>" with exit 1, both naming "itos container approve"
+    And no engine mutation or image acquisition was attempted
+    And the earlier-format record keeps its bytes and no other approval record or frozen input is produced
+
+    Examples:
+      | placement                                 | status  |
+      | at the project path keyed with the device | missing |
+      | at the device-free project path           | invalid |
+
+  # Red today at the first Then: run refuses the device-free approval as missing, so no home
+  # is allocated or listed.
+  @slice-87 @ID-APPROVAL-64 @local-engine-fixture
+  Scenario: The retained harness home is keyed by the device-free project
+    Given a home launch fixture whose approved volume home was recorded without the checkout's device and no home record or volume
+    When a fresh run controller executes one run through the local owned backend and then status --homes lists the homes as JSON
+    Then the run exits 0 and status --homes lists exactly one retained home
+    And its project is the independently calculated device-free project and its scope is the SHA-256 of canonical schema 1, project, uid, gid and engine endpoint and id over that project
 
   @slice-4 @ID-APPROVAL-18 @local-engine-fixture
   Scenario Outline: Corrupt or inconsistent active records fail closed

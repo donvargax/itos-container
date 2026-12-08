@@ -198,6 +198,11 @@ proof that a worker cannot access host state. The later run slices must establis
 that property with CI runtime evidence. All approval scenarios use temporary state;
 agents must never approve against the person's real state folder.
 
+The approval identity holds the checkout by its root path and the inodes of the checkout and
+of its `.git`, never by device number: a device number can change across boots or disk
+changes, and the approval would then go missing. The device is still observed and compared
+within one command, and the session's anchor records the live device a run mounted.
+
 One active canonical record per effective UID and checkout lives at
 `approvals/<project>/current.json`. Changed consent increments its generation;
 reverting to an earlier configuration does not reactivate an older record.

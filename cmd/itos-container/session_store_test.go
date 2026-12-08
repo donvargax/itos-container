@@ -86,7 +86,7 @@ func sessionStoreFixtureWithCredentials(t *testing.T, grants []policy.Credential
 	storage := disk.Storage{Store: disk.Store{StateHome: state}}
 	codec := sc.JSON{Approval: canonical.JSON{}, Parser: manifestjson.Parser{}}
 	store := sd.Store{Storage: storage, Codec: codec, Host: &aptest.Host{UID: uid, GID: gid}, Checkout: &readinessdisk.Checkout{}, Input: rp.Input{Root: root, OS: "linux", Architecture: "amd64"}}
-	return store, ap.Durable{Frozen: ap.Frozen{Project: candidate.Project, Generation: "1", Fingerprint: candidate.Fingerprint, Settings: candidate.Canonical}, Reference: snapshot}, storage
+	return store, ap.Durable{Frozen: ap.Frozen{Project: candidate.Project, Generation: "1", Fingerprint: candidate.Fingerprint, Settings: candidate.Canonical}, Checkout: identity, Reference: snapshot}, storage
 }
 func TestSessionStoreContracts(t *testing.T) {
 	t.Run("disk", func(t *testing.T) {
@@ -354,5 +354,43 @@ func TestSessionDiskRejectsInvalidLookupsAndBinding(t *testing.T) {
 	store.Input.OS = "windows"
 	if _, f := store.New(context.Background(), d, strings.Repeat("1", 64)); f != sp.Refused {
 		t.Fatal(f)
+	}
+}
+
+// Slice-87: the snapshot holds no device, so a binding takes both from the run's
+// observation and, with none, the root device from the record's anchor.
+func TestSessionStoreBindsDevicesFromObservationAndAnchor(t *testing.T) {
+	store, d, _ := sessionStoreFixture(t)
+	ctx := context.Background()
+	token := strings.Repeat("7", 64)
+	i, failure := store.Prepare(ctx, d, token)
+	if failure != "" {
+		t.Fatal("observed prepare", failure)
+	}
+	if got := i.Binding().Checkout; got != d.Checkout || got.Device == "" || got.GitDevice == "" {
+		t.Fatalf("binding checkout = %+v, want the observation %+v", got, d.Checkout)
+	}
+	next := i.Record()
+	next.Schema = 2
+	next.Anchor = sp.Anchor{Session: strings.Repeat("a", 64), Name: "itos-container-anchor-" + next.NameToken(), Source: "/proc/1/fd/3", Device: d.Checkout.Device, Inode: d.Checkout.Inode, Stage: "intent"}
+	if failure = i.Save(next); failure != "" {
+		t.Fatal("anchor intent", failure)
+	}
+	i.Close()
+	ref := sp.Reference(d.Frozen.Project, token)
+	for name, open := range map[string]func(context.Context, string) (sp.Intent, sp.Outcome){"cleanup": store.OpenCleanup, "fresh": store.Open} {
+		reopened, failure := open(ctx, ref)
+		if failure != "" {
+			t.Fatal(name, "open without an observation", failure)
+		}
+		if got := reopened.Binding().Checkout; got.Device != d.Checkout.Device || got.GitDevice != "" || got.Inode != d.Checkout.Inode || got.GitInode != d.Checkout.GitInode {
+			t.Fatalf("%s binding checkout = %+v, want the anchor's device only", name, got)
+		}
+		reopened.Close()
+	}
+	other := d
+	other.Checkout.Inode += "1"
+	if _, failure = store.Prepare(ctx, other, strings.Repeat("8", 64)); failure != sp.Invalid {
+		t.Fatal("observation of another inode", failure)
 	}
 }

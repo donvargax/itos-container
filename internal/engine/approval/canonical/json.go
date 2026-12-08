@@ -24,11 +24,9 @@ type host struct {
 	GID string `json:"gid"`
 }
 type checkout struct {
-	Root      string `json:"root"`
-	Device    string `json:"device"`
-	Inode     string `json:"inode"`
-	GitDevice string `json:"git_device"`
-	GitInode  string `json:"git_inode"`
+	Root     string `json:"root"`
+	Inode    string `json:"inode"`
+	GitInode string `json:"git_inode"`
 }
 type engine struct {
 	Endpoint     string `json:"endpoint"`
@@ -146,7 +144,7 @@ func project(s settings) string {
 
 // Project uses the same identity binding without loading mutable requests.
 func (JSON) Project(c readiness.CheckoutIdentity, uid string) string {
-	return project(settings{Host: host{UID: uid}, Checkout: checkout{c.Root, c.Device, c.Inode, c.GitDevice, c.GitInode}})
+	return project(settings{Host: host{UID: uid}, Checkout: checkout{c.Root, c.Inode, c.GitInode}})
 }
 func candidate(s settings) port.Candidate {
 	data := canonical(s)
@@ -160,7 +158,7 @@ func (JSON) Candidate(r readiness.Result, uid, gid string) port.Candidate {
 	if env == nil {
 		env = map[string]string{}
 	}
-	s := settings{Schema: 1, Profile: "offline-v1", Host: host{uid, gid}, Checkout: checkout{c.Root, c.Device, c.Inode, c.GitDevice, c.GitInode}, Engine: engine{e.Endpoint, e.ID, e.OS, e.Architecture}, Policy: policy{r.Policy.Policy.Version, r.Policy.Policy.Manifest, network{Mode: r.Policy.Policy.Network.Mode}}, Manifest: manifest{m.Name, m.Image, m.WorkspaceFolder, env, uid, uid}, Image: image{i.Reference, i.ID, i.OS, i.Architecture}}
+	s := settings{Schema: 1, Profile: "offline-v1", Host: host{uid, gid}, Checkout: checkout{c.Root, c.Inode, c.GitInode}, Engine: engine{e.Endpoint, e.ID, e.OS, e.Architecture}, Policy: policy{r.Policy.Policy.Version, r.Policy.Policy.Manifest, network{Mode: r.Policy.Policy.Network.Mode}}, Manifest: manifest{m.Name, m.Image, m.WorkspaceFolder, env, uid, uid}, Image: image{i.Reference, i.ID, i.OS, i.Architecture}}
 	if s.Policy.Network.Mode == "allowlist" {
 		s.Profile = "allowlist-v1"
 		s.Policy.Network.Allow = r.Policy.Policy.Network.Allow
@@ -264,7 +262,7 @@ func sha(s string) bool {
 }
 func valid(s settings) bool {
 	return s.Schema == 1 && validProfile(s) && decimal(s.Host.UID) && s.Host.UID != "0" && decimal(s.Host.GID) &&
-		s.Checkout.Root != "" && decimal(s.Checkout.Device) && decimal(s.Checkout.Inode) && decimal(s.Checkout.GitDevice) && decimal(s.Checkout.GitInode) &&
+		s.Checkout.Root != "" && decimal(s.Checkout.Inode) && decimal(s.Checkout.GitInode) &&
 		s.Engine.Endpoint != "" && s.Engine.ID != "" && s.Engine.OS == "linux" && (s.Engine.Architecture == "amd64" || s.Engine.Architecture == "arm64") &&
 		s.Policy.Manifest != "" &&
 		s.Manifest.ContainerUser == s.Host.UID && s.Manifest.RemoteUser == s.Host.UID && s.Manifest.Env != nil && s.Manifest.Workspace != "" &&

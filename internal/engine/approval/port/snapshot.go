@@ -13,7 +13,10 @@ type StagedReadiness interface {
 // Durable is the immutable selected input and its protected material reference.
 type Durable struct {
 	// ProxyImageID is fresh execution evidence, never an approved setting.
-	ProxyImageID       string
+	ProxyImageID string
+	// Checkout is the run's own whole inspected identity, devices included. It is
+	// fresh execution evidence, never approved and never written to a record.
+	Checkout           readiness.CheckoutIdentity
 	CredentialWarnings readiness.CredentialWarnings
 	Frozen             Frozen
 	Reference          string
