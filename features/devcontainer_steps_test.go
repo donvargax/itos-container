@@ -450,11 +450,14 @@ func (w *world) devcontainerRunTerminal(arguments, answer string) error {
 		env = append(env, "SLICE_17_LOCAL_RUN=1", "SLICE_17_LOCAL_MOUNT_ROOT="+d.checkout)
 	}
 	bin = w.egressController(bin)
+	// What this scenario just wrote must not be what the product's first fsync waits on,
+	// inside a call budget of ten seconds.
+	flushDisks()
 	master, slave, err := pty.Open()
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir, cmd.Env = d.cwd, env

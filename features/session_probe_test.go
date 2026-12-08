@@ -220,6 +220,9 @@ func (w *world) probeAssembly(source, suffix string) (string, error) {
 		if err != nil {
 			return fmt.Errorf("build session test assembly: %w\n%s", err, data)
 		}
+		// The compile leaves many dirty blocks behind: write them out, so a product
+		// call whose ten-second budget runs next does not wait on that journal.
+		flushDisks()
 		return nil
 	})
 }
