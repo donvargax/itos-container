@@ -3858,3 +3858,25 @@ items:
       such as needs-approval, into its own step, for example asking the owner. Without --result
       nothing changes.
     refs: [features/run.feature, docs/CLI.md, docs/charter.md]
+  - id: slice-108
+    title: A run mounts host directories its caller names at their own absolute paths and passes environment variables its caller names to the command
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-98]
+    kind: slice
+    why: >
+      On the path to running agents from an unattended driver inside the sandbox (the owner,
+      2026-12-08). The driver prepares a directory on the host for each turn. It holds Claude Code's
+      configuration home (CLAUDE_CONFIG_DIR), its temporary files and files it names by absolute
+      path (such as --append-system-prompt-file), and the driver sets environment variables the turn
+      needs. --mount <absolute host path>, repeatable, bind-mounts that directory read-write at the
+      same absolute path inside the container. --env NAME, repeatable, passes NAME's value from
+      run's own environment to the command as remoteEnv NAME set to ${localEnv:NAME}, never on a
+      command line or in a file, the way slice-100 delivers tokens. When the checkout lies under a
+      mounted directory, the command's working directory is the checkout at that same path, so paths
+      the caller writes in its prompts resolve inside the container. These names come from the
+      caller's own command line, not from the checkout, so they are outside the hostile-workload
+      threat that slice-97's approval covers, and they enter no approval fingerprint: a per-turn
+      path must never need a terminal yes, or every turn would wait for the owner.
+    refs: [features/run.feature, docs/CLI.md, docs/charter.md]
