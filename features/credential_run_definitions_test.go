@@ -10,7 +10,7 @@ import (
 	"github.com/cucumber/godog"
 )
 
-var credentialRunIDs = []string{"@ID-CREDRUN-08", "@ID-CREDRUN-09", "@ID-CREDRUN-10", "@ID-CREDRUN-11", "@ID-CREDRUN-12", "@ID-CREDRUN-15"}
+var credentialRunIDs = []string{"@ID-CREDRUN-08", "@ID-CREDRUN-09", "@ID-CREDRUN-10", "@ID-CREDRUN-11", "@ID-CREDRUN-12", "@ID-CREDRUN-15", "@ID-CREDRUN-19"}
 
 func testCredentialRunRedInventory(t *testing.T, include []shardEntry) {
 	t.Helper()
@@ -24,8 +24,8 @@ func testCredentialRunRedInventory(t *testing.T, include []shardEntry) {
 			t.Fatal(err)
 		}
 		if entry.Shard == "egress" {
-			if selection.count != 11 || selection.skip != "" || !slices.Equal(selection.ids, credentialRunIDs) {
-				t.Errorf("egress must select eleven credential run rows and six IDs: count=%d ids=%v skip=%q", selection.count, selection.ids, selection.skip)
+			if selection.count != 14 || selection.skip != "" || !slices.Equal(selection.ids, credentialRunIDs) {
+				t.Errorf("egress must select fourteen credential run rows and seven IDs: count=%d ids=%v skip=%q", selection.count, selection.ids, selection.skip)
 			}
 		} else if selection.count != 0 || !strings.Contains(selection.skip, "other engine shard") {
 			t.Errorf("shard %s must leave credential run rows to egress: count=%d skip=%q", entry.Shard, selection.count, selection.skip)
@@ -86,8 +86,8 @@ func TestCredentialRunNativeStepsDefined(t *testing.T) {
 			}
 		}
 	}
-	if rows != 11 || steps != 131 {
-		t.Fatalf("checked %d rows and %d steps, expected 11 rows and 131 steps", rows, steps)
+	if rows != 14 || steps != 158 {
+		t.Fatalf("checked %d rows and %d steps, expected 14 rows and 158 steps", rows, steps)
 	}
 
 	// The engine rows are inventoried here and run in CI. Execute the local

@@ -25,15 +25,10 @@ func diskCredentialFixture(t *testing.T, values map[string][]byte) f.CredentialF
 				t.Fatal("source setup failed")
 			}
 			t.Cleanup(func() { _ = file.Close() })
-			info, statErr := file.Stat()
-			if statErr != nil {
+			if _, statErr := file.Stat(); statErr != nil {
 				t.Fatal("source setup stat failed")
 			}
-			node, ok := credentialNode(info)
-			if !ok {
-				t.Fatal("source metadata unavailable")
-			}
-			sources.Entries = append(sources.Entries, port.CheckedCredential{Kind: kind, ReadPath: "/proc/self/fd/" + strconv.FormatUint(uint64(file.Fd()), 10), Node: node})
+			sources.Entries = append(sources.Entries, port.CheckedCredential{Kind: kind, ReadPath: "/proc/self/fd/" + strconv.FormatUint(uint64(file.Fd()), 10)})
 		}
 	}
 	s := Credentials{OS: "linux", root: root, tmpfs: func(string) bool { return true }}

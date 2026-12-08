@@ -61,10 +61,8 @@ func TestCredentialStagingFilesystemErrors(t *testing.T) {
 		{"directory open", "file", 1, port.CredentialRefused},
 		{"directory stat", "stat", 1, port.CredentialRefused},
 		{"descriptor root", "root", 2, port.CredentialUnavailable},
-		{"source stat", "stat", 2, port.CredentialRefused},
-		{"source restat", "stat", 3, port.CredentialRefused},
 		{"file create", "file", 2, port.CredentialRefused},
-		{"file stat", "stat", 4, port.CredentialRefused},
+		{"file stat", "stat", 2, port.CredentialRefused},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			fixture := diskCredentialFixture(t, map[string][]byte{"claude-token": []byte("synthetic\n")})
@@ -243,8 +241,11 @@ func TestCredentialStagingRejectsBareDescriptorBeforeEffects(t *testing.T) {
 	}
 }
 
-func TestCredentialCopyValidatesSourceBeforeReading(t *testing.T) {
-	for _, fault := range []string{"healthy", "empty", "oversized", "file type", "permissions", "owner", "multiple links", "no links"} {
+// Staging reads the observed descriptor's bytes once. It compares nothing with
+// the observation, so a later mode or link change does not refuse; only the
+// byte limits readiness states for a source apply.
+func TestCredentialCopyReadsTheObservedDescriptorOnce(t *testing.T) {
+	for _, fault := range []string{"healthy", "group-readable", "unlinked", "empty", "oversized"} {
 		t.Run(fault, func(t *testing.T) {
 			data := []byte("synthetic\n")
 			switch fault {
@@ -256,32 +257,20 @@ func TestCredentialCopyValidatesSourceBeforeReading(t *testing.T) {
 			fixture := diskCredentialFixture(t, map[string][]byte{"claude-token": data})
 			s := fixture.Stager.(Credentials)
 			selected := credentialSourceSelection{CredentialSources: fixture.Sources, entries: fixture.Sources.Checked()}
-			node := &selected.entries[0].Node
 			switch fault {
-			case "file type":
-				node.Mode = 0040600
-			case "permissions":
-				node.Mode |= 0040
-			case "owner":
-				node.UID++
-			case "multiple links":
-				node.Links = 2
-			case "no links":
-				node.Links = 0
-			}
-			calls := s.operations()
-			stat := calls.stat
-			calls.stat = func(file *os.File) (fs.FileInfo, error) {
-				info, err := stat(file)
-				if err != nil || file.Name() != selected.entries[0].ReadPath {
-					return info, err
+			case "group-readable":
+				if err := os.Chmod(selected.entries[0].ReadPath, 0640); err != nil {
+					t.Fatal(err)
 				}
-				// Match the supplied identity so the independent safety checks,
-				// rather than an unrelated metadata mismatch, must refuse it.
-				raw := struct{ Dev, Ino, Nlink, Uid, Mode uint64 }{node.Device, node.Inode, node.Links, uint64(node.UID), uint64(node.Mode)}
-				return credentialStatInfo{info, raw}, nil
+			case "unlinked":
+				path, err := os.Readlink(selected.entries[0].ReadPath)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
 			}
-			s.ops = &calls
 			reads := 0
 			s.read = func(file *os.File, buffer []byte) (int, error) {
 				reads++
@@ -289,15 +278,15 @@ func TestCredentialCopyValidatesSourceBeforeReading(t *testing.T) {
 			}
 			r := fixture.Intent()
 			failure := s.Stage(t.Context(), r, selected, func(next port.CredentialStaging) port.Outcome { r.Credentials = next; return "" })
-			if fault == "healthy" {
-				if failure != "" || reads != 1 {
-					t.Fatal("safe source positive control failed", failure, reads)
+			if fault == "empty" || fault == "oversized" {
+				if failure != port.CredentialRefused || reads == 0 {
+					t.Fatal("source outside the byte limits was not refused after reading it", failure, reads)
 				}
-			} else if failure != port.CredentialRefused || reads != 0 {
-				t.Fatal("unsafe source was not refused before reading", failure, reads)
+			} else if failure != "" || reads == 0 {
+				t.Fatal("changed source was not read once through its descriptor", failure, reads)
 			}
 			if failure := fixture.Stager.Remove(t.Context(), r); failure != "" {
-				t.Fatal("source validation lost partial staging cleanup", failure)
+				t.Fatal("source staging lost partial staging cleanup", failure)
 			}
 		})
 	}
@@ -346,8 +335,10 @@ func TestCredentialStagingCancellationBoundaries(t *testing.T) {
 	}
 }
 
-func TestCredentialCopyRevalidatesBeforeFileCreation(t *testing.T) {
-	for _, fault := range []string{"healthy", "metadata error", "missing metadata", "changed mode", "cancelled"} {
+// The copy stats the source neither before nor after its read, so a change
+// made while it reads (here a mode change) does not refuse; cancellation does.
+func TestCredentialCopyChecksNothingAfterTheRead(t *testing.T) {
+	for _, fault := range []string{"healthy", "changed mode", "cancelled"} {
 		t.Run(fault, func(t *testing.T) {
 			fixture := diskCredentialFixture(t, map[string][]byte{"claude-token": []byte("synthetic\n")})
 			s := fixture.Stager.(Credentials)
@@ -369,42 +360,37 @@ func TestCredentialCopyRevalidatesBeforeFileCreation(t *testing.T) {
 			}
 			calls := s.operations()
 			stat := calls.stat
+			sourceStats := 0
 			calls.stat = func(file *os.File) (fs.FileInfo, error) {
-				info, err := stat(file)
-				if read && file.Name() == fixture.Sources.Checked()[0].ReadPath {
-					switch fault {
-					case "metadata error":
-						return info, errors.New("synthetic post-read metadata failure")
-					case "missing metadata":
-						return credentialStatInfo{info, nil}, nil
-					}
+				if file.Name() == fixture.Sources.Checked()[0].ReadPath {
+					sourceStats++
 				}
-				return info, err
+				return stat(file)
 			}
 			s.ops = &calls
 			created := false
 			s.before = func(event string) {
 				if event == "file" {
 					created = true
-					if fault != "healthy" {
-						t.Fatal("failed source revalidation reached token file creation")
+					if fault == "cancelled" {
+						t.Fatal("a cancelled read reached token file creation")
 					}
 				}
 			}
 			r := fixture.Intent()
 			failure := s.Stage(ctx, r, fixture.Sources, func(next port.CredentialStaging) port.Outcome { r.Credentials = next; return "" })
-			if !read {
-				t.Fatal("fixture did not read the source before revalidation")
+			if !read || sourceStats != 0 {
+				t.Fatal("fixture did not read the source once without a stat of it", read, sourceStats)
 			}
-			if fault == "healthy" {
-				if failure != "" || !created {
-					t.Fatal("unchanged source positive control failed", failure)
+			if fault == "cancelled" {
+				if failure != port.CredentialRefused {
+					t.Fatal("cancellation did not retain its refusal", failure)
 				}
-			} else if failure != port.CredentialRefused {
-				t.Fatal("failed source revalidation did not retain its refusal", failure)
+			} else if failure != "" || !created {
+				t.Fatal("unchanged or changed source was refused", failure)
 			}
 			if failure := fixture.Stager.Remove(t.Context(), r); failure != "" {
-				t.Fatal("source revalidation lost cleanup authority", failure)
+				t.Fatal("source staging lost cleanup authority", failure)
 			}
 		})
 	}

@@ -161,6 +161,7 @@ func (w *world) credentialApprovalNativeSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the credential refusal publishes neither approval nor frozen input$`, w.credentialApprovalNoPublication)
 	sc.Step(`^the deliberately edited credential fixture is otherwise unchanged$`, w.credentialApprovalReadOnly)
 	sc.Step(`^the fixture will make claude-a group-readable while image inspection is paused$`, func() { w.doctor.engine.paused = true; w.approval.condition = "credential engine barrier" })
+	sc.Step(`^the fixture made claude-a group-readable while image inspection was paused$`, w.credentialApprovalPausedChange)
 	sc.Step(`^both credential sources have mode "([^"]*)"$`, func(mode string) error {
 		n, err := strconv.ParseUint(mode, 8, 32)
 		if err != nil {

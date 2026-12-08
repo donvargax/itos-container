@@ -271,7 +271,13 @@ func credentialOriginalFile(path string, original []byte, before os.FileInfo) bo
 	return err == nil && bytes.Equal(content, original)
 }
 
-func (w *world) credentialRunUnchanged() error {
+func (w *world) credentialRunUnchanged() error { return w.credentialRunUnchangedFor(true) }
+
+// credentialRunUnchangedExceptSource leaves the source to a step that checks
+// the change the fixture made to it, and still holds the sibling to its original.
+func (w *world) credentialRunUnchangedExceptSource() error { return w.credentialRunUnchangedFor(false) }
+
+func (w *world) credentialRunUnchangedFor(source bool) error {
 	f := w.credentialRun
 	p := f.projects[0]
 	got, err := doctorTree(p.w.doctor.checkout)
@@ -283,7 +289,7 @@ func (w *world) credentialRunUnchanged() error {
 		return err
 	}
 	if !reflect.DeepEqual(p.checkoutBefore, got) || !reflect.DeepEqual(f.originalResources, engine) ||
-		!credentialOriginalFile(p.source, p.originalSource, p.sourceInfo) || !credentialOriginalFile(p.sibling, p.originalSibling, p.siblingInfo) {
+		source && !credentialOriginalFile(p.source, p.originalSource, p.sourceInfo) || !credentialOriginalFile(p.sibling, p.originalSibling, p.siblingInfo) {
 		return errors.New("checkout, original sources or unrelated engine resources changed")
 	}
 	return w.credentialRunApprovals()

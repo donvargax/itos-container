@@ -124,9 +124,6 @@ func credentialAdmissionCommand(t *testing.T, request credentialAdmissionRequest
 	if request.Checkpoint == "before engine inspection" || request.Checkpoint == "before source inspection" {
 		change()
 	}
-	if request.Checkpoint == "after engine inspection" {
-		session.AfterImage = change
-	}
 	input := rp.Input{Root: request.Root, Host: "unix:///engine.sock", OS: "linux", Architecture: "amd64"}
 	inspector := rd.Inspector{AllowVersion3: true, Sources: rsource.Credentials{Checkout: pin, FS: files, Input: rp.CredentialInput{Root: request.Root, State: request.State, UID: 1000, OS: "linux", Architecture: "amd64"}, Account: &af.Account{Home: "/account"}}, Checkout: pin, Policy: policies.Source, Names: idna.Names{}, Files: manifest, Parser: jsonc.Parser{}, References: reference.References{}, Digests: rref.Digests{}, Engine: engine}
 	readiness := inspection.Readiness{Inspector: inspector, Input: input}
@@ -176,9 +173,6 @@ func credentialAdmissionCommand(t *testing.T, request credentialAdmissionRequest
 				break loop
 			case <-tick.C:
 				if !answered && strings.Contains(capture.text(), "y/N") {
-					if request.Checkpoint == "after terminal consent" {
-						change()
-					}
 					_, _ = master.Write([]byte("yes\n"))
 					answered = true
 				}

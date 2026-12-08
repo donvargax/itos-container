@@ -333,6 +333,7 @@ func (w *world) credentialApprovalInvoke(command string) error {
 		return err
 	case <-w.doctor.engine.reached:
 		err := os.Chmod(w.credentials.paths["claude-a"], 0640)
+		w.credentialApproval.pausedChmod = err == nil
 		w.doctor.engine.unpause()
 		return errors.Join(err, <-done)
 	case <-time.After(9 * time.Second):
@@ -527,4 +528,17 @@ func (w *world) credentialApprovalLiteralPaths(text string) error {
 	}
 	w.credentials.paths["claude-a"] = current
 	return w.credentialApprovalRequest("claude", "offline")
+}
+
+// credentialApprovalPausedChange requires the barrier's recorded chmod and a
+// claude-a that is a regular file of mode 0640 now.
+func (w *world) credentialApprovalPausedChange() error {
+	info, err := os.Lstat(w.credentials.paths["claude-a"])
+	if err != nil {
+		return err
+	}
+	if !w.credentialApproval.pausedChmod || !info.Mode().IsRegular() || info.Mode().Perm() != 0640 {
+		return fmt.Errorf("the fixture did not make claude-a group-readable while image inspection was paused")
+	}
+	return nil
 }
