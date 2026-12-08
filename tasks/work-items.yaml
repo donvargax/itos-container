@@ -3330,6 +3330,12 @@ items:
       outside the credential slices, and the slice-65 model trusts the host's sources. Read the file
       once. Low urgency. See docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/credentials-approval.feature, features/credentials-run.feature, docs/charter.md]
+    deferred: >
+      Its landing loops on the driver, not on this slice: CI found the red commit broken (Tests
+      failed on every OS before any scenario ran), the landing repair rebuilt the red commit with
+      main's production and only this slice's feature edits, and the driver refused that repair as
+      'no tree change' because the final tree is the same by design. Resume once the driver judges a
+      red-phase repair by its red commit. The kept attempt holds the implementation.
   - id: slice-84
     title: Credential staging no longer requires /dev/shm to be a memory filesystem
     phase: 1
