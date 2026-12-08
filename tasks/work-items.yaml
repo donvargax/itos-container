@@ -3707,7 +3707,7 @@ items:
       CLI run, not from slice-70's earlier attempt.
     refs: [docs/plans/workspace-copy-mode.md, docs/charter.md]
   - id: slice-102
-    title: Under copy mode on the devcontainer CLI, one approval at a terminal covers every run of the project (its main clone) until its settings change
+    title: One approval at a terminal covers every clone of a project that its caller names, until the project's settings change
     phase: 1
     owner: null
     status: todo
