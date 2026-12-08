@@ -3810,3 +3810,26 @@ items:
       as slice-98 has it. The run's exit code stays the command's. A scenario pipes two lines into a
       command that echoes them back in order, and its output shows both before the run exits.
     refs: [features/run.feature, docs/charter.md]
+  - id: slice-106
+    title: A devcontainer CLI run with network.mode open reaches any host on port 443 through its own internal network and egress proxy
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-98]
+    kind: slice
+    why: >
+      Replaces slice-99 on the path to running agents from an unattended driver inside the sandbox
+      (the owner, 2026-12-08: open egress for now, the allowlist comes with lock-down). It follows
+      the owner's open-network call in STANDING.md (2026-12-02): harness runs on Anthropic and
+      OpenAI may reach any host, private addresses and the owner's own network included, on port 443
+      only for now. For a run whose itos-container.yaml says network.mode open, the product creates
+      the run's own --internal network and starts its egress proxy container on that network and on
+      an outside one. The proxy forwards a CONNECT to any host on port 443 and refuses any other
+      port. The generated configuration puts the container on the internal network (--network in
+      runArgs) and sets HTTPS_PROXY in remoteEnv to the proxy. One network and one proxy per run,
+      removed with the container on exit, stop or failure. The proxy stays the product's; only
+      network creation and the container's join move onto the CLI's runArgs. An agent's module
+      downloads and GitHub reads then work without listing hosts. Allowlist mode on the CLI path
+      stays slice-99's, deferred to lock-down, and slice-72 keeps open mode on the old engine path.
+      No provider check is added here: only the owner's existing providers run for now.
+    refs: [features/egress.feature, docs/charter.md, docs/CONFIG.md]
