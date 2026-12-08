@@ -3930,3 +3930,18 @@ items:
       could not resolve, so the advice sent the user the wrong way. The message should name what
       failed: the CLI missing, or the CLI's own error.
     refs: [internal/engine/readiness/port/diagnostic.go]
+  - id: bug-25
+    title: TestPublicRegistryLaunchContracts/disk fails with intent-write-failed when its temporary directory sits on a slow disk
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: bug
+    why: >
+      go test -race -run TestPublicRegistryLaunchContracts/disk ./cmd/itos-container fails at
+      public_registry_test.go:40 with register: intent-write-failed on main at 8d34c17 when TMPDIR
+      is on a disk saturated by other work, and passes with TMPDIR on tmpfs and in CI. The contract
+      test depends on write speed, so a slow host reads as a product failure. Find which bounded
+      write it races and make the test independent of disk speed, without loosening the product's
+      own bounds.
+    refs: [cmd/itos-container/public_registry_test.go]
