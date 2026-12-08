@@ -686,7 +686,7 @@ Feature: Review and record approval of exact settings
   # plus only the values it delivers, so what was approved is what runs. The cached-image check
   # runs first, so the CLI finds the image locally and never pulls it; OCI feature metadata is
   # fetched by the CLI over the person's network, which is the person's to allow. The call is
-  # bounded by 60 seconds and 1 MiB of standard output; standard error is drained up to 64 KiB
+  # bounded by ten seconds (STANDING.md:233-235) and 1 MiB of standard output; standard error is drained up to 64 KiB
   # and never printed or stored. At the deadline the product kills the CLI's process group.
   # So doctor, approve and run now need the pinned CLI on PATH. The feat commit says so in
   # docs/CLI.md and docs/CONFIG.md, and adds to .github/workflows/e2e-claude.yml, before its
@@ -739,7 +739,7 @@ Feature: Review and record approval of exact settings
   # device or inode during the walk, or a bound is passed. Unlike the hard-link scan's soft cap
   # (slice-76), passing a bound here refuses: a partial digest would leave G4 with a hole.
   # The three bounds are not guards and stop no attack in the approved model: they are resource
-  # limits on reading checkout-controlled input, accepted for now, like the CLI's 60 seconds and
+  # limits on reading checkout-controlled input, accepted for now, like the CLI's ten seconds and
   # 1 MiB. Either way G4 stays complete, since the product binds a whole folder or refuses and
   # never binds part of one. The worst a workload gains from them is refusing its own next run.
   # No maintained library fits this digest: golang.org/x/mod/sumdb/dirhash hashes file names and
