@@ -3704,7 +3704,7 @@ items:
     phase: 1
     owner: null
     status: todo
-    depends_on: [slice-101, slice-97]
+    depends_on: [slice-97]
     kind: slice
     why: >
       Replaces slice-88, which moves with copy mode into step 4 of moving onto the devcontainer CLI
