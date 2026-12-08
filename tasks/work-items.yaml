@@ -3838,3 +3838,23 @@ items:
       stays slice-99's, deferred to lock-down, and slice-72 keeps open mode on the old engine path.
       No provider check is added here: only the owner's existing providers run for now.
     refs: [features/egress.feature, docs/charter.md, docs/CONFIG.md]
+  - id: slice-107
+    title: A caller can tell a run refused before its command started from the command's own exit, through a result file the run writes
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-98]
+    kind: slice
+    why: >
+      On the path to running agents from an unattended driver inside the sandbox (the owner,
+      2026-12-08). Once the command starts, run's exit is the command's. Before it starts, run
+      refuses with its own exits: 1, 2, 3 and 75, and 77 when a configuration needs approval and no
+      terminal is there (slice-97). A command can return those same numbers, and run's stdout and
+      stderr belong to the command, so a caller cannot tell a refusal from the command's own
+      failure. run --json is refused today (run.json-unsupported). With --result <path>, run writes
+      one schema-1 JSON object to that path before it exits. It says whether the command started; if
+      it did not, the refusal's rule, exit and guidance; if it did, the command's exit when it was
+      observed. Stdout and stderr stay the command's. A caller can then turn a refusal before start,
+      such as needs-approval, into its own step, for example asking the owner. Without --result
+      nothing changes.
+    refs: [features/run.feature, docs/CLI.md, docs/charter.md]
