@@ -3714,15 +3714,34 @@ items:
     depends_on: [slice-97]
     kind: slice
     why: >
-      Replaces slice-88, which moves with copy mode into step 4 of moving onto the devcontainer CLI
-      (the owner, 2026-12-04, "Go"). Refusal review, accepted by the owner 2026-12-02: when copy
-      mode lands, bind the approval to the project, its main clone, and its settings, so a fresh
-      worktree or clone per item does not need the person at a terminal each time. Today an approval
-      belongs to one directory (internal/engine/approval/canonical/json.go:143-145; ID-APPROVAL-16).
-      The settings now include the merged devcontainer configuration and its image ID, feature
-      digests and local feature folders (slice-97), so a changed configuration still needs a new
-      terminal yes. The terminal rule for network and credential grants stays. See docs/charter.md,
-      "Refusal review, accepted 2026-12-02".
+      Decided by the owner 2026-12-08 ("ok agreed on all 4"; docs/charter.md, "A clone is approved
+      through the project its caller names, 2026-12-08"). It replaces slice-88's copy-mode framing;
+      the need is the same as in the refusal review accepted 2026-12-02: a fresh clone per item must
+      not need the person at a terminal each time. A caller that runs each command in a fresh clone
+      names the project: run, approve and doctor take --project <absolute path of the main clone>;
+      without it the project is the command's own checkout, as today. The path must pass the same
+      inspection as the command's own checkout (internal/engine/readiness/disk/checkout.go, Pin and
+      Inspect), or it is a usage error. The approval record stays keyed by the named main clone (path
+      and inode, as slice-87 leaves the key). The fingerprint holds nothing that is a clone's own
+      location: the checkout member leaves it and stays in the project key only;
+      mergedConfiguration.configFilePath is left out; in every string of the bound configuration the
+      checkout root becomes one fixed token and the container workspace folder a second; a local
+      feature is bound by its path relative to the checkout root, with its content digest. Measured
+      with the real CLI 0.86.0 on two clones of one commit: 3 to 6 bound values differ today, every
+      one the clone's location; 0 after the rule, and a changed runArgs still changes the fingerprint.
+      ${localWorkspaceFolderBasename} cannot be made location-free: a configuration that uses it gets
+      one fingerprint per base name, said in docs/CONFIG.md. The canonical settings version goes from
+      1 to 2, so each project needs one new terminal yes. Messages are unchanged: no record, or
+      another fingerprint, is the needs-approval exit with the review of what differs. ID-APPROVAL-16
+      is reworded: a clone cannot use the approval of a project its caller did not name. One scenario
+      in features/approval.feature runs the real devcontainer CLI, not the fake: approve the main
+      clone at a terminal; make two git clone --no-local copies at other paths; run --project <main
+      clone> in each starts with no prompt; change runArgs in one copy and it ends with the
+      needs-approval exit while the other still starts; run in a copy without --project ends with the
+      needs-approval exit. This adds no guard and weakens none: the flag comes from the caller's own
+      command line, which the hostile workload of slice-97's threat model cannot set, and a changed
+      setting still needs a new terminal yes. The terminal rule for network and credential grants
+      stays.
     refs: [features/approval.feature, docs/charter.md]
   - id: T-122
     title: "The hard-link checkout scan has no hard ceiling: a long scan is an accepted limit, not a refusal"

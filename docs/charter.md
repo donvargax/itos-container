@@ -285,6 +285,22 @@ Credentials and sandboxes:
   that slice-36, slice-89, slice-91, slice-93, slice-94, slice-95, bug-20 and bug-21 are dropped,
   slice-92 folds into step 3, and slice-70 (copy mode, now through the CLI's workspace mount) and
   slice-88 are re-scoped into step 4. Local Docker comes first; remote targets wait until needed.
+- **A clone is approved through the project its caller names, 2026-12-08.** The person: "ok
+  agreed on all 4". A caller that runs each command in a fresh clone of a project names the
+  project: `run`, `approve` and `doctor` take `--project <main clone>`, and the approval record
+  stays keyed by that main clone. The fingerprint holds nothing that is a clone's own location
+  (the checkout's root, device and inodes, the configuration file's path, a local feature's
+  resolved path, and the checkout root and container workspace folder inside configuration
+  strings), so two clones of one commit share it and a changed setting still needs a new
+  terminal yes. One scenario in `features/approval.feature` runs the real devcontainer CLI, not
+  the fake, because a flag the real CLI refuses passed every scenario that used the fake.
+  itos-container does not try to recognise a clone by itself: the caller says which project it
+  is. slice-102 builds it.
+- **A caller's session home is mounted for resume, 2026-12-08.** The person: "ok agreed on all
+  4". A caller that resumes a harness session from one run to the next mounts the session's home,
+  the run's checkout and its temporary directory into the container with slice-108's `--mount`,
+  and passes the harness's configuration directory (`CLAUDE_CONFIG_DIR`) with `--env`. Nothing is
+  kept after the run. itos-container needs nothing new for it.
 - Codex uses the ChatGPT subscription, not an API key. 2026-11-20.
 - GitHub credentials stay on the host, and the host pushes and lands. A worker holds no GitHub
   token and no SSH key: an empty `gh` configuration and no SSH agent. If an agent must reach
