@@ -97,11 +97,14 @@ func (w *world) approvalOracle() error {
 	d.engine.mu.Unlock()
 	endpoint := d.env["DOCKER_HOST"]
 	checkout = deviceCheckout(checkout)
+	d.engine.mu.Lock()
+	engineArchitecture, imageArchitecture := fixtureArchitecture(d.engine.info["Architecture"]), fixtureArchitecture(d.engine.image["Architecture"])
+	d.engine.mu.Unlock()
 	a.settings = map[string]any{"schema": 1, "profile": "offline-v1", "host": map[string]any{"uid": a.uid, "gid": a.gid}, "checkout": checkout,
-		"engine":   map[string]any{"endpoint": endpoint, "id": id, "os": "linux", "architecture": "amd64"},
+		"engine":   map[string]any{"endpoint": endpoint, "id": id, "os": "linux", "architecture": engineArchitecture},
 		"policy":   map[string]any{"version": 1, "manifest": path, "network": map[string]any{"mode": "offline"}},
 		"manifest": map[string]any{"name": name, "image": d.manifest["image"], "workspaceFolder": workspace, "containerEnv": env, "containerUser": a.uid, "remoteUser": a.uid},
-		"image":    map[string]any{"reference": d.manifest["image"], "id": imageID, "os": "linux", "architecture": "amd64"}}
+		"image":    map[string]any{"reference": d.manifest["image"], "id": imageID, "os": "linux", "architecture": imageArchitecture}}
 	if a.policyVersion != 0 {
 		a.settings["policy"].(map[string]any)["version"] = a.policyVersion
 	}
@@ -414,4 +417,17 @@ func (w *world) approvalSameTree() error {
 		return fmt.Errorf("approval changed checkout/host entries")
 	}
 	return nil
+}
+
+// fixtureArchitecture names what an Engine API fixture reports, as the oracle
+// records it: the Go spelling, with amd64 for a fixture that reports nothing.
+func fixtureArchitecture(reported any) string {
+	switch reported {
+	case "x86_64", nil, "":
+		return "amd64"
+	case "aarch64":
+		return "arm64"
+	}
+	value, _ := reported.(string)
+	return value
 }

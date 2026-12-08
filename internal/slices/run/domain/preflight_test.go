@@ -228,3 +228,16 @@ func TestPreflightCarriesTheInspectedCheckoutIdentityApartFromTheFrozenApproval(
 		t.Fatal("the frozen approval carries more than the approved settings", snapshots.Values["p/7"])
 	}
 }
+
+func TestPreflightKeepsThePathDetailOfAControlPathRefusal(t *testing.T) {
+	failure := approval.PathFailure(approval.PathChange{Changed: "/state", Repair: "/fixed"})
+	a := &porttest.Approval{View: approval.View{Status: "invalid", Inspection: af.Ready(), Failure: failure}}
+	_, err := Preflight(a, &af.Snapshots{})
+	var prerequisite Prerequisite
+	if !errors.As(err, &prerequisite) || prerequisite.View.Failure != failure {
+		t.Fatalf("path detail was lost: %v", err)
+	}
+	if a.Selections != 0 {
+		t.Fatal("refusal reached approval selection")
+	}
+}

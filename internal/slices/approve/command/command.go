@@ -25,6 +25,9 @@ func (c CLI) Run(ui *cli.UI) int {
 	for _, line := range readiness.CredentialWarningLines(warnings.Values(), warnings.Omitted, "is not checked") {
 		ui.Line(line)
 	}
+	if line := view.Inspection.ScanCapWarning(); line != "" {
+		ui.Line(line)
+	}
 	return code
 }
 

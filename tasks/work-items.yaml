@@ -2,24 +2,24 @@
 phases:
   1: null
 queue:
-  - T-120
   - slice-97
+  - T-122
   - slice-98
-  - slice-99
+  - slice-105
+  - slice-106
+  - slice-107
+  - slice-108
+  - slice-102
   - slice-100
   - T-121
   - slice-101
-  - slice-102
   - slice-72
   - slice-73
   - slice-74
-  - slice-76
   - slice-77
-  - slice-80
   - slice-81
   - slice-83
   - slice-84
-  - slice-85
   - slice-87
   - slice-90
   - T-100
@@ -3008,7 +3008,7 @@ items:
     title: Real bind aliases of checkout and protected-state descendants, and file and directory mount crossings, through credential inspection in the namespace tier
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: [T-104]
     kind: task
   - id: T-106
@@ -3131,7 +3131,7 @@ items:
     title: Feature tests write a coordination catalog into the real account's fixed state anchor instead of their own
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: bug
     why: >
@@ -3146,15 +3146,9 @@ items:
     title: approval.state.path names the path that failed and how to repair it
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: []
     kind: bug
-    why: >
-      When the enrolled state catalog no longer matches the host, for example a coordination
-      directory whose inode changed, doctor and approve report only that the approval state path is
-      unsafe or was substituted. The message names neither the path whose identity changed nor what
-      to do, so the person cannot repair it without reading the code. The diagnostic must name the
-      mismatched path and the fix, such as moving the stale state tree aside.
   - id: T-110
     title: "STANDING.md records the person's 2026-12-02 calls: proof of concept first, and a threat model only when a guard is added"
     phase: 1
@@ -3258,15 +3252,9 @@ items:
     title: A checkout past the hard-link scan's entry, depth or time cap gets a warning, not a refusal
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: drop the doctor.checkout.unavailable refusal
-      at the scan cap (ID-HARDLINK-10 and -11; internal/engine/readiness/disk/links.go:65-66, :93;
-      limits in internal/engine/readiness/port/credentials.go:12-15). A checkout with node_modules
-      can pass 100,000 entries, and caps are soft by the owner's rule. Keep scanning, and print a
-      warning that names the cap passed. See docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/hardlinks.feature, docs/charter.md]
   - id: slice-77
     title: A checkout path with a symbolic link above the checkout is resolved once and admitted
@@ -3303,17 +3291,9 @@ items:
     title: Linux arm64 controllers, engines, images and approvals are no longer refused for their architecture
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: drop the amd64 half of the platform compares
-      and keep linux (doctor.engine.platform ID-DOCTOR-12, doctor.host.unsupported ID-DOCTOR-22,
-      doctor.image.platform ID-DOCTOR-17, recovery.environment;
-      internal/engine/readiness/domain/inspect.go:92-95, :218-219, :247-252; image.go:43-45;
-      executable.go:20; internal/engine/approval/canonical/json.go:268, :271). The code needs /proc
-      and Linux calls, not amd64. Dropping the refusal claims no support; low urgency. See
-      docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/doctor.feature, docs/charter.md]
   - id: slice-81
     title: A symbolic link in the state path or the account home's path is resolved once instead of refused
@@ -3352,6 +3332,12 @@ items:
       outside the credential slices, and the slice-65 model trusts the host's sources. Read the file
       once. Low urgency. See docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/credentials-approval.feature, features/credentials-run.feature, docs/charter.md]
+    deferred: >
+      Its landing loops on the driver, not on this slice: CI found the red commit broken (Tests
+      failed on every OS before any scenario ran), the landing repair rebuilt the red commit with
+      main's production and only this slice's feature edits, and the driver refused that repair as
+      'no tree change' because the final tree is the same by design. Resume once the driver judges a
+      red-phase repair by its red commit. The kept attempt holds the implementation.
   - id: slice-84
     title: Credential staging no longer requires /dev/shm to be a memory filesystem
     phase: 1
@@ -3369,17 +3355,9 @@ items:
     title: The proxy stops recording refusals at its log limit and keeps the run going
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: drop the stop at the 20,000th refused or
-      failed connection (run.proxy-exited; internal/engine/egress/domain/domain.go:22-23, :227-238;
-      internal/engine/egress/tcp/recorder.go:39;
-      internal/engine/session/domain/egress_watch.go:41-47). A client retrying a blocked host once a
-      second ends the run after 5.5 hours, and caps are soft. Stop writing records at the limit,
-      note that the log was cut, and keep the proxy up. See docs/charter.md "Refusal review,
-      accepted 2026-12-02".
     refs: [features/egress.feature, docs/charter.md]
   - id: slice-86
     title: A credential source may start with ~/, and the approve review shows the expanded path
@@ -3393,7 +3371,7 @@ items:
     title: The approval identity and the retained harness home key drop the checkout's device number
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
@@ -3424,7 +3402,7 @@ items:
     title: Every refusal writes one host-side log line with its rule ID, command and time
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
@@ -3576,22 +3554,14 @@ items:
     title: The devcontainer CLI is pinned through mise and installed in the engine CI jobs
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: task
-    why: >
-      The owner approved running itos container run on the official devcontainer CLI (2026-12-04,
-      "Go"). The product will call @devcontainers/cli, so its version must be pinned. Pin it through
-      mise as an npm tool (npm:@devcontainers/cli), at 0.86.0, the version the spike measured, so
-      local runs and CI use the same CLI. The repository has no mise configuration yet; add it for
-      this one tool only, and let Renovate track it. The engine CI jobs install it through mise
-      before the engine scenarios run. Checks: the pinned version prints from devcontainer --version
-      under mise locally and in an engine CI job.
     refs: [docs/charter.md]
   - id: slice-97
     title: The approval covers the merged devcontainer configuration, its resolved image ID, feature digests and local feature folders
     phase: 1
-    owner: null
+    owner: donvargax
     status: todo
     depends_on: [T-120]
     kind: slice
@@ -3660,12 +3630,16 @@ items:
       and the allowlist stay the product's; only network creation and the container's join move onto
       the CLI's runArgs.
     refs: [features/egress.feature, docs/charter.md]
+    deferred: >
+      The allowlist on the devcontainer CLI path comes with lock-down (the owner, 2026-12-08).
+      slice-106 runs open egress through the same per-run network and proxy for now, the
+      measure-first baseline. Resume this when lock-down starts.
   - id: slice-100
     title: A devcontainer CLI run delivers the approved credentials and installs the harness when the project lacks it
     phase: 1
     owner: null
     status: todo
-    depends_on: [slice-98, slice-99]
+    depends_on: [slice-98, slice-106]
     kind: slice
     why: >
       Step 4 of moving onto the devcontainer CLI, approved by the owner on 2026-12-04 ("Go"). The
@@ -3687,7 +3661,7 @@ items:
     phase: 1
     owner: null
     status: todo
-    depends_on: [slice-98, slice-99, slice-100]
+    depends_on: [slice-98, slice-106, slice-100]
     kind: task
     why: >
       Step 4 of moving onto the devcontainer CLI, approved by the owner on 2026-12-04 ("Go"): once
@@ -3717,7 +3691,7 @@ items:
     phase: 1
     owner: null
     status: todo
-    depends_on: [slice-98, slice-100]
+    depends_on: [slice-98, slice-100, slice-104]
     kind: slice
     why: >
       Replaces slice-70, re-scoped into step 4 of moving onto the devcontainer CLI (the owner,
@@ -3737,7 +3711,7 @@ items:
     phase: 1
     owner: null
     status: todo
-    depends_on: [slice-101, slice-97]
+    depends_on: [slice-97]
     kind: slice
     why: >
       Replaces slice-88, which moves with copy mode into step 4 of moving onto the devcontainer CLI
@@ -3750,3 +3724,161 @@ items:
       terminal yes. The terminal rule for network and credential grants stays. See docs/charter.md,
       "Refusal review, accepted 2026-12-02".
     refs: [features/approval.feature, docs/charter.md]
+  - id: T-122
+    title: "The hard-link checkout scan has no hard ceiling: a long scan is an accepted limit, not a refusal"
+    phase: 1
+    owner: donvargax
+    status: doing
+    depends_on: []
+    kind: task
+    why: >
+      slice-76's last review repair added hard scan ceilings to
+      internal/engine/readiness/disk/links.go (checkoutHardEntries, checkoutHardDepth and
+      checkoutHardTime: 10x the entry cap, 4x the depth cap and 6x the time cap), with ScanLimited
+      and its port reporter, that refuse the checkout as unavailable once a scan reaches one. That
+      answered a P3 automated review finding: a filesystem-sized checkout can keep ordinary doctor
+      or approve scanning for as long as it likes. The guard traces to no threat model the person
+      approved and no scenario specifies it, and in this project a guard exists only if it does. So
+      it comes out in its own change. Remove the hard ceilings, the limited and scanned bookkeeping,
+      ScanLimited and port.ScanLimitReporter, and the tests and step definitions that exist only for
+      them. Keep the soft entry, depth and time caps and their single warning exactly as slice-76's
+      scenarios specify. Add a decision record, in the form decision 0046 used for the refusal-log
+      cap, that accepts the limit: an ordinary doctor or approve on a very large checkout keeps
+      scanning until it ends or the person interrupts it. It leaves a hard scan limit as an open
+      decision for the person at lock-down. Add one line to docs/security.md saying the same.
+    refs: [slice-76]
+  - id: T-124
+    title: approval.feature is in the other engine shard on main, so slice-97's red tree can run ID-APPROVAL-88
+    phase: 1
+    owner: donvargax
+    status: dropped
+    depends_on: []
+    kind: task
+    refs: [slice-97, T-117]
+  - id: bug-22
+    title: "TestCredentialNamespaceAlias and TestCredentialNamespaceCrossing fail under the changed-code coverage run: the child process cannot write its coverage data"
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: bug
+    why: >
+      T-105's namespace-tier tests in
+      internal/engine/readiness/disk/credential_namespace_rows_linux_test.go re-run the test binary
+      as a child (line 119). Under CI's changed-code proof the binary is built with coverage, and
+      the child inherits a GOCOVERDIR it cannot reach from its namespace and temporary directory.
+      The child's subtest passes, then the child exits 2 with 'coverage meta-data emit failed:
+      output directory ... inaccessible', so the parent reports every row failed. T-105 landed green
+      because its own proof did not run these tests with coverage. Any later change to the disk
+      package does, so T-122's pull request fails on these rows (CI run 47773897109). The fix gives
+      the child a coverage directory it can write, or runs it without one, and changes no assertion.
+      Done when go test -cover ./internal/engine/readiness/disk -run
+      'TestCredentialNamespace(Alias|Crossing)' passes on Linux. It blocks T-122.
+  - id: slice-104
+    title: "The checkout hard-link scan is off by default: doctor and run say so, and one project or run setting turns it on"
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      The person, 2026-12-07: 'I'm thinking even on doctor the default should be no scan with also a
+      warning ... how would doctor know for which provider it's running?', then 'yes let's do it, I
+      want to get runs on itos container happening sooner rather than later, that's why copy mode
+      should come after'. Today every pnpm-installed checkout is refused
+      (features/hardlinks.feature, ID-HARDLINK-13's node_modules/.pnpm row), so no pnpm project can
+      run. By default no command scans the checkout for shared inodes: not doctor, not approve, not
+      run. doctor and run each print one line saying the hard-link check is off. One setting, per
+      project or per run, turns it on; then doctor, approve and run scan and refuse a shared inode
+      exactly as they do today, with the same budgets, hard ceilings and diagnostics. itos-container
+      knows nothing about providers for this: whoever launches a run on an untrusted provider turns
+      the check on. It replaces slice-67's refuse-by-default, so the same change amends decision
+      0013 (a new section after 'Caps warn since slice-76'), the charter's slice-67 lines,
+      docs/CLI.md's hard-link lines and the hardlinks scenarios, records the person's call in
+      docs/decisions/STANDING.md, and keeps AGENTS.md in line. It loosens a guard and adds none, so
+      no threat model. The person wants itos-container runs first and copy mode after, so this goes
+      ahead of slice-101 and slice-102. It answers the parked idea p2-revisit-hard-link-rule.
+    refs: [docs/decisions/0013-refuse-shared-checkout-inodes.md, docs/charter.md, docs/CLI.md, features/hardlinks.feature, docs/decisions/STANDING.md]
+  - id: slice-105
+    title: A devcontainer CLI run passes a piped stdin to its command, so a stream-json harness turn can run
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-98]
+    kind: slice
+    why: >
+      On the path to running agents from an unattended driver inside the sandbox (the owner,
+      2026-12-08). slice-98 runs the command through devcontainer exec with stdin from /dev/null,
+      which a headless claude -p with nothing to read needs. A driver runs Claude Code headless with
+      --input-format stream-json: the prompt and its answers to permission requests arrive on stdin,
+      and it reads the turn from stdout as it streams. When the stdin of itos container run is a
+      pipe or a file, the command gets that stdin through devcontainer exec, and its stdout and
+      stderr pass through as they are written. When stdin is a terminal or closed, /dev/null stays,
+      as slice-98 has it. The run's exit code stays the command's. A scenario pipes two lines into a
+      command that echoes them back in order, and its output shows both before the run exits.
+    refs: [features/run.feature, docs/charter.md]
+  - id: slice-106
+    title: A devcontainer CLI run with network.mode open reaches any host on port 443 through its own internal network and egress proxy
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-98]
+    kind: slice
+    why: >
+      Replaces slice-99 on the path to running agents from an unattended driver inside the sandbox
+      (the owner, 2026-12-08: open egress for now, the allowlist comes with lock-down). It follows
+      the owner's open-network call in STANDING.md (2026-12-02): harness runs on Anthropic and
+      OpenAI may reach any host, private addresses and the owner's own network included, on port 443
+      only for now. For a run whose itos-container.yaml says network.mode open, the product creates
+      the run's own --internal network and starts its egress proxy container on that network and on
+      an outside one. The proxy forwards a CONNECT to any host on port 443 and refuses any other
+      port. The generated configuration puts the container on the internal network (--network in
+      runArgs) and sets HTTPS_PROXY in remoteEnv to the proxy. One network and one proxy per run,
+      removed with the container on exit, stop or failure. The proxy stays the product's; only
+      network creation and the container's join move onto the CLI's runArgs. An agent's module
+      downloads and GitHub reads then work without listing hosts. Allowlist mode on the CLI path
+      stays slice-99's, deferred to lock-down, and slice-72 keeps open mode on the old engine path.
+      No provider check is added here: only the owner's existing providers run for now.
+    refs: [features/egress.feature, docs/charter.md, docs/CONFIG.md]
+  - id: slice-107
+    title: A caller can tell a run refused before its command started from the command's own exit, through a result file the run writes
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-98]
+    kind: slice
+    why: >
+      On the path to running agents from an unattended driver inside the sandbox (the owner,
+      2026-12-08). Once the command starts, run's exit is the command's. Before it starts, run
+      refuses with its own exits: 1, 2, 3 and 75, and 77 when a configuration needs approval and no
+      terminal is there (slice-97). A command can return those same numbers, and run's stdout and
+      stderr belong to the command, so a caller cannot tell a refusal from the command's own
+      failure. run --json is refused today (run.json-unsupported). With --result <path>, run writes
+      one schema-1 JSON object to that path before it exits. It says whether the command started; if
+      it did not, the refusal's rule, exit and guidance; if it did, the command's exit when it was
+      observed. Stdout and stderr stay the command's. A caller can then turn a refusal before start,
+      such as needs-approval, into its own step, for example asking the owner. Without --result
+      nothing changes.
+    refs: [features/run.feature, docs/CLI.md, docs/charter.md]
+  - id: slice-108
+    title: A run mounts host directories its caller names at their own absolute paths and passes environment variables its caller names to the command
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-98]
+    kind: slice
+    why: >
+      On the path to running agents from an unattended driver inside the sandbox (the owner,
+      2026-12-08). The driver prepares a directory on the host for each turn. It holds Claude Code's
+      configuration home (CLAUDE_CONFIG_DIR), its temporary files and files it names by absolute
+      path (such as --append-system-prompt-file), and the driver sets environment variables the turn
+      needs. --mount <absolute host path>, repeatable, bind-mounts that directory read-write at the
+      same absolute path inside the container. --env NAME, repeatable, passes NAME's value from
+      run's own environment to the command as remoteEnv NAME set to ${localEnv:NAME}, never on a
+      command line or in a file, the way slice-100 delivers tokens. When the checkout lies under a
+      mounted directory, the command's working directory is the checkout at that same path, so paths
+      the caller writes in its prompts resolve inside the container. These names come from the
+      caller's own command line, not from the checkout, so they are outside the hostile-workload
+      threat that slice-97's approval covers, and they enter no approval fingerprint: a per-turn
+      path must never need a terminal yes, or every turn would wait for the owner.
+    refs: [features/run.feature, docs/CLI.md, docs/charter.md]

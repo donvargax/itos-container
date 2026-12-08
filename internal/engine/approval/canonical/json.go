@@ -263,10 +263,10 @@ func sha(s string) bool {
 func valid(s settings) bool {
 	return s.Schema == 1 && validProfile(s) && decimal(s.Host.UID) && s.Host.UID != "0" && decimal(s.Host.GID) &&
 		s.Checkout.Root != "" && decimal(s.Checkout.Inode) && decimal(s.Checkout.GitInode) &&
-		s.Engine.Endpoint != "" && s.Engine.ID != "" && s.Engine.OS == "linux" && s.Engine.Architecture == "amd64" &&
+		s.Engine.Endpoint != "" && s.Engine.ID != "" && s.Engine.OS == "linux" && (s.Engine.Architecture == "amd64" || s.Engine.Architecture == "arm64") &&
 		s.Policy.Manifest != "" &&
 		s.Manifest.ContainerUser == s.Host.UID && s.Manifest.RemoteUser == s.Host.UID && s.Manifest.Env != nil && s.Manifest.Workspace != "" &&
-		s.Manifest.Image == s.Image.Reference && sha(s.Image.ID) && s.Image.OS == "linux" && s.Image.Architecture == "amd64"
+		s.Manifest.Image == s.Image.Reference && sha(s.Image.ID) && s.Image.OS == "linux" && s.Image.Architecture == s.Engine.Architecture
 }
 
 func validProfile(s settings) bool {

@@ -39,7 +39,7 @@ func (s Store) identity() (string, string, port.Outcome) {
 	uid, gid := s.Host.Identity()
 	u, ue := strconv.ParseUint(uid, 10, 32)
 	g, ge := strconv.ParseUint(gid, 10, 32)
-	if ue != nil || ge != nil || u == 0 || strconv.FormatUint(u, 10) != uid || strconv.FormatUint(g, 10) != gid || s.Input.OS != "linux" || s.Input.Architecture != "amd64" {
+	if ue != nil || ge != nil || u == 0 || strconv.FormatUint(u, 10) != uid || strconv.FormatUint(g, 10) != gid || s.Input.OS != "linux" || (s.Input.Architecture != "amd64" && s.Input.Architecture != "arm64") {
 		return "", "", port.Refused
 	}
 	return uid, gid, ""

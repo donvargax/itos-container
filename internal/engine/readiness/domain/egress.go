@@ -21,7 +21,7 @@ func (i Inspector) inspectProxy(r *port.Result, session port.Session) {
 		} else {
 			failure = port.EgressImage
 		}
-	} else if !image.ConfigPresent || !validImageID(image.ID) || image.Volumes || !i.attests(image, i.ProxyImage) || len(i.imageIssues(image, manifest.Settings{Image: i.ProxyImage})) != 0 {
+	} else if !image.ConfigPresent || !validImageID(image.ID) || image.Volumes || !i.attests(image, i.ProxyImage) || len(i.imageIssues(image, manifest.Settings{Image: i.ProxyImage}, r.Engine.Architecture)) != 0 {
 		failure = port.EgressImage
 	}
 	if failure != port.None {
@@ -32,7 +32,7 @@ func (i Inspector) inspectProxy(r *port.Result, session port.Session) {
 		failure = port.EgressExecutable
 	} else {
 		observed, f := i.Executables.Observe()
-		failure = ProxyExecutable(observed, f, r.Checkout.Root)
+		failure = ProxyExecutable(observed, f, r.Checkout.Root, r.Engine.Architecture)
 	}
 	if failure != port.None {
 		r.Issues = append(r.Issues, port.Issue{Kind: failure})

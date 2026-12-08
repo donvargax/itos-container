@@ -56,9 +56,17 @@ coordinator made. A change to a line is the person's, and it replaces the line.
 - Queue audit: unbuilt guards with no approved threat model are deferred (late host sockets,
   control state through a mount, Codex seeding refusals, extra egress hardening, lint-evasion
   gates); Landlock and gVisor wait for measurements. Built guards stay unless they block
-  benign work, cost real time or are wrong: the hard-link rule skips `.git/objects`, the
-  checkout-alias credential refusals go, and the linked-worktree refusal stays.
-  2026-12-01. `docs/charter.md`, "Queue audit, approved 2026-12-01".
+  benign work, cost real time or are wrong: the checkout-alias credential refusals go, and
+  the linked-worktree refusal stays. 2026-12-01. `docs/charter.md`, "Queue audit, approved
+  2026-12-01". The hard-link rule's part of it is replaced by the hard-link call below.
+- The checkout hard-link scan is off by default: no command scans the checkout for shared
+  inodes, and doctor and run each print one line saying the check is off. One per-project
+  or per-run setting turns it on; then doctor, approve and run scan and refuse a shared
+  inode as before. The product knows nothing about providers for this: whoever launches a
+  run on an untrusted provider turns it on. It replaces slice-67's refuse-by-default; every
+  pnpm-installed checkout was refused. "yes let's do it, I want to get runs on itos
+  container happening sooner rather than later, that's why copy mode should come after".
+  2026-12-07. `tasks/work-items.yaml:3785`
 - Workspace copy mode is the default for agent runs, right after slice-65: a git bundle in,
   new commits back as a bundle imported into a review ref, GitHub on the host. The live mount
   stays for interactive use. Host GOMODCACHE is mounted read-only and each project gets its own
@@ -209,8 +217,9 @@ coordinator made. A change to a line is the person's, and it replaces the line.
 - The checkout is bound through a descriptor-backed anchor held until start, and the
   worker's view is compared with the validated identity. 2026-11-07.
   `docs/decisions/0020-descriptor-backed-checkout-anchor.md:25`
-- Every regular file under the checkout has exactly one link; traversal is bounded to 128
-  entries per batch, 100,000 entries, depth 64 and 10 seconds. 2026-11-06.
+- When the hard-link check is on, every regular file under the checkout has exactly one
+  link; traversal is bounded to 128 entries per batch, 100,000 entries, depth 64 and 10
+  seconds. 2026-11-06; off by default since 2026-12-07 (above).
   `docs/decisions/0013-refuse-shared-checkout-inodes.md:9`,
   `docs/decisions/0013-refuse-shared-checkout-inodes.md:20`
 - Strict ancestor or descendant checkouts are refused as `run.checkout-overlap`, across

@@ -63,6 +63,7 @@ the egress object. Approval, status and this document disclose the same limits:
 - It cannot see the HTTP Host inside TLS or anything after that hello, a second hello after a HelloRetryRequest included, so fronting remains a limit, as does a hello the upstream reads differently, and it cannot stop data sent to an allowed service.
 - Clients that omit SNI or send ECH, and SSH over 443, are refused.
 - The proxy logs each refusal, but a stored log is no proof that every refusal was kept: a log that ends early reads as a complete one.
+- After 20,000 refused or upstream-failed records the proxy writes one `log-full` record and records nothing more, and it keeps answering and serving. Worker code can fill the log with cheap refusals, so refusals after `log-full` are not in the stored log, and the marker shows the cut but not what it hides. The allowlist still blocks that traffic; only the audit is lost (decision 0046).
 
 The proxy config ID observed at launch is execution evidence stored beside the
 protected intent, independently of the approved proxy manifest digest. Recovery
