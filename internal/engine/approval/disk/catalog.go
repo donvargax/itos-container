@@ -7,7 +7,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/donvargax/itos-container/internal/engine/approval/domain"
 	"github.com/donvargax/itos-container/internal/engine/approval/port"
 	budget "github.com/donvargax/itos-container/internal/engine/budget/domain"
 )
@@ -17,9 +16,6 @@ import (
 type Catalog struct {
 	Account port.Account
 	Store   Store
-	// Checkout is the project checkout; the state tree may not overlap it. An
-	// empty value skips the check.
-	Checkout string
 }
 
 func (s Catalog) root(ctx context.Context, uid string) (Store, string, port.Failure) {
@@ -30,15 +26,6 @@ func (s Catalog) root(ctx context.Context, uid string) (Store, string, port.Fail
 	home, state := s.Store.account(home)
 	if home == "/" || !utf8.ValidString(home) {
 		return Store{}, "", "state.unavailable"
-	}
-	if s.Checkout != "" {
-		checkout := s.Checkout
-		if s.Store.Paths != nil {
-			checkout = s.Store.Paths.Resolve(checkout)
-		}
-		if domain.Overlaps(filepath.Join(state, "itos-container"), checkout) {
-			return Store{}, "", "state.path"
-		}
 	}
 	store := s.Store
 	store.Control = nil

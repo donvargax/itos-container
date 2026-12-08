@@ -113,38 +113,24 @@ func TestCatalogResolvesALinkInTheAccountHomesStatePath(t *testing.T) {
 	}
 }
 
-func TestCatalogRefusesALinkedStatePathIntoTheCheckout(t *testing.T) {
-	control, _, _, home, _ := controlFixture(t)
-	checkout := t.TempDir()
-	checkout, err := filepath.EvalSymlinks(checkout)
-	if err != nil {
+func TestCatalogOpensThroughALinkedStatePath(t *testing.T) {
+	control, c, _, home, _ := controlFixture(t)
+	target := filepath.Join(filepath.Dir(home), "linked-local")
+	if err := os.Mkdir(target, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(filepath.Join(checkout, "local"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(filepath.Join(checkout, "local"), filepath.Join(home, ".local")); err != nil {
+	if err := os.Symlink(target, filepath.Join(home, ".local")); err != nil {
 		t.Fatal(err)
 	}
 	control.Store.Paths = &Paths{}
-	catalog := Catalog{Account: control.Account, Store: control.Store, Checkout: checkout}
-	if _, failure := catalog.List(t.Context(), "1000"); failure != "state.path" {
-		t.Fatalf("list %q, want state.path", failure)
-	}
-	if d, failure := catalog.Open(t.Context(), "1000", strings.Repeat("a", 64), true); failure != "state.path" || d != nil {
-		t.Fatalf("open %v %q, want state.path", d, failure)
-	}
-	if _, err := os.Lstat(filepath.Join(checkout, "local", "state")); err == nil {
-		t.Fatal("state was created inside the checkout")
-	}
-	elsewhere := Catalog{Account: control.Account, Store: control.Store, Checkout: t.TempDir()}
+	catalog := Catalog{Account: control.Account, Store: control.Store}
 	key := strings.Repeat("a", 64)
-	directory, failure := elsewhere.Open(t.Context(), "1000", key, true)
+	directory, failure := catalog.Open(t.Context(), c.UID, key, true)
 	if failure != "" {
-		t.Fatalf("open through a link outside the checkout: %q", failure)
+		t.Fatalf("open through a link: %q", failure)
 	}
 	directory.Close()
-	if _, err := os.Stat(filepath.Join(checkout, "local", "state", "itos-container", "homes", key)); err != nil {
+	if _, err := os.Stat(filepath.Join(target, "state", "itos-container", "homes", key)); err != nil {
 		t.Fatalf("the entry is not at the resolved target: %v", err)
 	}
 }

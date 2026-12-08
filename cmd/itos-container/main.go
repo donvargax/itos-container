@@ -240,7 +240,7 @@ func homeServices(service approvaldomain.Service) sessiondomain.Homes {
 		root = filepath.Join(protected.Home, ".local", "state")
 	}
 	codec := sessioncodec.JSON{Approval: approvalcanonical.JSON{}, Parser: jsonc.Parser{}}
-	store := sessiondisk.Homes{Storage: approvaldisk.Catalog{Account: accountLookup, Store: protected, Checkout: source.Input.Root}, Codec: codec, Host: service.Host,
+	store := sessiondisk.Homes{Storage: approvaldisk.Catalog{Account: accountLookup, Store: protected}, Codec: codec, Host: service.Host,
 		StateRoot: filepath.Join(root, "itos-container"), Locations: approvaldisk.Locations{Store: protected}}
 	return sessiondomain.Homes{Store: store, Engine: sessiondocker.Engine{Readiness: docker.Engine{}, Selection: source.Input.Host}, Entropy: sessionentropy.Random{}}
 }
