@@ -10676,3 +10676,76 @@
     Workflow. The implementer may commit the new tests red first in a test commit, then the
     change in a build commit with Task T-120. The implementer may commit freely in its workspace,
     and the host makes the landing commits and handles itos, submission, publication and review.
+- id: T-125
+  type: test
+  title: The credential namespace rows pass under go test -cover, as their pivoted child gets a temporary directory it can write
+  why: >
+    Problem (bug-22). TestCredentialNamespaceAlias and TestCredentialNamespaceCrossing
+    (internal/engine/readiness/disk/credential_namespace_rows_linux_test.go, T-105) fail whenever
+    the package runs with coverage, as CI's changed-code proof does for any change to the disk
+    package. T-122's pull request failed on these rows (CI run 47773897109), so this blocks T-122.
+    Each row's body runs in a child that credentialNamespace (credential_namespace_linux_test.go)
+    re-executes from the test binary, with TMPDIR set to a directory of the parent's. The body then
+    calls credentialPivot, which pivots the child's root into its private directory and detaches
+    the old root. After that, the parent's TMPDIR and the GOCOVERDIR the child inherits from go
+    test no longer exist from inside the child.
+
+    The cause, measured on Linux with Go 1.27.4 at main 5015960, whose code is 60c605d's.
+    go test -cover ./internal/engine/readiness/disk -run 'TestCredentialNamespace(Alias|Crossing)'
+    exits 1 with 33 FAIL lines, which are all 31 rows and their two parents. Each child prints its row's PASS
+    line and then exits 2. The first error it prints is "error setting GOCOVERDIR: bad
+    os.MkdirTemp return: stat <the parent's TMPDIR>: no such file or directory". It comes from the
+    standard library's coverage teardown in a test binary built with -cover. When the binary gets
+    no -test.gocoverdir flag (the child gets none), the teardown makes a directory with
+    os.MkdirTemp("", "gocoverdir") under TMPDIR, writes the child's counters there, prints the
+    child's own coverage line and removes the directory
+    (testing/internal/testdeps/deps.go, coverTearDown). The "coverage meta-data emit failed ...
+    inaccessible" lines that follow are the runtime's exit-time fallback writing to the
+    unreachable GOCOVERDIR, which runs only because the teardown failed first. So the item's
+    other remedy, running the child without GOCOVERDIR, would not fix the rows: the teardown
+    would still fail on TMPDIR. Without -cover the same command passes.
+
+    The rule. A child that pivots its root gets a TMPDIR it can write inside its new root, so its
+    coverage teardown succeeds and the child exits 0 after its rows pass. Settled mechanism, tried
+    on a scratch copy that was then discarded: credentialPivot creates tmp (mode 0700) inside dir
+    beside proc and old, before pivot_root. After it removes /old, it sets TMPDIR to /tmp with
+    os.Setenv and fails the row with t.Fatal if that errors. It must not use t.Setenv. t.Setenv
+    restores the old value at test cleanup, and the coverage teardown runs after cleanup, at the
+    end of the child process. The directory is made and TMPDIR is set in every run, with or
+    without -cover, so a row's environment does not depend on the coverage mode. With this
+    change the command above passes, go test -cover ./internal/engine/readiness/disk passes (it
+    fails today on the same rows), and the plain go test of the package still passes.
+
+    What stays unchanged. Every row, layout check, assertion and expected issue. The harness's
+    verdict (judgeNamespaceChild), its skip-locally and fail-under-CI rule for an unavailable
+    namespace, and the parent's check that the child left its TMPDIR empty. The children that do
+    not pivot (TestCredentialNamespaceHarness/namespace and TestCredentialNamespacePositiveControl)
+    already pass under -cover, and their path is untouched. No mount is added in the child,
+    because the rows compare what the adapter reads from /proc/self/mountinfo. No row is skipped
+    under coverage, and no flag or environment variable changes what the parent passes to the
+    child. Product code, other tests, workflows, docs and features/ stay as they are.
+
+    Decision made in this spec: the children's counters stay out of the package's coverage
+    report, as they are today. The child's coverage teardown writes them to its own temporary
+    directory and removes it, so the children that already pass also add nothing to the parent's
+    report: go test -cover with -run TestCredentialNamespacePositiveControl reports 0.0% of
+    statements. Merging the children's counters into the parent's (for example by passing
+    -test.gocoverdir to a directory inside the child's root and copying its files back) would be
+    new harness behaviour. It is left out of this fix, and the drafter reports it to the
+    coordinator as a possible follow-up.
+
+    Scope and proof. Only credential_namespace_rows_linux_test.go changes. Its credentialPivot doc
+    comment may gain one sentence on why it sets TMPDIR. The file sits under internal/, so CI's
+    changed-code proof runs over the range as usual. Agents make no local mutation run.
+
+    Check. The done_when command is the one above, which fails today with exit 1 and passes after
+    the change. CI's ci job allows the unprivileged namespace mounts (T-107) before itos ci run
+    runs ledger checks, so the rows run there and are not refused. A local host that refuses the
+    namespace skips the rows; the implementer reports that and does not count the skip as a pass.
+
+    Workflow. The fix is one test commit with Task T-125, as only a test file changes. The failing
+    check on the base tree is the red evidence; no separate red commit is needed. The implementer
+    may commit freely in its workspace, and the host makes the landing commits and handles itos,
+    submission, publication and review.
+  done_when:
+    - run: go test -cover ./internal/engine/readiness/disk -run 'TestCredentialNamespace(Alias|Crossing)'
