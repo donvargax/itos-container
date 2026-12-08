@@ -3129,7 +3129,7 @@ items:
     title: Feature tests write a coordination catalog into the real account's fixed state anchor instead of their own
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: bug
     why: >
@@ -3318,7 +3318,7 @@ items:
     title: Credential sources are read once per command, without repeat inode, mode, size or link compares
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
@@ -3363,7 +3363,7 @@ items:
     title: The approval identity and the retained harness home key drop the checkout's device number
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
@@ -3679,7 +3679,7 @@ items:
     phase: 1
     owner: null
     status: todo
-    depends_on: [slice-98, slice-100]
+    depends_on: [slice-98, slice-100, slice-104]
     kind: slice
     why: >
       Replaces slice-70, re-scoped into step 4 of moving onto the devcontainer CLI (the owner,
@@ -3716,7 +3716,7 @@ items:
     title: "The hard-link checkout scan has no hard ceiling: a long scan is an accepted limit, not a refusal"
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: task
     why: >
@@ -3755,3 +3755,47 @@ items:
       TestEngineShards must still pass. No scenario, step or product code changes. slice-97's red
       commit 0ea4f62 makes the same shardOtherFiles edit, so its branch should merge main cleanly.
     refs: [slice-97, T-117]
+  - id: bug-22
+    title: "TestCredentialNamespaceAlias and TestCredentialNamespaceCrossing fail under the changed-code coverage run: the child process cannot write its coverage data"
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: bug
+    why: >
+      T-105's namespace-tier tests in
+      internal/engine/readiness/disk/credential_namespace_rows_linux_test.go re-run the test binary
+      as a child (line 119). Under CI's changed-code proof the binary is built with coverage, and
+      the child inherits a GOCOVERDIR it cannot reach from its namespace and temporary directory.
+      The child's subtest passes, then the child exits 2 with 'coverage meta-data emit failed:
+      output directory ... inaccessible', so the parent reports every row failed. T-105 landed green
+      because its own proof did not run these tests with coverage. Any later change to the disk
+      package does, so T-122's pull request fails on these rows (CI run 47773897109). The fix gives
+      the child a coverage directory it can write, or runs it without one, and changes no assertion.
+      Done when go test -cover ./internal/engine/readiness/disk -run
+      'TestCredentialNamespace(Alias|Crossing)' passes on Linux. It blocks T-122.
+  - id: slice-104
+    title: "The checkout hard-link scan is off by default: doctor and run say so, and one project or run setting turns it on"
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      The person, 2026-12-07: 'I'm thinking even on doctor the default should be no scan with also a
+      warning ... how would doctor know for which provider it's running?', then 'yes let's do it, I
+      want to get runs on itos container happening sooner rather than later, that's why copy mode
+      should come after'. Today every pnpm-installed checkout is refused
+      (features/hardlinks.feature, ID-HARDLINK-13's node_modules/.pnpm row), so no pnpm project can
+      run. By default no command scans the checkout for shared inodes: not doctor, not approve, not
+      run. doctor and run each print one line saying the hard-link check is off. One setting, per
+      project or per run, turns it on; then doctor, approve and run scan and refuse a shared inode
+      exactly as they do today, with the same budgets, hard ceilings and diagnostics. itos-container
+      knows nothing about providers for this: whoever launches a run on an untrusted provider turns
+      the check on. It replaces slice-67's refuse-by-default, so the same change amends decision
+      0013 (a new section after 'Caps warn since slice-76'), the charter's slice-67 lines,
+      docs/CLI.md's hard-link lines and the hardlinks scenarios, records the person's call in
+      docs/decisions/STANDING.md, and keeps AGENTS.md in line. It loosens a guard and adds none, so
+      no threat model. The person wants itos-container runs first and copy mode after, so this goes
+      ahead of slice-101 and slice-102. It answers the parked idea p2-revisit-hard-link-rule.
+    refs: [docs/decisions/0013-refuse-shared-checkout-inodes.md, docs/charter.md, docs/CLI.md, features/hardlinks.feature, docs/decisions/STANDING.md]
