@@ -688,6 +688,11 @@ Feature: Review and record approval of exact settings
   # fetched by the CLI over the person's network, which is the person's to allow. The call is
   # bounded by 60 seconds and 1 MiB of standard output; standard error is drained up to 64 KiB
   # and never printed or stored. At the deadline the product kills the CLI's process group.
+  # So doctor, approve and run now need the pinned CLI on PATH. The feat commit says so in
+  # docs/CLI.md and docs/CONFIG.md, and adds to .github/workflows/e2e-claude.yml, before its
+  # "Doctor and terminal approval through itos" step, the same pinned jdx/mise-action install
+  # step ci.yml's engine job uses ("Install devcontainer CLI"). Without it that push-to-main job
+  # would stop at devcontainer.unavailable, and pull-request CI does not run it.
   #
   # Output: one JSON object. Read mergedConfiguration (a JSON object, required) and
   # featuresConfiguration.featureSets (an array; an absent or null featuresConfiguration means no
@@ -733,14 +738,41 @@ Feature: Review and record approval of exact settings
   # be opened or read (an unreadable directory included), an entry vanishes or changes type,
   # device or inode during the walk, or a bound is passed. Unlike the hard-link scan's soft cap
   # (slice-76), passing a bound here refuses: a partial digest would leave G4 with a hole.
+  # The three bounds are not guards and stop no attack in the approved model: they are resource
+  # limits on reading checkout-controlled input, accepted for now, like the CLI's 60 seconds and
+  # 1 MiB. Either way G4 stays complete, since the product binds a whole folder or refuses and
+  # never binds part of one. The worst a workload gains from them is refusing its own next run.
+  # No maintained library fits this digest: golang.org/x/mod/sumdb/dirhash hashes file names and
+  # bytes only, without permission bits or directories, so "remove execute permission from
+  # install.sh" and an added empty directory would not change it, and it does not follow links
+  # with loop detection. The walk uses the standard library (io/fs, crypto/sha256, encoding/json).
+  #
+  # Where the code goes (no new slice; the stubs on this branch already have these names):
+  # - internal/engine/readiness/port/devcontainer.go: the Devcontainers port, its request and
+  #   result; readiness/domain calls it after the existing checks and before the candidate.
+  # - internal/engine/readiness/devcontainer: the adapter that runs the CLI, reads the lock file
+  #   and walks the folders (the only package here with os/exec and the folder walk); cmd wires it.
+  # - internal/engine/approval/canonical: the devcontainer member, its decoding and ordering.
+  # - internal/engine/approval/presentation: the Image, Feature and Lock file lines, shared by
+  #   doctor, approve and run.
+  # - internal/engine/manifest/domain: the caller-selected Options{Features} that doctor and
+  #   approve set and run does not; manifest/reference: the tag-or-digest rule.
+  # - internal/slices/run/port Consent, implemented in run's command over the terminal adapter:
+  #   run publishes through the approval engine's domain.Service.Approve, the same engine service
+  #   approve calls, and never imports the approve slice.
   #
   # Canonical settings gain one member under both profiles, always present in a new candidate:
   #   devcontainer:{configuration:<mergedConfiguration>, features:[{id,type,digest,path,resolved}],
   #                 lock:"sha256:<hex>"|null}
   # id is userFeatureId, type the source type, digest as above, path and resolved the folder's
   # resolvedFilePath and R for file-path and null otherwise. features is sorted by id, then type,
-  # then digest (null first), then path, all by bytes. configuration depth: the CLI's object is
-  # depth 1 and may go to depth 28, so the record stays inside its 32-level read bound. A record
+  # then digest (null first), then path, all by bytes. configuration depth is measured on the
+  # mergedConfiguration object alone, never on the CLI's whole output: mergedConfiguration itself
+  # is depth 1, each object or array inside it adds one, and depth 28 is accepted while 29 is
+  # devcontainer.complexity, so the record stays inside its 32-level read bound. (The red tree's
+  # stub, read.go, measures the whole output; the implementation measures mergedConfiguration.)
+  # ID-APPROVAL-84's "nested 29 levels deep" is a mergedConfiguration of depth 29 by this count. A
+  # record
   # written before slice-97 has no devcontainer member: it still decodes, and compares as changed
   # at /devcontainer (before null). schema stays 1, as for slice-26.
   # The image member keeps {reference,id,os,architecture}: reference is the manifest's literal
@@ -754,12 +786,25 @@ Feature: Review and record approval of exact settings
   #
   # Manifest restrictions during step 3: doctor and approve accept a features object in the
   # manifest file (any options; manifest.unsupported no longer applies at /features), because the
-  # CLI is now the parser of what a feature contributes. Every other restricted-profile rule
-  # (unsupported keys, interpolation, reserved names, metadata, workspace, identity) stays until
-  # slice-98 and T-121 replace the engine path. run keeps refusing a nonempty features object as
-  # manifest.unsupported at /features, because today's engine path installs no feature; slice-98
-  # lifts that. So the merged configuration can differ from the file only through what features
-  # and image metadata contribute, which is exactly the way attack 1 adds privileged today.
+  # CLI is now the parser of what a feature contributes. This is a rule of doctor's and approve's
+  # manifest check, so it holds in every mode of theirs, doctor --manifest-only included (which
+  # still runs no CLI). Every other restricted-profile rule (unsupported keys, interpolation,
+  # reserved names, metadata, workspace, identity) stays until slice-98 and T-121 replace the
+  # engine path. run keeps refusing any features member as manifest.unsupported at /features,
+  # an empty {} included, exactly as today, because today's engine path installs no feature;
+  # slice-98 lifts that. So the merged configuration can differ from the file only through what
+  # features and image metadata contribute, which is exactly the way attack 1 adds privileged
+  # today. The image reference rule (a tag, a digest or both) is the shared validator's, so it
+  # holds for doctor, approve and run in every mode alike.
+  # Supersession in manifest.feature and the docs (feat commit, not this spec; name each in the
+  # feat commit body): ID-MANIFEST-07 loses its `features | {}` row, since doctor --manifest-only
+  # now accepts it (run's refusal of it is unchanged and is today's code path). ID-MANIFEST-09
+  # loses its `"registry.example/worker:latest"` row, since a tag is now valid, and its title
+  # becomes "Refuse an image that is not a valid tagged or digest-pinned reference"; its other
+  # rows, "registry.example/worker" (neither tag nor digest) included, still refuse. docs/CONFIG.md's
+  # `image` row (it says "Required pinned string") says a tag, a digest or both, and that the
+  # approval binds the image ID the reference resolves to; its features text says doctor and
+  # approve accept a features object while run refuses one until slice-98.
   #
   # Review and display (G2, G3, G4): plain doctor, bare approve's review before y/N and run's
   # review (below) add these lines after the effective settings, each value escaped as the rest:
@@ -775,7 +820,7 @@ Feature: Review and record approval of exact settings
   # the manifest path, or the folder's path as the CLI gave it, never output bytes):
   #   devcontainer.unavailable = 3: the CLI is not on PATH, cannot start, exits nonzero, passes its
   #     deadline, prints no JSON object, or answers in a shape above it does not know.
-  #   devcontainer.complexity = 2: output over 1 MiB, configuration deeper than 28, or a candidate
+  #   devcontainer.complexity = 2: output over 1 MiB, mergedConfiguration deeper than 28, or a candidate
   #     whose record would pass the 1 MiB record bound.
   #   devcontainer.local-feature = 2: a local feature folder cannot be read completely, as above.
   #   devcontainer.lock = 2: the lock file is present but not a readable regular file of 1 MiB.
@@ -1106,12 +1151,7 @@ Feature: Review and record approval of exact settings
   # finds no mise.toml. w.devcontainerDir's "devcontainer" is a symbolic link to the resolved CLI,
   # and the product's PATH is w.devcontainerDir, the doctor fixture's host/bin, then the folders of
   # the resolved node and docker, each once. A program that cannot be resolved fails the Given as
-  # a harness failure, never as the row's first Then. The red commit's devcontainerEngineCheckout
-  # links LookPath's answer unresolved and adds only node's folder, so on ubuntu-latest (docker in
-  # /usr/bin, node in /usr/local/bin) a correct product would report devcontainer.unavailable; the
-  # implementer corrects that step in a test commit before the feat commit. The row still fails
-  # at its first Then on the red tree, which reads no CLI, so the red evidence the person settled
-  # (the dispatch from a521ffd) stands. "its local
+  # a harness failure, never as the row's first Then. "its local
   # feature folder "<rel>" declares "privileged" as true" takes <rel> relative to the checkout
   # root, as "the checkout holds the local feature folder" does: ".devcontainer/itos-feature" is
   # <checkout>/.devcontainer/itos-feature, never <checkout>/.devcontainer/.devcontainer/itos-feature.
@@ -1121,18 +1161,32 @@ Feature: Review and record approval of exact settings
   # manifest's directory, as devcontainerLocalFolder computes its id). The real CLI reports
   # userFeatureId exactly as the manifest wrote it, so a step that joins ".devcontainer" onto
   # <rel> again makes the CLI report "./.devcontainer/itos-feature" and fails the "first inspection
-  # reports one file-path feature" Then even after a correct implementation; the red commit's
-  # devcontainerEngineFolder must build the folder and id this way. "the engine's container list
-  # is unchanged" compares the daemon's containers before and after.
-  # Engine shard: approval.feature joins the engine shard "other"'s features list in
-  # .github/workflows/ci.yml in the red commit itself, while this row is still @wip, matching
-  # shardOtherFiles (features/engine_shards_test.go), which already names it; T-117 allows an
-  # all-@wip file in a shard. The coordinator settled this in answer to the hold on red run 47614599286:
+  # reports one file-path feature" Then even after a correct implementation. "the engine's
+  # container list is unchanged" compares the daemon's containers before and after.
+  # Step definitions for this row are the test turn's, not this spec's (the brief: the drafter
+  # edits no Go file). Two definitions this branch carries from the earlier red commit 0ea4f62, in
+  # features/devcontainer_steps_test.go, contradict the two Givens above, and the test turn
+  # rewrites both to the text above in its test commit, before any feat commit:
+  # - devcontainerEngineCheckout links exec.LookPath's answer without filepath.EvalSymlinks or
+  #   `mise which`, and puts only node's folder on the product's PATH, not docker's. On
+  #   ubuntu-latest (mise-action's shims, docker in /usr/bin, node in /usr/local/bin) a correct
+  #   product would then report devcontainer.unavailable.
+  # - devcontainerEngineFolder joins ".devcontainer" onto <rel> and writes the id "./"+<rel>, so
+  #   for ".devcontainer/itos-feature" it makes .devcontainer/.devcontainer/itos-feature with the id
+  #   "./.devcontainer/itos-feature". It must build the folder as root/<rel> and the id with
+  #   filepath.Rel from the manifest's directory, as devcontainerLocalFolder does.
+  # Neither rewrite changes what the red tree shows: the row fails at its first Then there,
+  # which reads the product's fingerprint and no CLI output, so the red evidence the person
+  # settled (the dispatch from a521ffd) stands, and a rewritten row passes on a correct build.
+  # Engine shard: T-124 puts approval.feature in the "other" shard's features list in
+  # .github/workflows/ci.yml, in shardOtherFiles (features/engine_shards_test.go) and in
+  # pendingEngineFeatures on main first, because the red tree is the base plus test paths only and
   # a red_scenarios dispatch naming an @engine row in a file no shard names fails in every shard
-  # (features/features_test.go, the red shard check), and that dispatch on the published red
-  # commit is this row's only red evidence (STANDING.md:250). So the implementer publishes a new
-  # red commit with that ci.yml entry and the scenarios unchanged, and CI shows ID-APPROVAL-88 red
-  # there. This is approval.feature's only @engine row; no other file moves shards.
+  # (features/features_test.go's red shard check). This branch already carries the same ci.yml and
+  # shardOtherFiles entry (67fd08e), so it merges main cleanly once T-124 lands. The red dispatch
+  # for ID-APPROVAL-88 runs on a red commit built after T-124 is on main; it is this row's only
+  # red evidence (STANDING.md:259). This is approval.feature's only @engine row; no other file
+  # moves shards.
   @wip @slice-97 @ID-APPROVAL-88 @engine @linux
   Scenario: The pinned devcontainer CLI's merged configuration and local feature folder reach the fingerprint
     Given an engine approval checkout on the native engine
@@ -1744,7 +1798,7 @@ Feature: Review and record approval of exact settings
   # JSON scenarios hold that already). So run is always in plain mode when it reaches approval.
   # When the active approval is missing or changed (the existing run.approval-missing and
   # run.approval-changed outcomes, decided after inspection as today, including the CLI read):
-  # - With stdin AND stdout both terminals, run shows the same review bare approve shows (all
+  # - With stdin AND stdout both terminals and no --tty, run shows the same review bare approve shows (all
   #   effective settings, the restrictions, the slice-97 Image, Feature and Lock file lines, and
   #   sorted old-to-new differences), then one y/N prompt read exactly as approve reads it. Yes
   #   publishes the candidate exactly as approve does (re-inspection after consent, generation
@@ -1759,6 +1813,13 @@ Feature: Review and record approval of exact settings
   #   CLI or engine call follows, and no workload starts. Values are shown on standard output only
   #   because ${localEnv} is unresolved and the record holds no credential value. A workload can
   #   also exit 77 itself; the standard error line tells the two apart, as for exit 75.
+  # - run --tty never prompts, whatever its streams are: it hands the terminal to the workload,
+  #   and it has acquired both host terminals (raw mode included) before preflight
+  #   (run_terminal.feature, ID-RUNTTY-10), where a y/N read would need its own echo and line
+  #   handling. A missing or changed approval under --tty takes the exit 77 path above, unchanged
+  #   in content, and the review, the guidance and the standard error line are written only
+  #   after run has restored each host terminal to its saved state, as every --tty startup
+  #   refusal's diagnostic already is. The person approves at a terminal and runs --tty again.
   # An invalid or unsafe record keeps its exit 1 refusal; a matching approval never prompts.
   # Supersession when implementing (feat commit, not this spec): every live scenario that expects
   # run's missing or changed refusal with exit 1, or an empty standard output with it, changes to
@@ -1766,9 +1827,13 @@ Feature: Review and record approval of exact settings
   # rows (its invalid row keeps exit 1), ID-APPROVAL-52, -53 and -54, run.feature's approval rows
   # near "run refuses approval" and its preflight table's run.approval-missing and
   # run.approval-changed rows, credentials-approval.feature's, credentials-policy.feature's and
-  # credentials-run.feature's "run refuses approval "changed"" steps, and egress.feature's
-  # run.approval-changed preflight row. The step "run refuses approval ... with exit 1" gains an
-  # exit parameter. Name each changed scenario in the feat commit body.
+  # credentials-run.feature's "run refuses approval "changed"" steps, egress.feature's
+  # run.approval-changed preflight row, and run_terminal.feature's ID-RUNTTY-10 rows
+  # `shared | missing approval | run.approval-missing` and `distinct | missing approval |
+  # run.approval-missing`, whose exit column changes from 1 to 77 (rule, terminal restore and
+  # every other Then unchanged; nothing in them prompts, by the --tty rule above). The step "run
+  # refuses approval ... with exit 1" gains an exit parameter. Name each changed scenario in the
+  # feat commit body.
   # NEW steps here: "run runs at a terminal with "<arguments>" and receives "<answer>" after the
   # review" is approvalTerminal for run: stdin and stdout share one PTY, standard error is a
   # separate pipe, and it waits for the prompt or an early exit under the same bounded deadline
