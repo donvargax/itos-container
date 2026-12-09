@@ -988,6 +988,17 @@ Feature: Run invocation refusals
       | --help          |
       | -x -- b --json  |
 
+  # Docker mounts a tmpfs noexec by default, and go test, go run and anything else that runs a
+  # temporary binary needs /tmp and the home to allow execution. nosuid and nodev stay.
+  @wip @slice-98 @ID-RUN-34 @local-engine-fixture @linux
+  Scenario: The run mounts /tmp and the home as tmpfs that allow execution but not set-user-ID or devices
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read mounted "/tmp" and the home as tmpfs with "rw,exec,nosuid,nodev,mode=1777"
+    And it exits with code 0
+
   # Old-path scenarios this item supersedes. The fix commit removes each, as AGENTS.md allows for
   # a behavior that no longer exists, and does not touch the dead code (T-121). Replacement noted.
   #   run.feature:   ID-RUN-06 -> RUN-21; ID-RUN-07 -> RUN-27; both ID-RUN-20 (DOCKER_* variables,
