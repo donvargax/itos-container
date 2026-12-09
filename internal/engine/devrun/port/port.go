@@ -69,7 +69,11 @@ type CLI interface {
 	Run(context.Context, Call) Result
 }
 
-// Engine removes, by force, every container carrying the label.
+// Engine finds and removes, by force, the containers carrying a run's label. Each method is
+// one engine call, so the caller bounds each on its own.
 type Engine interface {
-	Remove(ctx context.Context, endpoint, label string) error
+	// List is the ID of every container, running or not, whose labels hold the exact label.
+	List(ctx context.Context, endpoint, label string) ([]string, error)
+	// Remove force-removes one container.
+	Remove(ctx context.Context, endpoint, id string) error
 }

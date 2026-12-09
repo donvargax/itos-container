@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/donvargax/itos-container/internal/engine/devrun/port"
 )
@@ -79,18 +80,47 @@ func (c *CLI) Run(ctx context.Context, call port.Call) port.Result {
 	return do(ctx, call)
 }
 
-// Engine records what it was asked to remove.
+// Engine records what it was asked to list and to remove. Found is what a list returns; Delay
+// is how long each call takes, ending early when its context does.
 type Engine struct {
-	Err       error
+	Err       error // fails every list
+	RemoveErr error // fails every removal
+	Found     []string
+	Delay     time.Duration
 	Endpoints []string
 	Labels    []string
-	LiveCtx   []bool // whether each call's context was still live
+	LiveCtx   []bool          // whether each list's context was still live
+	Removed   []string        // the IDs removed
+	Left      []time.Duration // the time each call's context had left when it was made
 }
 
-func (e *Engine) Remove(ctx context.Context, endpoint, label string) error {
+func (e *Engine) wait(ctx context.Context) {
+	if deadline, ok := ctx.Deadline(); ok {
+		e.Left = append(e.Left, time.Until(deadline))
+	}
+	select {
+	case <-time.After(e.Delay):
+	case <-ctx.Done():
+	}
+}
+
+func (e *Engine) List(ctx context.Context, endpoint, label string) ([]string, error) {
 	e.Endpoints, e.Labels = append(e.Endpoints, endpoint), append(e.Labels, label)
 	e.LiveCtx = append(e.LiveCtx, ctx.Err() == nil)
-	return e.Err
+	e.wait(ctx)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return e.Found, e.Err
+}
+
+func (e *Engine) Remove(ctx context.Context, _, id string) error {
+	e.wait(ctx)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	e.Removed = append(e.Removed, id)
+	return e.RemoveErr
 }
 
 // ErrFailure is an error for a fake to return.

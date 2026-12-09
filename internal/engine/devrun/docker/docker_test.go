@@ -39,27 +39,31 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func TestRemoveListsByTheExactLabelAndForceRemovesEach(t *testing.T) {
+func TestListFindsByTheExactLabelAndRemoveForcesOne(t *testing.T) {
 	a := &api{}
 	server := httptest.NewServer(a)
 	defer server.Close()
 	endpoint := "tcp://" + strings.TrimPrefix(server.URL, "http://")
-	if err := (Engine{}).Remove(context.Background(), endpoint, "itos-container.run=abc"); err != nil {
-		t.Fatal(err)
+	ids, err := (Engine{}).List(context.Background(), endpoint, "itos-container.run=abc")
+	if err != nil || strings.Join(ids, ",") != "aaa,bbb" {
+		t.Fatalf("ids = %v, %v", ids, err)
 	}
 	if len(a.filters) != 1 || !strings.Contains(a.filters[0], "itos-container.run=abc") || !strings.Contains(a.filters[0], "all=1") && !strings.Contains(a.filters[0], "all=true") {
 		t.Errorf("list = %v", a.filters)
 	}
-	if strings.Join(a.deleted, ",") != "aaa,bbb" || strings.Join(a.forced, ",") != "1,1" && strings.Join(a.forced, ",") != "true,true" {
+	if err := (Engine{}).Remove(context.Background(), endpoint, "aaa"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(a.deleted, ",") != "aaa" || strings.Join(a.forced, ",") != "1" && strings.Join(a.forced, ",") != "true" {
 		t.Errorf("removed %v forced %v", a.deleted, a.forced)
 	}
 }
 
-func TestRemoveStopsAtTheFirstFailure(t *testing.T) {
+func TestARemovalThatFailsIsReported(t *testing.T) {
 	a := &api{failOn: "aaa"}
 	server := httptest.NewServer(a)
 	defer server.Close()
-	if err := (Engine{}).Remove(context.Background(), "tcp://"+strings.TrimPrefix(server.URL, "http://"), "l=1"); err == nil {
+	if err := (Engine{}).Remove(context.Background(), "tcp://"+strings.TrimPrefix(server.URL, "http://"), "aaa"); err == nil {
 		t.Error("a failed removal was not reported")
 	}
 	if len(a.deleted) != 0 {
@@ -67,11 +71,13 @@ func TestRemoveStopsAtTheFirstFailure(t *testing.T) {
 	}
 }
 
-func TestRemoveReportsAnEngineThatCannotBeReached(t *testing.T) {
-	if err := (Engine{}).Remove(context.Background(), "tcp://127.0.0.1:1", "l=1"); err == nil {
-		t.Error("an unreachable engine was not reported")
-	}
-	if err := (Engine{}).Remove(context.Background(), "::bad::", "l=1"); err == nil {
-		t.Error("a bad endpoint was not reported")
+func TestAnEngineThatCannotBeReachedIsReported(t *testing.T) {
+	for _, endpoint := range []string{"tcp://127.0.0.1:1", "::bad::"} {
+		if _, err := (Engine{}).List(context.Background(), endpoint, "l=1"); err == nil {
+			t.Errorf("list: %s was not reported", endpoint)
+		}
+		if err := (Engine{}).Remove(context.Background(), endpoint, "aaa"); err == nil {
+			t.Errorf("remove: %s was not reported", endpoint)
+		}
 	}
 }

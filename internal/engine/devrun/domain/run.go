@@ -28,6 +28,8 @@ type Runner struct {
 	Up time.Duration
 	// Check bounds the check alone; zero is budget.CallDuration.
 	Check time.Duration
+	// Call bounds each engine call of the cleanup; zero is budget.CallDuration.
+	Call time.Duration
 }
 
 // Run follows the run's six steps. Whatever ends it, the labeled container and the
@@ -105,7 +107,8 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 		return *failed
 	}
 
-	finished := call(ctx, "exec", argv, streams.Out, streams.Err)
+	// "--" ends the CLI's own options, so a command whose first word starts with "-" is the command's.
+	finished := call(ctx, "exec", append([]string{"--"}, argv...), streams.Out, streams.Err)
 	result.Started = true
 	if interrupt, ok := context.Cause(ctx).(session.Interrupt); ok {
 		result.Signal = interrupt.Signal
@@ -155,13 +158,30 @@ func (r Runner) failure(done port.Result, outcome session.Outcome, shown *tail, 
 }
 
 // cleanup removes the labeled containers, then the run's directory. It runs even
-// after the run's context ended, within the call limit each.
+// after the run's context ended, and each engine call has the call limit to itself, so a
+// slow list leaves every removal its own time.
 func (r Runner) cleanup(ctx context.Context, plan port.Plan, label string, dir port.Dir) session.Outcome {
-	call, end := context.WithTimeout(context.WithoutCancel(ctx), budget.CallDuration)
-	defer end()
+	limit := r.Call
+	if limit == 0 {
+		limit = budget.CallDuration
+	}
+	bounded := func(do func(context.Context) error) error {
+		call, end := context.WithTimeout(context.WithoutCancel(ctx), limit)
+		defer end()
+		return do(call)
+	}
 	outcome := session.Complete
-	if r.Engine.Remove(call, plan.Endpoint, label) != nil {
+	var ids []string
+	if bounded(func(call context.Context) (err error) {
+		ids, err = r.Engine.List(call, plan.Endpoint, label)
+		return err
+	}) != nil {
 		outcome = session.Incomplete
+	}
+	for _, id := range ids {
+		if bounded(func(call context.Context) error { return r.Engine.Remove(call, plan.Endpoint, id) }) != nil {
+			outcome = session.Incomplete
+		}
 	}
 	if dir.Remove() != nil {
 		outcome = session.Incomplete

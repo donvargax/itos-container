@@ -54,7 +54,7 @@ func (w *world) slice98Steps(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	sc.Step(`^the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "([^"]*)", each with the project's file as --config and the generated file as --override-config$`, w.slice98Calls3)
+	sc.Step(`^the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "([^"]*)" after "--", each with the project's file as --config and the generated file as --override-config$`, w.slice98Calls3)
 	sc.Step(`^every call after the read named the same run label "itos-container\.run=<32 lowercase hex digits>"$`, w.slice98SameLabel)
 	sc.Step(`^every call after the read had standard input from /dev/null and the environment names "([^"]*)"$`, w.slice98Environment)
 	sc.Step(`^the checkout is unchanged$`, w.slice98Unchanged)
@@ -70,6 +70,7 @@ func (w *world) slice98Steps(sc *godog.ScenarioContext) {
 	sc.Step(`^every call after the read was given updateRemoteUserUID false in its generated configuration$`, w.slice98NoUserImage)
 	sc.Step(`^every call after the read was given workspaceMount "([^"]*)" and workspaceFolder "([^"]*)"$`, w.slice98WorkspaceLayout)
 	sc.Step(`^every call after the read was given remoteEnv HOME equal to the tmpfs home in its runArgs$`, w.slice98HomeEnv)
+	sc.Step(`^the devcontainer CLI's command call put "--" right before "([^"]*)"$`, w.slice98Separator)
 	sc.Step(`^its runArgs ended with exactly "([^"]*)"$`, w.slice98RunArgs)
 	sc.Step(`^its mounts ended with a bind of the run's empty environment file at "([^"]*)"$`, w.slice98Mounts)
 	sc.Step(`^the generated configuration and that file were outside the checkout, in a private directory of the control state, and are gone after the run$`, w.slice98Placed)
@@ -269,7 +270,7 @@ func (w *world) slice98Calls3(command string) error {
 	if err != nil {
 		return err
 	}
-	want := [][]string{append([]string{"up"}, base...), append(append([]string{"exec"}, base...), "true"), append(append([]string{"exec"}, base...), words...)}
+	want := [][]string{append([]string{"up"}, base...), append(append([]string{"exec"}, base...), "true"), append(append(append([]string{"exec"}, base...), "--"), words...)}
 	for i, c := range calls {
 		if !slices.Equal(c.Argv, want[i]) || c.Dir != "/" {
 			return fmt.Errorf("call %d was %q in %q, want %q in /", i+1, c.Argv, c.Dir, want[i])
@@ -500,8 +501,9 @@ func (w *world) slice98Words() error {
 	if at < 0 || at+2 > len(argv) {
 		return fmt.Errorf("the command call %q has no --id-label", argv)
 	}
-	if got := argv[at+2:]; !slices.Equal(got, fields[i+1:]) {
-		return fmt.Errorf("the command exec received %q, want %q", got, fields[i+1:])
+	// "--" ends the CLI's own options; the words after it are the command's, exactly as given.
+	if got, want := argv[at+2:], append([]string{"--"}, fields[i+1:]...); !slices.Equal(got, want) {
+		return fmt.Errorf("the command exec received %q, want %q", got, want)
 	}
 	return nil
 }
@@ -599,6 +601,25 @@ func (w *world) slice98HomeEnv() error {
 		if home == "" || env["HOME"] != home {
 			return fmt.Errorf("call %d had remoteEnv %v with the tmpfs home %q", i+1, over["remoteEnv"], home)
 		}
+	}
+	return nil
+}
+
+// slice98Separator reads the command call: "--" ends the CLI's options, so it comes right before the
+// command's words, which follow exactly as given.
+func (w *world) slice98Separator(command string) error {
+	calls, err := w.slice98After()
+	if err != nil || len(calls) != 3 {
+		return fmt.Errorf("the devcontainer CLI made %d calls after the read (%v), want up, check and the command", len(calls), err)
+	}
+	words, err := commandWords(command)
+	if err != nil {
+		return err
+	}
+	argv := calls[2].Argv
+	n := len(words)
+	if calls[2].Verb != "exec" || len(argv) < n+1 || argv[len(argv)-n-1] != "--" || !slices.Equal(argv[len(argv)-n:], words) {
+		return fmt.Errorf("the command call was %q, want %q after a %q", argv, words, "--")
 	}
 	return nil
 }
