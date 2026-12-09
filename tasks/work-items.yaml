@@ -3978,7 +3978,7 @@ items:
   - id: T-125
     title: AGENTS.md names the order of the sandbox path and the two caller calls of 2026-12-08
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: []
     kind: task
