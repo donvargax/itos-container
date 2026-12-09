@@ -3569,8 +3569,8 @@ items:
   - id: slice-98
     title: itos container run runs a command through the devcontainer CLI, with no network, in a hardened container it cleans up by label
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: [slice-97, T-120]
     kind: slice
     why: >
