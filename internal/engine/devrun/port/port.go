@@ -15,6 +15,9 @@ const LabelKey = "itos-container.run"
 // ErrUnavailable is a CLI that could not be started at all.
 var ErrUnavailable = errors.New("devcontainer CLI unavailable")
 
+// ErrSocket is a Unix socket found in the checkout.
+var ErrSocket = errors.New("the checkout holds a Unix socket")
+
 // Plan is what a run takes from its approved settings: the checkout root, the
 // project's configuration file as an absolute path, and the engine endpoint.
 type Plan struct{ Root, Config, Endpoint string }
@@ -36,6 +39,9 @@ type Files interface {
 	// Project is the configuration file's keys exactly as written.
 	Project(Plan) (map[string]any, error)
 	Create(token string) (Dir, error)
+	// Sockets scans the whole checkout, .git included and symlinks not followed: ErrSocket
+	// for any Unix socket, live or stale, another error when the scan cannot finish.
+	Sockets(Plan) error
 }
 
 // Writer receives a process's output; nil discards it.

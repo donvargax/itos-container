@@ -1,6 +1,8 @@
 package disk
 
 import (
+	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -138,5 +140,79 @@ func TestRemoveKeepsTheRunsDirectoryWhileAnotherRunHoldsOne(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "runs", "b")); err != nil {
 		t.Errorf("another run's directory went: %v", err)
+	}
+}
+
+// shortDir is a directory whose paths fit a Unix socket's name.
+func shortDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "sk")
+	if err != nil {
+		dir = t.TempDir()
+	} else {
+		t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	}
+	return dir
+}
+
+func listen(t *testing.T, path string) {
+	t.Helper()
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		t.Skip("no Unix socket here:", err)
+	}
+	l.(*net.UnixListener).SetUnlinkOnClose(false)
+	t.Cleanup(func() { _ = l.Close() })
+}
+
+func TestSocketsRefusesAnyUnixSocketAtAnyDepthIncludingGit(t *testing.T) {
+	for _, where := range []string{"s", "a/b/s", ".git/s"} {
+		root := shortDir(t)
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, where)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		listen(t, filepath.Join(root, where))
+		if err := (Files{}).Sockets(port.Plan{Root: root}); !errors.Is(err, port.ErrSocket) {
+			t.Errorf("%s: err = %v", where, err)
+		}
+	}
+}
+
+func TestSocketsAcceptsAnOrdinaryCheckoutAndDoesNotFollowSymlinks(t *testing.T) {
+	root, outside := shortDir(t), shortDir(t)
+	listen(t, filepath.Join(outside, "s"))
+	for path, data := range map[string]string{"a": "x", ".git/config": "y"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, path)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, path), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join(outside, "s"), filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "dir")); err != nil {
+		t.Fatal(err)
+	}
+	if err := (Files{}).Sockets(port.Plan{Root: root}); err != nil {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestSocketsReportsACheckoutItCannotScan(t *testing.T) {
+	err := (Files{}).Sockets(port.Plan{Root: filepath.Join(t.TempDir(), "missing")})
+	if err == nil || errors.Is(err, port.ErrSocket) {
+		t.Errorf("err = %v", err)
+	}
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "locked"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(root, "locked"), 0o700) })
+	if os.Geteuid() != 0 {
+		if err := (Files{}).Sockets(port.Plan{Root: root}); err == nil || errors.Is(err, port.ErrSocket) {
+			t.Errorf("unreadable directory: err = %v", err)
+		}
 	}
 }

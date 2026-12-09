@@ -305,3 +305,21 @@ func TestTheGeneratedConfigurationIsTheProjectsPlusTheLayer(t *testing.T) {
 		t.Errorf("written = %v\nwant %v", r.files.Written, want)
 	}
 }
+
+func TestASocketInTheCheckoutIsRefusedBeforeAnythingIsCreated(t *testing.T) {
+	r := newRig()
+	r.files.SocketsErr = port.ErrSocket
+	got := r.run(context.Background(), session.Streams{}, "git")
+	if got.Outcome != session.IsolationUnverified || got.Reference != "" || got.Started || len(r.cli.Calls) != 0 || len(r.engine.Labels) != 0 || len(r.files.Created) != 0 {
+		t.Errorf("result %+v, %d calls, %d removals, %d directories", got, len(r.cli.Calls), len(r.engine.Labels), len(r.files.Created))
+	}
+}
+
+func TestAScanThatCannotFinishIsAnInspectionFailureBeforeAnythingIsCreated(t *testing.T) {
+	r := newRig()
+	r.files.SocketsErr = porttest.ErrFailure
+	got := r.run(context.Background(), session.Streams{}, "git")
+	if got.Outcome != session.IsolationInspection || len(r.cli.Calls) != 0 || len(r.files.Created) != 0 {
+		t.Errorf("result %+v, %d calls, %d directories", got, len(r.cli.Calls), len(r.files.Created))
+	}
+}

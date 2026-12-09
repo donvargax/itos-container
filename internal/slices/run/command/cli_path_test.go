@@ -40,3 +40,13 @@ func TestTTYIsRefusedBeforeApprovalOrRunner(t *testing.T) {
 		t.Error("--tty reached preflight or the runner")
 	}
 }
+
+func TestASocketCheckoutRefusalExitsOneWithTheIsolationRule(t *testing.T) {
+	r := &rf.Runner{Result: session.RunResult{Result: session.Result{Outcome: session.IsolationUnverified}}}
+	var out, errout strings.Builder
+	c := command.CLI{Args: []string{"--", "probe"}, Approval: ready(), Snapshots: &af.Snapshots{}, Runner: r}
+	code := c.Run(&cli.UI{Stdout: &out, Stderr: &errout, Classify: command.Classify})
+	if code != 1 || out.Len() != 0 || !strings.Contains(errout.String(), "run.isolation-unverified") {
+		t.Errorf("exit %d, stdout %q, stderr %q", code, out.String(), errout.String())
+	}
+}
