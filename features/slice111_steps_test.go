@@ -64,7 +64,6 @@ func (w *world) slice111Steps(sc *godog.ScenarioContext) {
 
 	sc.Step(`^every call after the read was given the approved copy's directory in the control state as --workspace-folder and a "devcontainer\.json" in a folder named "\.devcontainer" under it as --config$`, w.slice111PrivateCopy)
 	sc.Step(`^every call after the read was given the approved copy's directory in the control state as --workspace-folder and the file "([^"]*)" under it as --config$`, w.slice111CopyAt)
-	sc.Step(`^the approval keeps each local feature link as a link$`, func() error { w.dc().links = true; return nil })
 	sc.Step(`^doctor reports one file-path feature "([^"]*)" whose digest keeps each link as a link$`, w.slice111LinkDigest)
 	sc.Step(`^that folder held "([^"]*)" in "([^"]*)" as a link to the file outside the checkout, not as its bytes$`, w.slice111CopyLink)
 	sc.Step(`^the approval manifest is moved to "([^"]*)"$`, w.slice111MoveManifest)
@@ -622,7 +621,7 @@ func (w *world) slice111LinkDigest(id string) error {
 	if err != nil {
 		return err
 	}
-	want, err := devcontainerFolderDigest(folder, true)
+	want, err := devcontainerFolderDigest(folder)
 	if err != nil {
 		return err
 	}

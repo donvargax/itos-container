@@ -46,7 +46,6 @@ type devcontainerWorld struct {
 	verbs            map[string]map[string]any // slice-98: what the fake does for "up", "check" and "exec"
 	rewriteAfterRead string                    // slice-98: what the fake writes over --config once its read is answered
 	rewriteFiles     map[string]string         // slice-111: files the fake replaces once its read is answered
-	links            bool                      // slice-111: the oracle keeps each link of a local feature folder as a link
 }
 
 func (w *world) dc() *devcontainerWorld {
@@ -305,7 +304,7 @@ func (w *world) devcontainerMember() (map[string]any, error) {
 			if err != nil {
 				return nil, err
 			}
-			digest, err := devcontainerFolderDigest(resolved, dc.links)
+			digest, err := devcontainerFolderDigest(resolved)
 			if err != nil {
 				return nil, err
 			}

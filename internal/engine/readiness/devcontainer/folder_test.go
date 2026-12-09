@@ -65,15 +65,15 @@ func TestFileRefusesWhatItCannotOpenOrRead(t *testing.T) {
 
 func TestDirectoryRefusesWhatChangedOrCannotBeListed(t *testing.T) {
 	first, second := t.TempDir(), t.TempDir()
-	if err := (&walker{}).directory(filepath.Join(first, "gone"), "", mustStat(t, first), nil); !errors.Is(err, os.ErrNotExist) {
+	if err := (&walker{}).directory(filepath.Join(first, "gone"), "", mustStat(t, first)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("a folder removed before its open: %v", err)
 	}
-	if err := (&walker{}).directory(second, "", mustStat(t, first), nil); err == nil || !strings.Contains(err.Error(), "changed while it was read") {
+	if err := (&walker{}).directory(second, "", mustStat(t, first)); err == nil || !strings.Contains(err.Error(), "changed while it was read") {
 		t.Fatalf("another folder at the same path: %v", err)
 	}
 	path := filepath.Join(first, "f")
 	info := writeFile(t, path, "")
-	if err := (&walker{}).directory(path, "", info, nil); !errors.Is(err, syscall.ENOTDIR) {
+	if err := (&walker{}).directory(path, "", info); !errors.Is(err, syscall.ENOTDIR) {
 		t.Fatalf("a file listed as a folder: %v", err)
 	}
 }
@@ -89,11 +89,11 @@ func TestFolderBoundsAreInclusive(t *testing.T) {
 	one := t.TempDir()
 	writeFile(t, filepath.Join(one, "f"), "")
 	last := &walker{entries: make([]entry, maxEntries-1)}
-	if err := last.directory(one, "", mustStat(t, one), nil); err != nil || len(last.entries) != maxEntries {
+	if err := last.directory(one, "", mustStat(t, one)); err != nil || len(last.entries) != maxEntries {
 		t.Fatalf("the last entry allowed was refused: %v", err)
 	}
 	full := &walker{entries: make([]entry, maxEntries)}
-	if err := full.directory(one, "", mustStat(t, one), nil); err == nil {
+	if err := full.directory(one, "", mustStat(t, one)); err == nil {
 		t.Fatal("an entry past the bound was covered")
 	}
 }

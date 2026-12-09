@@ -187,22 +187,32 @@ func TestACopyThatFailsItsCheckWhileTheCheckoutChangedIsAChange(t *testing.T) {
 	}
 }
 
-func TestACopyFollowsLinksAndRefusesWhatIsNotAFileOrFolder(t *testing.T) {
+func TestACopyKeepsALinkAsALinkAndNeverReadsWhatItPointsToAndRefusesWhatIsNotAFileOrFolder(t *testing.T) {
 	r := newCopyRig(t)
 	source := r.plan.Locals[0].Source
-	target := filepath.Join(r.checkout, "shared")
-	if err := os.WriteFile(target, []byte("shared"), 0o644); err != nil {
+	// A file outside the checkout that its owner cannot read, and a link to nothing and to the folder.
+	secret := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(secret, []byte("outside"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(target, filepath.Join(source, "link")); err != nil {
+	if err := os.Chmod(secret, 0); err != nil {
 		t.Fatal(err)
+	}
+	links := map[string]string{"secret": secret, "dangling": filepath.Join(r.checkout, "absent"), "loop": ".", "relative": "lib/x"}
+	for name, target := range links {
+		if err := os.Symlink(target, filepath.Join(source, name)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	got, err := r.files.Prepare(r.plan)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if data, _ := os.ReadFile(filepath.Join(got.Workspace, ".devcontainer", "local", "link")); string(data) != "shared" {
-		t.Errorf("link holds %q", data)
+	for name, target := range links {
+		held, err := os.Readlink(filepath.Join(got.Workspace, ".devcontainer", "local", name))
+		if err != nil || held != target {
+			t.Errorf("%s: kept %q, %v; want a link to %q", name, held, err, target)
+		}
 	}
 	r = newCopyRig(t)
 	if err := syscall.Mkfifo(filepath.Join(r.plan.Locals[0].Source, "pipe"), 0o600); err != nil {
@@ -210,13 +220,6 @@ func TestACopyFollowsLinksAndRefusesWhatIsNotAFileOrFolder(t *testing.T) {
 	}
 	if _, err := r.files.Prepare(r.plan); !errors.Is(err, port.ErrChanged) {
 		t.Errorf("a fifo: %v", err)
-	}
-	r = newCopyRig(t)
-	if err := os.Symlink(filepath.Join(r.checkout, "absent"), filepath.Join(r.plan.Locals[0].Source, "dangling")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := r.files.Prepare(r.plan); !errors.Is(err, port.ErrChanged) {
-		t.Errorf("a dangling link: %v", err)
 	}
 }
 
@@ -397,6 +400,21 @@ func TestCopyTreeRefusesWhatItCannotReadOrWrite(t *testing.T) {
 	if err := copyTree(unlistable, filepath.Join(dest, "y"), 0); !errors.Is(err, port.ErrChanged) {
 		t.Errorf("an unlistable folder: %v", err)
 	}
+	// A folder that can be listed but not searched: its entries are named and cannot be looked at.
+	unsearchable := filepath.Join(t.TempDir(), "d")
+	if err := os.Mkdir(unsearchable, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(unsearchable, "f"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(unsearchable, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(unsearchable, 0o700) })
+	if err := copyTree(unsearchable, filepath.Join(dest, "v"), 0); !errors.Is(err, port.ErrChanged) {
+		t.Errorf("an unsearchable folder: %v", err)
+	}
 	unreadable := t.TempDir()
 	if err := os.WriteFile(filepath.Join(unreadable, "f"), []byte("x"), 0o000); err != nil {
 		t.Fatal(err)
@@ -408,8 +426,11 @@ func TestCopyTreeRefusesWhatItCannotReadOrWrite(t *testing.T) {
 	if err := os.Symlink(filepath.Join(hidden, "gone"), filepath.Join(hidden, "l")); err != nil {
 		t.Fatal(err)
 	}
-	if err := copyTree(hidden, filepath.Join(dest, "w"), 0); !errors.Is(err, port.ErrChanged) {
-		t.Errorf("a link to nothing: %v", err)
+	if err := copyTree(hidden, filepath.Join(dest, "w"), 0); err != nil {
+		t.Errorf("a link to nothing is a link: %v", err)
+	}
+	if text, err := os.Readlink(filepath.Join(dest, "w", "l")); err != nil || text != filepath.Join(hidden, "gone") {
+		t.Errorf("kept %q, %v", text, err)
 	}
 }
 

@@ -165,8 +165,9 @@ func digestOf(data []byte) string {
 // approved one, apart from a failure to write the copy.
 func changed(err error) error { return fmt.Errorf("%w: %v", port.ErrChanged, err) }
 
-// copyTree copies a folder, following every link as the approval's digest does and keeping each
-// entry's permission bits, the folders' last so a read-only folder can still be filled.
+// copyTree copies a folder, keeping each entry's permission bits, the folders' last so a read-only
+// folder can still be filled. A link below it is made again as a link with the same text and never
+// followed, as the approval's digest keeps it, so what it points to is never read.
 func copyTree(from, to string, depth int) error {
 	if depth > copyDepth {
 		return changed(errors.New("a feature folder nests too deep"))
@@ -184,11 +185,19 @@ func copyTree(from, to string, depth int) error {
 	}
 	for _, entry := range entries {
 		source, target := filepath.Join(from, entry.Name()), filepath.Join(to, entry.Name())
-		followed, err := os.Stat(source)
+		followed, err := os.Lstat(source)
 		if err != nil {
 			return changed(err)
 		}
 		switch {
+		case followed.Mode()&fs.ModeSymlink != 0:
+			text, err := os.Readlink(source)
+			if err != nil {
+				return changed(err)
+			}
+			if err := os.Symlink(text, target); err != nil { // #nosec G703 -- inside the private copy being built; the text is not followed.
+				return err
+			}
 		case followed.IsDir():
 			if err := copyTree(source, target, depth+1); err != nil {
 				return err
