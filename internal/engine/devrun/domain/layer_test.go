@@ -32,7 +32,7 @@ func TestComposeKeepsEveryProjectKeyAndAddsTheProjectsEntriesFirst(t *testing.T)
 		t.Errorf("composed = %v", got)
 	}
 	runArgs := got["runArgs"].([]any)
-	if len(runArgs) != 9 || runArgs[0] != "--x" || runArgs[8] != "--tmpfs=/root:mode=1777" {
+	if len(runArgs) != 9 || runArgs[0] != "--x" || runArgs[6] != "--tmpfs=/tmp:rw,exec,nosuid,nodev,mode=1777" || runArgs[7] != "--tmpfs=/var/devcontainer" || runArgs[8] != "--tmpfs=/root:rw,exec,nosuid,nodev,mode=1777" {
 		t.Errorf("runArgs = %v", runArgs)
 	}
 	if len(project["mounts"].([]any)) != 1 || len(project["runArgs"].([]any)) != 1 {

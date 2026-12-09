@@ -299,7 +299,7 @@ func TestTheGeneratedConfigurationIsTheProjectsPlusTheLayer(t *testing.T) {
 	want := map[string]any{
 		"image": "x", "remoteUser": "1001:1002", "containerUser": "1001:1002", "updateRemoteUserUID": false,
 		"workspaceMount": "type=bind,source=/checkout,target=/workspace", "workspaceFolder": "/workspace", "remoteEnv": map[string]any{"HOME": "/home/vscode"},
-		"runArgs": []any{"--label=a=b", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=4096", "--read-only", "--network=none", "--tmpfs=/tmp", "--tmpfs=/var/devcontainer", "--tmpfs=/home/vscode:mode=1777"},
+		"runArgs": []any{"--label=a=b", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=4096", "--read-only", "--network=none", "--tmpfs=/tmp:rw,exec,nosuid,nodev,mode=1777", "--tmpfs=/var/devcontainer", "--tmpfs=/home/vscode:rw,exec,nosuid,nodev,mode=1777"},
 		"mounts":  []any{"type=bind,source=/state/runs/0123456789abcdef0123456789abcdef/environment,target=/etc/environment"},
 	}
 	if !reflect.DeepEqual(r.files.Written, want) {

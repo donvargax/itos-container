@@ -814,7 +814,7 @@ Feature: Run invocation refusals
     And a seeded matching approval at generation "1"
     When itos-container runs with "run -- git status"
     Then the generated configuration the devcontainer CLI was given held every project key unchanged, and in "runArgs" and "mounts" the project's entries first
-    And its runArgs ended with exactly "--cap-drop=ALL --security-opt=no-new-privileges --pids-limit=4096 --read-only --network=none --tmpfs=/tmp --tmpfs=/var/devcontainer --tmpfs=<home>:mode=1777"
+    And its runArgs ended with exactly "--cap-drop=ALL --security-opt=no-new-privileges --pids-limit=4096 --read-only --network=none --tmpfs=/tmp:rw,exec,nosuid,nodev,mode=1777 --tmpfs=/var/devcontainer --tmpfs=<home>:rw,exec,nosuid,nodev,mode=1777"
     And its mounts ended with a bind of the run's empty environment file at "/etc/environment"
     And the generated configuration and that file were outside the checkout, in a private directory of the control state, and are gone after the run
     And the generated configuration held no key beyond the project's, the approved user keys, "updateRemoteUserUID", the workspace keys, "remoteEnv", "runArgs" and "mounts"
@@ -990,7 +990,7 @@ Feature: Run invocation refusals
 
   # Docker mounts a tmpfs noexec by default, and go test, go run and anything else that runs a
   # temporary binary needs /tmp and the home to allow execution. nosuid and nodev stay.
-  @wip @slice-98 @ID-RUN-34 @local-engine-fixture @linux
+  @slice-98 @ID-RUN-34 @local-engine-fixture @linux
   Scenario: The run mounts /tmp and the home as tmpfs that allow execution but not set-user-ID or devices
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
