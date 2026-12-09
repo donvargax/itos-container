@@ -999,6 +999,20 @@ Feature: Run invocation refusals
     Then every call after the read mounted "/tmp" and the home as tmpfs with "rw,exec,nosuid,nodev,mode=1777"
     And it exits with code 0
 
+  # The approval covers one configuration. The generated file is built from that approved
+  # configuration, never from a later read of the checkout, where a workload that already runs can
+  # change the file after the approval was selected. The pinned CLI 0.86.0 takes its configuration only
+  # from the generated file when both are given: what the checkout's file holds is not merged.
+  @wip @slice-98 @ID-RUN-35 @local-engine-fixture @linux
+  Scenario: The generated configuration is the approved one, whatever the checkout's file holds by then
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And a seeded matching approval at generation "1"
+    And the checkout's devcontainer.json is replaced, once the CLI has read it, by one that adds a host bind mount and "--privileged"
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given a generated configuration with none of what the checkout's file was replaced by
+    And it exits with code 0
+
   # Old-path scenarios this item supersedes. The fix commit removes each, as AGENTS.md allows for
   # a behavior that no longer exists, and does not touch the dead code (T-121). Replacement noted.
   #   run.feature:   ID-RUN-06 -> RUN-21; ID-RUN-07 -> RUN-27; both ID-RUN-20 (DOCKER_* variables,
