@@ -4005,3 +4005,24 @@ items:
     status: todo
     depends_on: [slice-109]
     kind: task
+  - id: slice-111
+    title: The approval accepts every devcontainer.json key and feature; the manifest key allowlist goes and the merged configuration's fingerprint approval stays the guard
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-98]
+    kind: slice
+    why: >
+      The approval's manifest check accepts only name, image, workspaceFolder, numeric containerUser
+      and remoteUser, and containerEnv. It refuses features, runArgs, mounts, privileged, named
+      users and lifecycle hooks such as postCreateCommand, so a real project's devcontainer.json is
+      refused before the devcontainer CLI runs. That contradicts the owner's call of 2026-12-04:
+      every devcontainer feature is supported, the one guard is the approval of the merged
+      configuration's fingerprint, and anything the owner approved at a terminal is accepted,
+      privileged included. A guard outside the approved threat model comes out in its own change.
+      This removes the key allowlist and keeps the fingerprint approval. It lands ID-OFFLINE-41,
+      moved here from slice-98, where a postCreateCommand runs in the hardened container and one
+      that cannot fails the run. It adds rows where a project file that sets privileged, extra
+      runArgs or mounts is shown at approval and, once approved, runs with the product's layer still
+      applied after the project's entries.
+    refs: [features/approval.feature, features/offline.feature, docs/charter.md]
