@@ -281,7 +281,12 @@ func observeLock(config string) string {
 	if strings.HasPrefix(filepath.Base(config), ".") {
 		name = ".devcontainer-lock.json"
 	}
-	data, err := os.ReadFile(filepath.Join(filepath.Dir(config), name))
+	path := filepath.Join(filepath.Dir(config), name)
+	// Only a regular file is opened: a named pipe with no writer would block the open for good.
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return ""
 	}
