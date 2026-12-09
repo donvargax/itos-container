@@ -10701,3 +10701,10 @@
   done_when:
     - run: test -f .github/workflows/cd.yml
     - run: grep -q 'release' .github/workflows/cd.yml && ! grep -qE '^  release:' .github/workflows/ci.yml
+- id: T-127
+  type: chore
+  title: The template record names the Go template's new address
+  why: >
+    The Go template moved to the donvargaxdev account and its old address only redirects.
+    itos-template update reads .itos-template.yaml, so the record names the new address. Nothing in
+    CI or the tools reads the template.
