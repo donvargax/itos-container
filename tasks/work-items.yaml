@@ -4100,3 +4100,30 @@ items:
       approval asks for approval again; the warning is printed; an unchanged script runs without
       asking. It lands right after slice-111 and before slice-99.
     refs: [features/approval.feature, features/run.feature, docs/charter.md]
+  - id: slice-113
+    title: A local feature folder that is itself a link runs only under an approval that covers its target
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-111]
+    kind: slice
+    why: >
+      The owner decided on 2026-12-09, after slice-111's security review: a local feature whose
+      folder is a link is not refused outright. It runs only under a configuration approval that
+      covers it. Outside the checkout, the link's target path joins the approval fingerprint, with
+      no walk; inside the checkout, the target's contents count like any local feature, inner links
+      kept as links. The approval review names it on its own line, for example 'local feature
+      local-tool is a link to /opt/tools/x (outside the project)'. A changed target asks again;
+      without a covering approval the run is refused with a message naming the link. The threat
+      model: the attacker is a hostile workload controlling the checkout between runs; the way in is
+      a feature folder linked to a host folder; the gain is that folder's files inside the
+      container. Measured with devcontainer CLI 0.86.0: the CLI cannot process a local feature whose
+      folder is a symlink, wherever it points; its own copy fails with 'EINVAL: invalid argument,
+      readlink'. So the product must hand the CLI a real folder at the read and at the run, a
+      private stage holding a copy of the target with inner links kept as links. That copy reads an
+      outside target's files, including its devcontainer-feature.json, which the owner confirms
+      before this is built. Red-first scenarios, run against the real CLI: an unapproved link is
+      refused naming it; an approved outside link runs; a repointed link asks again; an inside link
+      whose contents change asks again. A first attempt that used only the fake CLI is on the
+      slice-111 work branch at 1404045.
+    refs: [features/approval.feature, features/run.feature, docs/charter.md]
