@@ -116,6 +116,7 @@ func TestReadRefusals(t *testing.T) {
 		"missing folder":     {print(`{"mergedConfiguration":{},"featuresConfiguration":{"featureSets":[{"sourceInformation":{"type":"file-path","userFeatureId":"x","resolvedFilePath":"/nonexistent-slice-97"}}]}}`), port.DevcontainerLocalFeature},
 		"too much output":    {"head -c 1100000 /dev/zero | tr '\\0' ' '", port.DevcontainerComplexity},
 		"too deep":           {print(`{"mergedConfiguration":` + strings.Repeat(`{"a":`, 29) + `1` + strings.Repeat(`}`, 29) + `}`), port.DevcontainerComplexity},
+		"too deep in arrays": {print(`{"mergedConfiguration":{"a":` + strings.Repeat(`[`, 28) + strings.Repeat(`]`, 28) + `}}`), port.DevcontainerComplexity},
 		"within the bound":   {print(`{"mergedConfiguration":` + strings.Repeat(`{"a":`, 27) + `1` + strings.Repeat(`}`, 27) + `}`), port.None},
 		"standard error too": {"echo noise >&2\n" + print(`{"mergedConfiguration":{}}`), port.None},
 	} {

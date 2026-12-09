@@ -89,10 +89,7 @@ func (c CLI) Read(request port.DevcontainerRequest) (port.Devcontainer, port.Iss
 	if failure != port.None {
 		return refuse(failure, request.Manifest)
 	}
-	configuration, err := json.Marshal(merged)
-	if err != nil {
-		return refuse(port.DevcontainerUnavailable, request.Manifest)
-	}
+	configuration, _ := json.Marshal(merged) // decoded from JSON, so it always encodes
 	return port.Devcontainer{Configuration: string(configuration), Features: features, Lock: lock}, port.Issue{}
 }
 

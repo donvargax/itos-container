@@ -37,6 +37,11 @@ func readLock(path string) (*string, port.Failure) {
 	if err != nil || !info.Mode().IsRegular() || info.Size() > lockBound {
 		return nil, port.DevcontainerLock
 	}
+	return digestLock(path, info)
+}
+
+// digestLock opens the file readLock judged and refuses another one at its path.
+func digestLock(path string, info os.FileInfo) (*string, port.Failure) {
 	file, err := os.OpenFile(path, os.O_RDONLY|nonblock, 0) // #nosec G304 -- the lock file the CLI names, read-only.
 	if err != nil {
 		return nil, port.DevcontainerLock
