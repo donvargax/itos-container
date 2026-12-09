@@ -1240,3 +1240,19 @@ Feature: Run invocation refusals
     When itos-container runs with "run -- git status"
     Then every call after the read found beside its configuration a lock file that names "ghcr.io/devcontainers/features/common-utils:2" at "sha256:2222222222222222222222222222222222222222222222222222222222222222"
     And it exits with code 0
+
+  # Review finding: the CLI takes the working directory of initializeCommand and every path from
+  # the workspace folder, so a run with no local feature keeps the checkout as that folder, and
+  # only its configuration and the lock file beside it come from the approved copy.
+  @wip @slice-111 @ID-RUN-52 @local-engine-fixture @linux
+  Scenario: A tagged OCI feature and no local feature leaves the checkout as the workspace folder
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the devcontainer CLI reports the feature sources:
+      | id                                    | type | digest or path                                                          |
+      | ghcr.io/devcontainers/features/node:1 | oci  | sha256:1111111111111111111111111111111111111111111111111111111111111111 |
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given the checkout as --workspace-folder and the approved copy's "devcontainer.json" in the control state as --config
+    And every call after the read found beside its configuration a lock file that names "ghcr.io/devcontainers/features/node:1" at "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    And it exits with code 0
