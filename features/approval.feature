@@ -2333,6 +2333,26 @@ Feature: Review and record approval of exact settings
       | checkout's devcontainer.json | "touch /tmp/host-marker"     | touch /tmp/host-marker  |
       | checkout's devcontainer.json | ["echo", "two words"]         | echo two words          |
       | cached image's label      | "make host-setup"               | make host-setup         |
+
+  # The restriction line states only what the product's layer holds whatever the file says: the
+  # checkout at /workspace, the approved user and group, read-only root, dropped capabilities,
+  # no-new-privileges, network none, tmpfs and the pids limit. It makes no claim of a
+  # checkout-only host mount, of no ports or of no hooks, which an accepted file can contradict;
+  # the configuration shown above it carries the specifics.
+  @slice-111 @ID-APPROVAL-97 @local-engine-fixture @wip
+  Scenario Outline: The review's restriction line claims only what the product's layer holds
+    Given an approval checkout and isolated host state
+    And the checkout's devcontainer.json also sets "<keys>"
+    When bare approve runs at a terminal and receives "y" after the review
+    Then the review printed the whole line "offline-v1: checkout mounted at /workspace; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; network none; no credential grants; ephemeral tmpfs; pids limit 4096" before "Approve these settings? y/N: "
+    And the review before its question does not say "checkout-only", "no ports" or "hooks"
+    And it exits with code 0
+
+    Examples:
+      | keys                                              |
+      | "postCreateCommand": "npm ci"                     |
+      | "mounts": ["type=bind,source=/etc,target=/host"]  |
+      | "appPort": [3000], "forwardPorts": [3000]         |
   # Also superseded by the image-label change: the "hidden image label requests a user" rows of
   # ID-APPROVAL-27, ID-APPROVAL-55, ID-RUN-09's preflight table and the ID-MANIFEST rows whose label
   # holds a key other than name and customizations; the existing label scenarios keep an unreadable label refused, and ID-APPROVAL-94 covers what is accepted.
