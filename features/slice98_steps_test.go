@@ -67,6 +67,7 @@ func (w *world) slice98Steps(sc *godog.ScenarioContext) {
 
 	sc.Step(`^the generated configuration the devcontainer CLI was given held every project key unchanged, and in "runArgs" and "mounts" the project's entries first$`, w.slice98ProjectKept)
 	sc.Step(`^every call after the read was given the approved user and group as containerUser and remoteUser$`, w.slice98ApprovedIdentity)
+	sc.Step(`^every call after the read was given updateRemoteUserUID false in its generated configuration$`, w.slice98NoUserImage)
 	sc.Step(`^its runArgs ended with exactly "([^"]*)"$`, w.slice98RunArgs)
 	sc.Step(`^its mounts ended with a bind of the run's empty environment file at "([^"]*)"$`, w.slice98Mounts)
 	sc.Step(`^the generated configuration and that file were outside the checkout, in a private directory of the control state, and are gone after the run$`, w.slice98Placed)
@@ -513,6 +514,25 @@ func (w *world) slice98ApprovedIdentity() error {
 		}
 		if over["containerUser"] != want || over["remoteUser"] != want {
 			return fmt.Errorf("the %s call ran with containerUser %v and remoteUser %v, want %q", c.Verb, over["containerUser"], over["remoteUser"], want)
+		}
+	}
+	return nil
+}
+
+// slice98NoUserImage reads the generated configuration each call after the read was given: the CLI
+// is told not to build a user image of its own.
+func (w *world) slice98NoUserImage() error {
+	calls, err := w.slice98After()
+	if err != nil || len(calls) == 0 {
+		return fmt.Errorf("the devcontainer CLI made no call after the read (%v)", err)
+	}
+	for _, c := range calls {
+		var over map[string]any
+		if err := json.Unmarshal([]byte(c.Override), &over); err != nil {
+			return fmt.Errorf("the %s call's generated configuration %q is not a JSON object: %w", c.Verb, c.Override, err)
+		}
+		if update, ok := over["updateRemoteUserUID"].(bool); !ok || update {
+			return fmt.Errorf("the %s call's generated configuration has updateRemoteUserUID %v, want false", c.Verb, over["updateRemoteUserUID"])
 		}
 	}
 	return nil

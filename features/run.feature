@@ -927,6 +927,18 @@ Feature: Run invocation refusals
     And the devcontainer CLI was never called as "up" or "exec"
     And the engine journal holds no list by label, no container creation and no removal
 
+  # The CLI's updateRemoteUserUID step builds a user image named vsc-<checkout>-<hash>-uid on every
+  # up, and the build is not reproducible, so every run would replace an engine image. The approved
+  # UID and GID are already given to the CLI, so the rewrite has nothing to do and is turned off.
+  @wip @slice-98 @ID-RUN-30 @local-engine-fixture @linux
+  Scenario: The generated configuration turns off the CLI's own user image
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given updateRemoteUserUID false in its generated configuration
+    And it exits with code 0
+
   # Old-path scenarios this item supersedes. The fix commit removes each, as AGENTS.md allows for
   # a behavior that no longer exists, and does not touch the dead code (T-121). Replacement noted.
   #   run.feature:   ID-RUN-06 -> RUN-21; ID-RUN-07 -> RUN-27; both ID-RUN-20 (DOCKER_* variables,
