@@ -1170,3 +1170,30 @@ Feature: Run invocation refusals
     And its error output says "run approval changed at /devcontainer/features;"
     And the devcontainer CLI was never called as "up" or "exec"
     And the run's private directory is gone
+
+  # Review findings on the kept copy: the CLI reads the lock file beside --config, and the CLI's own
+  # boundary for a local feature is the workspace's .devcontainer folder, not the manifest's folder.
+  @wip @slice-111 @ID-RUN-46 @local-engine-fixture @linux
+  Scenario: The kept copy holds the approved lock file beside its configuration
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout holds the lock file
+    And the checkout holds the local feature folder ".devcontainer/local-tool"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given the approved copy's directory in the control state as --workspace-folder and a "devcontainer.json" in a folder named ".devcontainer" under it as --config
+    And that folder held the approved lock file as "devcontainer-lock.json", with the content the approval holds
+    And it exits with code 0
+
+  @wip @slice-111 @ID-RUN-47 @local-engine-fixture @linux
+  Scenario: A manifest in a folder below .devcontainer runs with a feature beside that folder
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the approval manifest is moved to ".devcontainer/service/devcontainer.json"
+    And the checkout holds the local feature folder ".devcontainer/shared-feature"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given the approved copy's directory in the control state as --workspace-folder and the file ".devcontainer/service/devcontainer.json" under it as --config
+    And that folder held the approved "shared-feature" folder, with the digest the approval holds
+    And no call after the read named a path in the checkout as --workspace-folder or --config
+    And it exits with code 0

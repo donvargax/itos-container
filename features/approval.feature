@@ -2376,6 +2376,23 @@ Feature: Review and record approval of exact settings
       | "runArgs": ["--privileged"]                  | runArgs    |
       | "runArgs": ["--cap-add=ALL"]                 | runArgs    |
       | "privileged": true, "capAdd": ["NET_ADMIN"]  | privileged, capAdd |
+
+  # Review finding: what an image label or a feature adds reaches the approval only through the
+  # merged configuration. The line reads those settings as well as the file's own.
+  @wip @slice-111 @ID-APPROVAL-100 @local-engine-fixture
+  Scenario Outline: The restriction line does not claim dropped capabilities that the merged configuration adds back
+    Given an approval checkout and isolated host state
+    And the devcontainer CLI merges "<member>" as <value>
+    When bare approve runs at a terminal and receives "y" after the review
+    Then the review printed the whole line "offline-v1: checkout mounted at /workspace; UID:GID override; no supplementary groups; read-only root; capabilities added by the file (<adds>); no-new-privileges; network none; no credential grants; ephemeral tmpfs; pids limit 4096" before "Approve these settings? y/N: "
+    And the review before its question does not say "dropped capabilities"
+    And it exits with code 0
+
+    Examples:
+      | member     | value                 | adds       |
+      | privileged | true                  | privileged |
+      | capAdd     | ["NET_ADMIN"]         | capAdd     |
+      | runArgs    | ["--cap-add=ALL"]     | runArgs    |
   # Also superseded by the image-label change: the "hidden image label requests a user" rows of
   # ID-APPROVAL-27, ID-APPROVAL-55, ID-RUN-09's preflight table and the ID-MANIFEST rows whose label
   # holds a key other than name and customizations; the existing label scenarios keep an unreadable label refused, and ID-APPROVAL-94 covers what is accepted.

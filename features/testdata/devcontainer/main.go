@@ -104,8 +104,13 @@ func run() int {
 		}
 		if a == "--config" && i+2 < len(os.Args) {
 			rec.Config = os.Args[i+2]
-			if dir := filepath.Dir(os.Args[i+2]); filepath.Base(dir) == ".devcontainer" {
-				rec.ConfigFiles = observeFolder(dir)
+			// The nearest folder named ".devcontainer" above the configuration: its tree is the
+			// CLI's own boundary for local features, and a nested configuration sits inside it.
+			for dir := filepath.Dir(os.Args[i+2]); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+				if filepath.Base(dir) == ".devcontainer" {
+					rec.ConfigFiles = observeFolder(dir)
+					break
+				}
 			}
 		}
 	}
