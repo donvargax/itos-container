@@ -4041,3 +4041,17 @@ items:
       stdin from /dev/null and no terminal, and removed the old path's terminal scenarios as
       superseded. An interactive harness session needs a terminal. This brings --tty back on the CLI
       path, with its own scenarios for terminal size, restoration and hangup.
+  - id: p1-rename-engine-shards
+    title: The engine CI shards are named for what they run
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: idea
+    why: >
+      After slice-98 removed the old path's engine rows, the four engine shards were regrouped to
+      keep each one live, and their names no longer match their contents: offline holds offline and
+      pending credential rows, lifecycle holds session rows, other holds approval, Claude home and
+      hard-link rows, egress holds credential, doctor and socket rows. The shard contract tests pin
+      exactly four named shards with live rows, so renaming or collapsing them means editing those
+      tests and ci.yml together.
