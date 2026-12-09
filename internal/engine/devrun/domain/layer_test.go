@@ -27,7 +27,7 @@ func TestHomeIsTheUsersAndRootWhenNoNameIsKnown(t *testing.T) {
 
 func TestComposeKeepsEveryProjectKeyAndAddsTheProjectsEntriesFirst(t *testing.T) {
 	project := map[string]any{"privileged": true, "mounts": []any{"a"}, "runArgs": []any{"--x"}}
-	got := Compose(project, "/env")
+	got := Compose(project, "/env", "7:8")
 	if !reflect.DeepEqual(got["privileged"], true) || !reflect.DeepEqual(got["mounts"], []any{"a", "type=bind,source=/env,target=/etc/environment"}) {
 		t.Errorf("composed = %v", got)
 	}
@@ -38,7 +38,10 @@ func TestComposeKeepsEveryProjectKeyAndAddsTheProjectsEntriesFirst(t *testing.T)
 	if len(project["mounts"].([]any)) != 1 || len(project["runArgs"].([]any)) != 1 {
 		t.Error("Compose changed the project's own lists")
 	}
-	if len(got) != 3 {
+	if got["containerUser"] != "7:8" || got["remoteUser"] != "7:8" {
+		t.Errorf("users = %v, %v", got["containerUser"], got["remoteUser"])
+	}
+	if len(got) != 5 {
 		t.Errorf("keys = %v", got)
 	}
 }

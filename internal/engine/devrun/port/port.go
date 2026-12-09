@@ -19,8 +19,9 @@ var ErrUnavailable = errors.New("devcontainer CLI unavailable")
 var ErrSocket = errors.New("the checkout holds a Unix socket")
 
 // Plan is what a run takes from its approved settings: the checkout root, the
-// project's configuration file as an absolute path, and the engine endpoint.
-type Plan struct{ Root, Config, Endpoint string }
+// project's configuration file as an absolute path, the engine endpoint, and the
+// approved host user and group IDs the command runs as.
+type Plan struct{ Root, Config, Endpoint, UID, GID string }
 
 // Dir is one run's private directory outside the checkout.
 type Dir interface {
