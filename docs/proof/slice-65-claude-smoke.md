@@ -11,7 +11,8 @@ an issue or a commit.
 The fast CI tiers prove delivery with a stand-in and a fake endpoint. The separate
 [Headless Claude Code E2E workflow](../../.github/workflows/e2e-claude.yml), job
 `Real headless Claude Code`, runs the documented command against `api.anthropic.com`
-on pushes to `main`, nightly at 03:23 UTC and on manual dispatch, never on pull requests.
+on manual dispatch only until slice-100 restores credentials and egress, then on pushes to
+`main` and nightly at 03:23 UTC again, never on pull requests.
 It uses the `CLAUDE_CODE_OAUTH_TOKEN` Actions secret. When the secret is unset, the first
 step prints a skip notice and the job passes without running the smoke check. The job
 prints status and any session egress refusal log even after a failed run; a refusal

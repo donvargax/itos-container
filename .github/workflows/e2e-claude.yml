@@ -1,10 +1,9 @@
 name: Headless Claude Code E2E
 
+# Dispatch only until slice-100 restores credential delivery and egress to
+# `itos container run`. slice-100 switches the push trigger (branches: [main])
+# and the nightly schedule (cron '23 3 * * *', 03:23 UTC) back on.
 on:
-  push:
-    branches: [main]
-  schedule:
-    - cron: '23 3 * * *'
   workflow_dispatch:
 
 permissions:
