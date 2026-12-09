@@ -65,7 +65,7 @@ func TestRunCallsUpTheCheckAndTheCommandInOrder(t *testing.T) {
 	want := [][]string{
 		append([]string{"up"}, options(override)...),
 		append(append([]string{"exec"}, options(override)...), "true"),
-		append(append([]string{"exec"}, options(override)...), "git"),
+		append(append([]string{"exec"}, options(override)...), "--", "git"),
 	}
 	if len(r.cli.Calls) != 3 {
 		t.Fatalf("calls = %v", r.cli.Calls)
@@ -402,5 +402,50 @@ func TestEveryCallWorksInTheApprovedWorkspaceFolderOfTheBoundCheckout(t *testing
 	r.run(context.Background(), session.Streams{}, "git")
 	if r.files.Written["workspaceMount"] != "type=bind,source=/checkout,target=/workspace" || r.files.Written["workspaceFolder"] != "/workspace/nested" {
 		t.Errorf("workspace = %v, %v", r.files.Written["workspaceMount"], r.files.Written["workspaceFolder"])
+	}
+}
+
+func TestEachCleanupCallHasItsOwnTimeAfterASlowList(t *testing.T) {
+	r := newRig()
+	r.runner.Call = 400 * time.Millisecond
+	r.engine.Found = []string{"one", "two"}
+	r.engine.Delay = 150 * time.Millisecond
+	got := r.run(context.Background(), session.Streams{}, "git")
+	if got.Cleanup != session.Complete || !slices.Equal(r.engine.Removed, []string{"one", "two"}) {
+		t.Fatalf("cleanup %q, removed %v", got.Cleanup, r.engine.Removed)
+	}
+	// The list used 150ms of 400, and each removal still began with nearly all of its own 400ms.
+	if len(r.engine.Left) != 3 {
+		t.Fatalf("calls with a deadline: %v", r.engine.Left)
+	}
+	for i, left := range r.engine.Left {
+		if left < 300*time.Millisecond {
+			t.Errorf("call %d had %v left of 400ms", i+1, left)
+		}
+	}
+}
+
+func TestACleanupRemovalThatFailsDoesNotStopTheOthers(t *testing.T) {
+	r := newRig()
+	r.engine.Found = []string{"one", "two"}
+	r.engine.RemoveErr = porttest.ErrFailure
+	got := r.run(context.Background(), session.Streams{}, "git")
+	if got.Cleanup != session.Incomplete || !slices.Equal(r.engine.Removed, []string{"one", "two"}) || !r.files.Removed {
+		t.Errorf("cleanup %q, removed %v, directory removed %v", got.Cleanup, r.engine.Removed, r.files.Removed)
+	}
+}
+
+func TestTheCommandIsGivenToExecAfterASeparatorThatTheCheckDoesNotNeed(t *testing.T) {
+	for _, argv := range [][]string{{"git", "status"}, {"--help"}, {"-x", "--", "b"}} {
+		r := newRig()
+		r.run(context.Background(), session.Streams{}, argv...)
+		if len(r.cli.Calls) != 3 {
+			t.Fatalf("%d calls", len(r.cli.Calls))
+		}
+		got := r.cli.Calls[2].Args
+		n := len(argv)
+		if got[0] != "exec" || got[len(got)-n-1] != "--" || !slices.Equal(got[len(got)-n:], argv) {
+			t.Errorf("%q: command call %q", argv, got)
+		}
 	}
 }

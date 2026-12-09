@@ -8,7 +8,6 @@ import (
 
 	"github.com/moby/moby/client"
 
-	budget "github.com/donvargax/itos-container/internal/engine/budget/domain"
 	"github.com/donvargax/itos-container/internal/engine/devrun/port"
 )
 
@@ -17,28 +16,31 @@ type Engine struct{}
 
 var _ port.Engine = Engine{}
 
-// Remove lists every container, running or not, whose labels hold label, and
-// force-removes each; every call keeps the ten-second call limit. It stops at the
-// first failure and reports it, so the run reports an incomplete cleanup.
-func (Engine) Remove(ctx context.Context, endpoint, label string) error {
+// List is the ID of every container, running or not, whose labels hold label.
+func (Engine) List(ctx context.Context, endpoint, label string) ([]string, error) {
+	api, err := client.New(client.WithHost(endpoint))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = api.Close() }()
+	listed, err := api.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: make(client.Filters).Add("label", label)})
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, found := range listed.Items {
+		ids = append(ids, found.ID)
+	}
+	return ids, nil
+}
+
+// Remove force-removes one container.
+func (Engine) Remove(ctx context.Context, endpoint, id string) error {
 	api, err := client.New(client.WithHost(endpoint))
 	if err != nil {
 		return err
 	}
 	defer func() { _ = api.Close() }()
-	call, end := context.WithTimeout(ctx, budget.CallDuration)
-	listed, err := api.ContainerList(call, client.ContainerListOptions{All: true, Filters: make(client.Filters).Add("label", label)})
-	end()
-	if err != nil {
-		return err
-	}
-	for _, found := range listed.Items {
-		call, end := context.WithTimeout(ctx, budget.CallDuration)
-		_, err := api.ContainerRemove(call, found.ID, client.ContainerRemoveOptions{Force: true})
-		end()
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+	_, err = api.ContainerRemove(ctx, id, client.ContainerRemoveOptions{Force: true})
+	return err
 }

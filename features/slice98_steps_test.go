@@ -54,7 +54,7 @@ func (w *world) slice98Steps(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	sc.Step(`^the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "([^"]*)", each with the project's file as --config and the generated file as --override-config$`, w.slice98Calls3)
+	sc.Step(`^the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "([^"]*)" after "--", each with the project's file as --config and the generated file as --override-config$`, w.slice98Calls3)
 	sc.Step(`^every call after the read named the same run label "itos-container\.run=<32 lowercase hex digits>"$`, w.slice98SameLabel)
 	sc.Step(`^every call after the read had standard input from /dev/null and the environment names "([^"]*)"$`, w.slice98Environment)
 	sc.Step(`^the checkout is unchanged$`, w.slice98Unchanged)
@@ -270,7 +270,7 @@ func (w *world) slice98Calls3(command string) error {
 	if err != nil {
 		return err
 	}
-	want := [][]string{append([]string{"up"}, base...), append(append([]string{"exec"}, base...), "true"), append(append([]string{"exec"}, base...), words...)}
+	want := [][]string{append([]string{"up"}, base...), append(append([]string{"exec"}, base...), "true"), append(append(append([]string{"exec"}, base...), "--"), words...)}
 	for i, c := range calls {
 		if !slices.Equal(c.Argv, want[i]) || c.Dir != "/" {
 			return fmt.Errorf("call %d was %q in %q, want %q in /", i+1, c.Argv, c.Dir, want[i])
@@ -501,8 +501,9 @@ func (w *world) slice98Words() error {
 	if at < 0 || at+2 > len(argv) {
 		return fmt.Errorf("the command call %q has no --id-label", argv)
 	}
-	if got := argv[at+2:]; !slices.Equal(got, fields[i+1:]) {
-		return fmt.Errorf("the command exec received %q, want %q", got, fields[i+1:])
+	// "--" ends the CLI's own options; the words after it are the command's, exactly as given.
+	if got, want := argv[at+2:], append([]string{"--"}, fields[i+1:]...); !slices.Equal(got, want) {
+		return fmt.Errorf("the command exec received %q, want %q", got, want)
 	}
 	return nil
 }
