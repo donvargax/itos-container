@@ -351,6 +351,10 @@ func (w *world) slice98Steps2(sc *godog.ScenarioContext) {
 
 	sc.Step(`^its configuration sets "([^"]*)" to "([^"]*)"$`, func(key, value string) error {
 		w.doctor.manifest[key] = value
+		if key == "remoteUser" {
+			// ID-OFFLINE-44 reads the user and group the probe ran as.
+			w.slice111Probe(`echo "ids:$(id -u):$(id -g)"`)
+		}
 		return w.approvalManifest()
 	})
 	sc.Step(`^the product runs "([^"]*)" through the devcontainer CLI$`, func(command string) error {
