@@ -5,16 +5,16 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"strings"
+	"reflect"
 	"testing"
 
 	"github.com/donvargax/itos-container/internal/engine/devrun/port"
 )
 
 func TestPlanReadsTheCheckoutTheManifestAndTheEngine(t *testing.T) {
-	got, err := Files{}.Plan(`{"checkout":{"root":"/c"},"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"unix:///s"},"host":{"uid":"1001","gid":1002},"manifest":{"workspaceFolder":"/workspace/sub"},"other":1}`)
-	want := port.Plan{Root: "/c", Config: "/c/.devcontainer/devcontainer.json", Endpoint: "unix:///s", UID: "1001", GID: "1002", Workspace: "/workspace/sub"}
-	if err != nil || got != want {
+	got, err := Files{}.Plan(`{"checkout":{"root":"/c"},"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"unix:///s"},"host":{"uid":"1001","gid":1002},"manifest":{"image":"img","workspaceFolder":"/workspace/sub"},"other":1}`)
+	want := port.Plan{Root: "/c", Config: "/c/.devcontainer/devcontainer.json", Endpoint: "unix:///s", UID: "1001", GID: "1002", Workspace: "/workspace/sub", Project: map[string]any{"image": "img"}}
+	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("plan = %+v, %v", got, err)
 	}
 }
@@ -27,54 +27,17 @@ func TestPlanRefusesSettingsThatLackAMember(t *testing.T) {
 		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"workspaceFolder":"/other"}}`,
 		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"workspaceFolder":"/workspaces/x"}}`,
 		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"workspaceFolder":"/workspacex"}}`,
-		`{"checkout":{"root":"relative"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"workspaceFolder":"/workspace/sub"}}`,
-		`{"checkout":{"root":"/c"},"policy":{},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"workspaceFolder":"/workspace/sub"}}`,
-		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{},"host":{"uid":"1","gid":"2"},"manifest":{"workspaceFolder":"/workspace/sub"}}`,
-		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"manifest":{"workspaceFolder":"/workspace/sub"}}`,
-		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1"},"manifest":{"workspaceFolder":"/workspace/sub"}}`,
-		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":""},"manifest":{"workspaceFolder":"/workspace/sub"}}`,
-		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"-2"},"manifest":{"workspaceFolder":"/workspace/sub"}}`,
+		`{"checkout":{"root":"relative"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace/sub"}}`,
+		`{"checkout":{"root":"/c"},"policy":{},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace/sub"}}`,
+		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace/sub"}}`,
+		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"manifest":{"image":"img","workspaceFolder":"/workspace/sub"}}`,
+		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1"},"manifest":{"image":"img","workspaceFolder":"/workspace/sub"}}`,
+		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":""},"manifest":{"image":"img","workspaceFolder":"/workspace/sub"}}`,
+		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"-2"},"manifest":{"image":"img","workspaceFolder":"/workspace/sub"}}`,
 	} {
 		if _, err := (Files{}).Plan(settings); err == nil {
 			t.Errorf("accepted %q", settings)
 		}
-	}
-}
-
-func TestProjectReadsCommentsTrailingCommasAndKeepsNumbers(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "devcontainer.json")
-	if err := os.WriteFile(path, []byte("// c\n{\"image\": \"x\", \"n\": 1.50, /* c */ \"big\": 12345678901234567890,}"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	got, err := Files{}.Project(port.Plan{Config: path})
-	if err != nil || got["image"] != "x" || got["n"].(interface{ String() string }).String() != "1.50" || got["big"].(interface{ String() string }).String() != "12345678901234567890" {
-		t.Errorf("project = %v, %v", got, err)
-	}
-}
-
-func TestProjectRefusesWhatItCannotReadInFull(t *testing.T) {
-	dir := t.TempDir()
-	if _, err := (Files{}).Project(port.Plan{Config: filepath.Join(dir, "missing")}); err == nil {
-		t.Error("read a missing file")
-	}
-	for name, data := range map[string]string{
-		"big":    "{\"a\": \"" + strings.Repeat("x", configBound) + "\"}",
-		"bad":    "{",
-		"notmap": "[1]",
-	} {
-		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := (Files{}).Project(port.Plan{Config: path}); err == nil {
-			t.Errorf("%s: accepted", name)
-		}
-	}
-	if err := os.WriteFile(filepath.Join(dir, "edge"), []byte("{}"+strings.Repeat(" ", configBound-2)), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := (Files{}).Project(port.Plan{Config: filepath.Join(dir, "edge")}); err != nil {
-		t.Errorf("a file of exactly the bound was refused: %v", err)
 	}
 }
 
@@ -223,5 +186,25 @@ func TestSocketsReportsACheckoutItCannotScan(t *testing.T) {
 		if err := (Files{}).Sockets(port.Plan{Root: root}); err == nil || errors.Is(err, port.ErrSocket) {
 			t.Errorf("unreadable directory: err = %v", err)
 		}
+	}
+}
+
+func TestPlanBuildsTheProjectFromTheApprovedManifestOnly(t *testing.T) {
+	settings := `{"checkout":{"root":"/c"},"policy":{"manifest":"m.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"name":"n","image":"img","workspaceFolder":"/workspace","containerEnv":{"A":"b"},"containerUser":"1","remoteUser":"1","mounts":["evil"]}}`
+	got, err := Files{}.Plan(settings)
+	want := map[string]any{"image": "img", "name": "n", "containerEnv": map[string]any{"A": "b"}, "containerUser": "1", "remoteUser": "1"}
+	if err != nil || !reflect.DeepEqual(got.Project, want) {
+		t.Errorf("project = %v, %v", got.Project, err)
+	}
+	settings = `{"checkout":{"root":"/c"},"policy":{"manifest":"m.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"name":null,"image":"img","workspaceFolder":"/workspace","containerEnv":{},"containerUser":null,"remoteUser":""}}`
+	if got, err = (Files{}).Plan(settings); err != nil || !reflect.DeepEqual(got.Project, map[string]any{"image": "img"}) {
+		t.Errorf("project of an empty manifest = %v, %v", got.Project, err)
+	}
+}
+
+func TestPlanRefusesAManifestWithoutAnImage(t *testing.T) {
+	settings := `{"checkout":{"root":"/c"},"policy":{"manifest":"m.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"workspaceFolder":"/workspace"}}`
+	if _, err := (Files{}).Plan(settings); err == nil {
+		t.Error("accepted settings with no image")
 	}
 }

@@ -28,6 +28,9 @@ type report struct {
 	Stdout string          `json:"stdout"`
 	Code   int             `json:"code"`
 	Verbs  map[string]verb `json:"verbs"`
+	// RewriteAfterRead replaces the file named by --config once the configuration read has been
+	// answered: the checkout changes after the approval was selected.
+	RewriteAfterRead string `json:"rewrite_after_read,omitempty"`
 }
 
 // record is one call. The fields after DockerHost are slice-98's: which verb it was, whether
@@ -134,6 +137,16 @@ func run() int {
 	if name == "read-configuration" {
 		if _, err := os.Stdout.WriteString(r.Stdout); err != nil {
 			return 70
+		}
+		if r.RewriteAfterRead != "" {
+			for i, a := range os.Args[1:] {
+				if a == "--config" && i+2 < len(os.Args) {
+					if err := os.WriteFile(os.Args[i+2], []byte(r.RewriteAfterRead), 0o600); err != nil {
+						fmt.Fprintln(os.Stderr, "fake devcontainer: cannot rewrite the configuration:", err)
+						return 70
+					}
+				}
+			}
 		}
 	}
 	return r.Code

@@ -33,7 +33,7 @@ type rig struct {
 
 func newRig() *rig {
 	r := &rig{
-		files:  &porttest.Files{PlanValue: port.Plan{Root: "/checkout", Config: "/checkout/.devcontainer/devcontainer.json", Endpoint: "unix:///sock", UID: "1001", GID: "1002", Workspace: "/workspace"}, ProjectValue: map[string]any{"image": "x"}},
+		files:  &porttest.Files{PlanValue: port.Plan{Root: "/checkout", Config: "/checkout/.devcontainer/devcontainer.json", Endpoint: "unix:///sock", UID: "1001", GID: "1002", Workspace: "/workspace", Project: map[string]any{"image": "x"}}},
 		cli:    &porttest.CLI{},
 		engine: &porttest.Engine{},
 	}
@@ -270,7 +270,6 @@ func TestRefusalsBeforeAnythingIsCreated(t *testing.T) {
 		outcome session.Outcome
 	}{
 		"plan":    {func(r *rig) { r.files.PlanErr = porttest.ErrFailure }, session.Invalid},
-		"project": {func(r *rig) { r.files.ProjectErr = porttest.ErrFailure }, session.Invalid},
 		"entropy": {func(r *rig) { r.runner.Entropy = entropy{outcome: session.IdentityFailed} }, session.IdentityFailed},
 		"create":  {func(r *rig) { r.files.CreateErr = porttest.ErrFailure }, session.IntentWrite},
 	} {
@@ -294,7 +293,7 @@ func TestAConfigurationThatCannotBeWrittenStartsNothingAndCleans(t *testing.T) {
 
 func TestTheGeneratedConfigurationIsTheProjectsPlusTheLayer(t *testing.T) {
 	r := newRig()
-	r.files.ProjectValue = map[string]any{"image": "x", "remoteUser": "vscode", "runArgs": []any{"--label=a=b"}}
+	r.files.PlanValue.Project = map[string]any{"image": "x", "remoteUser": "vscode", "runArgs": []any{"--label=a=b"}}
 	r.run(context.Background(), session.Streams{}, "git")
 	want := map[string]any{
 		"image": "x", "remoteUser": "1001:1002", "containerUser": "1001:1002", "updateRemoteUserUID": false,
@@ -327,7 +326,7 @@ func TestAScanThatCannotFinishIsAnInspectionFailureBeforeAnythingIsCreated(t *te
 
 func TestEveryCallRunsAsTheApprovedUserAndGroup(t *testing.T) {
 	r := newRig()
-	r.files.ProjectValue = map[string]any{"image": "x", "containerUser": "1001", "remoteUser": "1001"}
+	r.files.PlanValue.Project = map[string]any{"image": "x", "containerUser": "1001", "remoteUser": "1001"}
 	var overrides []string
 	r.cli.Do = func(_ context.Context, call port.Call) port.Result {
 		for i, a := range call.Args {

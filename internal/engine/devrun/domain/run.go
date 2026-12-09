@@ -48,10 +48,6 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 	} else if err != nil {
 		return refuse(session.IsolationInspection)
 	}
-	project, err := r.Files.Project(plan)
-	if err != nil {
-		return refuse(session.Invalid)
-	}
 	token, outcome := r.Entropy.Token()
 	if outcome != "" {
 		return refuse(outcome)
@@ -64,7 +60,7 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 	}
 	result.Reference = label
 	defer func() { result.Cleanup = r.cleanup(ctx, plan, label, dir) }()
-	override, err := dir.Write(Compose(project, dir.Environment(), plan.UID+":"+plan.GID, plan.Root, plan.Workspace))
+	override, err := dir.Write(Compose(plan.Project, dir.Environment(), plan.UID+":"+plan.GID, plan.Root, plan.Workspace))
 	if err != nil {
 		result.Outcome = session.IntentWrite
 		return result

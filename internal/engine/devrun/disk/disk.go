@@ -4,22 +4,15 @@
 package disk
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/tailscale/hujson"
-
 	"github.com/donvargax/itos-container/internal/engine/devrun/port"
 )
-
-// configBound is the most of the project's file a run reads, as the manifest reader's.
-const configBound = 1 << 20
 
 // Files keeps run directories under Root/runs, each 0700.
 type Files struct{ Root string }
@@ -33,7 +26,14 @@ func (Files) Plan(settings string) (port.Plan, error) {
 		Policy   struct{ Manifest string }
 		Engine   struct{ Endpoint string }
 		Host     struct{ UID, GID json.Number }
-		Manifest struct{ WorkspaceFolder string }
+		Manifest struct {
+			Name            *string
+			Image           string
+			WorkspaceFolder string
+			ContainerEnv    map[string]any
+			ContainerUser   *string
+			RemoteUser      *string
+		}
 	}
 	if err := json.Unmarshal([]byte(settings), &s); err != nil {
 		return port.Plan{}, err
@@ -47,37 +47,30 @@ func (Files) Plan(settings string) (port.Plan, error) {
 	if folder := s.Manifest.WorkspaceFolder; folder != "/workspace" && !strings.HasPrefix(folder, "/workspace/") {
 		return port.Plan{}, errors.New("approved settings lack a workspace folder at or under /workspace")
 	}
-	return port.Plan{Root: s.Checkout.Root, Config: filepath.Join(s.Checkout.Root, s.Policy.Manifest), Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder}, nil
+	if s.Manifest.Image == "" {
+		return port.Plan{}, errors.New("approved settings lack the image")
+	}
+	// What the approval covers is the whole configuration, so the generated file is built from it
+	// and the checkout's file is never read again: a workload on the same checkout can change it.
+	project := map[string]any{"image": s.Manifest.Image}
+	if s.Manifest.Name != nil && *s.Manifest.Name != "" {
+		project["name"] = *s.Manifest.Name
+	}
+	if len(s.Manifest.ContainerEnv) != 0 {
+		project["containerEnv"] = s.Manifest.ContainerEnv
+	}
+	if s.Manifest.ContainerUser != nil && *s.Manifest.ContainerUser != "" {
+		project["containerUser"] = *s.Manifest.ContainerUser
+	}
+	if s.Manifest.RemoteUser != nil && *s.Manifest.RemoteUser != "" {
+		project["remoteUser"] = *s.Manifest.RemoteUser
+	}
+	return port.Plan{Project: project, Root: s.Checkout.Root, Config: filepath.Join(s.Checkout.Root, s.Policy.Manifest), Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder}, nil
 }
 
 // numeric is a non-empty run of decimal digits.
 func numeric(value string) bool {
 	return value != "" && strings.Trim(value, "0123456789") == ""
-}
-
-// Project reads the file as the CLI does, with comments and trailing commas, and
-// keeps every number as written.
-func (Files) Project(plan port.Plan) (map[string]any, error) {
-	file, err := os.Open(plan.Config)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = file.Close() }()
-	data, err := io.ReadAll(io.LimitReader(file, configBound+1))
-	if err != nil || len(data) > configBound {
-		return nil, errors.New("the project's configuration cannot be read in full")
-	}
-	standard, err := hujson.Standardize(data)
-	if err != nil {
-		return nil, err
-	}
-	decoder := json.NewDecoder(bytes.NewReader(standard))
-	decoder.UseNumber()
-	var project map[string]any
-	if err := decoder.Decode(&project); err != nil {
-		return nil, err
-	}
-	return project, nil
 }
 
 // Sockets walks the whole checkout without following symlinks, .git and ignored
