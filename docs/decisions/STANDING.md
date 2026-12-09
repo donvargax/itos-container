@@ -50,6 +50,10 @@ coordinator made. A change to a line is the person's, and it replaces the line.
   login is a private host login directory bound read-write, never `~/.codex`, with the
   container's own `CODEX_HOME` linking `auth.json`. 2026-12-08 and 2026-12-04.
   `docs/charter.md`, "Codex comes next after Claude Code, 2026-12-08".
+- `devcontainer up` alone may take 600 seconds, then the run ends with exit 75
+  `run.startup-timeout`; every other finite call keeps its ten-second cap. This replaces the
+  startup line below for `up` only. 2026-12-08. `docs/charter.md`, "`devcontainer up` gets 600
+  seconds, 2026-12-08".
 - Proof of concept first: "every project starts without any security work in place, as a
   PoC, and once we have something working we start the lock down". Lock-down starts only once
   the product works end to end, for its real use, on the person's machine; until then no new

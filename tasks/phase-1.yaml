@@ -10686,3 +10686,18 @@
     caller calls of 2026-12-08 (a caller names the project with --project, slice-102; a caller's
     session home is mounted with slice-108's --mount for resume). The detail stays in
     docs/charter.md and docs/decisions/STANDING.md; AGENTS.md stays under its size cap.
+- id: T-126
+  type: ci
+  title: Pull requests run a quick CI of the smoke set and the scenarios the change names, and every push to main runs the full suite and the release in cd.yml
+  why: >
+    The owner's call of 2026-12-08: CI like itos-cc's split (its cd.yml header explains it). (1) A
+    pull request runs a quick CI: the @smoke set plus the scenarios the change names, engine shards
+    included. Each engine feature keeps at least one @smoke scenario, and an engine shard runs only
+    those plus the named ones. (2) Every push to main also starts cd.yml, in parallel and not
+    blocking ci.yml, the push gate that itos push, itos ci watch and itos work done wait on. cd.yml
+    runs the full suite: every scenario, every engine shard and the Go tests on each platform. The
+    release is cut only from a green full run, so a green ci.yml alone never publishes. Queued after
+    Claude Code and Codex run in itos-container, because it is more than a small change.
+  done_when:
+    - run: test -f .github/workflows/cd.yml
+    - run: grep -q 'release' .github/workflows/cd.yml && ! grep -qE '^  release:' .github/workflows/ci.yml
