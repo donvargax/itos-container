@@ -10708,3 +10708,15 @@
     The Go template moved to the donvargaxdev account and its old address only redirects.
     itos-template update reads .itos-template.yaml, so the record names the new address. Nothing in
     CI or the tools reads the template.
+- id: T-128
+  type: ci
+  title: The Claude E2E workflow runs only when dispatched until slice-100 restores credentials and egress
+  why: >
+    slice-98 moved itos container run onto the devcontainer CLI and removed credential delivery and
+    the egress allowlist until slice-100 and slice-106 bring them back. e2e-claude.yml runs on every
+    push to main and nightly, and it expects the claude-token credential file and network to
+    Anthropic, so it now fails on main with 'No such file or directory', exit 1 (50a3afc, 672e99c,
+    067ef91). The owner approved on 2026-12-09 that it runs on workflow_dispatch only until
+    slice-100, and that slice-100 switches push and nightly back on. A comment in the workflow names
+    slice-100 so the switch is not forgotten. The slice-65 smoke proof names the workflow's
+    triggers, so it says the same: dispatch only until slice-100, then push and nightly again.

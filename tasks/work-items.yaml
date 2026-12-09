@@ -3620,7 +3620,9 @@ items:
       command's environment, a prompt that edited a file in the checkout, and no token in the image,
       labels or the read-configuration output read with the variable unset. The acceptance run is
       itos container run -- claude -p on the owner's machine, with the approved setup-token and the
-      allowlist api.anthropic.com, editing a file.
+      allowlist api.anthropic.com, editing a file. It is done only when e2e-claude.yml runs on push
+      and nightly again, green: T-128 made that workflow dispatch-only until slice-100 restores
+      credentials and egress (the owner, 2026-12-09).
     refs: [features/credentials-run.feature, features/harness-home.feature, docs/charter.md]
   - id: T-121
     title: The engine code and scenarios the devcontainer CLI replaces are deleted, with no feature flag
@@ -4010,6 +4012,67 @@ items:
     refs: [features/approval.feature, features/offline.feature, docs/charter.md]
   - id: T-127
     title: The template record names the Go template's new address
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+  - id: p1-run-cleanup-after-killed-product
+    title: A run's container and private directory are found and removed after the product itself was killed
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: idea
+    why: >
+      On the devcontainer CLI path a run removes the container it labelled when it exits, fails or
+      is stopped, but if the product is killed with SIGKILL or the machine stops, the labelled
+      container and the run's private directory stay, and no command finds or stops them: status and
+      stop no longer know the run's containers. The old engine path's recovery rows covered this and
+      were removed as superseded by slice-98. A later run or a stop command should find containers
+      carrying the product's run label with no live owner and remove them.
+  - id: p1-run-tty-on-cli-path
+    title: itos container run --tty gives the command a terminal through the devcontainer CLI
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: idea
+    why: >
+      slice-98 refuses --tty with run.tty-unsupported, because the CLI path runs the command with
+      stdin from /dev/null and no terminal, and removed the old path's terminal scenarios as
+      superseded. An interactive harness session needs a terminal. This brings --tty back on the CLI
+      path, with its own scenarios for terminal size, restoration and hangup.
+  - id: p1-rename-engine-shards
+    title: The engine CI shards are named for what they run
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: idea
+    why: >
+      After slice-98 removed the old path's engine rows, the four engine shards were regrouped to
+      keep each one live, and their names no longer match their contents: offline holds offline and
+      pending credential rows, lifecycle holds session rows, other holds approval, Claude home and
+      hard-link rows, egress holds credential, doctor and socket rows. The shard contract tests pin
+      exactly four named shards with live rows, so renaming or collapsing them means editing those
+      tests and ci.yml together.
+  - id: p1-overlapping-nested-runs
+    title: Overlapping runs on nested checkouts, needs a threat model the person approves before any guard
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: idea
+    why: >
+      The old engine path refused a run whose checkout overlapped another unfinished run and mounted
+      the approved checkout inode non-recursively; the devcontainer CLI path does neither. A review
+      of slice-98 described a hostile workload in one run replacing the path of another run's nested
+      checkout between that run's checks and its container start, so the second container would
+      mount something else. No guard is built until the person approves a threat model naming that
+      attacker, what it gains and what is accepted.
+  - id: T-128
+    title: The Claude E2E workflow runs only when dispatched until slice-100 restores credentials and egress
     phase: 1
     owner: donvargax
     status: done
