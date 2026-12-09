@@ -3573,27 +3573,9 @@ items:
     title: itos container run runs a command through the devcontainer CLI, with no network, in a hardened container it cleans up by label
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: [slice-97, T-120]
     kind: slice
-    why: >
-      Step 4 of moving onto the devcontainer CLI, approved by the owner on 2026-12-04 ("Go"). itos
-      container run approves the configuration (slice-97), then writes a generated configuration
-      outside the checkout: the project's devcontainer.json plus the product's layer, passed with
-      --config. The layer: runArgs --cap-drop=ALL, --security-opt=no-new-privileges, a pids limit,
-      --read-only with tmpfs mounts on /tmp, /var/devcontainer and the remote user's home, and
-      --network=none for this slice; a fresh empty file per run mounted at /etc/environment, because
-      the CLI appends the merged containerEnv there and fails on a read-only root without it; the
-      itos git shim as a local feature installed to /opt/itos-shim and first on PATH; and --id-label
-      with the product's ownership label. Then devcontainer up, one check exec of true (up can
-      report success after a silent failure), the command through devcontainer exec with stdin from
-      /dev/null, and the command's exit code as the run's. The CLI has no down, so on exit, stop or
-      failure the product removes the container it labeled. The spike measured this on Docker 29.9
-      with CLI 0.86.0: every flag survives, postCreate runs on the tmpfs home, warm reuse takes
-      about a second. The project's devcontainer.json stays a normal one with nothing about the
-      product in it, and every devcontainer.json key and feature is supported. This path replaces
-      the engine path of itos container run; old-path scenarios it supersedes are removed here, and
-      the dead engine code goes in the step's deletion task.
     refs: [features/run.feature, features/offline.feature, docs/charter.md]
   - id: slice-99
     title: A devcontainer CLI run reaches only its approved egress allowlist, through its own internal network and egress proxy
