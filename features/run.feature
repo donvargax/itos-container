@@ -782,6 +782,28 @@ Feature: Run invocation refusals
     And the checkout is unchanged
     And the policy inspection files differ only by protected snapshot intent and public session records
 
+  # Slice-78: DOCKER_CONTEXT, DOCKER_TLS_VERIFY, DOCKER_CERT_PATH and DOCKER_API_VERSION in the
+  # caller's environment neither refuse nor bind the run, and none reaches the CLI, whose environment
+  # is exactly DOCKER_HOST, HOME and PATH with DOCKER_HOST the inspected endpoint.
+  @slice-78 @ID-RUN-20 @local-engine-fixture @linux @wip
+  Scenario Outline: Run goes on with DOCKER_HOST while Docker context, TLS and API variables are set
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And a seeded matching approval at generation "1"
+    And the run preflight files are snapshotted
+    And the policy inspection files are snapshotted
+    When itos-container runs with "run -- git status" and the environment "<environment>"
+    Then the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "git status", each with the project's file as --config and the generated file as --override-config
+    And every call after the read had standard input from /dev/null and the environment names "DOCKER_HOST HOME PATH"
+    And it exits with code 0
+    And its standard output is empty
+    And the policy inspection files differ only by protected snapshot intent and public session records
+
+    Examples:
+      | environment                                                                                |
+      | DOCKER_CONTEXT=remote                                                                      |
+      | DOCKER_CONTEXT=remote;DOCKER_TLS_VERIFY=1;DOCKER_CERT_PATH=/unused;DOCKER_API_VERSION=1.24 |
+
   # The generated file: the project's keys kept, the layer added, outside the checkout, gone after.
   @slice-98 @ID-RUN-22 @local-engine-fixture @linux
   Scenario Outline: The generated configuration is the project's file plus exactly the product's layer
