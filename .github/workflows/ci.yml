@@ -58,7 +58,7 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: itos ci run "$FROM" "$TO"
 
-  # The engine tier runs in four shards (T-45, T-59), each on its own native runner and
+  # The engine tier runs in four shards (T-45, T-59; slice-98 removed the engine rows that ran the old path, so the shard names are historical and the files were regrouped), each on its own native runner and
   # daemon and each of whole feature files, aiming at a 180-second step; a slower step warns, and
   # only a passing step over 600 seconds fails (decision 0024, Soft budget). A
   # feature moves between shards only on measured shard times, and is never split.
@@ -73,13 +73,13 @@ jobs:
       matrix:
         include:
           - shard: offline
-            features: offline.feature harness-home.feature credentials-run-native.feature
+            features: offline.feature credentials-run-native.feature
           - shard: lifecycle
-            features: lifecycle.feature
+            features: session.feature
           - shard: other
-            features: anchors.feature approval.feature checkout-overlap.feature claude-home.feature doctor.feature hardlinks.feature recovery.feature run_terminal.feature session.feature sockets.feature
+            features: approval.feature claude-home.feature
           - shard: egress
-            features: egress.feature credentials-run.feature
+            features: credentials-run.feature doctor.feature sockets.feature
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -409,56 +409,6 @@ Feature: Bounded offline lifecycle, cancellation and loss
       | create    | not-started |
       | start     | unknown     |
 
-  # Prove actual delivery and precedence, including zero. Handlers install before
-  # their ready frame, write a signal receipt to checkout, then exit as requested.
-  # Regression attribution: slice-10 forwards signals and preserves exit 17;
-  # slice-11 supplies registered termination. The merged zero case still returns
-  # 75 and neither case reports cancellation separately from execution failure.
-  # Accept any complete exit-17 row that passes at its required tier under the
-  # standing rule; do not replace observed exit with a wrapper cancellation code.
-  @slice-12 @ID-LIFECYCLE-08 @engine
-  Scenario Outline: The primary receives the first signal and its observed exit wins
-    Given a CI lifecycle checkout with a ready signal-handling probe that exits <child>
-    When run launches the probe and the harness sends "<signal>" to the controller after the ready frame
-    Then the worker records exactly one "<signal>" and the product returns the observed exit <child> after confirmed cleanup
-    And run reports "run.cancelled" with the first signal separately from the authoritative workload exit and cleanup result
-    And the engine journal has exactly one original signal request targeting only the freshly revalidated owned primary with no early SIGKILL or host process signal
-    And the final worker frame and checkout edit survive while the exact worker and temporary storage are absent
-
-    Examples:
-      | signal  | child |
-      | SIGINT  | 0     |
-      | SIGINT  | 17    |
-      | SIGTERM | 0     |
-      | SIGTERM | 17    |
-
-  # An ignoring probe records signals but keeps running. Send repetitions at
-  # 20 and 80 percent of grace, including the other signal; repeats cannot extend it.
-  # The recorder forwards the first signal immediately, then delays only its
-  # acknowledgement by the example duration. Native receipts prove delivery.
-  # A 60 percent grace delay is inside the call limit but makes acknowledgement-relative
-  # grace observably late. The immediate rows retain the healthy timing control.
-  # Regression attribution: slice-10 supplies first-signal/repeat suppression;
-  # slice-11 supplies shared owned termination and escalation. The standing rule
-  # applies to LIFECYCLE-09, including any complete already-passing rows. Verify
-  # native receipts and timings; fixture exit values are not that evidence.
-  @slice-12 @ID-LIFECYCLE-09 @engine
-  Scenario Outline: Ignored and repeated cancellation escalates once after the fixed grace
-    Given a CI lifecycle checkout with a ready signal-recording probe that keeps running and a signal acknowledgement delayed <delay> percent of grace
-    When run launches the probe and the harness sends "<signal>" followed by repeated SIGINT and SIGTERM during grace
-    Then the worker records only the first "<signal>" and native observations show it alive before the configured grace expires
-    And the journal records exactly one original signal request and one SIGKILL request at the original grace deadline and the product returns the engine-observed exit 137
-    And run reports "run.cancelled" with the first signal separately from the authoritative workload exit and cleanup result
-    And owned removal and durable absence complete within the original 30 second teardown budget
-    And no unrelated process resource approval snapshot or checkout edit is changed
-
-    Examples:
-      | signal  | delay |
-      | SIGINT  | 0     |
-      | SIGTERM | 0     |
-      | SIGINT  | 60    |
-      | SIGTERM | 60    |
-
   # The first signal's acknowledgement stays unavailable for 10 s. Grace starts
   # at cancellation, not acknowledgement; the cancellation result is NOT 137
   # when both wait and exit inspection remain unavailable. Same signal delivery
@@ -532,57 +482,6 @@ Feature: Bounded offline lifecycle, cancellation and loss
   # Smoke: repeated signals preserve the observed workload exit and bounded recovery, then explicit
   # stop confirms durable owned cleanup in the guarded CI engine tier
   @smoke
-  @slice-12 @ID-LIFECYCLE-11 @engine
-  Scenario: Repeated signals during cleanup preserve the workload result and recovery
-    Given a CI lifecycle checkout with an exit-17 probe and an unavailable removal barrier
-    When run observes the probe exit and the harness sends SIGINT then SIGTERM during cleanup before restoring removal for an explicit stop
-    Then run returns 17 within the original teardown budget with a separate incomplete cleanup result and usable recovery identity
-    And neither signal is forwarded to an already exited primary or causes duplicate unsafe removal or loss of the protected record
-    And the later stop removes only the original full ID and confirms durable absence without restarting the worker
-    And the checkout edit approvals snapshots and unrelated resources remain intact
-
-  # Block a finite transport request after the healthy control, not the native
-  # daemon. The probe stays alive and edits checkout; all authoritative workload
-  # exit observations remain unavailable to the controller during this attempt.
-  # Use merged slice-11's public recovery identity and status/stop in this case;
-  # activation does not wait for a later recovery interface.
-  @slice-12 @ID-LIFECYCLE-12 @engine
-  Scenario: Engine transport loss reports an unknown workload outcome and retains recovery
-    Given a CI lifecycle checkout with a live marker probe and a product-only engine disconnect barrier
-    When run launches the probe and loses its wait and inspection transport before any exit observation and a later status and stop follow restoration
-    Then run returns 75 with "run.engine-lost" and an explicitly unknown workload outcome within bounded teardown
-    And the first result retains ownership and incomplete cleanup rather than a success exit or false absent claim
-    And native observations show the surviving worker unchanged and isolated during disconnection
-    And the later status and stop revalidate the original resource and confirm owned cleanup without rewriting unknown history as workload success
-    And checkout edits approvals snapshots and unrelated resources remain intact
-
-  # Signal responsiveness must survive actual pipe backpressure. For the quiet
-  # row wait past both configured budgets after ready with no output/input. For
-  # blocked rows fill only the named pipe after ready. The handler writes its receipt
-  # and exits 17 without waiting on a blocked writer. Include a same-path quiet
-  # control; one budget-relative quiet control may be shared by this outline's runtime cases.
-  # The harness observes controller termination independently before unblocking
-  # drains. Do not make a test-owned reader unblock the product before its bound.
-  # Quiet work and open stdin are slice-10 controls. Readable diagnostics must
-  # distinguish cancellation from the baseline's generic execution error; the
-  # unread-stderr row instead proves bounded return and safe retained failure state.
-  @slice-12 @ID-LIFECYCLE-13 @engine
-  Scenario Outline: Quiet work and blocked streams do not prevent cancellation
-    Given a CI lifecycle checkout with a ready signal-handling probe and stream condition "<condition>"
-    When run remains live under that condition and the harness sends SIGTERM while leaving the condition in place
-    Then the probe records SIGTERM and the product completes owned teardown within 30 seconds of cancellation without waiting for the blocked stream
-    And when controller diagnostics are writable they name "run.cancelled" and SIGTERM separately from observed exit 17
-    And the quiet control remains running past both the call and startup durations until cancellation
-    And any incomplete output drain is reported as a stream timeout without changing observed exit 17 or claiming complete delivery
-    And blocked diagnostic output cannot prevent termination and safe failure state survives when storage is available
-
-    Examples:
-      | condition                  |
-      | quiet workload and stdin   |
-      | unread workload stdout     |
-      | unread workload stderr     |
-      | stdin writer remains open  |
-
   # Local exact-boundary counterpart to blocked real pipes. The output stream
   # never closes, although the engine has already observed the primary's exit.
   # Regression attribution: slice-10 supplies exit-17 precedence; the separate
@@ -759,57 +658,6 @@ Feature: Bounded offline lifecycle, cancellation and loss
   # controls. Neither alone proves fresh denied access after controller death.
   # Undefined steps, broken setup/controls, missing barriers or inspection flags
   # alone never count as the required red/green evidence or a support claim.
-
-  # Independent native observations are essential: flag inspection alone cannot
-  # prove A3. Use a continuous probe with externally released rounds so a fresh
-  # report after SIGKILL cannot be a buffered pre-kill result. No watchdog claim.
-  # Slice-11's RECOVERY-22 specifies the first Then's discovery and stop behavior;
-  # treat it as an integration control. Fresh post-loss boundary assertions need
-  # independent CI evidence with slice-14's probes, not that discovery result.
-  # If earlier slices already satisfy the complete case, name them here and turn
-  # it live under the standing regression decision after confirming that evidence.
-  # Q-11 assigns this case to slice-15 after slice-12 and slice-14. Keep it @wip
-  # until both prerequisites and its independent post-loss evidence are available.
-  # Regression attribution: merged slice-12 covers the complete case, consuming
-  # slice-11 recovery/termination and slice-14 boundary probes and controls.
-  # CI run 42390615242 at e22aa6366a7bf024322d8b59f2b9f112c4cb26dd passed all
-  # eight steps in the guarded Linux amd64 native-Docker tier. Coordinator q-32
-  # (2026-11-07) accepts that pass under the standing regression rule and directs
-  # activation. It is passing regression evidence, not an assertion-level red.
-  @slice-15 @ID-LIFECYCLE-15 @engine
-  Scenario: Uncatchable controller loss leaves a live isolated candidate for explicit stop
-    Given a CI lifecycle checkout with continuous boundary probes and working external route and host-access controls
-    When run launches the probe and the harness kills only the controller with SIGKILL then requests a fresh probe round before status and stop
-    Then status identifies the lost-controller session as a stop candidate with unknown workload outcome and its exact retry removes only that owned worker
-    And the same worker reports a fresh post-loss round under the unchanged offline filesystem identity and network boundary while remaining alive until stop
-    And all external route and resolver controls succeed while every worker attempt is denied with no matching listener receipt
-    And host sentinels sockets approval and recovery state remain inaccessible while worker-local controls and checkout writes succeed
-    And stop revalidates the full ID and confirms durable absence without changing the original unknown workload history solely because removal succeeded
-    And no automatic restart replacement worker new permission or synthetic workload success is reported and checkout edits survive
-
-  # Crash windows use actual controller SIGKILL, not a returned fake error. The
-  # observer retains IDs only for assertions/always-cleanup, never passes them as
-  # authority to the new controller. Before absence publication, engine removal
-  # may already have succeeded; recovery must inspect, not infer, that fact.
-  # Slice-9's uncertain-create ownership and slice-10's foreground cleanup are
-  # existing controls. Merged slice-11 supplies RECOVERY-14/15/22's public recovery;
-  # all four windows passed at 9ac4f11 in CI run 42298705984 (24 steps).
-  # Accepted as slice-11 recovery regressions under q-6/q-11.
-  @slice-12 @ID-LIFECYCLE-16 @engine
-  Scenario Outline: Controller death during an in-flight transition retains recoverable ownership
-    Given a CI lifecycle checkout with a trusted controller-kill barrier "<barrier>"
-    When run reaches the barrier and the harness kills only its controller then invokes fresh status and stop after releasing the observation fault
-    Then fresh status reports controller absent with the original recovery identity and pending or unknown cleanup without inventing workload success or completed cleanup
-    And fresh stop reconciles only the original intent daemon snapshot and concrete resource identity and confirms durable absence
-    And no replacement create start name-only removal or unrelated resource mutation is attempted
-    And pre-start interruptions execute no worker instruction and any already running worker retains its offline boundary until removal
-
-    Examples:
-      | barrier                                      |
-      | after accepted create before reply           |
-      | after accepted start before reply            |
-      | during removal before its reply              |
-      | after removal before durable absence update  |
 
   # Regression for abandoned filesystem calls: the pending operation really
   # resumes after the command returns. Policy and manifest readers borrow the

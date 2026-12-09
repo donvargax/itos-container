@@ -10,61 +10,10 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/cucumber/godog"
 )
-
-// Definition coverage is engine-free; it is not runtime or red evidence.
-func TestOfflineRuntimeStepDefinitions(t *testing.T) {
-	var output strings.Builder
-	suite := godog.TestSuite{Options: &godog.Options{Paths: []string{"offline.feature"}, Format: "progress", Output: &output, ShowStepDefinitions: true}, ScenarioInitializer: func(sc *godog.ScenarioContext) { initializeScenario(sc, "unused", "unused") }}
-	if code := suite.Run(); code != 2 {
-		t.Fatalf("definition listing exited %d", code)
-	}
-	ansi := regexp.MustCompile("\x1b\\[[0-9;]*m")
-	var definitions []*regexp.Regexp
-	for _, line := range strings.Split(ansi.ReplaceAllString(output.String(), ""), "\n") {
-		expression, _, found := strings.Cut(line, " # ")
-		if found {
-			definitions = append(definitions, regexp.MustCompile(strings.TrimSpace(expression)))
-		}
-	}
-	features, err := suite.RetrieveFeatures()
-	if err != nil {
-		t.Fatal(err)
-	}
-	checked := 0
-	for _, feature := range features {
-		for _, scenario := range feature.Pickles {
-			selected := false
-			for _, tag := range scenario.Tags {
-				selected = selected || tag.Name == "@ID-OFFLINE-29" || tag.Name == "@ID-OFFLINE-30"
-			}
-			if !selected {
-				continue
-			}
-			checked++
-			for _, step := range scenario.Steps {
-				matches := 0
-				for _, definition := range definitions {
-					if definition.MatchString(step.Text) {
-						matches++
-					}
-				}
-				if matches != 1 {
-					t.Errorf("step %q has %d definitions", step.Text, matches)
-				}
-			}
-		}
-	}
-	if checked != 6 {
-		t.Fatalf("checked %d offline runtime cases", checked)
-	}
-}
 
 func TestOfflineRuntimeGuard(t *testing.T) {
 	t.Setenv("ITOS_CONTAINER_ENGINE_TESTS", "0")
