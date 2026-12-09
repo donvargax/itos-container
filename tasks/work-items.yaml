@@ -4075,6 +4075,6 @@ items:
     title: The Claude E2E workflow runs only when dispatched until slice-100 restores credentials and egress
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: task
