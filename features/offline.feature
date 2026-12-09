@@ -1245,3 +1245,46 @@ Feature: Hardened offline foreground run
       | command                          | code | report                                                           |
       | touch ~/pc-ok && test -w /tmp    | 0    | the post-create command succeeded in the hardened container     |
       | touch /usr/local/bin/pc-fail     | 1    | its error output says "run.up-failed"                           |
+
+  # Slice-111: the real pinned CLI and the host's Docker for what the restricted profile refused.
+  # ID-OFFLINE-41 above is the lifecycle row. The fixture is devcontainerEngineCheckout with the
+  # extra keys each row names; the local feature is a folder under .devcontainer with an
+  # install.sh that writes a marker the command reads, and containerEnv the command sees (measured
+  # with the CLI 0.86.0 under the product's layer: the derived image builds and the marker and
+  # environment reach the command). Each row ends with no container carrying the run's label.
+
+  @slice-111 @ID-OFFLINE-42 @engine @linux @wip
+  Scenario: A local feature installs, reaches the command, and the hardened layer still holds
+    Given an engine approval checkout on the native engine
+    And its configuration has the local feature "./lf" that installs a marker and sets containerEnv "LF" to "1"
+    When the product runs the offline isolation probe through the devcontainer CLI
+    Then the probe reports the feature's marker present, "LF" equal to "1" and the approved user and group
+    And the probe reports a read-only root, a writable "/tmp", "/var/devcontainer" and home, an empty effective capability set and no_new_privs set
+    And the probe reports no network interface but loopback and no name resolution
+    And the product returns zero and no container carries the run's label
+
+  # What a project asks of docker is applied, and the product's layer is applied after it. The
+  # engine's own inspection is the oracle for each setting, as OFFLINE-39's is.
+  @slice-111 @ID-OFFLINE-43 @engine @linux @wip
+  Scenario: A project's privileged, runArgs and mounts are kept and the layer's settings come after them
+    Given an engine approval checkout on the native engine
+    And its configuration sets "privileged" to true, "runArgs" to ["--network=host", "--pids-limit=9999"] and "mounts" to a bind of a fixture directory at "/data"
+    When the product runs the offline isolation probe through the devcontainer CLI
+    Then the engine inspects the container with Privileged true, NetworkMode none, a PidsLimit of 4096, ReadonlyRootfs and CapDrop ALL
+    And the probe reads the fixture directory's marker file at "/data"
+    And the product returns zero and no container carries the run's label
+
+  @slice-111 @ID-OFFLINE-44 @engine @linux @wip
+  Scenario Outline: A named user runs as the approved user and group and gets its own tmpfs home only when it is a user name
+    Given an engine approval checkout on the native engine
+    And its configuration sets "remoteUser" to "<name>"
+    When the product runs the offline isolation probe through the devcontainer CLI
+    Then the probe reports the approved user and group and HOME exactly "<home>" writable
+    And the engine inspects the container with tmpfs mounts at exactly "/tmp", "/var/devcontainer" and "<home>"
+    And the product returns zero and no container carries the run's label
+
+    Examples:
+      | name       | home          |
+      | someone    | /home/someone |
+      | ../../etc  | /root         |
+      | a,ro       | /root         |

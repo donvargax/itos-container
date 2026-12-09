@@ -1027,3 +1027,107 @@ Feature: Run invocation refusals
   #   Other features that call `run` through the old path (run_terminal, lifecycle,
   #   foreground_recovery, run_exit, session, sockets and hardlinks scenarios that end in a worker)
   #   are found by running them in the fix commit; the report names each and its disposition.
+
+  # Slice-111: the generated configuration is built from the whole approved configuration (see
+  # approval.feature's slice-111 block for the snapshot's manifest.configuration, which the plan
+  # reads in place of slice-98's five fields). The product's layer is what it was: applied after the
+  # project's runArgs and mounts, so a later flag wins where docker lets the last one win, and the
+  # keys the product owns are set by it whatever the project wrote.
+  #
+  # Which side wins where both name the same thing: the product's. workspaceMount: the product's
+  # bind of the checkout at /workspace stays, the project's own workspaceMount is replaced, because
+  # the approved workspaceFolder and the command's place in the checkout are defined against that
+  # bind (ID-RUN-31); a project that wants more of the host mounts it through "mounts", which stay.
+  # containerUser, remoteUser and updateRemoteUserUID: the product's, as in ID-RUN-30 and RUN-21.
+  # remoteEnv: the project's entries stay, and HOME is the product's tmpfs home.
+  #
+  # A named user's home. The run's user is the approved uid:gid whatever the file names; the name
+  # only decides which tmpfs path HOME points at, and it is built into a --tmpfs argument, so it
+  # must not be able to turn into another path or another option. The name (remoteUser, else
+  # containerUser, as today) gives /home/<name> only when it is a portable user name
+  # ([a-z_][a-z0-9_-]{0,31}, which has no '.', '/', ',', ':' or space) and is not "root"; anything
+  # else, a number, none, or a name outside that pattern, gives /root. No refusal: a name that is
+  # no user name just has no home of its own.
+
+  @slice-111 @ID-RUN-36 @local-engine-fixture @linux @wip
+  Scenario Outline: A key the restricted profile refused reaches the generated configuration unchanged
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout's devcontainer.json also sets "<project keys>"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then the generated configuration the devcontainer CLI was given held "<kept>" exactly as the approved configuration holds it
+    And in "runArgs" and "mounts" the project's entries came first and the product's layer last
+    And it exits with code 0
+
+    Examples:
+      | project keys                                                       | kept                                  |
+      | "privileged": true                                                 | privileged                            |
+      | "capAdd": ["SYS_PTRACE"], "securityOpt": ["seccomp=unconfined"]     | capAdd securityOpt                    |
+      | "runArgs": ["--init", "--label=a=b"]                               | runArgs                               |
+      | "mounts": ["type=volume,target=/cache"]                            | mounts                                |
+      | "features": {"./local-tool": {"flag": true}}                       | features                              |
+      | "postCreateCommand": "true", "onCreateCommand": ["true"]            | postCreateCommand onCreateCommand     |
+      | "initializeCommand": "true", "userEnvProbe": "none"                 | initializeCommand userEnvProbe        |
+      | "remoteEnv": {"A": "b"}, "forwardPorts": [3000], "init": true       | remoteEnv forwardPorts init           |
+      | "customizations": {"anyEditor": {"a": 1}}, "hostRequirements": {"cpus": 2} | customizations hostRequirements |
+
+  # RUN-35 holds for a configuration that was an image only. This holds the larger one: a file that
+  # lost every key after the approval changes nothing the run gives the CLI.
+  @slice-111 @ID-RUN-37 @local-engine-fixture @linux @wip
+  Scenario: The whole approved configuration is used even when the checkout's file later drops it
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout's devcontainer.json also sets "privileged": true, "runArgs": ["--init"], "postCreateCommand": "true"
+    And a seeded matching approval at generation "1"
+    And the checkout's devcontainer.json is replaced, once the CLI has read it, by one with the image alone
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given a generated configuration holding "privileged", "runArgs" and "postCreateCommand" as approved
+    And it exits with code 0
+
+  @slice-111 @ID-RUN-38 @local-engine-fixture @linux @wip
+  Scenario Outline: The product's own keys are the product's, whatever the project's file sets
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout's devcontainer.json also sets "<project keys>"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given workspaceMount "type=bind,source=<the approved checkout>,target=/workspace" and workspaceFolder "/workspace"
+    And every call after the read was given the approved user and group as containerUser and remoteUser and updateRemoteUserUID false
+    And every call after the read was given remoteEnv HOME equal to the tmpfs home in its runArgs
+    And its runArgs ended with the product's layer after every project entry
+    And it exits with code 0
+
+    Examples:
+      | project keys                                                                              |
+      | "workspaceMount": "type=bind,source=/etc,target=/workspace"                               |
+      | "updateRemoteUserUID": true, "remoteEnv": {"HOME": "/elsewhere", "KEEP": "1"}              |
+      | "runArgs": ["--network=host", "--read-only=false", "--pids-limit=1", "--cap-add=ALL"]     |
+
+  # The home a name gives. The row's tmpfs argument is read from the CLI's generated runArgs.
+  @slice-111 @ID-RUN-39 @local-engine-fixture @linux @wip
+  Scenario Outline: A user name gives a home only when it is a portable user name
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout's devcontainer.json also sets "<project keys>"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read mounted the home as tmpfs at exactly "<home>" and gave remoteEnv HOME exactly "<home>"
+    And the generated runArgs held no tmpfs argument other than "/tmp", "/var/devcontainer" and that home
+    And it exits with code 0
+
+    Examples:
+      | project keys                                         | home           |
+      | "remoteUser": "vscode"                               | /home/vscode   |
+      | "containerUser": "node"                              | /home/node     |
+      | "remoteUser": "vscode", "containerUser": "node"      | /home/vscode   |
+      | "remoteUser": "_svc-1"                               | /home/_svc-1   |
+      | "remoteUser": "root"                                 | /root          |
+      | "remoteUser": "1000"                                 | /root          |
+      | "remoteUser": ".."                                   | /root          |
+      | "remoteUser": "../etc"                               | /root          |
+      | "remoteUser": "a/b"                                  | /root          |
+      | "remoteUser": "a,b"                                  | /root          |
+      | "remoteUser": "a:ro"                                 | /root          |
+      | "remoteUser": "Name With Space"                      | /root          |
+      | "remoteUser": ""                                     | /root          |
