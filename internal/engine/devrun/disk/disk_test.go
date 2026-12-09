@@ -19,7 +19,7 @@ func TestPlanReadsTheCheckoutTheManifestAndTheEngine(t *testing.T) {
 	sum := sha256.Sum256([]byte(raw))
 	key := hex.EncodeToString(sum[:])
 	got, err := Files{}.Plan(raw)
-	want := port.Plan{Root: "/c", Config: "/c/.devcontainer/devcontainer.json", Endpoint: "unix:///s", UID: "1001", GID: "1002", Workspace: "/workspace/sub", Project: map[string]any{"image": "img", "mounts": []any{"m"}, "remoteUser": "node", "n": json.Number("1.50")}, Key: key}
+	want := port.Plan{Root: "/c", Config: "/c/.devcontainer/devcontainer.json", Endpoint: "unix:///s", UID: "1001", GID: "1002", Workspace: "/workspace/sub", Project: map[string]any{"image": "img", "mounts": []any{"m"}, "remoteUser": "node", "n": json.Number("1.50")}, Key: key, ConfigDir: "."}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("plan = %+v, %v", got, err)
 	}
@@ -237,6 +237,54 @@ func TestPlanTakesTheApprovedLocalFeaturesAndSkipsTheOthers(t *testing.T) {
 	} {
 		if _, err := (Files{}).Plan(base + `,"devcontainer":{"features":[` + feature + `]}}`); err == nil {
 			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestPlanKeepsAConfigurationBelowDevcontainerInItsPlaceAndBoundsFeaturesByTheFolder(t *testing.T) {
+	plan := func(manifest, feature string) (port.Plan, error) {
+		return Files{}.Plan(`{"checkout":{"root":"/c"},"policy":{"manifest":"` + manifest + `"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace","configuration":{"image":"img"}},"devcontainer":{"features":[{"type":"file-path","digest":"sha256:2","path":"` + feature + `"}]}}`)
+	}
+	got, err := plan(".devcontainer/service/devcontainer.json", "/c/.devcontainer/shared-feature")
+	if err != nil || got.ConfigDir != "service" || got.Locals[0].Relative != "shared-feature" {
+		t.Errorf("nested: %+v, %v", got, err)
+	}
+	if got, err = plan(".devcontainer/service/devcontainer.json", "/c/.devcontainer/service/own"); err != nil || got.Locals[0].Relative != "service/own" {
+		t.Errorf("below the configuration: %+v, %v", got, err)
+	}
+	for name, feature := range map[string]string{"above the folder": "/c/shared", "the folder itself": "/c/.devcontainer"} {
+		if _, err := plan(".devcontainer/service/devcontainer.json", feature); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	// A configuration outside the folder is copied to its top, and its features lie below its own.
+	if got, err = plan("conf/dc.json", "/c/conf/lf"); err != nil || got.ConfigDir != "." || got.Locals[0].Relative != "lf" {
+		t.Errorf("outside: %+v, %v", got, err)
+	}
+	if _, err = plan("conf/dc.json", "/c/.devcontainer/lf"); err == nil {
+		t.Error("a feature outside the configuration's folder was accepted")
+	}
+}
+
+func TestPlanCarriesTheApprovedLockUnderTheCLIsNamingRule(t *testing.T) {
+	plan := func(manifest, lock string) port.Plan {
+		got, err := Files{}.Plan(`{"checkout":{"root":"/c"},"policy":{"manifest":"` + manifest + `"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace","configuration":{"image":"img"}},"devcontainer":{"features":[],"lock":` + lock + `}}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	for name, c := range map[string]struct {
+		manifest, lock string
+		want           port.Lock
+	}{
+		"none":       {".devcontainer/devcontainer.json", `null`, port.Lock{}},
+		"beside":     {".devcontainer/devcontainer.json", `"sha256:ab"`, port.Lock{Source: "/c/.devcontainer/devcontainer-lock.json", Digest: "sha256:ab"}},
+		"a dot name": {".devcontainer.json", `"sha256:ab"`, port.Lock{Source: "/c/.devcontainer-lock.json", Digest: "sha256:ab"}},
+		"nested":     {".devcontainer/service/devcontainer.json", `"sha256:ab"`, port.Lock{Source: "/c/.devcontainer/service/devcontainer-lock.json", Digest: "sha256:ab"}},
+	} {
+		if got := plan(c.manifest, c.lock).Lock; got != c.want {
+			t.Errorf("%s: %+v, want %+v", name, got, c.want)
 		}
 	}
 }

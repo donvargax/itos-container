@@ -22,23 +22,30 @@ const (
 )
 
 // entry is one thing below the folder. Its fields are declared in the order the
-// canonical encoding sorts them.
+// canonical encoding sorts them. Only a link has a target, so a folder without one encodes as it
+// did before links were kept as links.
 type entry struct {
 	Mode   string  `json:"mode"`
 	Path   string  `json:"path"`
 	SHA256 *string `json:"sha256"`
+	Target string  `json:"target,omitempty"`
 	Type   string  `json:"type"`
 }
+
+// linkMode is the mode a link entry records: a link's own permission bits mean nothing, and this
+// keeps the digest the same on every system.
+const linkMode = "0777"
 
 type walker struct {
 	entries []entry
 	bytes   int64
 }
 
-// folder resolves the CLI's path, then digests every entry below it, following
-// every link as a copy would, so a link to a checkout file the workload can edit
-// is covered by that file's content. It reports the folder with its links
-// resolved and the digest of the canonical JSON array of entries.
+// folder resolves the CLI's path, then digests every entry below it. A link below it is an entry
+// of its own with its target's text and is never followed, so what it points to is never read: a
+// link to a host file the person can read does not carry that file into the approval or the image
+// (the owner approved this, 2026-12-09). It reports the folder with its own links resolved and the
+// digest of the canonical JSON array of entries.
 func folder(path string) (resolved, digest string, ok bool) {
 	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
@@ -49,7 +56,7 @@ func folder(path string) (resolved, digest string, ok bool) {
 		return "", "", false
 	}
 	w := &walker{}
-	if err := w.directory(resolved, "", info, []os.FileInfo{info}); err != nil {
+	if err := w.directory(resolved, "", info); err != nil {
 		return "", "", false
 	}
 	// The walk is depth first; the digest is over the entries in path byte order.
@@ -63,7 +70,7 @@ func folder(path string) (resolved, digest string, ok bool) {
 	return resolved, "sha256:" + hex.EncodeToString(sum[:]), true
 }
 
-func (w *walker) directory(path, prefix string, info os.FileInfo, onPath []os.FileInfo) error {
+func (w *walker) directory(path, prefix string, info os.FileInfo) error {
 	dir, err := os.Open(path) // #nosec G304 -- a feature folder the CLI named, read-only.
 	if err != nil {
 		return err
@@ -82,19 +89,20 @@ func (w *walker) directory(path, prefix string, info os.FileInfo, onPath []os.Fi
 		if strings.Count(relative, "/")+1 > maxDepth || len(w.entries) >= maxEntries {
 			return fmt.Errorf("%s passes a bound", full)
 		}
-		target, err := os.Stat(full)
+		target, err := os.Lstat(full)
 		if err != nil {
 			return err
 		}
 		switch {
-		case target.IsDir():
-			for _, seen := range onPath {
-				if os.SameFile(seen, target) {
-					return fmt.Errorf("%s loops", full)
-				}
+		case target.Mode()&fs.ModeSymlink != 0:
+			text, err := os.Readlink(full)
+			if err != nil {
+				return err
 			}
+			w.entries = append(w.entries, entry{Mode: linkMode, Path: relative, Target: text, Type: "link"})
+		case target.IsDir():
 			w.entries = append(w.entries, entry{Mode: mode(target), Path: relative, Type: "dir"})
-			if err := w.directory(full, relative+"/", target, append(onPath, target)); err != nil {
+			if err := w.directory(full, relative+"/", target); err != nil {
 				return err
 			}
 		case target.Mode().IsRegular():

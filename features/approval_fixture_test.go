@@ -180,7 +180,11 @@ func (w *world) approvalCapture() error {
 	return nil
 }
 func (w *world) approvalManifest() error {
-	return os.WriteFile(filepath.Join(w.doctor.checkout, ".devcontainer/devcontainer.json"), approvalJSON(w.doctor.manifest), 0600)
+	path, err := w.devcontainerManifestPath()
+	if err != nil {
+		path = ".devcontainer/devcontainer.json"
+	}
+	return writeManifestFixture(filepath.Join(w.doctor.checkout, path), approvalJSON(w.doctor.manifest), 0600)
 }
 func (w *world) approvalState(state string) error {
 	switch state {

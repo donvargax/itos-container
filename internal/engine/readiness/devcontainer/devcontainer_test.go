@@ -266,7 +266,7 @@ func TestLockRefusals(t *testing.T) {
 	}
 }
 
-func TestFolderFollowsLinksAndRefusesWhatItCannotCover(t *testing.T) {
+func TestFolderKeepsEachLinkAsALinkAndRefusesWhatItCannotCover(t *testing.T) {
 	root := t.TempDir()
 	feature := filepath.Join(root, "feature")
 	outside := filepath.Join(root, "outside.txt")
@@ -285,11 +285,9 @@ func TestFolderFollowsLinksAndRefusesWhatItCannotCover(t *testing.T) {
 	if !ok || resolved != feature || first == "" {
 		t.Fatalf("%q %q %v", resolved, first, ok)
 	}
+	// What a link points to is never read: its bytes, mode or absence change nothing.
 	if err := os.WriteFile(outside, []byte("two"), 0o644); err != nil {
 		t.Fatal(err)
-	}
-	if _, second, _ := folder(feature); second == first {
-		t.Fatal("a link to a changed file left the digest unchanged")
 	}
 	if err := os.Chmod(outside, os.ModeSetuid|0o755); err != nil {
 		t.Fatal(err)
@@ -297,37 +295,71 @@ func TestFolderFollowsLinksAndRefusesWhatItCannotCover(t *testing.T) {
 	if got := mode(mustStat(t, outside)); got != "4755" {
 		t.Fatalf("mode %s", got)
 	}
+	if _, second, _ := folder(feature); second != first {
+		t.Fatal("a change to what a link points to changed the digest")
+	}
+	if err := os.Remove(outside); err != nil {
+		t.Fatal(err)
+	}
+	if _, second, ok := folder(feature); !ok || second != first {
+		t.Fatal("a link to nothing was refused or changed the digest")
+	}
+	// The link's own text is covered, as an entry of its own.
+	if err := os.Remove(filepath.Join(feature, "d", "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("elsewhere", filepath.Join(feature, "d", "link")); err != nil {
+		t.Fatal(err)
+	}
+	if _, second, _ := folder(feature); second == first {
+		t.Fatal("a link with another target left the digest unchanged")
+	}
+	// A link to the folder itself is an entry, not a loop.
+	if err := os.Symlink(feature, filepath.Join(feature, "d", "loop")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := folder(feature); !ok {
+		t.Fatal("a link to the folder was refused")
+	}
+	_ = os.Remove(filepath.Join(feature, "d", "loop"))
+	// The digest is of exactly these entries, so a folder with no link encodes as before.
+	if err := os.Remove(filepath.Join(feature, "d", "link")); err != nil {
+		t.Fatal(err)
+	}
+	want := `[{"mode":"0755","path":"d","sha256":null,"type":"dir"}]`
+	sum := sha256.Sum256([]byte(want))
+	if _, digest, _ := folder(feature); digest != "sha256:"+hex.EncodeToString(sum[:]) {
+		t.Fatalf("a folder without a link digests as %s, not as %s", digest, want)
+	}
+	if err := os.Symlink("t", filepath.Join(feature, "l")); err != nil {
+		t.Fatal(err)
+	}
+	want = `[{"mode":"0755","path":"d","sha256":null,"type":"dir"},{"mode":"0777","path":"l","sha256":null,"target":"t","type":"link"}]`
+	sum = sha256.Sum256([]byte(want))
+	if _, digest, _ := folder(feature); digest != "sha256:"+hex.EncodeToString(sum[:]) {
+		t.Fatalf("a folder with a link digests as %s, not as %s", digest, want)
+	}
+	_ = os.Remove(filepath.Join(feature, "l"))
 	// An empty folder has the digest of an empty array, not of null.
 	empty := filepath.Join(root, "empty")
 	if err := os.Mkdir(empty, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	sum := sha256.Sum256([]byte("[]"))
+	sum = sha256.Sum256([]byte("[]"))
 	if _, digest, ok := folder(empty); !ok || digest != "sha256:"+hex.EncodeToString(sum[:]) {
 		t.Fatalf("empty: %q %v", digest, ok)
 	}
 	// A file is not a folder; a missing path is not a folder.
+	if err := os.WriteFile(outside, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if _, _, ok := folder(outside); ok {
 		t.Fatal("a file was a folder")
 	}
 	if _, _, ok := folder(filepath.Join(root, "missing")); ok {
 		t.Fatal("a missing path was a folder")
 	}
-	// A dangling link, a loop and a pipe each refuse.
-	if err := os.Symlink(filepath.Join(root, "nowhere"), filepath.Join(feature, "dangling")); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, ok := folder(feature); ok {
-		t.Fatal("a dangling link was covered")
-	}
-	_ = os.Remove(filepath.Join(feature, "dangling"))
-	if err := os.Symlink(feature, filepath.Join(feature, "d", "loop")); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, ok := folder(feature); ok {
-		t.Fatal("a loop was covered")
-	}
-	_ = os.Remove(filepath.Join(feature, "d", "loop"))
+	// A pipe refuses.
 	if err := syscall.Mkfifo(filepath.Join(feature, "pipe"), 0o600); err != nil {
 		t.Fatal(err)
 	}

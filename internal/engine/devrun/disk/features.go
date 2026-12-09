@@ -2,12 +2,15 @@ package disk
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"github.com/donvargax/itos-container/internal/engine/devrun/port"
 )
@@ -15,12 +18,25 @@ import (
 // copyDepth is how deep a feature folder may nest, as the approval's own digest bounds it.
 const copyDepth = 32
 
+// copySlots is how many places one approval's copy may take: its own name, then a numbered one
+// for each earlier place whose copy no longer passes the check.
+const copySlots = 8
+
+// lockBound is the most a lock file may hold, as the approval's own read bounds it.
+const lockBound = 1 << 20
+
 // Prepare is the folders the CLI is given. With no local feature that is the checkout and its
 // file. With some, it is a copy of them kept under Root/features/<approval key>: the CLI accepts a
 // local feature only below its workspace folder's .devcontainer folder and reads it from there at
 // up, so a copy in the control state, which the workload cannot reach, is what the approval's
 // digests describe. Its name is the approval's, so the CLI derives the same image name for every
 // run of it. Each run checks the copy first and builds it again when it fails the check.
+//
+// A published copy is never deleted or written to: two runs of one approval may be using it. A
+// copy that fails its check is left where it lies and the next place is tried, so the runs agree on
+// the first place whose copy passes, and the rename that publishes a copy is the only step they race
+// on. The cost is a damaged copy kept until someone clears the folder, which needs the control
+// state to be changed from outside the product.
 func (f Files) Prepare(plan port.Plan) (port.Folders, error) {
 	if len(plan.Locals) == 0 {
 		return port.Folders{Workspace: plan.Root, Config: plan.Config}, nil
@@ -33,70 +49,87 @@ func (f Files) Prepare(plan port.Plan) (port.Folders, error) {
 		return port.Folders{}, err
 	}
 	features := filepath.Join(f.Root, "features")
-	dir := filepath.Join(features, plan.Key)
-	folders := port.Folders{Workspace: dir, Config: filepath.Join(dir, ".devcontainer", "devcontainer.json")}
-	if f.intact(dir, plan, config) {
-		return folders, nil
-	}
-	if err := os.MkdirAll(features, 0o700); err != nil {
-		return port.Folders{}, err
-	}
-	tmp, err := os.MkdirTemp(features, plan.Key+".tmp-")
-	if err != nil {
-		return port.Folders{}, err
-	}
-	defer func() { _ = os.RemoveAll(tmp) }()
-	if err := f.build(tmp, plan, config); err != nil {
-		return port.Folders{}, err
-	}
-	if err := os.Rename(tmp, dir); err != nil {
-		// Another run made it first, or an old copy that failed its check is in the way.
+	var tmp string
+	for slot := 0; slot < copySlots; slot++ {
+		dir := filepath.Join(features, plan.Key)
+		if slot > 0 {
+			dir += "." + strconv.Itoa(slot)
+		}
+		folders := port.Folders{Workspace: dir, Config: filepath.Join(dir, ".devcontainer", plan.ConfigDir, "devcontainer.json")}
 		if f.intact(dir, plan, config) {
 			return folders, nil
 		}
-		if err := os.RemoveAll(dir); err != nil {
-			return port.Folders{}, err
+		if tmp == "" {
+			if err := os.MkdirAll(features, 0o700); err != nil {
+				return port.Folders{}, err
+			}
+			if tmp, err = os.MkdirTemp(features, plan.Key+".tmp-"); err != nil {
+				return port.Folders{}, err
+			}
+			defer func() { _ = os.RemoveAll(tmp) }()
+			if err := f.build(tmp, plan, config); err != nil {
+				return port.Folders{}, err
+			}
 		}
-		if err := os.Rename(tmp, dir); err != nil {
-			return port.Folders{}, err
+		if os.Rename(tmp, dir) == nil || f.intact(dir, plan, config) {
+			return folders, nil
 		}
 	}
-	return folders, nil
+	return port.Folders{}, errors.New("no place in the control state takes the copy of the local features")
 }
 
-// intact is a copy whose configuration is the approved bytes and whose every feature folder has
-// the approved digest.
+// intact is a copy whose configuration is the approved bytes, whose lock file is the approved one
+// and whose every feature folder has the approved digest.
 func (f Files) intact(dir string, plan port.Plan, config []byte) bool {
-	held, err := os.ReadFile(filepath.Join(dir, ".devcontainer", "devcontainer.json")) // #nosec G304 -- the kept copy in the control state, read-only.
+	devcontainer := filepath.Join(dir, ".devcontainer")
+	held, err := os.ReadFile(filepath.Join(devcontainer, plan.ConfigDir, "devcontainer.json")) // #nosec G304 -- the kept copy in the control state, read-only.
 	if err != nil || !bytes.Equal(held, config) {
 		return false
 	}
+	if plan.Lock.Digest != "" {
+		lock, err := readBounded(filepath.Join(devcontainer, plan.ConfigDir, "devcontainer-lock.json"))
+		if err != nil || digestOf(lock) != plan.Lock.Digest {
+			return false
+		}
+	}
 	for _, local := range plan.Locals {
-		if _, digest, ok := f.Digest(filepath.Join(dir, ".devcontainer", local.Relative)); !ok || digest != local.Digest {
+		if _, digest, ok := f.Digest(filepath.Join(devcontainer, local.Relative)); !ok || digest != local.Digest {
 			return false
 		}
 	}
 	return true
 }
 
-// build makes the copy in a folder of its own: the approved configuration, and each feature folder
-// copied from the checkout with every link followed and its modes kept. A folder that does not
-// digest as approved is ErrChanged, whatever the checkout holds now.
+// build makes the copy in a folder of its own: the approved configuration and lock file, and each
+// feature folder copied from the checkout with its modes kept. What the checkout holds now that is
+// not the approved lock or folder is ErrChanged; a failure to write the copy is not, whatever the
+// checkout holds.
 func (f Files) build(dir string, plan port.Plan, config []byte) error {
-	devcontainer := filepath.Join(dir, ".devcontainer")
-	if err := os.MkdirAll(devcontainer, 0o700); err != nil {
+	folder := filepath.Join(dir, ".devcontainer", plan.ConfigDir)
+	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(devcontainer, "devcontainer.json"), config, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(folder, "devcontainer.json"), config, 0o600); err != nil {
 		return err
+	}
+	if plan.Lock.Digest != "" {
+		// The CLI reads the lock beside the configuration it is given, named by that file's own
+		// name, which in the copy is always devcontainer.json.
+		lock, err := readBounded(plan.Lock.Source)
+		if err != nil || digestOf(lock) != plan.Lock.Digest {
+			return port.ErrChanged
+		}
+		if err := os.WriteFile(filepath.Join(folder, "devcontainer-lock.json"), lock, 0o600); err != nil {
+			return err
+		}
 	}
 	for _, local := range plan.Locals {
-		target := filepath.Join(devcontainer, local.Relative)
+		target := filepath.Join(dir, ".devcontainer", local.Relative)
 		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return err
 		}
 		if err := copyTree(local.Source, target, 0); err != nil {
-			return fmt.Errorf("%w: %v", port.ErrChanged, err)
+			return err
 		}
 		if _, digest, ok := f.Digest(target); !ok || digest != local.Digest {
 			return port.ErrChanged
@@ -105,30 +138,66 @@ func (f Files) build(dir string, plan port.Plan, config []byte) error {
 	return nil
 }
 
-// copyTree copies a folder, following every link as the approval's digest does and keeping each
-// entry's permission bits, the folders' last so a read-only folder can still be filled.
+// readBounded reads a regular file, links followed as the CLI does, of at most lockBound bytes when
+// it is looked at. A file that grows after that has another digest than the approved one.
+func readBounded(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > lockBound {
+		return nil, errors.New("not a lock file")
+	}
+	data, err := os.ReadFile(path) // #nosec G304 -- the approved lock file, read-only and bounded above.
+	if err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
+// digestOf is a file's digest as the approval records it.
+func digestOf(data []byte) string {
+	sum := sha256.Sum256(data)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// changed marks a failure to read the checkout's feature folder, which is a change from the
+// approved one, apart from a failure to write the copy.
+func changed(err error) error { return fmt.Errorf("%w: %v", port.ErrChanged, err) }
+
+// copyTree copies a folder, keeping each entry's permission bits, the folders' last so a read-only
+// folder can still be filled. A link below it is made again as a link with the same text and never
+// followed, as the approval's digest keeps it, so what it points to is never read.
 func copyTree(from, to string, depth int) error {
 	if depth > copyDepth {
-		return errors.New("a feature folder nests too deep")
+		return changed(errors.New("a feature folder nests too deep"))
 	}
 	info, err := os.Stat(from)
 	if err != nil {
-		return err
+		return changed(err)
 	}
 	if err := os.Mkdir(to, 0o700); err != nil {
 		return err
 	}
 	entries, err := os.ReadDir(from)
 	if err != nil {
-		return err
+		return changed(err)
 	}
 	for _, entry := range entries {
 		source, target := filepath.Join(from, entry.Name()), filepath.Join(to, entry.Name())
-		followed, err := os.Stat(source)
+		followed, err := os.Lstat(source)
 		if err != nil {
-			return err
+			return changed(err)
 		}
 		switch {
+		case followed.Mode()&fs.ModeSymlink != 0:
+			text, err := os.Readlink(source)
+			if err != nil {
+				return changed(err)
+			}
+			if err := os.Symlink(text, target); err != nil { // #nosec G703 -- inside the private copy being built; the text is not followed.
+				return err
+			}
 		case followed.IsDir():
 			if err := copyTree(source, target, depth+1); err != nil {
 				return err
@@ -136,7 +205,7 @@ func copyTree(from, to string, depth int) error {
 		case followed.Mode().IsRegular():
 			data, err := os.ReadFile(source) // #nosec G304 -- an approved feature folder's entry, read-only.
 			if err != nil {
-				return err
+				return changed(err)
 			}
 			if err := os.WriteFile(target, data, 0o600); err != nil { // #nosec G703 -- inside the private copy being built.
 				return err
@@ -145,7 +214,7 @@ func copyTree(from, to string, depth int) error {
 				return err
 			}
 		default:
-			return fmt.Errorf("%s is not a file or folder", source)
+			return changed(fmt.Errorf("%s is not a file or folder", source))
 		}
 	}
 	return os.Chmod(to, info.Mode()&(fs.ModePerm|fs.ModeSetuid|fs.ModeSetgid|fs.ModeSticky))

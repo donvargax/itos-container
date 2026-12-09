@@ -358,6 +358,19 @@ func (w *world) devcontainerDefect(defect string) error {
 			return err
 		}
 		return os.Chmod(private, 0o000)
+	case "holds a link to a file outside the checkout that its owner cannot read":
+		outside, err := w.devcontainerCopyDir()
+		if err != nil {
+			return err
+		}
+		secret := filepath.Join(outside, "secret")
+		if err := os.WriteFile(secret, []byte("outside the checkout\n"), 0o600); err != nil {
+			return err
+		}
+		if err := os.Chmod(secret, 0o000); err != nil {
+			return err
+		}
+		return os.Symlink(secret, filepath.Join(folder, "secret"))
 	case "holds a dangling link":
 		return os.Symlink(filepath.Join(folder, "missing-target"), filepath.Join(folder, "dangling"))
 	case "holds a link to its own parent directory":

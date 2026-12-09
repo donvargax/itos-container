@@ -47,6 +47,7 @@ func (Files) Plan(settings string) (port.Plan, error) {
 				Digest *string
 				Path   *string
 			}
+			Lock *string
 		}
 	}
 	if err := json.Unmarshal([]byte(settings), &s); err != nil {
@@ -73,6 +74,14 @@ func (Files) Plan(settings string) (port.Plan, error) {
 		return port.Plan{}, errors.New("approved settings lack the configuration")
 	}
 	config := filepath.Join(s.Checkout.Root, s.Policy.Manifest)
+	// The CLI accepts a local feature only below the .devcontainer folder of its workspace, so a
+	// configuration in that folder, at any depth, keeps its place in the copy and a feature may lie
+	// anywhere in the folder. A configuration elsewhere is copied to the folder's top.
+	bound, configDir := filepath.Dir(config), "."
+	devcontainer := filepath.Join(s.Checkout.Root, ".devcontainer")
+	if inside, err := filepath.Rel(devcontainer, config); err == nil && !outside(inside) {
+		bound, configDir = devcontainer, filepath.Dir(inside)
+	}
 	var locals []port.Local
 	for _, feature := range s.Devcontainer.Features {
 		if feature.Type != "file-path" {
@@ -81,14 +90,33 @@ func (Files) Plan(settings string) (port.Plan, error) {
 		if feature.Path == nil || feature.Digest == nil {
 			return port.Plan{}, errors.New("approved settings hold a local feature with no folder or digest")
 		}
-		relative, err := filepath.Rel(filepath.Dir(config), *feature.Path)
-		if err != nil || relative == "." || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		relative, err := filepath.Rel(bound, *feature.Path)
+		if err != nil || relative == "." || outside(relative) {
 			return port.Plan{}, errors.New("approved settings hold a local feature outside the configuration's folder")
 		}
 		locals = append(locals, port.Local{Relative: relative, Source: *feature.Path, Digest: *feature.Digest})
 	}
+	var lock port.Lock
+	if s.Devcontainer.Lock != nil {
+		lock = port.Lock{Source: lockPath(config), Digest: *s.Devcontainer.Lock}
+	}
 	sum := sha256.Sum256([]byte(settings))
-	return port.Plan{Project: project, Root: s.Checkout.Root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Locals: locals}, nil
+	return port.Plan{Project: project, Root: s.Checkout.Root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Locals: locals, ConfigDir: configDir, Lock: lock}, nil
+}
+
+// outside is a relative path that leaves its base.
+func outside(relative string) bool {
+	return relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator))
+}
+
+// lockPath is where the CLI names a configuration's lock file: beside it, with a leading dot when
+// the configuration's own name starts with one.
+func lockPath(config string) string {
+	name := "devcontainer-lock.json"
+	if strings.HasPrefix(filepath.Base(config), ".") {
+		name = ".devcontainer-lock.json"
+	}
+	return filepath.Join(filepath.Dir(config), name)
 }
 
 // numeric is a non-empty run of decimal digits.

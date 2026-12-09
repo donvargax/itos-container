@@ -34,10 +34,19 @@ type Plan struct {
 	Key string
 	// Locals are the approved local feature folders, each with the digest the approval holds.
 	Locals []Local
+	// ConfigDir is the folder of the configuration inside a copy's .devcontainer folder, "." for
+	// the folder itself: the file's own layout, so a feature path in it still resolves.
+	ConfigDir string
+	// Lock is the approved lock file, or the zero value when the approval holds none.
+	Lock Lock
 }
 
+// Lock is the approved lock file of the configuration: where it lies in the checkout, named as the
+// CLI names it, and the digest the approval holds ("sha256:" and the content's hex).
+type Lock struct{ Source, Digest string }
+
 // Local is one approved local feature folder: where it lies in the checkout, where it lies
-// relative to the configuration's folder, and its approved digest.
+// relative to the .devcontainer folder of a copy, and its approved digest.
 type Local struct{ Relative, Source, Digest string }
 
 // Folders are what the CLI is given as --workspace-folder and --config: the checkout and its

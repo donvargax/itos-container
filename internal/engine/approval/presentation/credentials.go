@@ -94,23 +94,30 @@ func (u UI) credentialDisclosure(effective any) {
 // addedCapabilities names what in the approved configuration gives the container capabilities the
 // layer's drop-all does not remove: privileged true, a capAdd entry, or --privileged or --cap-add in
 // runArgs. The layer's arguments come after the project's, but the container still carries them.
+// It reads the file's own settings and the merged configuration, where an image label or a feature
+// adds the same keys.
 func addedCapabilities(effective any) []string {
 	s, _ := effective.(map[string]any)
 	m, _ := s["manifest"].(map[string]any)
-	configuration, _ := m["configuration"].(map[string]any)
+	d, _ := s["devcontainer"].(map[string]any)
+	var privileged, capAdd, runArgs bool
+	for _, source := range []any{m["configuration"], d["configuration"]} {
+		configuration, _ := source.(map[string]any)
+		privileged = privileged || configuration["privileged"] == true
+		list, _ := configuration["capAdd"].([]any)
+		capAdd = capAdd || len(list) > 0
+		args, _ := configuration["runArgs"].([]any)
+		for _, arg := range args {
+			text, _ := arg.(string)
+			if text == "--privileged" || strings.HasPrefix(text, "--privileged=") || text == "--cap-add" || strings.HasPrefix(text, "--cap-add=") {
+				runArgs = true
+			}
+		}
+	}
 	var added []string
-	if configuration["privileged"] == true {
-		added = append(added, "privileged")
-	}
-	if list, _ := configuration["capAdd"].([]any); len(list) > 0 {
-		added = append(added, "capAdd")
-	}
-	args, _ := configuration["runArgs"].([]any)
-	for _, arg := range args {
-		text, _ := arg.(string)
-		if text == "--privileged" || strings.HasPrefix(text, "--privileged=") || text == "--cap-add" || strings.HasPrefix(text, "--cap-add=") {
-			added = append(added, "runArgs")
-			break
+	for i, name := range []string{"privileged", "capAdd", "runArgs"} {
+		if []bool{privileged, capAdd, runArgs}[i] {
+			added = append(added, name)
 		}
 	}
 	return added

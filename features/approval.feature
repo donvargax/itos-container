@@ -705,12 +705,13 @@ Feature: Review and record approval of exact settings
   # Local feature folder digest (G4), per file-path entry: R is resolvedFilePath with symbolic
   # links resolved (filepath.EvalSymlinks); R must be a directory. The folder may lie anywhere: the
   # review shows the path as the CLI gave it and R, so a folder outside the checkout is visible. The
-  # walk visits every entry below R, names sorted by bytes, following every symbolic link as a copy
-  # would, so a link inside the folder to a checkout file the workload can edit is covered by that
-  # file's content. A directory whose device and inode are already on the current path is a loop.
-  # Each entry is {path, type, mode, sha256}: path relative to R with "/" separators (link names,
-  # not targets), type "dir" or "file", mode the followed target's permission bits & 07777 as four
-  # octal digits, sha256 the lowercase hex SHA-256 of a file's bytes and null for a directory. A
+  # walk visits every entry below R, names sorted by bytes, and follows no symbolic link below R
+  # (the owner approved this, 2026-12-09, with the threat model at ID-APPROVAL-102): a link is an
+  # entry of its own and what it points to is never read. Each entry is {path, type, mode, sha256}
+  # and, for a link only, target: path relative to R with "/" separators, type "dir", "file" or
+  # "link", mode the permission bits & 07777 as four octal digits ("0777" for a link), sha256 the
+  # lowercase hex SHA-256 of a file's bytes and null for a directory or a link, target a link's
+  # text as it reads. A
   # file is checked by stat, opened non-blocking and checked again by fstat (same device, inode and
   # type). The digest is "sha256:" and the hex SHA-256 of the canonical JSON array of these
   # entries in path byte order, the root itself excluded. Bounds per folder: 10000 entries, depth
@@ -1057,7 +1058,6 @@ Feature: Review and record approval of exact settings
       | add an empty file beside install.sh                                     |
       | remove execute permission from install.sh                               |
       | rename install.sh to setup.sh                                           |
-      | rewrite the bytes of the checkout file the folder's link points to      |
       | replace the folder with a link to a copy holding an edited install.sh   |
 
   @slice-97 @ID-APPROVAL-82 @local-engine-fixture
@@ -1074,8 +1074,6 @@ Feature: Review and record approval of exact settings
       | defect                                                                             | command |
       | holds a named pipe                                                                 | doctor  |
       | is a link to a copy outside the checkout holding a directory its owner cannot read | doctor  |
-      | holds a dangling link                                                              | doctor  |
-      | holds a link to its own parent directory                                           | doctor  |
       | is replaced by a regular file                                                      | doctor  |
       | holds 10001 entries                                                                | doctor  |
       | holds a named pipe                                                                 | approve |
@@ -2276,7 +2274,7 @@ Feature: Review and record approval of exact settings
   # says, and it reads the folder from there at up. So a run whose approval holds a local feature
   # (a devcontainer.features entry of type file-path) copies each approved feature folder into the
   # run's private directory under a folder named .devcontainer, at the path the approval gives
-  # relative to the configuration's folder, following links as the approval's digest does. The run
+  # relative to the configuration's folder, keeping links as links as the approval's digest does. The run
   # checks that each copy's digest equals the approved one before it calls the CLI; a copy that
   # differs, because the folder changed after the readiness compare, is approval "changed" at
   # /devcontainer/features with exit 77 and no CLI call after the read. It then gives the CLI
@@ -2376,6 +2374,57 @@ Feature: Review and record approval of exact settings
       | "runArgs": ["--privileged"]                  | runArgs    |
       | "runArgs": ["--cap-add=ALL"]                 | runArgs    |
       | "privileged": true, "capAdd": ["NET_ADMIN"]  | privileged, capAdd |
+
+  # Review finding: what an image label or a feature adds reaches the approval only through the
+  # merged configuration. The line reads those settings as well as the file's own.
+  @slice-111 @ID-APPROVAL-100 @local-engine-fixture
+  Scenario Outline: The restriction line does not claim dropped capabilities that the merged configuration adds back
+    Given an approval checkout and isolated host state
+    And the devcontainer CLI merges "<member>" as <value>
+    When bare approve runs at a terminal and receives "y" after the review
+    Then the review printed the whole line "offline-v1: checkout mounted at /workspace; UID:GID override; no supplementary groups; read-only root; capabilities added by the file (<adds>); no-new-privileges; network none; no credential grants; ephemeral tmpfs; pids limit 4096" before "Approve these settings? y/N: "
+    And the review before its question does not say "dropped capabilities"
+    And it exits with code 0
+
+    Examples:
+      | member     | value                 | adds       |
+      | privileged | true                  | privileged |
+      | capAdd     | ["NET_ADMIN"]         | capAdd     |
+      | runArgs    | ["--cap-add=ALL"]     | runArgs    |
+
+  # The owner approved (2026-12-09): a link in a local feature folder is kept as a link and never
+  # followed, in the approval's folder digest and in the run's copy. Threat model: the attacker is a
+  # hostile workload that controls the checkout between runs. It puts a link in the feature folder
+  # to a host file the person can read, such as a private key, and the digest or the copy would
+  # read that file and carry its bytes into the image. The guard stops that read-through, and a
+  # feature that links to a file inside its own folder keeps working. Accepted: the digest records
+  # a link's target text and no more, so a link to a checkout file is not covered by that file's
+  # bytes. The folder itself, as the CLI names it, is still resolved.
+  # Slice-111 after review: the digest of a folder whose link is kept as a link is the canonical entry
+  # {path, type "link", mode "0777", sha256 null, target the link's text}, sorted among the others.
+  @slice-111 @ID-APPROVAL-102 @local-engine-fixture
+  Scenario Outline: A link in a local feature folder is digested as a link and what it points to is never read
+    Given an approval checkout and isolated host state
+    And the checkout holds the local feature folder ".devcontainer/local-tool"
+    And the local feature folder <defect>
+    When itos-container runs with "doctor --json"
+    Then it exits with code 0
+    And doctor reports one file-path feature "./local-tool" whose digest keeps each link as a link
+
+    Examples:
+      | defect                                                                       |
+      | holds a link to a file outside the checkout that its owner cannot read       |
+      | holds a dangling link                                                        |
+      | holds a link to its own parent directory                                     |
+
+  @slice-111 @ID-APPROVAL-103 @local-engine-fixture
+  Scenario: A change to the bytes a local feature's link points to is not a change to the feature
+    Given an approval checkout and isolated host state
+    And the checkout holds the local feature folder ".devcontainer/local-tool"
+    And a seeded matching approval at generation "1"
+    When doctor inspects before and after the devcontainer change "rewrite the bytes of the checkout file the folder's link points to"
+    Then both inspections report matching approval and identical independently calculated fingerprints
+    And the active approval bytes and generation are unchanged
   # Also superseded by the image-label change: the "hidden image label requests a user" rows of
   # ID-APPROVAL-27, ID-APPROVAL-55, ID-RUN-09's preflight table and the ID-MANIFEST rows whose label
   # holds a key other than name and customizations; the existing label scenarios keep an unreadable label refused, and ID-APPROVAL-94 covers what is accepted.
