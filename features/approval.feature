@@ -2379,7 +2379,7 @@ Feature: Review and record approval of exact settings
 
   # Review finding: what an image label or a feature adds reaches the approval only through the
   # merged configuration. The line reads those settings as well as the file's own.
-  @wip @slice-111 @ID-APPROVAL-100 @local-engine-fixture
+  @slice-111 @ID-APPROVAL-100 @local-engine-fixture
   Scenario Outline: The restriction line does not claim dropped capabilities that the merged configuration adds back
     Given an approval checkout and isolated host state
     And the devcontainer CLI merges "<member>" as <value>

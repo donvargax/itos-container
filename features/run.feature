@@ -1173,7 +1173,7 @@ Feature: Run invocation refusals
 
   # Review findings on the kept copy: the CLI reads the lock file beside --config, and the CLI's own
   # boundary for a local feature is the workspace's .devcontainer folder, not the manifest's folder.
-  @wip @slice-111 @ID-RUN-46 @local-engine-fixture @linux
+  @slice-111 @ID-RUN-46 @local-engine-fixture @linux
   Scenario: The kept copy holds the approved lock file beside its configuration
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -1185,7 +1185,7 @@ Feature: Run invocation refusals
     And that folder held the approved lock file as "devcontainer-lock.json", with the content the approval holds
     And it exits with code 0
 
-  @wip @slice-111 @ID-RUN-47 @local-engine-fixture @linux
+  @slice-111 @ID-RUN-47 @local-engine-fixture @linux
   Scenario: A manifest in a folder below .devcontainer runs with a feature beside that folder
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label

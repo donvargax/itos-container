@@ -423,3 +423,21 @@ func TestTheRestrictionLineNamesTheCapabilitiesTheFileAdds(t *testing.T) {
 		t.Errorf("no manifest: %q", got)
 	}
 }
+
+// An image label or a feature adds its keys to the merged configuration, not to the file's own.
+func TestTheRestrictionLineReadsTheMergedConfigurationToo(t *testing.T) {
+	for name, c := range map[string]struct{ file, merged, want string }{
+		"nothing in either":     {`{"image":"i"}`, `{"image":"i"}`, "dropped capabilities"},
+		"merged privileged":     {`{}`, `{"privileged":true}`, "capabilities added by the file (privileged)"},
+		"merged capAdd":         {`{}`, `{"capAdd":["NET_ADMIN"]}`, "capabilities added by the file (capAdd)"},
+		"merged runArgs":        {`{}`, `{"runArgs":["--cap-add=ALL"]}`, "capabilities added by the file (runArgs)"},
+		"the file and a merge":  {`{"capAdd":["A"]}`, `{"privileged":true}`, "capabilities added by the file (privileged, capAdd)"},
+		"the same key in both":  {`{"privileged":true}`, `{"privileged":true,"capAdd":["B"]}`, "capabilities added by the file (privileged, capAdd)"},
+		"merged privileged off": {`{}`, `{"privileged":false,"capAdd":[]}`, "dropped capabilities"},
+	} {
+		got := restriction(object(`{"profile":"offline-v1","manifest":{"configuration":` + c.file + `},"devcontainer":{"configuration":` + c.merged + `}}`))
+		if want := "read-only root; " + c.want + "; no-new-privileges; "; !strings.Contains(got, want) {
+			t.Errorf("%s: %q lacks %q", name, got, want)
+		}
+	}
+}
