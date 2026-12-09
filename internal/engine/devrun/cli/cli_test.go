@@ -114,7 +114,16 @@ func TestEnvironmentOmitsEmptyNames(t *testing.T) {
 		}
 		return ""
 	}, "")
-	if strings.Join(got, " ") != "PATH=/bin" {
+	if strings.Join(got, " ") != "BUILDX_NO_DEFAULT_ATTESTATIONS=1 PATH=/bin" {
+		t.Errorf("environment = %v", got)
+	}
+}
+
+func TestEnvironmentHasTheEndpointAndNoOtherVariable(t *testing.T) {
+	got := environment(func(n string) string {
+		return map[string]string{"PATH": "/bin", "HOME": "/h", "DOCKER_CONTEXT": "x", "BUILDX_BUILDER": "y"}[n]
+	}, "unix:///s")
+	if strings.Join(got, " ") != "BUILDX_NO_DEFAULT_ATTESTATIONS=1 PATH=/bin HOME=/h DOCKER_HOST=unix:///s" {
 		t.Errorf("environment = %v", got)
 	}
 }

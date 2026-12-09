@@ -722,7 +722,8 @@ Feature: Run invocation refusals
   #    key the project wrote stays, `privileged` and `capAdd` included, since approval covered it.
   # 3. Run calls, one after the other, each with stdin from /dev/null, the working directory "/" and
   #    the environment of slice-97's read (names exactly DOCKER_HOST HOME PATH, so what was
-  #    approved is what runs):
+  #    approved is what runs, and from slice-111 BUILDX_NO_DEFAULT_ATTESTATIONS=1 beside them, so a
+  #    containerd image store gives the features image one ID for every run of an approval):
   #      devcontainer up   --workspace-folder <root> --config <project file> --override-config <override.json> --id-label <label>
   #      devcontainer exec --workspace-folder <root> --config <project file> --override-config <override.json> --id-label <label> true
   #      devcontainer exec --workspace-folder <root> --config <project file> --override-config <override.json> --id-label <label> <argv>
@@ -775,7 +776,7 @@ Feature: Run invocation refusals
     When itos-container runs with "run -- git status"
     Then the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "git status" after "--", each with the project's file as --config and the generated file as --override-config
     And every call after the read named the same run label "itos-container.run=<32 lowercase hex digits>"
-    And every call after the read had standard input from /dev/null and the environment names "DOCKER_HOST HOME PATH"
+    And every call after the read had standard input from /dev/null and the environment names "BUILDX_NO_DEFAULT_ATTESTATIONS DOCKER_HOST HOME PATH"
     And every call after the read was given the approved user and group as containerUser and remoteUser
     And it exits with code 0
     And the checkout is unchanged
@@ -783,7 +784,7 @@ Feature: Run invocation refusals
 
   # Slice-78: DOCKER_CONTEXT, DOCKER_TLS_VERIFY, DOCKER_CERT_PATH and DOCKER_API_VERSION in the
   # caller's environment neither refuse nor bind the run, and none reaches the CLI, whose environment
-  # is exactly DOCKER_HOST, HOME and PATH with DOCKER_HOST the inspected endpoint.
+  # is exactly DOCKER_HOST, HOME and PATH (and, from slice-111, BUILDX_NO_DEFAULT_ATTESTATIONS) with DOCKER_HOST the inspected endpoint.
   @slice-78 @ID-RUN-20 @local-engine-fixture @linux
   Scenario Outline: Run goes on with DOCKER_HOST while Docker context, TLS and API variables are set
     Given an approval checkout and isolated host state
@@ -793,7 +794,7 @@ Feature: Run invocation refusals
     And the policy inspection files are snapshotted
     When itos-container runs with "run -- git status" and the environment "<environment>"
     Then the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "git status" after "--", each with the project's file as --config and the generated file as --override-config
-    And every call after the read had standard input from /dev/null and the environment names "DOCKER_HOST HOME PATH"
+    And every call after the read had standard input from /dev/null and the environment names "BUILDX_NO_DEFAULT_ATTESTATIONS DOCKER_HOST HOME PATH"
     And it exits with code 0
     And its standard output is empty
     And the policy inspection files differ only by protected snapshot intent and public session records
