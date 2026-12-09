@@ -106,7 +106,7 @@ func (Files) Plan(settings string) (port.Plan, error) {
 		lock = port.Lock{Source: lockPath(config), Digest: *s.Devcontainer.Lock}
 	}
 	sum := sha256.Sum256([]byte(settings))
-	return port.Plan{Project: project, Root: s.Checkout.Root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Locals: locals, ConfigDir: configDir, Lock: lock}, nil
+	return port.Plan{Project: project, Root: s.Checkout.Root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Locals: locals, ConfigDir: configDir, Lock: lock, Pins: pinsOf(s.Devcontainer.Features)}, nil
 }
 
 // outside is a relative path that leaves its base.
@@ -218,6 +218,26 @@ type approvedFeature struct {
 	Path   *string
 }
 
+// ociName is an OCI feature's reference without its tag.
+func ociName(id string) string {
+	if colon := strings.LastIndex(id, ":"); colon > strings.LastIndex(id, "/") {
+		return id[:colon]
+	}
+	return id
+}
+
+// pinsOf lists the approved OCI features named by a tag. The CLI looks each up by that name in the
+// lock file beside its configuration, for a dependency of another feature as for a listed one.
+func pinsOf(approved []approvedFeature) []port.Pin {
+	var pins []port.Pin
+	for _, feature := range approved {
+		if feature.Type == "oci" && feature.Digest != nil && !strings.Contains(feature.ID, "@") {
+			pins = append(pins, port.Pin{Key: feature.ID, Resolved: ociName(feature.ID) + "@" + *feature.Digest, Digest: *feature.Digest})
+		}
+	}
+	return pins
+}
+
 // pinFeatures names each OCI feature of the configuration by the digest the approval holds, as
 // name@digest. A feature named by a tag is fetched again at up, and a registry could serve another
 // one then; named by its digest, up fetches exactly what was approved or fails. A feature that is not
@@ -231,11 +251,7 @@ func pinFeatures(project map[string]any, approved []approvedFeature) error {
 		if feature.Type != "oci" || feature.Digest == nil || !listed || strings.Contains(feature.ID, "@") {
 			continue
 		}
-		name := feature.ID
-		if colon := strings.LastIndex(name, ":"); colon > strings.LastIndex(name, "/") {
-			name = name[:colon]
-		}
-		pinned := name + "@" + *feature.Digest
+		pinned := ociName(feature.ID) + "@" + *feature.Digest
 		// Two keys that resolve to one digest would be one key here, and the options of one would be
 		// dropped without a word, so the run stops and says which two.
 		if _, taken := features[pinned]; taken {

@@ -41,10 +41,10 @@ const lockBound = 1 << 20
 // on. The cost is a damaged copy kept until someone clears the folder, which needs the control
 // state to be changed from outside the product.
 func (f Files) Prepare(plan port.Plan) (port.Folders, error) {
-	if len(plan.Locals) == 0 {
+	if len(plan.Locals) == 0 && len(plan.Pins) == 0 {
 		return port.Folders{Workspace: plan.Root, Config: plan.Config}, nil
 	}
-	if f.Digest == nil || len(plan.Key) != 64 {
+	if (len(plan.Locals) > 0 && f.Digest == nil) || len(plan.Key) != 64 {
 		return port.Folders{}, errors.New("no way to check the local features")
 	}
 	config, err := json.Marshal(plan.Project)
@@ -89,9 +89,9 @@ func (f Files) intact(dir string, plan port.Plan, config []byte) bool {
 	if err != nil || !bytes.Equal(held, config) {
 		return false
 	}
-	if plan.Lock.Digest != "" {
+	if plan.Lock.Digest != "" || len(plan.Pins) > 0 {
 		lock, err := readBounded(filepath.Join(devcontainer, plan.ConfigDir, "devcontainer-lock.json"))
-		if err != nil || digestOf(lock) != plan.Lock.Digest {
+		if err != nil || !lockHolds(lock, plan) {
 			return false
 		}
 	}
@@ -115,12 +115,21 @@ func (f Files) build(dir string, plan port.Plan, config []byte) error {
 	if err := os.WriteFile(filepath.Join(folder, "devcontainer.json"), config, 0o600); err != nil {
 		return err
 	}
-	if plan.Lock.Digest != "" {
+	if plan.Lock.Digest != "" || len(plan.Pins) > 0 {
 		// The CLI reads the lock beside the configuration it is given, named by that file's own
 		// name, which in the copy is always devcontainer.json.
-		lock, err := readBounded(plan.Lock.Source)
-		if err != nil || digestOf(lock) != plan.Lock.Digest {
-			return port.ErrChanged
+		var lock []byte
+		if plan.Lock.Digest != "" {
+			var err error
+			if lock, err = readBounded(plan.Lock.Source); err != nil || digestOf(lock) != plan.Lock.Digest {
+				return port.ErrChanged
+			}
+		}
+		if len(plan.Pins) > 0 {
+			var err error
+			if lock, err = withPins(lock, plan.Pins); err != nil {
+				return err
+			}
 		}
 		if err := os.WriteFile(filepath.Join(folder, "devcontainer-lock.json"), lock, 0o600); err != nil {
 			return err
@@ -146,6 +155,53 @@ func (f Files) build(dir string, plan port.Plan, config []byte) error {
 		}
 	}
 	return nil
+}
+
+// withPins is the approved lock file, or an empty one, with an entry for each pin: the feature
+// resolved to its approved digest. An entry the approved lock holds for the same name is made to
+// say the same, and anything else in it is kept.
+func withPins(approved []byte, pins []port.Pin) ([]byte, error) {
+	lock := map[string]any{}
+	if len(approved) > 0 {
+		if err := json.Unmarshal(approved, &lock); err != nil || lock == nil {
+			return nil, errors.New("the approved lock file is not a JSON object")
+		}
+	}
+	features, _ := lock["features"].(map[string]any)
+	if features == nil {
+		features = map[string]any{}
+	}
+	for _, pin := range pins {
+		entry, _ := features[pin.Key].(map[string]any)
+		if entry == nil {
+			entry = map[string]any{}
+		}
+		entry["resolved"], entry["integrity"] = pin.Resolved, pin.Digest
+		features[pin.Key] = entry
+	}
+	lock["features"] = features
+	return json.MarshalIndent(lock, "", "  ")
+}
+
+// lockHolds is whether a kept lock file is the approved one. With pins that is what its entries
+// say, not its bytes: the CLI keeps the file in step with what it resolved and may write it again,
+// but an entry that is not at the approved digest is not the approval. With none it is the bytes.
+func lockHolds(lock []byte, plan port.Plan) bool {
+	if len(plan.Pins) == 0 {
+		return digestOf(lock) == plan.Lock.Digest
+	}
+	var held struct {
+		Features map[string]struct{ Resolved, Integrity string } `json:"features"`
+	}
+	if json.Unmarshal(lock, &held) != nil {
+		return false
+	}
+	for _, pin := range plan.Pins {
+		if entry := held.Features[pin.Key]; entry.Resolved != pin.Resolved || entry.Integrity != pin.Digest {
+			return false
+		}
+	}
+	return true
 }
 
 // readBounded reads a regular file, links followed as the CLI does, of at most lockBound bytes when

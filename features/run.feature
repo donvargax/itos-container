@@ -1214,7 +1214,7 @@ Feature: Run invocation refusals
   # approved with its digest but is not in the configuration's features, so a pinned key cannot
   # reach it. The CLI reads the lock file beside --config for every feature, so the copy's lock
   # file names each approved OCI feature by its digest, over the project's own lock where it has one.
-  @wip @slice-111 @ID-RUN-50 @local-engine-fixture @linux
+  @slice-111 @ID-RUN-50 @local-engine-fixture @linux
   Scenario: A feature that only another feature names reaches the CLI at its approved digest
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -1227,7 +1227,7 @@ Feature: Run invocation refusals
     Then every call after the read found beside its configuration a lock file that names "ghcr.io/devcontainers/features/common-utils:2" at "sha256:2222222222222222222222222222222222222222222222222222222222222222"
     And it exits with code 0
 
-  @wip @slice-111 @ID-RUN-51 @local-engine-fixture @linux
+  @slice-111 @ID-RUN-51 @local-engine-fixture @linux
   Scenario: A feature that only another feature names reaches the CLI at its approved digest when the project has a lock file
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label

@@ -39,7 +39,14 @@ type Plan struct {
 	ConfigDir string
 	// Lock is the approved lock file, or the zero value when the approval holds none.
 	Lock Lock
+	// Pins are the approved OCI features that are named by a tag, with the digest each was approved
+	// at. A feature that only another feature names is among them and is in no key of Project.
+	Pins []Pin
 }
+
+// Pin is one approved OCI feature: the name the CLI looks it up by in a lock file, the reference
+// at its approved digest, and that digest.
+type Pin struct{ Key, Resolved, Digest string }
 
 // Lock is the approved lock file of the configuration: where it lies in the checkout, named as the
 // CLI names it, and the digest the approval holds ("sha256:" and the content's hex).
