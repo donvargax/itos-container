@@ -3990,8 +3990,8 @@ items:
   - id: slice-111
     title: The approval accepts every devcontainer.json key and feature; the manifest key allowlist goes and the merged configuration's fingerprint approval stays the guard
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: [slice-98]
     kind: slice
     why: >
