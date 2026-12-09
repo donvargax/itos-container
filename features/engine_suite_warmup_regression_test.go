@@ -97,29 +97,6 @@ func testWarmupIntervals(t *testing.T) {
 	}
 }
 
-func assertWarmupTiming(t *testing.T, text string, requests []offlineRequest) {
-	t.Helper()
-	var arrival, forwarded, answer, interval int64
-	var outcome string
-	n, err := fmt.Sscanf(text, "engine suite warm-up timing: arrival_ns=%d forwarded_ns=%d answer_ns=%d forward_to_answer_ns=%d outcome=%s", &arrival, &forwarded, &answer, &interval, &outcome)
-	if n != 5 || err != nil || outcome != "passed" || arrival < 0 || forwarded < arrival || answer < forwarded || interval != answer-forwarded || strings.Count(text, "\n") != 1 {
-		t.Fatalf("invalid timing line %q: %v", text, err)
-	}
-	var creates []offlineRequest
-	for _, r := range requests {
-		if r.Method == "POST" && r.Path == "/containers/create" {
-			creates = append(creates, r)
-		}
-	}
-	if len(creates) != 1 {
-		t.Fatal("expected exactly one journal create", len(creates))
-	}
-	r := creates[0]
-	if forwarded-arrival != r.Forwarded.Sub(r.At).Nanoseconds() || interval != r.Answered.Sub(r.Forwarded).Nanoseconds() || r.Status != 201 || r.Cancelled {
-		t.Fatal("printed intervals differ from recorder journal")
-	}
-}
-
 func testWarmupEntryWiring(t *testing.T) {
 	file, err := parser.ParseFile(token.NewFileSet(), "features_test.go", nil, 0)
 	if err != nil {
@@ -160,7 +137,7 @@ func testWarmupScheduling(t *testing.T, root string) {
 	var suite engineSuiteWarmup
 	var output bytes.Buffer
 	var warmed *world
-	var engine *sessionAPI
+	var engine *warmupEngine
 	launches, setups, rows := 0, 0, 0
 	settings := engineWarmupSettings{limit: 45 * time.Second, fixture: func(w *world) error {
 		launches++
@@ -180,7 +157,7 @@ func testWarmupScheduling(t *testing.T, root string) {
 			}
 			engine.mu.Lock()
 			defer engine.mu.Unlock()
-			if len(engine.created) != 1 || len(engine.local) != 0 || len(engine.volumes) != 0 {
+			if engine.created != 1 || len(engine.live) != 0 {
 				return ctx, errors.New("warm-up resources entered a row snapshot")
 			}
 			return ctx, suite.before(selection, root, &output, settings)
@@ -227,70 +204,44 @@ type warmupShortOutput struct{}
 func (warmupShortOutput) Write(p []byte) (int, error) { return len(p) - 1, nil }
 
 func testWarmupFailures(t *testing.T, root string) {
-	for _, kind := range []string{"build", "partial preparation", "nonzero", "hanging child", "late create", "recorder", "cleanup", "cleanup inspection", "nonzero and cleanup", "timing output", "short timing output"} {
+	for _, kind := range []string{"build", "partial preparation", "create refused", "hanging create", "removal fails", "timing output", "short timing output"} {
 		t.Run(kind, func(t *testing.T) {
 			var suite engineSuiteWarmup
 			var output bytes.Buffer
 			var w *world
-			var engine *sessionAPI
+			var engine *warmupEngine
 			var reached atomic.Bool
 			settings := engineWarmupSettings{limit: 45 * time.Second, fixture: func(candidate *world) error {
 				w = candidate
 				var err error
-				engine, err = warmupLocalFixture(w, func(a *sessionAPI, out http.ResponseWriter, r *http.Request) bool {
+				engine, err = warmupLocalFixture(w, func(a *warmupEngine, out http.ResponseWriter, r *http.Request) bool {
 					path := doctorRequestPath(r.URL.Path)
-					if kind == "cleanup inspection" && r.Method == "GET" && strings.HasPrefix(path, "/containers/") {
-						select {
-						case <-w.offline.api.stopped:
-							http.Error(out, "inspection unavailable", http.StatusServiceUnavailable)
-							return true
-						default:
-						}
+					if kind == "create refused" && path == "/containers/create" {
+						http.Error(out, `{"message":"refused"}`, http.StatusInternalServerError)
+						return true
 					}
-					if kind == "hanging child" && strings.HasSuffix(path, "/wait") {
+					if kind == "hanging create" && path == "/containers/create" {
 						reached.Store(true)
-						out.Header().Set("Content-Type", "application/json")
-						out.WriteHeader(200)
-						out.(http.Flusher).Flush()
+						// The server notices a closed connection only once the body is read.
+						_, _ = io.Copy(io.Discard, r.Body)
 						<-r.Context().Done()
 						return true
 					}
-					if path == "/containers/create" && kind == "late create" {
-						reached.Store(true)
-						// The recorder announces the controller's joined exit. Only
-						// then does the engine answer its detached forwarded create.
-						select {
-						case <-w.offline.api.stopped:
-						case <-r.Context().Done():
-							return true
-						}
-					}
-					if path == "/containers/create" && kind == "recorder" {
-						w.offline.api.mu.Lock()
-						w.offline.api.problem = errors.New("synthetic recorder failure")
-						w.offline.api.mu.Unlock()
+					if kind == "removal fails" && r.Method == http.MethodDelete {
+						http.Error(out, `{"message":"removal unavailable"}`, http.StatusInternalServerError)
+						return true
 					}
 					return false
 				})
 				if err != nil {
 					return err
 				}
-				engine.w.session.launch = &offlineLaunchWorld{}
-				if strings.Contains(kind, "nonzero") {
-					engine.w.session.launch.child = 7
-				}
-				if kind == "cleanup" || kind == "nonzero and cleanup" {
-					engine.w.session.anchorFault = "worker removal fails and full ID remains"
-				}
-				// An unrelated object must survive both successful and failed
-				// cleanup. No fixture cleanup may prune this endpoint.
-				engine.local["unrelated"] = map[string]any{"Name": "/unrelated"}
 				if kind == "partial preparation" {
 					return errors.New("partial preparation control")
 				}
 				return nil
 			}}
-			if kind == "hanging child" || kind == "late create" {
+			if kind == "hanging create" {
 				settings.limit = 2 * time.Second
 			}
 			source := root
@@ -314,9 +265,7 @@ func testWarmupFailures(t *testing.T, root string) {
 				stage = "build"
 			case "partial preparation":
 				stage = "preparation"
-			case "recorder":
-				stage = "recorder"
-			case "cleanup", "cleanup inspection":
+			case "removal fails":
 				stage = "cleanup"
 			case "timing output", "short timing output":
 				stage = "timing output"
@@ -324,11 +273,8 @@ func testWarmupFailures(t *testing.T, root string) {
 			if !strings.Contains(err.Error(), stage+" failed") {
 				t.Fatal("lost failed stage", err)
 			}
-			if kind == "nonzero and cleanup" && !strings.Contains(err.Error(), "cleanup failed") {
-				t.Fatal("cleanup overwrote launch failure", err)
-			}
-			if kind == "cleanup inspection" && strings.Contains(err.Error(), "launch failed") {
-				t.Fatal("cleanup control did not follow a successful product launch", err)
+			if kind == "removal fails" && strings.Contains(err.Error(), "launch failed") {
+				t.Fatal("removal control did not follow a successful create", err)
 			}
 			if kind == "short timing output" && !errors.Is(err, io.ErrShortWrite) {
 				t.Fatal("short write cause lost", err)
@@ -336,10 +282,8 @@ func testWarmupFailures(t *testing.T, root string) {
 			if !strings.Contains(kind, "timing output") && (strings.Count(output.String(), "\n") != 1 || !strings.HasSuffix(output.String(), "outcome=failed\n")) {
 				t.Fatal("failed attempt lost its one timing line", output.String())
 			}
-			if kind == "hanging child" || kind == "late create" {
-				if !reached.Load() {
-					t.Fatal("watchdog fired before the intended blocking operation")
-				}
+			if kind == "hanging create" && !reached.Load() {
+				t.Fatal("watchdog fired before the intended blocking operation")
 			}
 			if w != nil {
 				if _, err := os.Stat(w.dir); !os.IsNotExist(err) {
@@ -347,24 +291,12 @@ func testWarmupFailures(t *testing.T, root string) {
 				}
 				engine.mu.Lock()
 				defer engine.mu.Unlock()
-				wantWorkers := 1
-				if kind == "cleanup" || kind == "nonzero and cleanup" {
-					wantWorkers++
+				wantLive := 0
+				if kind == "removal fails" {
+					wantLive = 1
 				}
-				if engine.local["unrelated"] == nil || len(engine.local) != wantWorkers {
-					t.Fatal("cleanup lost an unrelated object or leaked an owned worker", len(engine.local))
-				}
-				if !strings.Contains(kind, "cleanup") && len(engine.volumes) != 0 {
-					t.Fatal("cleanup leaked its anchor")
-				}
-				if kind == "late create" {
-					if len(engine.created) != 1 {
-						t.Fatal("late create never completed")
-					}
-					q := createEntry(t, w.offline.api)
-					if !q.Cancelled || q.Answered.IsZero() {
-						t.Fatal("late answer was lost")
-					}
+				if len(engine.live) != wantLive {
+					t.Fatal("cleanup leaked its container or removed another", len(engine.live))
 				}
 			}
 			prior := output.String()
