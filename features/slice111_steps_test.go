@@ -35,6 +35,7 @@ func (w *world) slice111Steps(sc *godog.ScenarioContext) {
 	sc.Step(`^the cached image's devcontainer\.metadata label is (.*)$`, w.slice111Label)
 	sc.Step(`^the (checkout's devcontainer\.json|cached image's label) sets "initializeCommand" to (.+)$`, w.slice111HostCommand)
 	sc.Step(`^the review printed the whole line "(.*)" before "(.*)"$`, w.slice111ReviewLine)
+	sc.Step(`^the review before its question does not say ((?:"[^"]*"(?:, | or )?)+)$`, w.slice111ReviewSilent)
 
 	sc.Step(`^the generated configuration the devcontainer CLI was given held "([^"]*)" exactly as the approved configuration holds it$`, func(keys string) error {
 		return w.slice111Held(strings.Fields(keys))
@@ -210,6 +211,20 @@ func (w *world) slice111ReviewLine(line, question string) error {
 		}
 	}
 	return fmt.Errorf("the review did not print the whole line %q before its question\n%s", line, w.report())
+}
+
+// slice111ReviewSilent is the review, up to its question, saying none of the listed words.
+func (w *world) slice111ReviewSilent(list string) error {
+	at := strings.Index(w.stdout, "Approve these settings? y/N: ")
+	if at < 0 {
+		return fmt.Errorf("the review never asked its question\n%s", w.report())
+	}
+	for _, m := range regexp.MustCompile(`"([^"]*)"`).FindAllStringSubmatch(list, -1) {
+		if strings.Contains(w.stdout[:at], m[1]) {
+			return fmt.Errorf("the review says %q before its question\n%s", m[1], w.report())
+		}
+	}
+	return nil
 }
 
 // slice111State is a scenario's slice-111 state.

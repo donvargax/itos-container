@@ -251,10 +251,7 @@ Feature: Review and record approval of exact settings
     Examples:
       | edit                                                        |
       | reorder YAML and JSON keys and add comments and whitespace   |
-      | spell default workspace and empty environment explicitly    |
-      | omit both manifest users that equal the effective host UID  |
       | change JSON string escaping without changing decoded values |
-      | change unused editor and accepted image-label display data  |
       | change Git HEAD, origin and an ordinary source file         |
       | negotiate another supported Engine API version              |
 
@@ -296,22 +293,6 @@ Feature: Review and record approval of exact settings
       | 0:0       |
       | 2000:3000 |
       | worker    |
-
-  @slice-4 @ID-APPROVAL-05 @local-engine-fixture
-  Scenario Outline: Refuse a manifest identity different from the effective host UID
-    Given an approval checkout and isolated host state
-    And "<field>" requests a positive UID different from the process effective UID
-    When itos-container runs with "<command> --json"
-    Then it reports approval problem "approval.identity.mismatch" with exit 1 and field "<field>"
-    And no approval record or frozen input is produced
-    And no engine mutation or image acquisition was attempted
-
-    Examples:
-      | command | field         |
-      | doctor  | containerUser |
-      | doctor  | remoteUser    |
-      | approve | containerUser |
-      | approve | remoteUser    |
 
   @slice-4 @ID-APPROVAL-06
   Scenario Outline: Root and unavailable host identities cannot yield an approval candidate
@@ -453,7 +434,7 @@ Feature: Review and record approval of exact settings
   # Bare approve's review of an allowlist-v1 candidate prints these lines in this order, then the
   # unused fields, the differences and the y/N prompt as it does today:
   #   Effective settings: <canonical settings, escaped as today>
-  #   allowlist-v1: checkout-only host mount at /workspace; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; internal network with no route out; no ports, grants or hooks; ephemeral tmpfs; pids limit 4096
+  #   allowlist-v1: checkout mounted at /workspace; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; internal network with no route out; no credential grants; ephemeral tmpfs; pids limit 4096
   #   This profile grants network. The worker can reach only these host names, through an owned proxy, by CONNECT on port 443:
   #   network.allow: <name>, one line per name in list order
   #   No TLS interception: the proxy verifies the CONNECT name and the first ClientHello's SNI.
@@ -1022,7 +1003,7 @@ Feature: Review and record approval of exact settings
     Examples:
       | change                                                | pointer                |
       | resolve the OCI feature to another manifest digest    | /devcontainer/features |
-      | change the OCI feature reference to node:2            | /devcontainer/features |
+      | change the OCI feature reference to node:2            | /devcontainer/features /manifest/configuration/features/ghcr.io~1devcontainers~1features~1node:2 |
       | change one byte of the lock file                      | /devcontainer/lock     |
       | remove the lock file                                  | /devcontainer/lock     |
 
@@ -1365,7 +1346,7 @@ Feature: Review and record approval of exact settings
     And the review before its prompt says, in this order:
       | text |
       | Effective settings: |
-      | allowlist-v1: checkout-only host mount at /workspace; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; internal network with no route out; no ports, grants or hooks; ephemeral tmpfs; pids limit 4096 |
+      | allowlist-v1: checkout mounted at /workspace; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; internal network with no route out; no credential grants; ephemeral tmpfs; pids limit 4096 |
       | This profile grants network. The worker can reach only these host names, through an owned proxy, by CONNECT on port 443: |
       | network.allow: api.example.com |
       | network.allow: registry.example.org |
@@ -1492,7 +1473,7 @@ Feature: Review and record approval of exact settings
     And its standard output says, in this order:
       | text |
       | "profile":"allowlist-v1" |
-      | allowlist-v1: checkout-only host mount at /workspace; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; internal network with no route out; no ports, grants or hooks; ephemeral tmpfs; pids limit 4096 |
+      | allowlist-v1: checkout mounted at /workspace; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; internal network with no route out; no credential grants; ephemeral tmpfs; pids limit 4096 |
       | This profile grants network. The worker can reach only these host names, through an owned proxy, by CONNECT on port 443: |
       | network.allow: api.example.com |
       | network.allow: registry.example.org |
@@ -1966,8 +1947,6 @@ Feature: Review and record approval of exact settings
 
     Examples:
       | defect                                    | rule                       | exit |
-      | unsupported manifest initializeCommand    | manifest.unsupported       | 2    |
-      | hidden image label requests a user         | manifest.metadata          | 2    |
       | cached image is absent                    | doctor.image.missing       | 3    |
       | daemon identity changes during inspection | doctor.engine.changed      | 1    |
       | checkout root changes during inspection   | doctor.checkout.changed    | 1    |
@@ -1988,8 +1967,6 @@ Feature: Review and record approval of exact settings
 
     Examples:
       | defect                                 | rule                 | exit |
-      | unsupported manifest initializeCommand | manifest.unsupported | 2    |
-      | hidden image label requests a user     | manifest.metadata    | 2    |
       | cached image is absent                 | doctor.image.missing | 3    |
       | the selected manifest is absent        | manifest.missing     | 2    |
 
@@ -2192,7 +2169,7 @@ Feature: Review and record approval of exact settings
   # approval "changed" before up. The window between that comparison and the CLI's read stays open,
   # as it does for the project's file today before slice-98; it is accepted for now.
 
-  @slice-111 @ID-APPROVAL-89 @local-engine-fixture @wip
+  @slice-111 @ID-APPROVAL-89 @local-engine-fixture
   Scenario Outline: Approve accepts a configuration with keys the restricted profile refused and shows them in the review
     Given an approval checkout and isolated host state
     And the checkout's devcontainer.json also sets "<keys>"
@@ -2216,7 +2193,7 @@ Feature: Review and record approval of exact settings
       | "x-worker": {}, "$schema": "https://example.invalid/schema.json"           | "x-worker":{}                              |
 
   # Doctor and run take the same check, so a file approve accepts is not refused by either.
-  @slice-111 @ID-APPROVAL-90 @local-engine-fixture @wip
+  @slice-111 @ID-APPROVAL-90 @local-engine-fixture
   Scenario Outline: Doctor and run accept the same keys approve does
     Given an approval checkout and isolated host state
     And the checkout's devcontainer.json also sets "<keys>"
@@ -2237,7 +2214,7 @@ Feature: Review and record approval of exact settings
   # Any change of any key of the file, one the merged configuration may not show (runArgs is not in
   # an image's metadata), is a difference the run stops for. The unchanged-from-record case stays
   # matching.
-  @slice-111 @ID-APPROVAL-92 @local-engine-fixture @wip
+  @slice-111 @ID-APPROVAL-92 @local-engine-fixture
   Scenario Outline: A changed key of the file needs a new approval at that key
     Given an approval checkout and isolated host state
     And the checkout's devcontainer.json also sets "<before>"
@@ -2257,7 +2234,7 @@ Feature: Review and record approval of exact settings
 
   # The identity guard is gone: a named user is not a mismatch with the effective UID, because the
   # run's user is the approved uid:gid, recorded in the manifest member as before.
-  @slice-111 @ID-APPROVAL-93 @local-engine-fixture @wip
+  @slice-111 @ID-APPROVAL-93 @local-engine-fixture
   Scenario Outline: A named user in the configuration is not a mismatch with the effective UID
     Given an approval checkout and isolated host state
     And the checkout's devcontainer.json also sets "<keys>"
@@ -2328,7 +2305,7 @@ Feature: Review and record approval of exact settings
   # each command (a string, or each word of an array or object form). It reads the merged
   # configuration, so one that an image label or a feature contributes is shown too.
 
-  @slice-111 @ID-APPROVAL-94 @local-engine-fixture @wip
+  @slice-111 @ID-APPROVAL-94 @local-engine-fixture
   Scenario Outline: An image label's hooks, named user and mounts are accepted and shown at approval
     Given an approval checkout and isolated host state
     And the cached image's devcontainer.metadata label is <label>
@@ -2343,7 +2320,7 @@ Feature: Review and record approval of exact settings
       | [{"postCreateCommand":"npm ci","mounts":["type=volume,target=/cache"]}]                    | "postCreateCommand":"npm ci"   |
       | [{"privileged":true,"capAdd":["SYS_PTRACE"],"customizations":{"anyEditor":{}}}]            | "capAdd":["SYS_PTRACE"]        |
 
-  @slice-111 @ID-APPROVAL-96 @local-engine-fixture @wip
+  @slice-111 @ID-APPROVAL-96 @local-engine-fixture
   Scenario Outline: The review shows a host command's exact text before the question
     Given an approval checkout and isolated host state
     And the <source> sets "initializeCommand" to <command>
@@ -2356,6 +2333,49 @@ Feature: Review and record approval of exact settings
       | checkout's devcontainer.json | "touch /tmp/host-marker"     | touch /tmp/host-marker  |
       | checkout's devcontainer.json | ["echo", "two words"]         | echo two words          |
       | cached image's label      | "make host-setup"               | make host-setup         |
+
+  # The restriction line states only what the product's layer holds whatever the file says: the
+  # checkout at /workspace, the approved user and group, read-only root, dropped capabilities,
+  # no-new-privileges, network none, tmpfs and the pids limit. It makes no claim of a
+  # checkout-only host mount, of no ports or of no hooks, which an accepted file can contradict;
+  # the configuration shown above it carries the specifics.
+  @slice-111 @ID-APPROVAL-97 @local-engine-fixture
+  Scenario Outline: The review's restriction line claims only what the product's layer holds
+    Given an approval checkout and isolated host state
+    And the checkout's devcontainer.json also sets "<keys>"
+    When bare approve runs at a terminal and receives "y" after the review
+    Then the review printed the whole line "offline-v1: checkout mounted at /workspace; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; network none; no credential grants; ephemeral tmpfs; pids limit 4096" before "Approve these settings? y/N: "
+    And the review before its question does not say "checkout-only", "no ports" or "hooks"
+    And it exits with code 0
+
+    Examples:
+      | keys                                              |
+      | "postCreateCommand": "npm ci"                     |
+      | "mounts": ["type=bind,source=/etc,target=/host"]  |
+      | "appPort": [3000], "forwardPorts": [3000]         |
+
+  # Measured on a real host (privileged, capAdd and runArgs --cap-add and --privileged each run
+  # with Privileged or CapAdd set in the container's HostConfig beside CapDrop ALL, and privileged
+  # also with label=disable). "dropped capabilities" is claimed only when the approved
+  # configuration adds none: no privileged true, no capAdd entry, no --privileged or --cap-add in
+  # runArgs. Otherwise the line says what the file adds, and the configuration above carries the
+  # specifics. No refusal and no change to what runs.
+  @slice-111 @ID-APPROVAL-98 @local-engine-fixture
+  Scenario Outline: The restriction line does not claim dropped capabilities the file adds back
+    Given an approval checkout and isolated host state
+    And the checkout's devcontainer.json also sets "<keys>"
+    When bare approve runs at a terminal and receives "y" after the review
+    Then the review printed the whole line "offline-v1: checkout mounted at /workspace; UID:GID override; no supplementary groups; read-only root; capabilities added by the file (<adds>); no-new-privileges; network none; no credential grants; ephemeral tmpfs; pids limit 4096" before "Approve these settings? y/N: "
+    And the review before its question does not say "dropped capabilities"
+    And it exits with code 0
+
+    Examples:
+      | keys                                         | adds       |
+      | "privileged": true                           | privileged |
+      | "capAdd": ["SYS_ADMIN"]                      | capAdd     |
+      | "runArgs": ["--privileged"]                  | runArgs    |
+      | "runArgs": ["--cap-add=ALL"]                 | runArgs    |
+      | "privileged": true, "capAdd": ["NET_ADMIN"]  | privileged, capAdd |
   # Also superseded by the image-label change: the "hidden image label requests a user" rows of
   # ID-APPROVAL-27, ID-APPROVAL-55, ID-RUN-09's preflight table and the ID-MANIFEST rows whose label
   # holds a key other than name and customizations; the existing label scenarios keep an unreadable label refused, and ID-APPROVAL-94 covers what is accepted.

@@ -1,6 +1,9 @@
 package disk
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net"
 	"os"
@@ -12,8 +15,11 @@ import (
 )
 
 func TestPlanReadsTheCheckoutTheManifestAndTheEngine(t *testing.T) {
-	got, err := Files{}.Plan(`{"checkout":{"root":"/c"},"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"unix:///s"},"host":{"uid":"1001","gid":1002},"manifest":{"image":"img","workspaceFolder":"/workspace/sub"},"other":1}`)
-	want := port.Plan{Root: "/c", Config: "/c/.devcontainer/devcontainer.json", Endpoint: "unix:///s", UID: "1001", GID: "1002", Workspace: "/workspace/sub", Project: map[string]any{"image": "img"}}
+	raw := `{"checkout":{"root":"/c"},"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"unix:///s"},"host":{"uid":"1001","gid":1002},"manifest":{"image":"img","workspaceFolder":"/workspace/sub","configuration":{"image":"img","mounts":["m"],"remoteUser":"node","n":1.50}},"other":1}`
+	sum := sha256.Sum256([]byte(raw))
+	key := hex.EncodeToString(sum[:])
+	got, err := Files{}.Plan(raw)
+	want := port.Plan{Root: "/c", Config: "/c/.devcontainer/devcontainer.json", Endpoint: "unix:///s", UID: "1001", GID: "1002", Workspace: "/workspace/sub", Project: map[string]any{"image": "img", "mounts": []any{"m"}, "remoteUser": "node", "n": json.Number("1.50")}, Key: key}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("plan = %+v, %v", got, err)
 	}
@@ -189,16 +195,18 @@ func TestSocketsReportsACheckoutItCannotScan(t *testing.T) {
 	}
 }
 
-func TestPlanBuildsTheProjectFromTheApprovedManifestOnly(t *testing.T) {
-	settings := `{"checkout":{"root":"/c"},"policy":{"manifest":"m.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"name":"n","image":"img","workspaceFolder":"/workspace","containerEnv":{"A":"b"},"containerUser":"1","remoteUser":"1","mounts":["evil"]}}`
+func TestPlanBuildsTheProjectFromTheApprovedConfigurationOnly(t *testing.T) {
+	settings := `{"checkout":{"root":"/c"},"policy":{"manifest":"m.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace","configuration":{"image":"img","runArgs":["--x"],"remoteUser":"1"}}}`
 	got, err := Files{}.Plan(settings)
-	want := map[string]any{"image": "img", "name": "n", "containerEnv": map[string]any{"A": "b"}, "containerUser": "1", "remoteUser": "1"}
+	want := map[string]any{"image": "img", "runArgs": []any{"--x"}, "remoteUser": "1"}
 	if err != nil || !reflect.DeepEqual(got.Project, want) {
 		t.Errorf("project = %v, %v", got.Project, err)
 	}
-	settings = `{"checkout":{"root":"/c"},"policy":{"manifest":"m.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"name":null,"image":"img","workspaceFolder":"/workspace","containerEnv":{},"containerUser":null,"remoteUser":""}}`
-	if got, err = (Files{}).Plan(settings); err != nil || !reflect.DeepEqual(got.Project, map[string]any{"image": "img"}) {
-		t.Errorf("project of an empty manifest = %v, %v", got.Project, err)
+	for _, bad := range []string{`"manifest":{"image":"img","workspaceFolder":"/workspace"}`, `"manifest":{"image":"img","workspaceFolder":"/workspace","configuration":{}}`, `"manifest":{"image":"img","workspaceFolder":"/workspace","configuration":[1]}`} {
+		settings = `{"checkout":{"root":"/c"},"policy":{"manifest":"m.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},` + bad + `}`
+		if _, err := (Files{}).Plan(settings); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
 	}
 }
 

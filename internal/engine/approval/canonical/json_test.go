@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"github.com/donvargax/itos-container/internal/engine/approval/port"
 	"github.com/donvargax/itos-container/internal/engine/approval/port/porttest"
+	manifestport "github.com/donvargax/itos-container/internal/engine/manifest/port"
 	"strings"
 	"testing"
 )
@@ -181,4 +182,62 @@ func TestFrozenRecordAcceptsOnlyMatchingAmd64OrArm64Platforms(t *testing.T) {
 			t.Errorf("engine %q, image %q: record %#v, failure %q; want valid %v", tc.engine, tc.image, got, failure, tc.valid)
 		}
 	}
+}
+
+func TestTheConfigurationIsTheFilesWholeContentWithNumbersAsWritten(t *testing.T) {
+	file := manifestport.Value{Kind: manifestport.Object, Fields: map[string]manifestport.Value{
+		"image":   {Kind: manifestport.String, Text: "img"},
+		"n":       {Kind: manifestport.Number, Text: "1.50"},
+		"big":     {Kind: manifestport.Number, Text: "18446744073709551617"},
+		"on":      {Kind: manifestport.Boolean, Text: "true"},
+		"off":     {Kind: manifestport.Boolean, Text: "false"},
+		"nothing": {Kind: manifestport.Null},
+		"list":    {Kind: manifestport.Array, Elements: []manifestport.Value{{Kind: manifestport.String, Text: "a"}, {Kind: manifestport.Object, Fields: map[string]manifestport.Value{"k": {Kind: manifestport.Number, Text: "2e3"}}}}},
+		"empty":   {Kind: manifestport.Object},
+	}}
+	want := `{"big":18446744073709551617,"empty":{},"image":"img","list":["a",{"k":2e3}],"n":1.50,"nothing":null,"off":false,"on":true}`
+	if got := string(configuration(file)); got != want {
+		t.Errorf("got %s\nwant %s", got, want)
+	}
+	for _, other := range []manifestport.Value{{}, {Kind: manifestport.Array}, {Kind: manifestport.String, Text: "x"}} {
+		if configuration(other) != nil {
+			t.Errorf("%v gave a configuration", other.Kind)
+		}
+	}
+}
+
+func TestACandidateBindsTheConfigurationAndOnlyAnObjectOfItIsAValidRecord(t *testing.T) {
+	r := porttest.Ready()
+	r.Manifest.Effective.Configuration = manifestport.Value{Kind: manifestport.Object, Fields: map[string]manifestport.Value{"mounts": {Kind: manifestport.Array}}}
+	codec := JSON{}
+	c := codec.Candidate(r, "2000", "3000")
+	if !strings.Contains(c.Canonical, `"configuration":{"mounts":[]}`) {
+		t.Fatal(c.Canonical)
+	}
+	other := porttest.Ready()
+	other.Manifest.Effective.Configuration = manifestport.Value{Kind: manifestport.Object, Fields: map[string]manifestport.Value{"mounts": {Kind: manifestport.Array, Elements: []manifestport.Value{{Kind: manifestport.String, Text: "x"}}}}}
+	if codec.Candidate(other, "2000", "3000").Fingerprint == c.Fingerprint {
+		t.Error("a changed key left the fingerprint as it was")
+	}
+	record := port.Record{Candidate: c, Generation: "1"}
+	if got, f := codec.Decode(c, codec.Encode(record)); f != "" || got != record {
+		t.Fatal(got, f)
+	}
+	none := codec.Candidate(porttest.Ready(), "2000", "3000")
+	if strings.Contains(none.Canonical, "configuration") {
+		t.Errorf("a record with no configuration holds one: %s", none.Canonical)
+	}
+	bad := strings.Replace(c.Canonical, `"configuration":{"mounts":[]}`, `"configuration":[]`, 1)
+	if valid(mustSettings(t, bad)) {
+		t.Error("a configuration that is not an object was valid")
+	}
+}
+
+func mustSettings(t *testing.T, text string) settings {
+	t.Helper()
+	var s settings
+	if err := json.Unmarshal([]byte(text), &s); err != nil {
+		t.Fatal(err)
+	}
+	return s
 }

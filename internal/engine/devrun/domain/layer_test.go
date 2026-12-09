@@ -1,7 +1,9 @@
 package domain
 
 import (
+	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -10,14 +12,25 @@ func TestHomeIsTheUsersAndRootWhenNoNameIsKnown(t *testing.T) {
 		project map[string]any
 		home    string
 	}{
-		"remote user":                 {map[string]any{"remoteUser": "vscode"}, "/home/vscode"},
-		"remote user wins":            {map[string]any{"remoteUser": "a", "containerUser": "b"}, "/home/a"},
-		"container user":              {map[string]any{"containerUser": "dev"}, "/home/dev"},
-		"empty remote user":           {map[string]any{"remoteUser": "", "containerUser": "dev"}, "/home/dev"},
-		"root":                        {map[string]any{"remoteUser": "root"}, "/root"},
-		"a number names no home":      {map[string]any{"remoteUser": "1000"}, "/root"},
-		"no user":                     {map[string]any{}, "/root"},
-		"a user that is not a string": {map[string]any{"remoteUser": 7}, "/root"},
+		"remote user":             {map[string]any{"remoteUser": "vscode"}, "/home/vscode"},
+		"remote user wins":        {map[string]any{"remoteUser": "a", "containerUser": "b"}, "/home/a"},
+		"container user":          {map[string]any{"containerUser": "dev"}, "/home/dev"},
+		"empty remote user":       {map[string]any{"remoteUser": "", "containerUser": "dev"}, "/home/dev"},
+		"root":                    {map[string]any{"remoteUser": "root"}, "/root"},
+		"a name with a slash":     {map[string]any{"remoteUser": "a/b"}, "/root"},
+		"a name with a comma":     {map[string]any{"remoteUser": "a,b"}, "/root"},
+		"a name with a colon":     {map[string]any{"remoteUser": "a:b"}, "/root"},
+		"a dot name":              {map[string]any{"remoteUser": ".."}, "/root"},
+		"an upper case name":      {map[string]any{"remoteUser": "Node"}, "/root"},
+		"an underscore start":     {map[string]any{"remoteUser": "_svc-1"}, "/home/_svc-1"},
+		"a digit start":           {map[string]any{"remoteUser": "1abc"}, "/root"},
+		"a dash start":            {map[string]any{"remoteUser": "-a"}, "/root"},
+		"thirty-two characters":   {map[string]any{"remoteUser": strings.Repeat("a", 32)}, "/home/" + strings.Repeat("a", 32)},
+		"thirty-three characters": {map[string]any{"remoteUser": strings.Repeat("a", 33)}, "/root"},
+		"a name that is not portable keeps the next out": {map[string]any{"remoteUser": "A", "containerUser": "dev"}, "/root"},
+		"a number names no home":                         {map[string]any{"remoteUser": "1000"}, "/root"},
+		"no user":                                        {map[string]any{}, "/root"},
+		"a user that is not a string":                    {map[string]any{"remoteUser": 7}, "/root"},
 	} {
 		if got := home(c.project); got != c.home {
 			t.Errorf("%s: home = %q, want %q", name, got, c.home)
@@ -63,5 +76,36 @@ func TestComposeNamesTheMountedHomeAndKeepsTheProjectsOtherRemoteEnv(t *testing.
 	}
 	if !reflect.DeepEqual(project["remoteEnv"], map[string]any{"A": "b", "HOME": "/elsewhere"}) {
 		t.Error("Compose changed the project's own remoteEnv")
+	}
+}
+
+func TestSubstituteReplacesTheCheckoutVariablesInEveryString(t *testing.T) {
+	project := map[string]any{
+		"mounts":  []any{"source=${localWorkspaceFolder}/a,target=/${localWorkspaceFolderBasename}", 7, true, nil},
+		"nested":  map[string]any{"k": "${localWorkspaceFolderBasename}-${localWorkspaceFolder}"},
+		"untouch": "${localEnv:HOME}${containerWorkspaceFolder}",
+		"number":  json.Number("3"),
+	}
+	got := Substitute(project, "/home/me/src/app")
+	want := map[string]any{
+		"mounts":  []any{"source=/home/me/src/app/a,target=/app", 7, true, nil},
+		"nested":  map[string]any{"k": "app-/home/me/src/app"},
+		"untouch": "${localEnv:HOME}${containerWorkspaceFolder}",
+		"number":  json.Number("3"),
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if project["nested"].(map[string]any)["k"] != "${localWorkspaceFolderBasename}-${localWorkspaceFolder}" {
+		t.Error("the approved project was changed")
+	}
+}
+
+func TestSubstituteNamesTheLastElementOfARootWithATrailingSlashOrNone(t *testing.T) {
+	for root, base := range map[string]string{"/a/b/": "b", "/a/b": "b", "b": "b", "/": ""} {
+		got := Substitute(map[string]any{"x": "${localWorkspaceFolderBasename}"}, root)["x"]
+		if got != base && (root != "/" || got != "/") {
+			t.Errorf("root %q: basename %q, want %q", root, got, base)
+		}
 	}
 }

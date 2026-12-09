@@ -150,3 +150,7 @@ func mode(info os.FileInfo) string {
 	}
 	return fmt.Sprintf("%04o", bits)
 }
+
+// FolderDigest is the digest the approval holds for a local feature folder, for a caller that
+// checks a copy of one against it (the run's kept copy): the same walk, the same bounds.
+func FolderDigest(path string) (resolved, digest string, ok bool) { return folder(path) }

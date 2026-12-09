@@ -15,6 +15,9 @@ const LabelKey = "itos-container.run"
 // ErrUnavailable is a CLI that could not be started at all.
 var ErrUnavailable = errors.New("devcontainer CLI unavailable")
 
+// ErrChanged is a local feature folder whose content is not the approved one.
+var ErrChanged = errors.New("a local feature folder differs from the approved one")
+
 // ErrSocket is a Unix socket found in the checkout.
 var ErrSocket = errors.New("the checkout holds a Unix socket")
 
@@ -24,10 +27,22 @@ var ErrSocket = errors.New("the checkout holds a Unix socket")
 // folder, where the command works inside the checkout bound at /workspace.
 type Plan struct {
 	Root, Config, Endpoint, UID, GID, Workspace string
-	// Project is the approved configuration's keys: the one the approval covers, not the checkout's
+	// Project is the whole approved configuration: the one the approval covers, not the checkout's
 	// file as it is now.
 	Project map[string]any
+	// Key names the approval, so what is kept for it is the same for every run of it.
+	Key string
+	// Locals are the approved local feature folders, each with the digest the approval holds.
+	Locals []Local
 }
+
+// Local is one approved local feature folder: where it lies in the checkout, where it lies
+// relative to the configuration's folder, and its approved digest.
+type Local struct{ Relative, Source, Digest string }
+
+// Folders are what the CLI is given as --workspace-folder and --config: the checkout and its
+// file, or, for an approval with local features, the kept copy of them.
+type Folders struct{ Workspace, Config string }
 
 // Dir is one run's private directory outside the checkout.
 type Dir interface {
@@ -44,6 +59,10 @@ type Dir interface {
 type Files interface {
 	Plan(settings string) (Plan, error)
 	Create(token string) (Dir, error)
+	// Prepare is the folders the CLI is given. A plan with local features gets a copy of
+	// them kept for its approval and checked against the approved digests before each use;
+	// ErrChanged when the checkout's folder is not the approved one.
+	Prepare(Plan) (Folders, error)
 	// Sockets scans the whole checkout, .git included and symlinks not followed: ErrSocket
 	// for any Unix socket, live or stale, another error when the scan cannot finish.
 	Sockets(Plan) error

@@ -60,17 +60,24 @@ func requested(v port.View) []port.CredentialGrant {
 func restriction(effective any) string {
 	s, _ := effective.(map[string]any)
 	profile, _ := s["profile"].(string)
-	mount := "checkout-only host mount at /workspace"
-	denied := "no ports, grants or hooks"
+	// Only what the layer holds whatever the file says: an accepted file may bind other host
+	// paths, publish ports or name hooks, so no claim is made of those; the configuration printed
+	// above this line carries the specifics.
+	mount := "checkout mounted at /workspace"
+	denied := "no credential grants; "
 	if len(grants(effective)) > 0 {
-		mount = "checkout-only host directory mount at /workspace plus read-only credential files under /run/itos-container/credentials"
-		denied = "no ports or hooks"
+		mount = "checkout directory mounted at /workspace plus read-only credential files under /run/itos-container/credentials"
+		denied = ""
+	}
+	capabilities := "dropped capabilities"
+	if added := addedCapabilities(effective); len(added) > 0 {
+		capabilities = "capabilities added by the file (" + strings.Join(added, ", ") + ")"
 	}
 	network := "network none"
 	if allowlist(effective) != nil {
 		network = "internal network with no route out"
 	}
-	return profile + ": " + mount + "; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; " + network + "; " + denied + "; ephemeral tmpfs; pids limit 4096"
+	return profile + ": " + mount + "; UID:GID override; no supplementary groups; read-only root; " + capabilities + "; no-new-privileges; " + network + "; " + denied + "ephemeral tmpfs; pids limit 4096"
 }
 
 func (u UI) credentialDisclosure(effective any) {
@@ -82,4 +89,29 @@ func (u UI) credentialDisclosure(effective any) {
 	if p["version"] == json.Number("3") {
 		_, _ = fmt.Fprintln(u.Out, port.CredentialGate)
 	}
+}
+
+// addedCapabilities names what in the approved configuration gives the container capabilities the
+// layer's drop-all does not remove: privileged true, a capAdd entry, or --privileged or --cap-add in
+// runArgs. The layer's arguments come after the project's, but the container still carries them.
+func addedCapabilities(effective any) []string {
+	s, _ := effective.(map[string]any)
+	m, _ := s["manifest"].(map[string]any)
+	configuration, _ := m["configuration"].(map[string]any)
+	var added []string
+	if configuration["privileged"] == true {
+		added = append(added, "privileged")
+	}
+	if list, _ := configuration["capAdd"].([]any); len(list) > 0 {
+		added = append(added, "capAdd")
+	}
+	args, _ := configuration["runArgs"].([]any)
+	for _, arg := range args {
+		text, _ := arg.(string)
+		if text == "--privileged" || strings.HasPrefix(text, "--privileged=") || text == "--cap-add" || strings.HasPrefix(text, "--cap-add=") {
+			added = append(added, "runArgs")
+			break
+		}
+	}
+	return added
 }

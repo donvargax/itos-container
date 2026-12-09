@@ -427,10 +427,7 @@ Feature: Run invocation refusals
       | policy is missing                           | policy.missing             | 2    | itos-container.yaml         |
       | policy requests network mode online         | policy.network_mode        | 2    | /network/mode               |
       | selected manifest is missing                | manifest.missing           | 2    | .devcontainer/devcontainer.json |
-      | manifest requests initializeCommand         | manifest.unsupported       | 2    | /initializeCommand          |
       | manifest has a duplicate image key          | manifest.duplicate         | 2    | /image                      |
-      | containerUser differs from effective UID    | approval.identity.mismatch | 1    | containerUser               |
-      | remoteUser differs from effective UID       | approval.identity.mismatch | 1    | remoteUser                  |
       | embedded .git is a symlink outside checkout  | doctor.checkout.path       | 1    | checkout path               |
 
   # A missing or changed approval stops run after its read-only inspection, with exit 77 and
@@ -499,7 +496,6 @@ Feature: Run invocation refusals
       | requested image returns not found | doctor.image.missing   | 3    | requested image          |
       | image reports linux arm64         | doctor.image.platform  | 1    | requested image          |
       | image response has no Config      | doctor.image.inspect   | 75   | requested image          |
-      | metadata requests containerUser   | manifest.metadata      | 2    | /0/containerUser         |
 
   # Existing readiness detects these races, but run loses their diagnostic.
   @slice-8 @ID-RUN-12 @local-engine-fixture @linux
@@ -562,8 +558,6 @@ Feature: Run invocation refusals
       | effective host UID | root       | 0777  | unchanged                                        |
       | effective host UID | 9999:8888  | 0777  | unchanged                                        |
       | omitted            | root       | 0000  | reordered keys with comments and whitespace       |
-      | omitted            | 0:0        | 0000  | explicit default workspace and empty environment  |
-      | effective host UID | 9999:8888  | 0000  | omitted manifest users                           |
       | effective host UID | root       | 0000  | equivalent JSON string escaping                  |
 
   # A cached snapshot must never become an alternate approval/readiness source.
@@ -1049,7 +1043,7 @@ Feature: Run invocation refusals
   # else, a number, none, or a name outside that pattern, gives /root. No refusal: a name that is
   # no user name just has no home of its own.
 
-  @slice-111 @ID-RUN-36 @local-engine-fixture @linux @wip
+  @slice-111 @ID-RUN-36 @local-engine-fixture @linux
   Scenario Outline: A key the restricted profile refused reaches the generated configuration unchanged
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -1074,7 +1068,7 @@ Feature: Run invocation refusals
 
   # RUN-35 holds for a configuration that was an image only. This holds the larger one: a file that
   # lost every key after the approval changes nothing the run gives the CLI.
-  @slice-111 @ID-RUN-37 @local-engine-fixture @linux @wip
+  @slice-111 @ID-RUN-37 @local-engine-fixture @linux
   Scenario: The whole approved configuration is used even when the checkout's file later drops it
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -1085,7 +1079,7 @@ Feature: Run invocation refusals
     Then every call after the read was given a generated configuration holding "privileged", "runArgs" and "postCreateCommand" as approved
     And it exits with code 0
 
-  @slice-111 @ID-RUN-38 @local-engine-fixture @linux @wip
+  @slice-111 @ID-RUN-38 @local-engine-fixture @linux
   Scenario Outline: The product's own keys are the product's, whatever the project's file sets
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -1105,7 +1099,7 @@ Feature: Run invocation refusals
       | "runArgs": ["--network=host", "--read-only=false", "--pids-limit=1", "--cap-add=ALL"]     |
 
   # The home a name gives. The row's tmpfs argument is read from the CLI's generated runArgs.
-  @slice-111 @ID-RUN-39 @local-engine-fixture @linux @wip
+  @slice-111 @ID-RUN-39 @local-engine-fixture @linux
   Scenario Outline: A user name gives a home only when it is a portable user name
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -1134,7 +1128,7 @@ Feature: Run invocation refusals
 
   # Slice-111, after review: local features come from a copy kept in the control state and named by
   # the approval (approval.feature's slice-111 block, "A stable copy").
-  @slice-111 @ID-RUN-40 @local-engine-fixture @linux @wip
+  @slice-111 @ID-RUN-40 @local-engine-fixture @linux
   Scenario: A run with a local feature gives the CLI a copy of the approved feature folder in its private directory
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -1148,7 +1142,7 @@ Feature: Run invocation refusals
     And no call after the read named a path in the checkout as --workspace-folder or --config
     And it exits with code 0
 
-  @slice-111 @ID-RUN-42 @local-engine-fixture @linux @wip
+  @slice-111 @ID-RUN-42 @local-engine-fixture @linux
   Scenario: Two runs with one approval use the same copy, so the CLI derives the same image name
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -1159,7 +1153,7 @@ Feature: Run invocation refusals
     And that folder still holds the approved "local-tool" folder after both runs
     And it exits with code 0
 
-  @slice-111 @ID-RUN-41 @local-engine-fixture @linux @wip
+  @slice-111 @ID-RUN-41 @local-engine-fixture @linux
   Scenario: A local feature changed after the readiness compare is refused before the CLI is called
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label

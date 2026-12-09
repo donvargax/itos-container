@@ -83,9 +83,17 @@ func manifestView(result port.Result) manifestReport {
 	}}
 	if valid {
 		s := result.Effective
-		report.Effective = &manifestSettings{s.Name, s.Image, s.WorkspaceFolder, s.ContainerEnv, s.ContainerUser, s.RemoteUser}
+		report.Effective = &manifestSettings{s.Name, s.Image, s.WorkspaceFolder, s.ContainerEnv, userName(s, "containerUser"), userName(s, "remoteUser")}
 	}
 	return report
+}
+
+// userName is a user the file names, or none: the run's user is the approved one whatever it names.
+func userName(s *port.Settings, key string) *string {
+	if v, ok := s.Configuration.Fields[key]; ok && v.Kind == port.String {
+		return &v.Text
+	}
+	return nil
 }
 
 func printable(text string) string { quoted := strconv.Quote(text); return quoted[1 : len(quoted)-1] }

@@ -115,3 +115,20 @@ func TestModeKeepsSetgidAndSticky(t *testing.T) {
 		}
 	}
 }
+
+func TestFolderDigestIsTheDigestTheApprovalHolds(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "install.sh"), "one")
+	resolved, digest, ok := FolderDigest(dir)
+	wantResolved, wantDigest, wantOK := folder(dir)
+	if !ok || !wantOK || resolved != wantResolved || digest != wantDigest || !strings.HasPrefix(digest, "sha256:") {
+		t.Fatalf("%q %q %v, want %q %q %v", resolved, digest, ok, wantResolved, wantDigest, wantOK)
+	}
+	writeFile(t, filepath.Join(dir, "install.sh"), "two")
+	if _, changed, _ := FolderDigest(dir); changed == digest {
+		t.Error("a changed file kept its digest")
+	}
+	if _, _, ok := FolderDigest(filepath.Join(dir, "absent")); ok {
+		t.Error("an absent folder digested")
+	}
+}

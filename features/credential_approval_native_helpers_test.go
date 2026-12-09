@@ -45,7 +45,7 @@ func (w *world) credentialApprovalRestriction() string {
 	if w.approval.allow != nil {
 		network = "internal network with no route out"
 	}
-	return p + ": checkout-only host directory mount at /workspace plus read-only credential files under /run/itos-container/credentials; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; " + network + "; no ports or hooks; ephemeral tmpfs; pids limit 4096"
+	return p + ": checkout directory mounted at /workspace plus read-only credential files under /run/itos-container/credentials; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; " + network + "; ephemeral tmpfs; pids limit 4096"
 }
 
 func (w *world) credentialApprovalLines(text string) error {

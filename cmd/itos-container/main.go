@@ -154,7 +154,7 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 		return c.Count.Run(ui)
 	case "doctor":
 		c.Doctor.Policies = doctorPolicies()
-		c.Doctor.Manifests = inspection.Manifests{Files: manifestdisk.Files{}, Parser: jsonc.Parser{}, References: reference.References{}, Features: true}
+		c.Doctor.Manifests = inspection.Manifests{Files: manifestdisk.Files{}, Parser: jsonc.Parser{}, References: reference.References{}}
 		service, presentation := approvalServices(command, in, stdout, stderr)
 		c.Doctor.Readiness = service.Readiness
 		c.Doctor.Approval = service
@@ -185,7 +185,7 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 		c.Run.Consent = runConsent{UI: presentation, service: service}
 		c.Run.Approval = approvaldomain.Preflight{Service: service, Local: service.Readiness.(approvalport.StagedReadiness), Canonical: approvalcanonical.JSON{}}
 		c.Run.Snapshots = approvaldisk.Snapshots{Store: service.Store.(approvaldisk.Store), Records: approvalcanonical.JSON{}}
-		c.Run.Runner = devrundomain.Runner{Files: devrundisk.Files{Root: controlState(service)}, CLI: devruncli.CLI{}, Engine: devrundocker.Engine{}, Entropy: sessionentropy.Random{}}
+		c.Run.Runner = devrundomain.Runner{Files: devrundisk.Files{Root: controlState(service), Digest: readinessdevcontainer.FolderDigest}, CLI: devruncli.CLI{}, Engine: devrundocker.Engine{}, Entropy: sessionentropy.Random{}}
 		interrupts, release := signals.Capture(context.Background(), c.Run.TTY)
 		defer release()
 		c.Run.Context = interrupts
@@ -354,8 +354,6 @@ func approvalServices(command string, in io.Reader, out, errout io.Writer) (appr
 		Checkout: checkout, Policy: policyyaml.Source{Files: disk.Files{OpenRoot: checkout.OpenRoot}}, Names: policyidna.Names{},
 		Files: manifestdisk.Files{OpenRoot: checkout.OpenRoot}, Parser: jsonc.Parser{}, References: reference.References{}, Engine: docker.Engine{},
 		Digests: readinessreference.Digests{}, Devcontainers: readinessdevcontainer.CLI{},
-		// run refuses a features object until slice-98: only doctor and approve admit one.
-		Features: command == "doctor" || command == "approve",
 	}, Input: readinessport.Input{Root: root, OS: runtime.GOOS, Architecture: runtime.GOARCH,
 		Host: os.Getenv("DOCKER_HOST"), Context: os.Getenv("DOCKER_CONTEXT"), TLSVerify: os.Getenv("DOCKER_TLS_VERIFY"), CertPath: os.Getenv("DOCKER_CERT_PATH"), APIVersion: os.Getenv("DOCKER_API_VERSION"),
 	}}

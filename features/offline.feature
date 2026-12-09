@@ -1232,7 +1232,7 @@ Feature: Hardened offline foreground run
       | 0    |
       | 42   |
 
-  @slice-111 @ID-OFFLINE-41 @engine @linux @wip
+  @slice-111 @ID-OFFLINE-41 @engine @linux
   Scenario Outline: A lifecycle command runs in the hardened container, and one that cannot fails the run
     Given an engine approval checkout on the native engine
     And its configuration sets "postCreateCommand" to "<command>"
@@ -1253,7 +1253,7 @@ Feature: Hardened offline foreground run
   # with the CLI 0.86.0 under the product's layer: the derived image builds and the marker and
   # environment reach the command). Each row ends with no container carrying the run's label.
 
-  @slice-111 @ID-OFFLINE-42 @engine @linux @wip
+  @slice-111 @ID-OFFLINE-42 @engine @linux
   Scenario: A local feature installs, reaches the command, and the hardened layer still holds
     Given an engine approval checkout on the native engine
     And its configuration has the local feature "./lf" that installs a marker and sets containerEnv "LF" to "1"
@@ -1265,7 +1265,7 @@ Feature: Hardened offline foreground run
 
   # What a project asks of docker is applied, and the product's layer is applied after it. The
   # engine's own inspection is the oracle for each setting, as OFFLINE-39's is.
-  @slice-111 @ID-OFFLINE-43 @engine @linux @wip
+  @slice-111 @ID-OFFLINE-43 @engine @linux
   Scenario: A project's privileged, runArgs and mounts are kept and the layer's settings come after them
     Given an engine approval checkout on the native engine
     And its configuration sets "privileged" to true, "runArgs" to ["--network=host", "--pids-limit=9999"] and "mounts" to a bind of a fixture directory at "/data"
@@ -1274,7 +1274,7 @@ Feature: Hardened offline foreground run
     And the probe reads the fixture directory's marker file at "/data"
     And the product returns zero and no container carries the run's label
 
-  @slice-111 @ID-OFFLINE-44 @engine @linux @wip
+  @slice-111 @ID-OFFLINE-44 @engine @linux
   Scenario Outline: A named user runs as the approved user and group and gets its own tmpfs home only when it is a user name
     Given an engine approval checkout on the native engine
     And its configuration sets "remoteUser" to "<name>"
@@ -1291,7 +1291,7 @@ Feature: Hardened offline foreground run
 
   # Slice-111, after review: the real CLI accepts the private copy (measured with 0.86.0, using
   # --workspace-folder <run directory> and --config <run directory>/.devcontainer/devcontainer.json).
-  @slice-111 @ID-OFFLINE-45 @engine @linux @wip
+  @slice-111 @ID-OFFLINE-45 @engine @linux
   Scenario: A local feature installs from the private copy and the checkout's variables still point at the checkout
     Given an engine approval checkout on the native engine
     And its configuration has the local feature "./lf" that installs a marker
@@ -1300,7 +1300,7 @@ Feature: Hardened offline foreground run
     Then the probe reports the feature's marker present and reads the checkout's marker file at "/data"
     And the product returns zero and no container carries the run's label
 
-  @slice-111 @ID-OFFLINE-46 @engine @linux @wip
+  @slice-111 @ID-OFFLINE-46 @engine @linux
   Scenario: An image label's hook, named user and mount run through the real CLI
     Given an engine approval checkout on the native engine
     And the engine image's devcontainer.metadata label sets "remoteUser" to "labeled", "postCreateCommand" to "touch ~/label-ok" and a mount of a fixture directory at "/data"
@@ -1311,7 +1311,7 @@ Feature: Hardened offline foreground run
   # The images the CLI builds are reused: the derived features image name comes from the copy's
   # folder, which is the approval's, so a second run of one approval adds no image and no tag. The
   # resource snapshot is ID-HARDLINK-09's.
-  @slice-111 @ID-OFFLINE-47 @engine @linux @wip
+  @slice-111 @ID-OFFLINE-47 @engine @linux
   Scenario: A second run with the same approval leaves the engine's images unchanged
     Given an engine approval checkout on the native engine
     And its configuration has the local feature "./lf" that installs a marker

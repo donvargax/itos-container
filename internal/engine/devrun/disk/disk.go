@@ -4,6 +4,8 @@
 package disk
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -14,12 +16,20 @@ import (
 	"github.com/donvargax/itos-container/internal/engine/devrun/port"
 )
 
-// Files keeps run directories under Root/runs, each 0700.
-type Files struct{ Root string }
+// Files keeps run directories under Root/runs, each 0700, and the copies of an approval's local
+// features under Root/features, one folder for each approval.
+type Files struct {
+	Root string
+	// Digest is the digest the approval holds for a local feature folder: it resolves the
+	// folder as the CLI named it, follows every link and digests every entry. The same function
+	// the approval used, so a copy that digests equal is the approved folder.
+	Digest func(path string) (resolved, digest string, ok bool)
+}
 
 var _ port.Files = Files{}
 
-// Plan reads the three members of the approved settings a run needs.
+// Plan reads what the approved settings give a run: the checkout, the engine, the host user, the
+// whole approved configuration and the approved local feature folders.
 func (Files) Plan(settings string) (port.Plan, error) {
 	var s struct {
 		Checkout struct{ Root string }
@@ -27,12 +37,16 @@ func (Files) Plan(settings string) (port.Plan, error) {
 		Engine   struct{ Endpoint string }
 		Host     struct{ UID, GID json.Number }
 		Manifest struct {
-			Name            *string
 			Image           string
 			WorkspaceFolder string
-			ContainerEnv    map[string]any
-			ContainerUser   *string
-			RemoteUser      *string
+			Configuration   json.RawMessage
+		}
+		Devcontainer struct {
+			Features []struct {
+				Type   string
+				Digest *string
+				Path   *string
+			}
 		}
 	}
 	if err := json.Unmarshal([]byte(settings), &s); err != nil {
@@ -52,20 +66,29 @@ func (Files) Plan(settings string) (port.Plan, error) {
 	}
 	// What the approval covers is the whole configuration, so the generated file is built from it
 	// and the checkout's file is never read again: a workload on the same checkout can change it.
-	project := map[string]any{"image": s.Manifest.Image}
-	if s.Manifest.Name != nil && *s.Manifest.Name != "" {
-		project["name"] = *s.Manifest.Name
+	decoder := json.NewDecoder(strings.NewReader(string(s.Manifest.Configuration)))
+	decoder.UseNumber()
+	var project map[string]any
+	if err := decoder.Decode(&project); err != nil || len(project) == 0 {
+		return port.Plan{}, errors.New("approved settings lack the configuration")
 	}
-	if len(s.Manifest.ContainerEnv) != 0 {
-		project["containerEnv"] = s.Manifest.ContainerEnv
+	config := filepath.Join(s.Checkout.Root, s.Policy.Manifest)
+	var locals []port.Local
+	for _, feature := range s.Devcontainer.Features {
+		if feature.Type != "file-path" {
+			continue
+		}
+		if feature.Path == nil || feature.Digest == nil {
+			return port.Plan{}, errors.New("approved settings hold a local feature with no folder or digest")
+		}
+		relative, err := filepath.Rel(filepath.Dir(config), *feature.Path)
+		if err != nil || relative == "." || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+			return port.Plan{}, errors.New("approved settings hold a local feature outside the configuration's folder")
+		}
+		locals = append(locals, port.Local{Relative: relative, Source: *feature.Path, Digest: *feature.Digest})
 	}
-	if s.Manifest.ContainerUser != nil && *s.Manifest.ContainerUser != "" {
-		project["containerUser"] = *s.Manifest.ContainerUser
-	}
-	if s.Manifest.RemoteUser != nil && *s.Manifest.RemoteUser != "" {
-		project["remoteUser"] = *s.Manifest.RemoteUser
-	}
-	return port.Plan{Project: project, Root: s.Checkout.Root, Config: filepath.Join(s.Checkout.Root, s.Policy.Manifest), Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder}, nil
+	sum := sha256.Sum256([]byte(settings))
+	return port.Plan{Project: project, Root: s.Checkout.Root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Locals: locals}, nil
 }
 
 // numeric is a non-empty run of decimal digits.
