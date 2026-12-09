@@ -90,12 +90,9 @@ func (Files) Sockets(plan port.Plan) error {
 		if err != nil {
 			return err
 		}
-		// The type can be zero when the listing supplies none: ask for the metadata.
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		if info.Mode()&fs.ModeSocket != 0 {
+		// A directory opened through an os.Root reads each entry's metadata eagerly, so the
+		// type is always known here, and a listing that cannot stat fails in ReadDir above.
+		if entry.Type()&fs.ModeSocket != 0 {
 			return port.ErrSocket
 		}
 		return nil
