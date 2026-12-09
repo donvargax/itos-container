@@ -2,13 +2,18 @@ package domain
 
 import "strings"
 
+// scratch are the options of the tmpfs a command writes to: Docker's default is noexec, which
+// stops go test, go run and anything else that runs a temporary binary, so execution is allowed
+// there while set-user-ID files and device nodes stay refused.
+const scratch = "rw,exec,nosuid,nodev,mode=1777"
+
 // layer is what the product adds to the project's runArgs: every capability
 // dropped, no new privileges, a pids limit, a read-only root, no network, and
 // tmpfs mounts for the places the CLI and its lifecycle commands write.
 func layer(home string) []any {
 	return []any{
 		"--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=4096", "--read-only", "--network=none",
-		"--tmpfs=/tmp", "--tmpfs=/var/devcontainer", "--tmpfs=" + home + ":mode=1777",
+		"--tmpfs=/tmp:" + scratch, "--tmpfs=/var/devcontainer", "--tmpfs=" + home + ":" + scratch,
 	}
 }
 
