@@ -4101,6 +4101,12 @@ items:
       files the script reads indirectly are not bound. Red-first scenarios: a script rewritten after
       approval asks for approval again; the warning is printed; an unchanged script runs without
       asking. It lands right after slice-111 and before slice-99.
+
+      It also makes a relative initializeCommand (./scripts/setup.sh) work beside a local feature.
+      From slice-111 on, such a run gives the CLI the kept copy as its workspace folder, and the CLI
+      runs initializeCommand there, where the checkout's script is absent, so up fails. The command
+      runs from the checkout again, while the CLI keeps the approved copy. Red-first scenario: a run
+      with a local feature and a relative initializeCommand runs the checkout's script.
     refs: [features/approval.feature, features/run.feature, docs/charter.md]
   - id: slice-113
     title: A local feature folder that is itself a link runs only under an approval that covers its target
