@@ -30,7 +30,7 @@ type hardlinkNativeResult struct {
 }
 
 func (w *world) hardlinkNativeSteps(sc *godog.ScenarioContext) {
-	sc.Step(`^a CI-only hard-link checkout with a cached native worker and isolated seeded approval$`, func() error { return w.offlineFixture("hardlink") })
+	sc.Step(`^a CI-only hard-link checkout with a cached native worker and isolated seeded approval$`, w.hardlinkEngineFixture)
 	sc.Step(`^the native hard-link write probe and independent file observations are prepared$`, w.hardlinkNativePrepare)
 	sc.Step(`^run attempts the hard-link write probe, the fixture replaces the checkout link with an independent copy, and run retries the probe$`, w.hardlinkNativeTwice)
 	sc.Step(`^the first native hard-link run reports "([^"]*)" with exit (\d+) before any worker creation or start$`, w.hardlinkNativeRefused)
@@ -39,6 +39,38 @@ func (w *world) hardlinkNativeSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the second probe writes through its in-checkout hard link and exits with code 0$`, w.hardlinkNativeEdits)
 	sc.Step(`^the second run preserves those checkout edits and confirms full-ID worker absence despite the new in-checkout hard link$`, w.hardlinkNativeAbsent)
 	sc.Step(`^neither run changes approval or unrelated resources or acquires an image$`, w.hardlinkNativePreserved)
+}
+
+// hardlinkEngineFixture is the Given: the run goes through the real devcontainer CLI and the host's
+// engine, as ID-OFFLINE-39 does, so the approval is made by the product against that engine and a
+// first run builds the CLI's image of its own before any observation is taken. The engine's traffic
+// passes a recording forwarder; the old path's recorder stays up and receives nothing.
+func (w *world) hardlinkEngineFixture() error {
+	if err := w.offlineFixture("hardlink"); err != nil {
+		return err
+	}
+	if err := w.devcontainerRealCLI(); err != nil {
+		return err
+	}
+	// Every request of the product and of the CLI passes a recording forwarder to the host's
+	// engine, and the approval binds to the forwarder's endpoint, so the refusal's journal is
+	// real traffic.
+	forwarder, err := w.startEngineForwarder("/var/run/docker.sock")
+	if err != nil {
+		return err
+	}
+	w.offline.forwarder = forwarder
+	w.doctor.env["DOCKER_HOST"] = forwarder.endpoint()
+	if err := w.slice98Approved(); err != nil {
+		return err
+	}
+	if err := w.slice98Product("run", "--", "true"); err != nil {
+		return err
+	}
+	if w.exit != 0 {
+		return fmt.Errorf("the warm-up run failed\n%s", w.report())
+	}
+	return w.approvalCapture()
 }
 
 func (w *world) hardlinkNativePrepare() error {
@@ -111,7 +143,7 @@ func (w *world) hardlinkNativeRun() (hardlinkNativeResult, error) {
 	if err != nil {
 		return hardlinkNativeResult{}, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, w.bin, "run", "--", "/workspace/slice-20-probe", "/workspace/"+filepath.ToSlash(relative))
 	cmd.Dir, cmd.Env = w.doctor.checkout, w.env()
@@ -123,9 +155,7 @@ func (w *world) hardlinkNativeRun() (hardlinkNativeResult, error) {
 		return hardlinkNativeResult{}, err
 	}
 	defer func() { _ = stdin.Close() }()
-	a.mu.Lock()
-	start := len(a.requests)
-	a.mu.Unlock()
+	start := len(w.offline.forwarder.journal())
 	if err := cmd.Start(); err != nil {
 		return hardlinkNativeResult{}, err
 	}
@@ -160,7 +190,7 @@ func (w *world) hardlinkNativeRun() (hardlinkNativeResult, error) {
 	r.tree, err = hardlinkTree(w.dir, "")
 	r.err = errors.Join(r.err, err)
 	a.mu.Lock()
-	r.requests = append([]offlineRequest{}, a.requests[start:]...)
+	r.requests = w.offline.forwarder.journal()[start:]
 	if r.id != "" {
 		r.absent = w.doctor.real.read("/containers/"+r.id+"/json", nil, 404) == nil
 	}
