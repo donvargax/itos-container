@@ -313,6 +313,11 @@ Credentials and sandboxes:
   its own `CODEX_HOME` with `auth.json` linked into it, because Codex saves the file by a
   temporary file and a rename that a single-file bind refuses. This replaces the single writable
   `auth.json` of the second milestone's steps.
+- **`devcontainer up` gets 600 seconds, 2026-12-08.** The person agreed that `devcontainer up`
+  alone may take up to 600 seconds, because a cold `up` builds or pulls the image and installs
+  features (203 to 235 seconds in the spike); past that the run ends with exit 75,
+  `run.startup-timeout`. Every other finite call keeps its ten-second cap, and the rest of the
+  startup scope stays as it is. This changes the startup line of 2026-11-07 for `up` only.
 - Codex uses the ChatGPT subscription, not an API key. 2026-11-20.
 - GitHub credentials stay on the host, and the host pushes and lands. A worker holds no GitHub
   token and no SSH key: an empty `gh` configuration and no SSH agent. If an agent must reach
