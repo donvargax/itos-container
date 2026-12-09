@@ -10676,3 +10676,15 @@
     Workflow. The implementer may commit the new tests red first in a test commit, then the
     change in a build commit with Task T-120. The implementer may commit freely in its workspace,
     and the host makes the landing commits and handles itos, submission, publication and review.
+- id: T-125
+  type: docs
+  title: AGENTS.md names the order of the sandbox path and the two caller calls of 2026-12-08
+  why: >
+    The person asked that the order of the sandbox path be in AGENTS.md, which every session reads
+    first: slice-97, then slice-98, then the rest of Claude Code in itos-container, then Codex in
+    itos-container (slice-109), then the rest of the work. The same short pointer names the two
+    caller calls of 2026-12-08 (a caller names the project with --project, slice-102; a caller's
+    session home is mounted with slice-108's --mount for resume). The detail stays in
+    docs/charter.md and docs/decisions/STANDING.md; AGENTS.md stays under its size cap.
+  done_when:
+    - run: grep -q 'slice-109' AGENTS.md && grep -q -- '--project' AGENTS.md && tools/bin/doc-caps

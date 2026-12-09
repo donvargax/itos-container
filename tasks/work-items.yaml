@@ -2,15 +2,18 @@
 phases:
   1: null
 queue:
-  - T-124
   - slice-97
   - T-122
   - slice-98
-  - slice-99
+  - slice-105
+  - slice-106
+  - slice-107
+  - slice-108
+  - slice-102
   - slice-100
+  - slice-109
   - T-121
   - slice-101
-  - slice-102
   - slice-72
   - slice-73
   - slice-74
@@ -3318,7 +3321,7 @@ items:
     title: Credential sources are read once per command, without repeat inode, mode, size or link compares
     phase: 1
     owner: donvargax
-    status: doing
+    status: todo
     depends_on: []
     kind: slice
     why: >
@@ -3330,6 +3333,12 @@ items:
       outside the credential slices, and the slice-65 model trusts the host's sources. Read the file
       once. Low urgency. See docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/credentials-approval.feature, features/credentials-run.feature, docs/charter.md]
+    deferred: >
+      Its landing loops on the driver, not on this slice: CI found the red commit broken (Tests
+      failed on every OS before any scenario ran), the landing repair rebuilt the red commit with
+      main's production and only this slice's feature edits, and the driver refused that repair as
+      'no tree change' because the final tree is the same by design. Resume once the driver judges a
+      red-phase repair by its red commit. The kept attempt holds the implementation.
   - id: slice-84
     title: Credential staging no longer requires /dev/shm to be a memory filesystem
     phase: 1
@@ -3363,7 +3372,7 @@ items:
     title: The approval identity and the retained harness home key drop the checkout's device number
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: slice
     why: >
@@ -3622,12 +3631,16 @@ items:
       and the allowlist stay the product's; only network creation and the container's join move onto
       the CLI's runArgs.
     refs: [features/egress.feature, docs/charter.md]
+    deferred: >
+      The allowlist on the devcontainer CLI path comes with lock-down (the owner, 2026-12-08).
+      slice-106 runs open egress through the same per-run network and proxy for now, the
+      measure-first baseline. Resume this when lock-down starts.
   - id: slice-100
     title: A devcontainer CLI run delivers the approved credentials and installs the harness when the project lacks it
     phase: 1
     owner: null
     status: todo
-    depends_on: [slice-98, slice-99]
+    depends_on: [slice-98, slice-106]
     kind: slice
     why: >
       Step 4 of moving onto the devcontainer CLI, approved by the owner on 2026-12-04 ("Go"). The
@@ -3649,7 +3662,7 @@ items:
     phase: 1
     owner: null
     status: todo
-    depends_on: [slice-98, slice-99, slice-100]
+    depends_on: [slice-98, slice-106, slice-100]
     kind: task
     why: >
       Step 4 of moving onto the devcontainer CLI, approved by the owner on 2026-12-04 ("Go"): once
@@ -3695,22 +3708,41 @@ items:
       CLI run, not from slice-70's earlier attempt.
     refs: [docs/plans/workspace-copy-mode.md, docs/charter.md]
   - id: slice-102
-    title: Under copy mode on the devcontainer CLI, one approval at a terminal covers every run of the project (its main clone) until its settings change
+    title: One approval at a terminal covers every clone of a project that its caller names, until the project's settings change
     phase: 1
     owner: null
     status: todo
-    depends_on: [slice-101, slice-97]
+    depends_on: [slice-97]
     kind: slice
     why: >
-      Replaces slice-88, which moves with copy mode into step 4 of moving onto the devcontainer CLI
-      (the owner, 2026-12-04, "Go"). Refusal review, accepted by the owner 2026-12-02: when copy
-      mode lands, bind the approval to the project, its main clone, and its settings, so a fresh
-      worktree or clone per item does not need the person at a terminal each time. Today an approval
-      belongs to one directory (internal/engine/approval/canonical/json.go:143-145; ID-APPROVAL-16).
-      The settings now include the merged devcontainer configuration and its image ID, feature
-      digests and local feature folders (slice-97), so a changed configuration still needs a new
-      terminal yes. The terminal rule for network and credential grants stays. See docs/charter.md,
-      "Refusal review, accepted 2026-12-02".
+      Decided by the owner 2026-12-08 ("ok agreed on all 4"; docs/charter.md, "A clone is approved
+      through the project its caller names, 2026-12-08"). It replaces slice-88's copy-mode framing;
+      the need is the same as in the refusal review accepted 2026-12-02: a fresh clone per item must
+      not need the person at a terminal each time. A caller that runs each command in a fresh clone
+      names the project: run, approve and doctor take --project <absolute path of the main clone>;
+      without it the project is the command's own checkout, as today. The path must pass the same
+      inspection as the command's own checkout (internal/engine/readiness/disk/checkout.go, Pin and
+      Inspect), or it is a usage error. The approval record stays keyed by the named main clone (path
+      and inode, as slice-87 leaves the key). The fingerprint holds nothing that is a clone's own
+      location: the checkout member leaves it and stays in the project key only;
+      mergedConfiguration.configFilePath is left out; in every string of the bound configuration the
+      checkout root becomes one fixed token and the container workspace folder a second; a local
+      feature is bound by its path relative to the checkout root, with its content digest. Measured
+      with the real CLI 0.86.0 on two clones of one commit: 3 to 6 bound values differ today, every
+      one the clone's location; 0 after the rule, and a changed runArgs still changes the fingerprint.
+      ${localWorkspaceFolderBasename} cannot be made location-free: a configuration that uses it gets
+      one fingerprint per base name, said in docs/CONFIG.md. The canonical settings version goes from
+      1 to 2, so each project needs one new terminal yes. Messages are unchanged: no record, or
+      another fingerprint, is the needs-approval exit with the review of what differs. ID-APPROVAL-16
+      is reworded: a clone cannot use the approval of a project its caller did not name. One scenario
+      in features/approval.feature runs the real devcontainer CLI, not the fake: approve the main
+      clone at a terminal; make two git clone --no-local copies at other paths; run --project <main
+      clone> in each starts with no prompt; change runArgs in one copy and it ends with the
+      needs-approval exit while the other still starts; run in a copy without --project ends with the
+      needs-approval exit. This adds no guard and weakens none: the flag comes from the caller's own
+      command line, which the hostile workload of slice-97's threat model cannot set, and a changed
+      setting still needs a new terminal yes. The terminal rule for network and credential grants
+      stays.
     refs: [features/approval.feature, docs/charter.md]
   - id: T-122
     title: "The hard-link checkout scan has no hard ceiling: a long scan is an accepted limit, not a refusal"
@@ -3739,21 +3771,9 @@ items:
     title: approval.feature is in the other engine shard on main, so slice-97's red tree can run ID-APPROVAL-88
     phase: 1
     owner: donvargax
-    status: todo
+    status: dropped
     depends_on: []
     kind: task
-    why: >
-      slice-97's red dispatches for @ID-APPROVAL-88 are refused in every engine shard because
-      approval.feature is in no engine shard list in .github/workflows/ci.yml (features_test.go's
-      red shard check, from T-117). weir builds the red tree from the base plus test paths only, so
-      the shard entry slice-97's branch carries in ci.yml (67fd08e) never reaches red. The entry has
-      to be on main first. On main approval.feature has no @engine scenario yet, so it goes in the
-      way claude-home.feature and credentials-run-native.feature went in before their items landed.
-      Add approval.feature to the other shard's features list in .github/workflows/ci.yml. Add it to
-      shardOtherFiles in features/engine_shards_test.go. Add an entry approval.feature: {item:
-      slice-97, shard: other} to pendingEngineFeatures in features/features_test.go.
-      TestEngineShards must still pass. No scenario, step or product code changes. slice-97's red
-      commit 0ea4f62 makes the same shardOtherFiles edit, so its branch should merge main cleanly.
     refs: [slice-97, T-117]
   - id: bug-22
     title: "TestCredentialNamespaceAlias and TestCredentialNamespaceCrossing fail under the changed-code coverage run: the child process cannot write its coverage data"
@@ -3799,3 +3819,166 @@ items:
       no threat model. The person wants itos-container runs first and copy mode after, so this goes
       ahead of slice-101 and slice-102. It answers the parked idea p2-revisit-hard-link-rule.
     refs: [docs/decisions/0013-refuse-shared-checkout-inodes.md, docs/charter.md, docs/CLI.md, features/hardlinks.feature, docs/decisions/STANDING.md]
+  - id: slice-105
+    title: A devcontainer CLI run passes a piped stdin to its command, so a stream-json harness turn can run
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-98]
+    kind: slice
+    why: >
+      On the path to running agents from an unattended driver inside the sandbox (the owner,
+      2026-12-08). slice-98 runs the command through devcontainer exec with stdin from /dev/null,
+      which a headless claude -p with nothing to read needs. A driver runs Claude Code headless with
+      --input-format stream-json: the prompt and its answers to permission requests arrive on stdin,
+      and it reads the turn from stdout as it streams. When the stdin of itos container run is a
+      pipe or a file, the command gets that stdin through devcontainer exec, and its stdout and
+      stderr pass through as they are written. When stdin is a terminal or closed, /dev/null stays,
+      as slice-98 has it. The run's exit code stays the command's. A scenario pipes two lines into a
+      command that echoes them back in order, and its output shows both before the run exits.
+    refs: [features/run.feature, docs/charter.md]
+  - id: slice-106
+    title: A devcontainer CLI run with network.mode open reaches any host on port 443 through its own internal network and egress proxy
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-98]
+    kind: slice
+    why: >
+      Replaces slice-99 on the path to running agents from an unattended driver inside the sandbox
+      (the owner, 2026-12-08: open egress for now, the allowlist comes with lock-down). It follows
+      the owner's open-network call in STANDING.md (2026-12-02): harness runs on Anthropic and
+      OpenAI may reach any host, private addresses and the owner's own network included, on port 443
+      only for now. For a run whose itos-container.yaml says network.mode open, the product creates
+      the run's own --internal network and starts its egress proxy container on that network and on
+      an outside one. The proxy forwards a CONNECT to any host on port 443 and refuses any other
+      port. The generated configuration puts the container on the internal network (--network in
+      runArgs) and sets HTTPS_PROXY in remoteEnv to the proxy. One network and one proxy per run,
+      removed with the container on exit, stop or failure. The proxy stays the product's; only
+      network creation and the container's join move onto the CLI's runArgs. An agent's module
+      downloads and GitHub reads then work without listing hosts. Allowlist mode on the CLI path
+      stays slice-99's, deferred to lock-down, and slice-72 keeps open mode on the old engine path.
+      No provider check is added here: only the owner's existing providers run for now.
+    refs: [features/egress.feature, docs/charter.md, docs/CONFIG.md]
+  - id: slice-107
+    title: A caller can tell a run refused before its command started from the command's own exit, through a result file the run writes
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-98]
+    kind: slice
+    why: >
+      On the path to running agents from an unattended driver inside the sandbox (the owner,
+      2026-12-08). Once the command starts, run's exit is the command's. Before it starts, run
+      refuses with its own exits: 1, 2, 3 and 75, and 77 when a configuration needs approval and no
+      terminal is there (slice-97). A command can return those same numbers, and run's stdout and
+      stderr belong to the command, so a caller cannot tell a refusal from the command's own
+      failure. run --json is refused today (run.json-unsupported). With --result <path>, run writes
+      one schema-1 JSON object to that path before it exits. It says whether the command started; if
+      it did not, the refusal's rule, exit and guidance; if it did, the command's exit when it was
+      observed. Stdout and stderr stay the command's. A caller can then turn a refusal before start,
+      such as needs-approval, into its own step, for example asking the owner. Without --result
+      nothing changes.
+    refs: [features/run.feature, docs/CLI.md, docs/charter.md]
+  - id: slice-108
+    title: A run mounts host directories its caller names at their own absolute paths and passes environment variables its caller names to the command
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-98]
+    kind: slice
+    why: >
+      On the path to running agents from an unattended driver inside the sandbox (the owner,
+      2026-12-08). The driver prepares a directory on the host for each turn. It holds Claude Code's
+      configuration home (CLAUDE_CONFIG_DIR), its temporary files and files it names by absolute
+      path (such as --append-system-prompt-file), and the driver sets environment variables the turn
+      needs. --mount <absolute host path>, repeatable, bind-mounts that directory read-write at the
+      same absolute path inside the container. --env NAME, repeatable, passes NAME's value from
+      run's own environment to the command as remoteEnv NAME set to ${localEnv:NAME}, never on a
+      command line or in a file, the way slice-100 delivers tokens. When the checkout lies under a
+      mounted directory, the command's working directory is the checkout at that same path, so paths
+      the caller writes in its prompts resolve inside the container. These names come from the
+      caller's own command line, not from the checkout, so they are outside the hostile-workload
+      threat that slice-97's approval covers, and they enter no approval fingerprint: a per-turn
+      path must never need a terminal yes, or every turn would wait for the owner.
+    refs: [features/run.feature, docs/CLI.md, docs/charter.md]
+  - id: bug-23
+    title: image-pin.feature promises a local image named by its image ID, which the real devcontainer CLI cannot read
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-97]
+    kind: bug
+    why: >
+      features/image-pin.feature:4-7 still documents a local image written name@sha256:<image ID>.
+      The real devcontainer CLI 0.86.0 cannot read that form: it tries to pull the reference and
+      fails. slice-97 found this and moved e2e-claude.yml and the docs to the image tag, while the
+      approval still pins the resolved image ID; the owner accepted the tag as the CLI's limit on
+      2026-12-08. The feature's scenarios pass only because they use the fake CLI. Reword them to
+      the tag form and drop the image-ID form.
+    refs: [features/image-pin.feature]
+  - id: bug-24
+    title: devcontainer.unavailable tells the user to install the CLI even when the CLI is present and the image is the problem
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-97]
+    kind: bug
+    why: >
+      The devcontainer.unavailable diagnostic in internal/engine/readiness/port/diagnostic.go says
+      to install the pinned devcontainer CLI for every failure of the configuration read. slice-97
+      saw it on a host where the CLI was installed and the configuration named an image the CLI
+      could not resolve, so the advice sent the user the wrong way. The message should name what
+      failed: the CLI missing, or the CLI's own error.
+    refs: [internal/engine/readiness/port/diagnostic.go]
+  - id: bug-25
+    title: TestPublicRegistryLaunchContracts/disk fails with intent-write-failed when its temporary directory sits on a slow disk
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: bug
+    why: >
+      go test -race -run TestPublicRegistryLaunchContracts/disk ./cmd/itos-container fails at
+      public_registry_test.go:40 with register: intent-write-failed on main at 8d34c17 when TMPDIR
+      is on a disk saturated by other work, and passes with TMPDIR on tmpfs and in CI. The contract
+      test depends on write speed, so a slow host reads as a product failure. Find which bounded
+      write it races and make the test independent of disk speed, without loosening the product's
+      own bounds.
+    refs: [cmd/itos-container/public_registry_test.go]
+  - id: slice-109
+    title: Codex runs in itos-container on the devcontainer CLI, with the host's Codex login shared through a private login directory
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-100]
+    kind: slice
+    why: >
+      The owner's order of 2026-12-08: once Claude Code runs in itos-container, Codex running in it
+      comes next, before the rest of the work (docs/charter.md, "Codex comes next after Claude Code,
+      2026-12-08"). It builds on slice-100's delivery path: the run names its harness, the generated
+      configuration adds a pinned Codex install when the project lacks one, and the approved egress
+      reaches OpenAI's hosts. Codex uses the ChatGPT subscription, not an API key, so its credential
+      is the host's own auth.json, shared and refreshed in place. The spec starts by reading how
+      Codex writes its login and its sessions before it fixes any mount: CODEX_HOME, auth.json saved
+      by a temporary file and a rename (a bind of the single file refuses the rename with EBUSY),
+      and the sessions Codex keeps under CODEX_HOME. The mount shape follows the threat model the
+      owner approved on 2026-12-04: the host's login lives in a private directory (for example
+      ~/.codex-login/auth.json, mode 0700) with ~/.codex/auth.json a symbolic link to it; the run
+      binds only that directory read-write, never ~/.codex; the container gets its own CODEX_HOME
+      with auth.json linked into it. The attacker is a hostile workload in the sandbox; binding the
+      login directory instead of ~/.codex stops it rewriting config.toml or AGENTS.md, which the
+      host's Codex runs, and reading other sessions. Accepted: use or theft of the token during a
+      run, the workload replacing the login, leftovers and refresh races. doctor warns, never
+      refuses, on extra files in the login directory. The acceptance run is itos container run --
+      codex exec on the owner's machine, editing a file in the checkout, with the host's Codex still
+      logged in afterwards. Replaces slice-66, which was built for the engine path the devcontainer
+      CLI replaces.
+    refs: [features/credentials-run.feature, docs/charter.md]
+  - id: T-125
+    title: AGENTS.md names the order of the sandbox path and the two caller calls of 2026-12-08
+    phase: 1
+    owner: donvargax
+    status: doing
+    depends_on: []
+    kind: task

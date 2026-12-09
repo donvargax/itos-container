@@ -35,6 +35,21 @@ coordinator made. A change to a line is the person's, and it replaces the line.
   dropped; slice-92 folds into step 3; slice-70 and slice-88 move into step 4; the rest land.
   2026-12-04. `docs/charter.md`, "The devcontainer CLI spike reported; steps 3 and 4 approved,
   2026-12-04".
+- A clone is approved through the project its caller names: "ok agreed on all 4". `run`,
+  `approve` and `doctor` take `--project <main clone>`; the approval record stays keyed by the
+  main clone, and the fingerprint holds nothing that is a clone's own location. One approval
+  scenario runs the real devcontainer CLI, not the fake. slice-102 builds it. 2026-12-08.
+  `docs/charter.md`, "A clone is approved through the project its caller names, 2026-12-08".
+- A caller's session home, the run's checkout and its temporary directory are mounted with
+  slice-108's `--mount`, and `CLAUDE_CONFIG_DIR` is passed with `--env`, so a session resumes in
+  the container; nothing is kept after the run, and itos-container needs nothing new for it:
+  "ok agreed on all 4". 2026-12-08. `docs/charter.md`, "A caller's session home is mounted for
+  resume, 2026-12-08".
+- Codex comes next after Claude Code: slice-97, then slice-98, then the rest of Claude Code in
+  itos-container, then Codex in itos-container (slice-109), then the rest of the work. Codex's
+  login is a private host login directory bound read-write, never `~/.codex`, with the
+  container's own `CODEX_HOME` linking `auth.json`. 2026-12-08 and 2026-12-04.
+  `docs/charter.md`, "Codex comes next after Claude Code, 2026-12-08".
 - Proof of concept first: "every project starts without any security work in place, as a
   PoC, and once we have something working we start the lock down". Lock-down starts only once
   the product works end to end, for its real use, on the person's machine; until then no new
