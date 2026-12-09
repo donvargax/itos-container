@@ -1,0 +1,45 @@
+package domain
+
+import "strings"
+
+// layer is what the product adds to the project's runArgs: every capability
+// dropped, no new privileges, a pids limit, a read-only root, no network, and
+// tmpfs mounts for the places the CLI and its lifecycle commands write.
+func layer(home string) []any {
+	return []any{
+		"--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=4096", "--read-only", "--network=none",
+		"--tmpfs=/tmp", "--tmpfs=/var/devcontainer", "--tmpfs=" + home + ":mode=1777",
+	}
+}
+
+// Compose is the project's configuration with the product's layer added to runArgs
+// and mounts and nothing else changed: every key the project wrote stays, since the
+// approval covered it. environment is the empty file mounted at /etc/environment,
+// which the CLI appends the merged containerEnv to and cannot write to a read-only root.
+func Compose(project map[string]any, environment string) map[string]any {
+	out := make(map[string]any, len(project)+2)
+	for key, value := range project {
+		out[key] = value
+	}
+	existing := func(key string) []any {
+		list, _ := project[key].([]any)
+		return append([]any{}, list...)
+	}
+	out["runArgs"] = append(existing("runArgs"), layer(home(project))...)
+	out["mounts"] = append(existing("mounts"), "type=bind,source="+environment+",target=/etc/environment")
+	return out
+}
+
+// home is the remote user's home: the user the project names (remoteUser, else
+// containerUser) has /home/<name>; no name, root, or a number, which names no home, has /root.
+func home(project map[string]any) string {
+	for _, key := range []string{"remoteUser", "containerUser"} {
+		if name, ok := project[key].(string); ok && name != "" {
+			if name == "root" || strings.Trim(name, "0123456789") == "" {
+				return "/root"
+			}
+			return "/home/" + name
+		}
+	}
+	return "/root"
+}

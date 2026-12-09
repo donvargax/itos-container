@@ -1,0 +1,67 @@
+// Package port is what a run through the devcontainer CLI needs from outside: the
+// project's file and the run's private directory, the CLI, and the engine that
+// removes what the run labeled. Fakes in porttest keep their state in memory.
+package port
+
+import (
+	"context"
+	"errors"
+)
+
+// LabelKey is the ownership label every container a run starts carries, with the
+// run's own token as its value. It is the only record of ownership.
+const LabelKey = "itos-container.run"
+
+// ErrUnavailable is a CLI that could not be started at all.
+var ErrUnavailable = errors.New("devcontainer CLI unavailable")
+
+// Plan is what a run takes from its approved settings: the checkout root, the
+// project's configuration file as an absolute path, and the engine endpoint.
+type Plan struct{ Root, Config, Endpoint string }
+
+// Dir is one run's private directory outside the checkout.
+type Dir interface {
+	// Environment is the empty, writable file the container mounts at /etc/environment.
+	Environment() string
+	// Write publishes the generated configuration and returns its path.
+	Write(config map[string]any) (string, error)
+	// Remove deletes the directory and everything in it.
+	Remove() error
+}
+
+// Files reads the approved settings and the project's configuration, and makes the
+// run's directory.
+type Files interface {
+	Plan(settings string) (Plan, error)
+	// Project is the configuration file's keys exactly as written.
+	Project(Plan) (map[string]any, error)
+	Create(token string) (Dir, error)
+}
+
+// Writer receives a process's output; nil discards it.
+type Writer interface{ Write([]byte) (int, error) }
+
+// Call is one run of the CLI: its arguments after the program name, the engine it
+// is pointed at, and where its output goes. Its standard input is empty.
+type Call struct {
+	Args     []string
+	Endpoint string
+	Out, Err Writer
+}
+
+// Result is how a call ended. Code is the exit code, or -1 when a signal ended
+// the process. A call that never started has Err set.
+type Result struct {
+	Code int
+	Err  error
+}
+
+// CLI runs the devcontainer CLI; when ctx ends it kills the CLI and what it started.
+type CLI interface {
+	Run(context.Context, Call) Result
+}
+
+// Engine removes, by force, every container carrying the label.
+type Engine interface {
+	Remove(ctx context.Context, endpoint, label string) error
+}

@@ -12,6 +12,8 @@ const (
 	engineCallBudget    = time.Second
 	engineStartupBudget = 3 * time.Second
 	engineGraceBudget   = time.Second
+	// devcontainer up builds and pulls: the harness keeps the product bound, 600 seconds.
+	engineUpBudget      = 600 * time.Second
 	engineQuietInterval = max(engineCallBudget, engineStartupBudget) + time.Second
 	// One observation allowance from controller start, including stream propagation.
 	engineReadinessAllowance = 35 * time.Second
@@ -119,8 +121,9 @@ const (
  CallDuration = time.Duration(%d)
  StartupDuration = time.Duration(%d)
  GraceDuration = time.Duration(%d)
+ UpDuration = time.Duration(%d)
 )
-`, engineCallBudget, engineStartupBudget, engineGraceBudget)
+`, engineCallBudget, engineStartupBudget, engineGraceBudget, engineUpBudget)
 	if err := os.WriteFile(limits, []byte(source), 0600); err != nil {
 		return "", err
 	}

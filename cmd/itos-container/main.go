@@ -37,6 +37,10 @@ import (
 	socketsdocker "github.com/donvargax/itos-container/internal/engine/checkoutsockets/docker"
 	socketsnative "github.com/donvargax/itos-container/internal/engine/checkoutsockets/native"
 	socketsport "github.com/donvargax/itos-container/internal/engine/checkoutsockets/port"
+	devruncli "github.com/donvargax/itos-container/internal/engine/devrun/cli"
+	devrundisk "github.com/donvargax/itos-container/internal/engine/devrun/disk"
+	devrundocker "github.com/donvargax/itos-container/internal/engine/devrun/docker"
+	devrundomain "github.com/donvargax/itos-container/internal/engine/devrun/domain"
 	egresstcp "github.com/donvargax/itos-container/internal/engine/egress/tcp"
 	manifestdisk "github.com/donvargax/itos-container/internal/engine/manifest/disk"
 	"github.com/donvargax/itos-container/internal/engine/manifest/jsonc"
@@ -181,8 +185,7 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 		c.Run.Consent = runConsent{UI: presentation, service: service}
 		c.Run.Approval = approvaldomain.Preflight{Service: service, Local: service.Readiness.(approvalport.StagedReadiness), Canonical: approvalcanonical.JSON{}}
 		c.Run.Snapshots = approvaldisk.Snapshots{Store: service.Store.(approvaldisk.Store), Records: approvalcanonical.JSON{}}
-		runner, _ := sessionServices(service)
-		c.Run.Runner = credentialRunner{Runner: runner, state: readinesssource.SelectedState(os.Getenv("XDG_STATE_HOME"), os.Getenv("HOME")), codec: sessioncodec.JSON{Approval: approvalcanonical.JSON{}, Parser: jsonc.Parser{}}}
+		c.Run.Runner = devrundomain.Runner{Files: devrundisk.Files{Root: controlState(service)}, CLI: devruncli.CLI{}, Engine: devrundocker.Engine{}, Entropy: sessionentropy.Random{}}
 		interrupts, release := signals.Capture(context.Background(), c.Run.TTY)
 		defer release()
 		c.Run.Context = interrupts
@@ -232,6 +235,16 @@ func sessionServices(service approvaldomain.Service) (sessiondomain.Runner, sess
 	runner := sessiondomain.Runner{Homes: &homes, Refusals: refusals, Store: store, Registry: registry, Engine: engine, Entropy: sessionentropy.Random{}, Workspace: &sessiondisk.Workspace{},
 		Credentials: stager, StagingEntropy: sessionentropy.Random{}}
 	return runner, sessiondomain.Recovery{Homes: &homes, Refusals: refusals, Registry: registry, Engine: engine, Credentials: stager}
+}
+
+// controlState is the product's own directory in the protected state, outside any checkout.
+func controlState(service approvaldomain.Service) string {
+	protected := service.Store.(approvaldisk.Store)
+	root := protected.StateHome
+	if root == "" {
+		root = filepath.Join(protected.Home, ".local", "state")
+	}
+	return filepath.Join(root, "itos-container")
 }
 
 func homeServices(service approvaldomain.Service) sessiondomain.Homes {

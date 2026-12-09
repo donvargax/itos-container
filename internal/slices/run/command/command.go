@@ -21,6 +21,9 @@ import (
 
 var errWorkloadExitUnknown = errors.New("workload exit is unknown; cleanup is complete")
 
+// errTTYUnsupported is --tty: the devcontainer CLI path gives its command no terminal yet.
+var errTTYUnsupported = errors.New("run does not support --tty yet: the command reads no standard input and has no terminal")
+
 // codeNeedsApproval is the exit code of a run that found its approval missing or
 // changed and had no terminal to ask at. A workload can exit 77 itself; the line on
 // standard error tells the two apart.
@@ -82,6 +85,9 @@ func (c CLI) Run(ui *cli.UI) int {
 	failure := domain.Refuse(domain.Invocation{JSON: withJSON, Separated: separated, Argv: args})
 	if failure != nil {
 		return ui.Fail(failure, withJSON)
+	}
+	if c.TTY {
+		return ui.Fail(errTTYUnsupported, false)
 	}
 	if c.Approval == nil || c.Snapshots == nil || c.Runner == nil {
 		return ui.Fail(errors.New("run assembly is incomplete"), false)
@@ -336,7 +342,7 @@ func Classify(err error) (int, []cli.Problem) {
 			code, cause = 70, "internal"
 		case session.Environment, session.EnvironmentMissing, session.MountUnavailable:
 			code, cause = 3, "environment"
-		case session.ProxyFailed, session.ProxyExited:
+		case session.ProxyFailed, session.ProxyExited, session.UpFailed, session.CheckFailed:
 			code = 1
 		case session.IsolationUnverified:
 			code = 1
@@ -429,6 +435,12 @@ func Classify(err error) (int, []cli.Problem) {
 		return 75, []cli.Problem{{
 			Rule: "run.workload-exit-unknown", Exit: 75,
 			Message: "run.workload-exit-unknown: " + errWorkloadExitUnknown.Error(),
+		}}
+	case errors.Is(err, errTTYUnsupported):
+		return cli.CodeUsage, []cli.Problem{{
+			Rule: "run.tty-unsupported", Exit: cli.CodeUsage,
+			Message: "run.tty-unsupported: " + errTTYUnsupported.Error(),
+			Fix:     "Run without --tty.",
 		}}
 	case errors.Is(err, domain.ErrJSONUnsupported):
 		return cli.CodeUsage, []cli.Problem{{

@@ -1,0 +1,85 @@
+// Package cli runs the devcontainer CLI found on the process's own PATH for a run:
+// built environment, no standard input, and a process group killed with the call.
+// Scenarios answer for it with features/testdata/devcontainer, which takes any
+// arguments: try a changed call against the real CLI.
+package cli
+
+import (
+	"context"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"time"
+
+	"github.com/donvargax/itos-container/internal/engine/devrun/port"
+)
+
+// CLI is the product's devcontainer CLI.
+type CLI struct {
+	// Getenv reads the product's own environment; nil is os.Getenv.
+	Getenv func(string) string
+}
+
+var _ port.CLI = CLI{}
+
+// Run starts the CLI with call's arguments from "/", with PATH and HOME as the
+// product has them and DOCKER_HOST the engine it inspected: nothing else reaches
+// it, so what was approved is what runs.
+func (c CLI) Run(ctx context.Context, call port.Call) port.Result {
+	getenv := c.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	program, err := lookPath("devcontainer", getenv("PATH"))
+	if err != nil {
+		return port.Result{Code: -1, Err: port.ErrUnavailable}
+	}
+	cmd := exec.CommandContext(ctx, program, call.Args...) // #nosec G204 -- the person's pinned CLI with arguments the run built.
+	cmd.Dir, cmd.Env = "/", environment(getenv, call.Endpoint)
+	cmd.Stdout, cmd.Stderr = writer(call.Out), writer(call.Err)
+	confine(cmd)
+	cmd.WaitDelay = 2 * time.Second
+	if err := cmd.Start(); err != nil {
+		return port.Result{Code: -1, Err: port.ErrUnavailable}
+	}
+	_ = cmd.Wait()
+	return port.Result{Code: cmd.ProcessState.ExitCode()}
+}
+
+func writer(w port.Writer) io.Writer {
+	if w == nil {
+		return io.Discard
+	}
+	return w
+}
+
+// environment is built from nothing: PATH and HOME as the product has them, and the
+// engine endpoint the product inspected.
+func environment(getenv func(string) string, endpoint string) []string {
+	var env []string
+	for _, name := range []string{"PATH", "HOME"} {
+		if value := getenv(name); value != "" {
+			env = append(env, name+"="+value)
+		}
+	}
+	if endpoint != "" {
+		env = append(env, "DOCKER_HOST="+endpoint)
+	}
+	return env
+}
+
+// lookPath finds name on path, as the person's own shell would, without the
+// current directory.
+func lookPath(name, path string) (string, error) {
+	for _, dir := range filepath.SplitList(path) {
+		if dir == "" || !filepath.IsAbs(dir) {
+			continue
+		}
+		candidate := filepath.Join(dir, name)
+		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0 {
+			return candidate, nil
+		}
+	}
+	return "", exec.ErrNotFound
+}
