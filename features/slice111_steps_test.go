@@ -241,6 +241,16 @@ func (w *world) slice111Held(keys []string) error {
 			if !ok {
 				return fmt.Errorf("the approved configuration holds no %s", key)
 			}
+			if key == "remoteEnv" {
+				// The product adds HOME to the project's own entries.
+				got, _ := over[key].(map[string]any)
+				for name, value := range want.(map[string]any) {
+					if !reflect.DeepEqual(got[name], value) {
+						return fmt.Errorf("call %d: remoteEnv %s is %v, the approved is %v", i+1, name, got[name], value)
+					}
+				}
+				continue
+			}
 			if key == "runArgs" || key == "mounts" {
 				head := slice98List(over[key])
 				if n := len(slice98List(want)); len(head) < n || !reflect.DeepEqual(head[:n], slice98List(want)) {
@@ -264,7 +274,7 @@ func (w *world) slice111LayerLast() error {
 	}
 	runArgs := slice98List(over["runArgs"])
 	own := slice98List(project["runArgs"])
-	if len(runArgs) != len(own)+8 || !reflect.DeepEqual(runArgs[:len(own)], own) {
+	if len(runArgs) != len(own)+8 || !slices.Equal(runArgs[:len(own)], own) {
 		return fmt.Errorf("runArgs is %v, want the project's %v and the eight layer arguments", runArgs, own)
 	}
 	layer := runArgs[len(own):]
@@ -279,7 +289,7 @@ func (w *world) slice111LayerLast() error {
 		}
 	}
 	mounts := slice98List(over["mounts"])
-	if n := len(slice98List(project["mounts"])); len(mounts) != n+1 || !reflect.DeepEqual(mounts[:n], slice98List(project["mounts"])) {
+	if n := len(slice98List(project["mounts"])); len(mounts) != n+1 || !slices.Equal(mounts[:n], slice98List(project["mounts"])) {
 		return fmt.Errorf("mounts is %v, want the project's and one more", mounts)
 	}
 	if last, _ := mounts[len(mounts)-1].(string); !strings.Contains(last, "target=/etc/environment") || !strings.Contains(last, filepath.Dir(call.OverridePath)) {

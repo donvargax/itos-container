@@ -1119,7 +1119,7 @@ Feature: Run invocation refusals
     Examples:
       | project keys                                         | home           |
       | "remoteUser": "vscode"                               | /home/vscode   |
-      | "containerUser": "node"                              | /home/node     |
+      | "remoteUser": null, "containerUser": "node"          | /home/node     |
       | "remoteUser": "vscode", "containerUser": "node"      | /home/vscode   |
       | "remoteUser": "_svc-1"                               | /home/_svc-1   |
       | "remoteUser": "root"                                 | /root          |

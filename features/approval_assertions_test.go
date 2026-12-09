@@ -201,7 +201,7 @@ func approvalAt(obj map[string]any, pointer string) any {
 		if !ok {
 			return nil
 		}
-		v = m[key]
+		v = m[strings.ReplaceAll(strings.ReplaceAll(key, "~1", "/"), "~0", "~")]
 	}
 	return v
 }
