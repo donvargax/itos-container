@@ -2303,3 +2303,86 @@ Feature: Review and record approval of exact settings
   #   run.feature: the initializeCommand row becomes a build row; the two identity.mismatch rows go,
   #     covered by ID-APPROVAL-93.
   # The device-and-inode and image-label rules (manifest.metadata) are not touched.
+
+  # Slice-111, after review.
+  #
+  # Local features are used from a private copy. Measured with the CLI 0.86.0: it accepts a local
+  # feature only when its folder is a child of <--workspace-folder>/.devcontainer, whatever --config
+  # says, and it reads the folder from there at up. So a run whose approval holds a local feature
+  # (a devcontainer.features entry of type file-path) copies each approved feature folder into the
+  # run's private directory under a folder named .devcontainer, at the path the approval gives
+  # relative to the configuration's folder, following links as the approval's digest does. The run
+  # checks that each copy's digest equals the approved one before it calls the CLI; a copy that
+  # differs, because the folder changed after the readiness compare, is approval "changed" at
+  # /devcontainer/features with exit 77 and no CLI call after the read. It then gives the CLI
+  # --workspace-folder <run directory>, --config <run directory>/.devcontainer/devcontainer.json
+  # (the approved configuration, written there) and --override-config as before. The checkout still
+  # reaches the container, bound at /workspace by the generated workspaceMount, so what the CLI's
+  # workspace folder is does not change where the command works. The one visible difference is
+  # ${localWorkspaceFolder} and ${localWorkspaceFolderBasename}: with the run directory as the
+  # workspace folder the CLI would resolve them to it, so the run replaces both, in the generated
+  # configuration only, with the approved checkout's root and base name. A run whose approval holds
+  # no local feature is unchanged: --workspace-folder and --config are the checkout's, as in slice-98.
+  # The window the first spec accepted is closed: a feature swapped after the compare cannot add a
+  # mount, capAdd or privileged through its devcontainer-feature.json, because the copy was
+  # digested after the swap or the swap came after the copy was made.
+  #
+  # The image's devcontainer.metadata label. Its check was part of the same key allowlist and goes
+  # the same way: the merged configuration the approval fingerprints already includes the label's
+  # entries, so a named user, a hook, a mount or any key in it is accepted and is shown by the
+  # review as part of devcontainer.configuration. What stays is that the label is read at all: text
+  # over 64 KiB, not strict JSON, or not an array of objects is still manifest.metadata, since the
+  # CLI could not read it either.
+  #
+  # The review shows a host command. initializeCommand runs on the host at up, through the CLI with
+  # its fixed environment, so the review prints it on a line of its own before the question,
+  # "runs on the host before the container starts: initializeCommand <text>", with the exact text of
+  # each command (a string, or each word of an array or object form). It reads the merged
+  # configuration, so one that an image label or a feature contributes is shown too.
+
+  @slice-111 @ID-APPROVAL-94 @local-engine-fixture @wip
+  Scenario Outline: An image label's hooks, named user and mounts are accepted and shown at approval
+    Given an approval checkout and isolated host state
+    And the cached image's devcontainer.metadata label is <label>
+    When bare approve runs at a terminal and receives "y" after the review
+    Then the terminal review's effective settings hold "<shown>" under "devcontainer" and "configuration"
+    And it exits with code 0
+    And the sole active approval is the exact candidate at generation "1" in protected host state
+
+    Examples:
+      | label                                                                                      | shown                          |
+      | [{"remoteUser":"vscode"}]                                                                  | "remoteUser":"vscode"          |
+      | [{"postCreateCommand":"npm ci","mounts":["type=volume,target=/cache"]}]                    | "postCreateCommand":"npm ci"   |
+      | [{"privileged":true,"capAdd":["SYS_PTRACE"],"customizations":{"anyEditor":{}}}]            | "capAdd":["SYS_PTRACE"]        |
+
+  @slice-111 @ID-APPROVAL-95 @local-engine-fixture @wip
+  Scenario Outline: An unreadable image label is still refused
+    Given an approval checkout and isolated host state
+    And the cached image's devcontainer.metadata label is <label>
+    When approve runs without a terminal with a well-formed candidate fingerprint as JSON
+    Then it reports prerequisite problem "manifest.metadata" with exit 2 before requesting consent
+    And no approval record or frozen input is produced
+
+    Examples:
+      | label                |
+      | {"remoteUser":"a"}   |
+      | [1]                  |
+      | [{"remoteUser":      |
+
+  @slice-111 @ID-APPROVAL-96 @local-engine-fixture @wip
+  Scenario Outline: The review shows a host command's exact text before the question
+    Given an approval checkout and isolated host state
+    And the <source> sets "initializeCommand" to <command>
+    When bare approve runs at a terminal and receives "y" after the review
+    Then the review printed the whole line "runs on the host before the container starts: initializeCommand <text>" before "Approve these settings? y/N: "
+    And it exits with code 0
+
+    Examples:
+      | source                    | command                         | text                    |
+      | checkout's devcontainer.json | "touch /tmp/host-marker"     | touch /tmp/host-marker  |
+      | checkout's devcontainer.json | ["echo", "two words"]         | echo two words          |
+      | cached image's label      | "make host-setup"               | make host-setup         |
+  # Also superseded by the image-label change: the "hidden image label requests a user" rows of
+  # ID-APPROVAL-27, ID-APPROVAL-55, ID-RUN-09's preflight table and the ID-MANIFEST rows whose label
+  # holds a key other than name and customizations; ID-APPROVAL-94 and ID-APPROVAL-95 cover what stays.
+  # The initializeCommand rows noted above swap to a build defect, not to a host-command one.

@@ -1131,3 +1131,31 @@ Feature: Run invocation refusals
       | "remoteUser": "a:ro"                                 | /root          |
       | "remoteUser": "Name With Space"                      | /root          |
       | "remoteUser": ""                                     | /root          |
+
+  # Slice-111, after review: local features come from a private copy (approval.feature's slice-111
+  # block, "Local features are used from a private copy").
+  @slice-111 @ID-RUN-40 @local-engine-fixture @linux @wip
+  Scenario: A run with a local feature gives the CLI a copy of the approved feature folder in its private directory
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout's devcontainer.json also sets "features": {"./local-tool": {}} and "mounts": ["source=${localWorkspaceFolder}/data,target=/data,type=bind"]
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given the run's private directory as --workspace-folder and a "devcontainer.json" in a folder named ".devcontainer" under it as --config
+    And that folder held the approved "local-tool" folder, with the digest the approval holds
+    And the generated configuration held the approved checkout's root where the mount said "${localWorkspaceFolder}"
+    And no call after the read named a path in the checkout as --workspace-folder or --config
+    And it exits with code 0
+
+  @slice-111 @ID-RUN-41 @local-engine-fixture @linux @wip
+  Scenario: A local feature changed after the readiness compare is refused before the CLI is called
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout's devcontainer.json also sets "features": {"./local-tool": {}}
+    And a seeded matching approval at generation "1"
+    And the checkout's local feature "local-tool" has "devcontainer-feature.json" replaced by one that adds a host bind mount and "privileged", once the CLI has read the configuration
+    When itos-container runs with "run -- git status"
+    Then run refuses approval "changed" with exit 77 and names "itos container approve"
+    And its error output says "run approval changed at /devcontainer/features;"
+    And the devcontainer CLI was never called as "up" or "exec"
+    And the run's private directory is gone

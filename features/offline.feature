@@ -1288,3 +1288,23 @@ Feature: Hardened offline foreground run
       | someone    | /home/someone |
       | ../../etc  | /root         |
       | a,ro       | /root         |
+
+  # Slice-111, after review: the real CLI accepts the private copy (measured with 0.86.0, using
+  # --workspace-folder <run directory> and --config <run directory>/.devcontainer/devcontainer.json).
+  @slice-111 @ID-OFFLINE-45 @engine @linux @wip
+  Scenario: A local feature installs from the private copy and the checkout's variables still point at the checkout
+    Given an engine approval checkout on the native engine
+    And its configuration has the local feature "./lf" that installs a marker
+    And its configuration mounts "${localWorkspaceFolder}/data" at "/data" and the checkout holds a marker file in "data"
+    When the product runs the offline isolation probe through the devcontainer CLI
+    Then the probe reports the feature's marker present and reads the checkout's marker file at "/data"
+    And no call named a path in the checkout as the CLI's --config
+    And the product returns zero and no container carries the run's label
+
+  @slice-111 @ID-OFFLINE-46 @engine @linux @wip
+  Scenario: An image label's hook, named user and mount run through the real CLI
+    Given an engine approval checkout on the native engine
+    And the engine image's devcontainer.metadata label sets "remoteUser" to "labeled", "postCreateCommand" to "touch ~/label-ok" and a mount of a fixture directory at "/data"
+    When the product runs the offline isolation probe through the devcontainer CLI
+    Then the probe reports the approved user and group, "label-ok" in the home and the fixture directory's marker at "/data"
+    And the product returns zero and no container carries the run's label
