@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/tailscale/hujson"
 
@@ -31,6 +32,7 @@ func (Files) Plan(settings string) (port.Plan, error) {
 		Checkout struct{ Root string }
 		Policy   struct{ Manifest string }
 		Engine   struct{ Endpoint string }
+		Host     struct{ UID, GID json.Number }
 	}
 	if err := json.Unmarshal([]byte(settings), &s); err != nil {
 		return port.Plan{}, err
@@ -38,7 +40,15 @@ func (Files) Plan(settings string) (port.Plan, error) {
 	if !filepath.IsAbs(s.Checkout.Root) || s.Policy.Manifest == "" || s.Engine.Endpoint == "" {
 		return port.Plan{}, errors.New("approved settings lack the checkout, the manifest or the engine")
 	}
-	return port.Plan{Root: s.Checkout.Root, Config: filepath.Join(s.Checkout.Root, s.Policy.Manifest), Endpoint: s.Engine.Endpoint}, nil
+	if !numeric(s.Host.UID.String()) || !numeric(s.Host.GID.String()) {
+		return port.Plan{}, errors.New("approved settings lack the host user or group ID")
+	}
+	return port.Plan{Root: s.Checkout.Root, Config: filepath.Join(s.Checkout.Root, s.Policy.Manifest), Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String()}, nil
+}
+
+// numeric is a non-empty run of decimal digits.
+func numeric(value string) bool {
+	return value != "" && strings.Trim(value, "0123456789") == ""
 }
 
 // Project reads the file as the CLI does, with comments and trailing commas, and

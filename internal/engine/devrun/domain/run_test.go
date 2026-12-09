@@ -33,7 +33,7 @@ type rig struct {
 
 func newRig() *rig {
 	r := &rig{
-		files:  &porttest.Files{PlanValue: port.Plan{Root: "/checkout", Config: "/checkout/.devcontainer/devcontainer.json", Endpoint: "unix:///sock"}, ProjectValue: map[string]any{"image": "x"}},
+		files:  &porttest.Files{PlanValue: port.Plan{Root: "/checkout", Config: "/checkout/.devcontainer/devcontainer.json", Endpoint: "unix:///sock", UID: "1001", GID: "1002"}, ProjectValue: map[string]any{"image": "x"}},
 		cli:    &porttest.CLI{},
 		engine: &porttest.Engine{},
 	}
@@ -297,7 +297,7 @@ func TestTheGeneratedConfigurationIsTheProjectsPlusTheLayer(t *testing.T) {
 	r.files.ProjectValue = map[string]any{"image": "x", "remoteUser": "vscode", "runArgs": []any{"--label=a=b"}}
 	r.run(context.Background(), session.Streams{}, "git")
 	want := map[string]any{
-		"image": "x", "remoteUser": "vscode",
+		"image": "x", "remoteUser": "1001:1002", "containerUser": "1001:1002",
 		"runArgs": []any{"--label=a=b", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=4096", "--read-only", "--network=none", "--tmpfs=/tmp", "--tmpfs=/var/devcontainer", "--tmpfs=/home/vscode:mode=1777"},
 		"mounts":  []any{"type=bind,source=/state/runs/0123456789abcdef0123456789abcdef/environment,target=/etc/environment"},
 	}
@@ -321,5 +321,23 @@ func TestAScanThatCannotFinishIsAnInspectionFailureBeforeAnythingIsCreated(t *te
 	got := r.run(context.Background(), session.Streams{}, "git")
 	if got.Outcome != session.IsolationInspection || len(r.cli.Calls) != 0 || len(r.files.Created) != 0 {
 		t.Errorf("result %+v, %d calls, %d directories", got, len(r.cli.Calls), len(r.files.Created))
+	}
+}
+
+func TestEveryCallRunsAsTheApprovedUserAndGroup(t *testing.T) {
+	r := newRig()
+	r.files.ProjectValue = map[string]any{"image": "x", "containerUser": "1001", "remoteUser": "1001"}
+	var overrides []string
+	r.cli.Do = func(_ context.Context, call port.Call) port.Result {
+		for i, a := range call.Args {
+			if a == "--override-config" {
+				overrides = append(overrides, call.Args[i+1])
+			}
+		}
+		return port.Result{}
+	}
+	r.run(context.Background(), session.Streams{}, "id")
+	if len(overrides) != 3 || r.files.Written["containerUser"] != "1001:1002" || r.files.Written["remoteUser"] != "1001:1002" {
+		t.Errorf("%d calls with the generated configuration, users %v and %v", len(overrides), r.files.Written["containerUser"], r.files.Written["remoteUser"])
 	}
 }

@@ -16,8 +16,10 @@ func layer(home string) []any {
 // and mounts and nothing else changed: every key the project wrote stays, since the
 // approval covered it. environment is the empty file mounted at /etc/environment,
 // which the CLI appends the merged containerEnv to and cannot write to a read-only root.
-func Compose(project map[string]any, environment string) map[string]any {
-	out := make(map[string]any, len(project)+2)
+// user is the approved host user and group as "uid:gid", which the container and every
+// command run as: a bare numeric user has no passwd entry, so docker would give it group 0.
+func Compose(project map[string]any, environment, user string) map[string]any {
+	out := make(map[string]any, len(project)+4)
 	for key, value := range project {
 		out[key] = value
 	}
@@ -25,6 +27,7 @@ func Compose(project map[string]any, environment string) map[string]any {
 		list, _ := project[key].([]any)
 		return append([]any{}, list...)
 	}
+	out["containerUser"], out["remoteUser"] = user, user
 	out["runArgs"] = append(existing("runArgs"), layer(home(project))...)
 	out["mounts"] = append(existing("mounts"), "type=bind,source="+environment+",target=/etc/environment")
 	return out

@@ -778,6 +778,7 @@ Feature: Run invocation refusals
     Then the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "git status", each with the project's file as --config and the generated file as --override-config
     And every call after the read named the same run label "itos-container.run=<32 lowercase hex digits>"
     And every call after the read had standard input from /dev/null and the environment names "DOCKER_HOST HOME PATH"
+    And every call after the read was given the approved user and group as containerUser and remoteUser
     And it exits with code 0
     And the checkout is unchanged
     And the policy inspection files differ only by protected snapshot intent and public session records

@@ -12,8 +12,8 @@ import (
 )
 
 func TestPlanReadsTheCheckoutTheManifestAndTheEngine(t *testing.T) {
-	got, err := Files{}.Plan(`{"checkout":{"root":"/c"},"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"unix:///s"},"other":1}`)
-	want := port.Plan{Root: "/c", Config: "/c/.devcontainer/devcontainer.json", Endpoint: "unix:///s"}
+	got, err := Files{}.Plan(`{"checkout":{"root":"/c"},"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"unix:///s"},"host":{"uid":"1001","gid":1002},"other":1}`)
+	want := port.Plan{Root: "/c", Config: "/c/.devcontainer/devcontainer.json", Endpoint: "unix:///s", UID: "1001", GID: "1002"}
 	if err != nil || got != want {
 		t.Errorf("plan = %+v, %v", got, err)
 	}
@@ -22,9 +22,13 @@ func TestPlanReadsTheCheckoutTheManifestAndTheEngine(t *testing.T) {
 func TestPlanRefusesSettingsThatLackAMember(t *testing.T) {
 	for _, settings := range []string{
 		`not json`,
-		`{"checkout":{"root":"relative"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"}}`,
-		`{"checkout":{"root":"/c"},"policy":{},"engine":{"endpoint":"e"}}`,
-		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{}}`,
+		`{"checkout":{"root":"relative"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"}}`,
+		`{"checkout":{"root":"/c"},"policy":{},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"}}`,
+		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{},"host":{"uid":"1","gid":"2"}}`,
+		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"}}`,
+		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1"}}`,
+		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":""}}`,
+		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"-2"}}`,
 	} {
 		if _, err := (Files{}).Plan(settings); err == nil {
 			t.Errorf("accepted %q", settings)

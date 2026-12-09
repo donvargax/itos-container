@@ -66,6 +66,7 @@ func (w *world) slice98Steps(sc *godog.ScenarioContext) {
 	})
 
 	sc.Step(`^the generated configuration the devcontainer CLI was given held every project key unchanged, and in "runArgs" and "mounts" the project's entries first$`, w.slice98ProjectKept)
+	sc.Step(`^every call after the read was given the approved user and group as containerUser and remoteUser$`, w.slice98ApprovedIdentity)
 	sc.Step(`^its runArgs ended with exactly "([^"]*)"$`, w.slice98RunArgs)
 	sc.Step(`^its mounts ended with a bind of the run's empty environment file at "([^"]*)"$`, w.slice98Mounts)
 	sc.Step(`^the generated configuration and that file were outside the checkout, in a private directory of the control state, and are gone after the run$`, w.slice98Placed)
@@ -323,6 +324,9 @@ func (w *world) slice98ProjectKept() error {
 		return err
 	}
 	for key, want := range project {
+		if key == "containerUser" || key == "remoteUser" {
+			continue // the approved identity replaces them; ID-RUN-21 reads it
+		}
 		if key == "runArgs" || key == "mounts" {
 			head := slice98List(over[key])
 			if n := len(slice98List(want)); len(head) < n || !reflect.DeepEqual(head[:n], slice98List(want)) {
@@ -416,7 +420,7 @@ func (w *world) slice98NoOtherKey() error {
 		return err
 	}
 	for key := range over {
-		if _, ok := project[key]; !ok && key != "runArgs" && key != "mounts" {
+		if _, ok := project[key]; !ok && key != "runArgs" && key != "mounts" && key != "containerUser" && key != "remoteUser" {
 			return fmt.Errorf("the generated configuration added the key %s", key)
 		}
 	}
@@ -489,6 +493,27 @@ func (w *world) slice98Words() error {
 	}
 	if got := argv[at+2:]; !slices.Equal(got, fields[i+1:]) {
 		return fmt.Errorf("the command exec received %q, want %q", got, fields[i+1:])
+	}
+	return nil
+}
+
+// slice98ApprovedIdentity reads the generated configuration each call after the read was given: the
+// container and the command run as the approved UID and GID, not as a bare number docker would
+// give group 0.
+func (w *world) slice98ApprovedIdentity() error {
+	calls, err := w.slice98After()
+	if err != nil || len(calls) == 0 {
+		return fmt.Errorf("the devcontainer CLI made no call after the read (%v)", err)
+	}
+	want := w.approval.uid + ":" + w.approval.gid
+	for _, c := range calls {
+		var over map[string]any
+		if err := json.Unmarshal([]byte(c.Override), &over); err != nil {
+			return fmt.Errorf("the %s call's generated configuration %q is not a JSON object: %w", c.Verb, c.Override, err)
+		}
+		if over["containerUser"] != want || over["remoteUser"] != want {
+			return fmt.Errorf("the %s call ran with containerUser %v and remoteUser %v, want %q", c.Verb, over["containerUser"], over["remoteUser"], want)
+		}
 	}
 	return nil
 }
