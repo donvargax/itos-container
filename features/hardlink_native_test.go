@@ -61,6 +61,9 @@ func (w *world) hardlinkEngineFixture() error {
 	}
 	w.offline.forwarder = forwarder
 	w.doctor.env["DOCKER_HOST"] = forwarder.endpoint()
+	if err := w.hardlinkOSReleaseImage(); err != nil {
+		return err
+	}
 	if err := w.slice98Approved(); err != nil {
 		return err
 	}
