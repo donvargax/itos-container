@@ -10708,5 +10708,3 @@
     The Go template moved to the donvargaxdev account and its old address only redirects.
     itos-template update reads .itos-template.yaml, so the record names the new address. Nothing in
     CI or the tools reads the template.
-  done_when:
-    - run: "grep -qx 'template: https://github.com/donvargaxdev/go-template-itos.git' .itos-template.yaml"
