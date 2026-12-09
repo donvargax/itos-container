@@ -3982,3 +3982,18 @@ items:
     status: done
     depends_on: []
     kind: task
+  - id: bug-26
+    title: Renaming a local feature file from one non-UTF-8 name to another leaves the approval fingerprint unchanged
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-97]
+    kind: bug
+    why: >
+      slice-97's local feature folder digest encodes each entry's name with encoding/json, which
+      turns invalid UTF-8 bytes into U+FFFD. Two different non-UTF-8 names therefore encode the
+      same, so renaming a file in a local feature folder from one such name to another leaves the
+      fingerprint, and the approval, unchanged. Found while proving the folder walk for slice-97.
+      The digest should bind the exact bytes of each name, so any rename inside the folder needs a
+      new terminal yes, as slice-97's approved threat model intends for the local feature folders.
+    refs: [internal/engine/readiness/devcontainer/folder.go, features/approval.feature]
