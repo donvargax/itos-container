@@ -4015,3 +4015,17 @@ items:
     status: done
     depends_on: []
     kind: task
+  - id: p1-run-cleanup-after-killed-product
+    title: A run's container and private directory are found and removed after the product itself was killed
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: idea
+    why: >
+      On the devcontainer CLI path a run removes the container it labelled when it exits, fails or
+      is stopped, but if the product is killed with SIGKILL or the machine stops, the labelled
+      container and the run's private directory stay, and no command finds or stops them: status and
+      stop no longer know the run's containers. The old engine path's recovery rows covered this and
+      were removed as superseded by slice-98. A later run or a stop command should find containers
+      carrying the product's run label with no live owner and remove them.
