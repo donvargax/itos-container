@@ -125,6 +125,32 @@ func (w *world) slice111EngineSteps(sc *godog.ScenarioContext) {
 		w.slice111Probe(`echo "marker:$(cat /usr/local/lf-marker)"`)
 		return w.slice111LocalFeature("")
 	})
+	sc.Step(`^the product runs "([^"]*)" through the devcontainer CLI twice in a row with one approval$`, func(command string) error {
+		if err := w.slice98Approved(); err != nil {
+			return err
+		}
+		state := w.slice111State()
+		for i := range state.images {
+			if err := w.slice98Product(append([]string{"run", "--"}, strings.Fields(command)...)...); err != nil {
+				return err
+			}
+			if w.exit != 0 {
+				return fmt.Errorf("run %d failed\n%s", i+1, w.report())
+			}
+			resources, err := w.doctor.real.snapshotResources()
+			if err != nil {
+				return err
+			}
+			state.images[i] = resources["/images/json?all=1"]
+		}
+		return nil
+	})
+	sc.Step(`^the engine's image list after the second run is the one after the first$`, func() error {
+		if images := w.slice111State().images; images[0] == "" || images[0] != images[1] {
+			return fmt.Errorf("the engine's images changed between the runs:\nfirst  %s\nsecond %s", images[0], images[1])
+		}
+		return nil
+	})
 	sc.Step(`^the probe reports the feature's marker present, "LF" equal to "1" and the approved user and group$`, func() error {
 		return w.slice111Lines("marker:feature-marker", "LF:1", "ids:"+w.approval.uid+":"+w.approval.gid)
 	})

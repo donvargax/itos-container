@@ -1307,3 +1307,14 @@ Feature: Hardened offline foreground run
     When the product runs the offline isolation probe through the devcontainer CLI
     Then the probe reports the approved user and group, "label-ok" in the home and the fixture directory's marker at "/data"
     And the product returns zero and no container carries the run's label
+
+  # The images the CLI builds are reused: the derived features image name comes from the copy's
+  # folder, which is the approval's, so a second run of one approval adds no image and no tag. The
+  # resource snapshot is ID-HARDLINK-09's.
+  @slice-111 @ID-OFFLINE-47 @engine @linux @wip
+  Scenario: A second run with the same approval leaves the engine's images unchanged
+    Given an engine approval checkout on the native engine
+    And its configuration has the local feature "./lf" that installs a marker
+    When the product runs "true" through the devcontainer CLI twice in a row with one approval
+    Then the engine's image list after the second run is the one after the first
+    And the product returns zero and no container carries the run's label

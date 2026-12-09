@@ -2229,21 +2229,10 @@ Feature: Review and record approval of exact settings
       | "features": {}, "postCreateCommand": "true"            | doctor --json                    |
       | "remoteUser": "vscode", "mounts": ["type=volume,target=/v"] | run --json -- true          |
 
-  # The three keys that make the CLI build an image the approval never inspected.
-  @slice-111 @ID-APPROVAL-91 @local-engine-fixture @wip
-  Scenario Outline: A configuration that would build its own image is still refused at the key
-    Given an approval checkout and isolated host state
-    And the checkout's devcontainer.json also sets "<keys>"
-    When approve runs without a terminal with a well-formed candidate fingerprint as JSON
-    Then it reports prerequisite problem "manifest.unsupported" with exit 2 before requesting consent
-    And its problem path is "<path>"
-    And no approval record or frozen input is produced
-
-    Examples:
-      | keys                                      | path               |
-      | "build": {"dockerfile": "Dockerfile"}     | /build             |
-      | "dockerFile": "Dockerfile"                | /dockerFile        |
-      | "dockerComposeFile": "compose.yaml"       | /dockerComposeFile |
+  # build, dockerFile and dockerComposeFile stay refused as manifest.unsupported at the key. The
+  # existing refusal scenarios of manifest.feature (ID-MANIFEST-07's build, dockerFile and
+  # dockerComposeFile rows, and ID-MANIFEST-17's neighbours) stay live and are the cover; the fix
+  # removes only the other rows.
 
   # Any change of any key of the file, one the merged configuration may not show (runArgs is not in
   # an image's metadata), is a difference the run stops for. The unchanged-from-record case stays
@@ -2288,7 +2277,7 @@ Feature: Review and record approval of exact settings
   # body, the new scenario that covers the behaviour; the fix finds any other by running the
   # features that call the manifest check):
   #   manifest.feature: ID-MANIFEST-07 (refuse unsupported execution and permission fields) keeps
-  #     only its build, dockerFile and dockerComposeFile rows, covered by ID-APPROVAL-91; the other
+  #     only its build, dockerFile and dockerComposeFile rows, the live refusal scenarios stay as their cover; the other
   #     rows are accepted keys, covered by ID-APPROVAL-89, ID-APPROVAL-90 and ID-RUN-36. ID-MANIFEST-17
   #     (every lifecycle hook) and the manifest.unsupported rows at lines 637 and 777, ID-MANIFEST-22's
   #     privileged and remoteUser rows, ID-MANIFEST-25's customizations rows and ID-MANIFEST-23's
@@ -2380,3 +2369,18 @@ Feature: Review and record approval of exact settings
   # is the engine's, and the workspace mount and folder are the generated file's. So nothing the
   # person approved depends on it: the approval still names the checkout (its checkout member, the
   # fingerprint and the bind at /workspace), and the run directory appears in no approved value.
+
+  # A stable copy, after review (replaces "a copy in the run's private directory" above). A copy
+  # made in each run's own directory would make the CLI derive a new features image name per run
+  # (vsc-<folder base name>-<hash of the folder path>-features) and leave a tag in the engine every
+  # time. So the copy lives at <control state>/features/<sha-256 of the approved settings, 64 hex
+  # digits>/, with the configuration at .devcontainer/devcontainer.json and each approved local
+  # feature folder at its relative place below .devcontainer. The name is the approval's, so the
+  # CLI's image name is the same for every run of one approval and the image is reused. Each run
+  # checks the copy before using it: every feature folder in it must have the approved digest and
+  # the configuration the approved bytes. A copy that is absent or fails is rebuilt from the checkout
+  # into a temporary folder, checked against the approved digests, and renamed into place; a folder
+  # that does not match is approval "changed" as above. A run that finds a good copy does not read
+  # the checkout's feature folders at all. The control state is outside the checkout and is not
+  # mounted, so the workload cannot reach the copy. The copy is kept after the run; removing it is a
+  # later item.

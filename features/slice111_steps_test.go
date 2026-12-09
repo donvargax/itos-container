@@ -31,7 +31,6 @@ func (w *world) slice111Steps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^its problem path is "([^"]*)"$`, w.slice111ProblemPath)
 	sc.Step(`^the checkout's devcontainer\.json is changed to also set "(.*)"$`, w.slice111ChangeFile)
 	sc.Step(`^the cached image's devcontainer\.metadata label is (.*)$`, w.slice111Label)
 	sc.Step(`^the (checkout's devcontainer\.json|cached image's label) sets "initializeCommand" to (.+)$`, w.slice111HostCommand)
@@ -62,7 +61,9 @@ func (w *world) slice111Steps(sc *godog.ScenarioContext) {
 	sc.Step(`^every call after the read mounted the home as tmpfs at exactly "([^"]*)" and gave remoteEnv HOME exactly "([^"]*)"$`, w.slice111Home)
 	sc.Step(`^the generated runArgs held no tmpfs argument other than "/tmp", "/var/devcontainer" and that home$`, w.slice111OnlyTmpfs)
 
-	sc.Step(`^every call after the read was given the run's private directory as --workspace-folder and a "devcontainer\.json" in a folder named "\.devcontainer" under it as --config$`, w.slice111PrivateCopy)
+	sc.Step(`^every call after the read was given the approved copy's directory in the control state as --workspace-folder and a "devcontainer\.json" in a folder named "\.devcontainer" under it as --config$`, w.slice111PrivateCopy)
+	sc.Step(`^the two runs gave the CLI the same --workspace-folder, in the control state under "features" and named by 64 lowercase hex digits$`, w.slice111SameCopy)
+	sc.Step(`^that folder still holds the approved "([^"]*)" folder after both runs$`, w.slice111CopyHeld)
 	sc.Step(`^that folder held the approved "([^"]*)" folder, with the digest the approval holds$`, w.slice111CopyHeld)
 	sc.Step(`^the generated configuration held the approved checkout's root where the mount said "\$\{localWorkspaceFolder\}"$`, w.slice111Substituted)
 	sc.Step(`^no call after the read named a path in the checkout as --workspace-folder or --config$`, w.slice111NoCheckoutPath)
@@ -139,20 +140,6 @@ func (w *world) slice111RecordUsers() error {
 	return nil
 }
 
-func (w *world) slice111ProblemPath(path string) error {
-	object, err := w.json()
-	if err != nil {
-		return err
-	}
-	problems, _ := object["problems"].([]any)
-	for _, raw := range problems {
-		if p, _ := raw.(map[string]any); p["rule"] == "manifest.unsupported" && p["path"] == path {
-			return nil
-		}
-	}
-	return fmt.Errorf("no manifest.unsupported problem at %s\n%s", path, w.report())
-}
-
 // slice111ChangeFile changes the project's file alone: the fake's merged configuration stays, so
 // the only difference the approval can find is the file's own keys.
 func (w *world) slice111ChangeFile(fragment string) error {
@@ -227,9 +214,10 @@ func (w *world) slice111ReviewLine(line, question string) error {
 
 // slice111State is a scenario's slice-111 state.
 type slice111World struct {
-	label string       // the image label a real-engine row commits into its image
-	probe string       // the lines a real-engine row adds to the probe's script
-	host  slice111Host // the engine's inspection of the run's container
+	label  string       // the image label a real-engine row commits into its image
+	probe  string       // the lines a real-engine row adds to the probe's script
+	host   slice111Host // the engine's inspection of the run's container
+	images [2]string    // the engine's image list after each of two runs
 }
 
 func (w *world) slice111State() *slice111World {
@@ -348,20 +336,49 @@ func (w *world) slice111OnlyTmpfs() error {
 	return nil
 }
 
-// slice111PrivateCopy reads the CLI's options of every call after the read: the run's private
-// directory is the workspace folder, and the configuration is the copy's, in a folder of that name.
+var slice111CopyName = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// slice111Copy is the folder the CLI was given as its workspace folder: kept in the control state
+// under "features", named by the approval, and never the run's own directory or the checkout.
+func (w *world) slice111Copy(c slice98Call) error {
+	features := filepath.Join(w.slice98StateRoot(), "features")
+	if filepath.Dir(c.WorkspaceFolder) != features || !slice111CopyName.MatchString(filepath.Base(c.WorkspaceFolder)) {
+		return fmt.Errorf("the %s call had --workspace-folder %q, want a 64 hex digit folder in %s", c.Verb, c.WorkspaceFolder, features)
+	}
+	if c.Config != filepath.Join(c.WorkspaceFolder, ".devcontainer", "devcontainer.json") {
+		return fmt.Errorf("the %s call had --config %q, want the copy's .devcontainer/devcontainer.json", c.Verb, c.Config)
+	}
+	if _, ok := c.ConfigFiles["devcontainer.json"]; !ok {
+		return fmt.Errorf("the %s call's copied folder held no devcontainer.json: %v", c.Verb, c.ConfigFiles)
+	}
+	return nil
+}
+
+// slice111PrivateCopy reads the CLI's options of every call after the read.
 func (w *world) slice111PrivateCopy() error {
 	calls, err := w.slice98After()
 	if err != nil || len(calls) == 0 {
 		return fmt.Errorf("the devcontainer CLI made no call after the read (%v)", err)
 	}
 	for _, c := range calls {
-		dir := filepath.Dir(c.OverridePath)
-		if c.WorkspaceFolder != dir || c.Config != filepath.Join(dir, ".devcontainer", "devcontainer.json") {
-			return fmt.Errorf("the %s call had --workspace-folder %q and --config %q, want %q and its .devcontainer/devcontainer.json", c.Verb, c.WorkspaceFolder, c.Config, dir)
+		if err := w.slice111Copy(c); err != nil {
+			return err
 		}
-		if _, ok := c.ConfigFiles["devcontainer.json"]; !ok {
-			return fmt.Errorf("the %s call's copied folder held no devcontainer.json: %v", c.Verb, c.ConfigFiles)
+	}
+	return nil
+}
+
+func (w *world) slice111SameCopy() error {
+	calls, err := w.slice98After()
+	if err != nil || len(calls) < 6 {
+		return fmt.Errorf("the devcontainer CLI made %d calls after the read, want two runs of three (%v)", len(calls), err)
+	}
+	for _, c := range calls {
+		if err := w.slice111Copy(c); err != nil {
+			return err
+		}
+		if c.WorkspaceFolder != calls[0].WorkspaceFolder {
+			return fmt.Errorf("the %s call had --workspace-folder %q, the first had %q", c.Verb, c.WorkspaceFolder, calls[0].WorkspaceFolder)
 		}
 	}
 	return nil
