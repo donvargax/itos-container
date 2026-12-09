@@ -4128,3 +4128,26 @@ items:
       whose contents change asks again. A first attempt that used only the fake CLI is on the
       slice-111 work branch at 1404045.
     refs: [features/approval.feature, features/run.feature, docs/charter.md]
+  - id: slice-114
+    title: A run shares the host's Go caches only for an approved provider; a risky provider gets its project's own caches
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-112]
+    kind: slice
+    why: >
+      The owner approved on 2026-12-09 how Go caches work in sandboxes (docs/charter.md, 'Go build
+      caches by provider, approved 2026-12-09'). itos-container's configuration lists the approved
+      providers (Claude, Codex, OpenCode and any the owner adds); any other provider is risky. An
+      approved provider's run mounts the host's GOCACHE and GOMODCACHE read-write, so it is as warm
+      as a host build. A risky run never mounts the host caches: it gets a GOCACHE volume of its
+      project's own, used only by that project's risky runs and kept between them, and a writable
+      GOMODCACHE fed read-only through a file:// GOPROXY that holds only the modules its go.sum
+      names, with go.sum and the checksum database verifying each. The mounts and the GOCACHE,
+      GOMODCACHE and GOPROXY variables go in the product's layer on the devcontainer CLI path, after
+      the project's settings; the approval shows the provider's class. Red-first scenarios: an
+      approved run's build lands in the host cache; a risky run of the same project neither sees nor
+      fills the host cache, and its second run finds its first run's build; a risky run of another
+      project does not see it; a risky run can fetch a module its go.sum names and no other module
+      of the host's download cache.
+    refs: [docs/charter.md, docs/decisions/STANDING.md, features/run.feature]
