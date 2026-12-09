@@ -132,3 +132,40 @@ func TestFolderDigestIsTheDigestTheApprovalHolds(t *testing.T) {
 		t.Error("an absent folder digested")
 	}
 }
+
+// Names and link targets are bytes, and two that differ only in bytes that are not UTF-8 must not
+// share a digest: the approval would cover an install the person never saw.
+func TestFolderDigestTellsApartNamesAndTargetsThatDifferOnlyInInvalidBytes(t *testing.T) {
+	digest := func(t *testing.T, set func(dir string)) string {
+		t.Helper()
+		dir := t.TempDir()
+		set(dir)
+		_, sum, ok := folder(dir)
+		if !ok {
+			t.Fatal("the folder was refused")
+		}
+		return sum
+	}
+	link := func(target string) func(string) {
+		return func(dir string) {
+			if err := os.Symlink(target, filepath.Join(dir, "l")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	name := func(file string) func(string) {
+		return func(dir string) { writeFile(t, filepath.Join(dir, file), "x") }
+	}
+	for _, row := range []struct {
+		what string
+		a, b func(string)
+	}{
+		{"link targets", link("install\xff.sh"), link("install\xfe.sh")},
+		{"a link target and the replacement character", link("install\xff.sh"), link("install�.sh")},
+		{"file names", name("a\xff"), name("a\xfe")},
+	} {
+		if one, other := digest(t, row.a), digest(t, row.b); one == other {
+			t.Errorf("%s that differ only in invalid bytes share the digest %s", row.what, one)
+		}
+	}
+}
