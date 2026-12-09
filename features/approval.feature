@@ -2393,6 +2393,42 @@ Feature: Review and record approval of exact settings
       | privileged | true                  | privileged |
       | capAdd     | ["NET_ADMIN"]         | capAdd     |
       | runArgs    | ["--cap-add=ALL"]     | runArgs    |
+
+  # The owner approved (2026-12-09): a link in a local feature folder is kept as a link and never
+  # followed, in the approval's folder digest and in the run's copy. Threat model: the attacker is a
+  # hostile workload that controls the checkout between runs. It puts a link in the feature folder
+  # to a host file the person can read, such as a private key, and the digest or the copy would
+  # read that file and carry its bytes into the image. The guard stops that read-through, and a
+  # feature that links to a file inside its own folder keeps working. Accepted: the digest records
+  # a link's target text and no more, so a link to a checkout file is not covered by that file's
+  # bytes. The folder itself, as the CLI names it, is still resolved.
+  # Slice-111 after review: the digest of a folder whose link is kept as a link is the canonical entry
+  # {path, type "link", mode "0777", sha256 null, target the link's text}, sorted among the others.
+  @wip @slice-111 @ID-APPROVAL-102 @local-engine-fixture
+  Scenario Outline: A link in a local feature folder is digested as a link and what it points to is never read
+    Given an approval checkout and isolated host state
+    And the approval keeps each local feature link as a link
+    And the checkout holds the local feature folder ".devcontainer/local-tool"
+    And the local feature folder <defect>
+    When itos-container runs with "doctor --json"
+    Then it exits with code 0
+    And doctor reports one file-path feature "./local-tool" whose digest keeps each link as a link
+
+    Examples:
+      | defect                                                                       |
+      | holds a link to a file outside the checkout that its owner cannot read       |
+      | holds a dangling link                                                        |
+      | holds a link to its own parent directory                                     |
+
+  @wip @slice-111 @ID-APPROVAL-103 @local-engine-fixture
+  Scenario: A change to the bytes a local feature's link points to is not a change to the feature
+    Given an approval checkout and isolated host state
+    And the approval keeps each local feature link as a link
+    And the checkout holds the local feature folder ".devcontainer/local-tool"
+    And a seeded matching approval at generation "1"
+    When doctor inspects before and after the devcontainer change "rewrite the bytes of the checkout file the folder's link points to"
+    Then both inspections report matching approval and identical independently calculated fingerprints
+    And the active approval bytes and generation are unchanged
   # Also superseded by the image-label change: the "hidden image label requests a user" rows of
   # ID-APPROVAL-27, ID-APPROVAL-55, ID-RUN-09's preflight table and the ID-MANIFEST rows whose label
   # holds a key other than name and customizations; the existing label scenarios keep an unreadable label refused, and ID-APPROVAL-94 covers what is accepted.

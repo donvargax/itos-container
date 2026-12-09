@@ -58,6 +58,7 @@ type record struct {
 	WorkspaceFolder string            `json:"workspace_folder,omitempty"`
 	Config          string            `json:"config,omitempty"`
 	ConfigFiles     map[string]string `json:"config_files,omitempty"`
+	ConfigLinks     map[string]string `json:"config_links,omitempty"`
 }
 
 func main() { os.Exit(run()) }
@@ -109,6 +110,7 @@ func run() int {
 			for dir := filepath.Dir(os.Args[i+2]); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
 				if filepath.Base(dir) == ".devcontainer" {
 					rec.ConfigFiles = observeFolder(dir)
+					rec.ConfigLinks = observeLinks(dir)
 					break
 				}
 			}
@@ -245,6 +247,25 @@ func observeFolder(dir string) map[string]string {
 		rel, _ := filepath.Rel(dir, path)
 		sum := sha256.Sum256(data)
 		out[filepath.ToSlash(rel)] = fmt.Sprintf("%o:%x", info.Mode().Perm(), sum)
+		return nil
+	})
+	return out
+}
+
+// observeLinks lists every symbolic link below dir, never followed, as its path relative to dir and
+// its target's text.
+func observeLinks(dir string) map[string]string {
+	out := map[string]string{}
+	_ = filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.Type()&os.ModeSymlink == 0 {
+			return nil
+		}
+		target, err := os.Readlink(path)
+		if err != nil {
+			return nil
+		}
+		rel, _ := filepath.Rel(dir, path)
+		out[filepath.ToSlash(rel)] = target
 		return nil
 	})
 	return out

@@ -160,7 +160,7 @@ func (w *world) devcontainerRecordFolders() error {
 		if err != nil {
 			return err
 		}
-		digest, err := devcontainerFolderDigest(resolved)
+		digest, err := devcontainerFolderDigest(resolved, dc.links)
 		if err != nil {
 			return err
 		}

@@ -16,7 +16,7 @@ import (
 // devcontainerFolderDigest is the folder digest the approval binds, calculated
 // here again from the files: every entry below the folder, links followed as a
 // copy would, as the canonical JSON array of {path,type,mode,sha256}.
-func devcontainerFolderDigest(root string) (string, error) {
+func devcontainerFolderDigest(root string, links bool) (string, error) {
 	var entries []map[string]any
 	var walk func(dir, prefix string, path []os.FileInfo) error
 	walk = func(dir, prefix string, path []os.FileInfo) error {
@@ -26,11 +26,21 @@ func devcontainerFolderDigest(root string) (string, error) {
 		}
 		for _, name := range names {
 			full := filepath.Join(dir, name.Name())
+			rel := prefix + name.Name()
+			if linked, err := os.Lstat(full); links && err == nil && linked.Mode()&fs.ModeSymlink != 0 {
+				// Slice-111, after review: a link is an entry of its own with its target's text, and
+				// what it points to is never read.
+				target, err := os.Readlink(full)
+				if err != nil {
+					return err
+				}
+				entries = append(entries, map[string]any{"path": rel, "type": "link", "mode": "0777", "sha256": nil, "target": target})
+				continue
+			}
 			info, err := os.Stat(full)
 			if err != nil {
 				return err
 			}
-			rel := prefix + name.Name()
 			mode := fmt.Sprintf("%04o", devcontainerMode(info.Mode()))
 			switch {
 			case info.IsDir():

@@ -1197,3 +1197,16 @@ Feature: Run invocation refusals
     And that folder held the approved "shared-feature" folder, with the digest the approval holds
     And no call after the read named a path in the checkout as --workspace-folder or --config
     And it exits with code 0
+
+  @wip @slice-111 @ID-RUN-49 @local-engine-fixture @linux
+  Scenario: The kept copy holds a link in a local feature folder as a link, and what it points to is never read
+    Given an approval checkout and isolated host state
+    And the approval keeps each local feature link as a link
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout holds the local feature folder ".devcontainer/local-tool"
+    And the local feature folder holds a link to a file outside the checkout that its owner cannot read
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given the approved copy's directory in the control state as --workspace-folder and a "devcontainer.json" in a folder named ".devcontainer" under it as --config
+    And that folder held "secret" in "local-tool" as a link to the file outside the checkout, not as its bytes
+    And it exits with code 0

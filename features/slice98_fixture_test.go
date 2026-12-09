@@ -51,6 +51,7 @@ type slice98Call struct {
 	WorkspaceFolder string            `json:"workspace_folder"`
 	Config          string            `json:"config"`
 	ConfigFiles     map[string]string `json:"config_files"`
+	ConfigLinks     map[string]string `json:"config_links"`
 }
 
 // label is the value after --id-label, "" when the call has none.

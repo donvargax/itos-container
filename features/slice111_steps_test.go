@@ -64,6 +64,9 @@ func (w *world) slice111Steps(sc *godog.ScenarioContext) {
 
 	sc.Step(`^every call after the read was given the approved copy's directory in the control state as --workspace-folder and a "devcontainer\.json" in a folder named "\.devcontainer" under it as --config$`, w.slice111PrivateCopy)
 	sc.Step(`^every call after the read was given the approved copy's directory in the control state as --workspace-folder and the file "([^"]*)" under it as --config$`, w.slice111CopyAt)
+	sc.Step(`^the approval keeps each local feature link as a link$`, func() error { w.dc().links = true; return nil })
+	sc.Step(`^doctor reports one file-path feature "([^"]*)" whose digest keeps each link as a link$`, w.slice111LinkDigest)
+	sc.Step(`^that folder held "([^"]*)" in "([^"]*)" as a link to the file outside the checkout, not as its bytes$`, w.slice111CopyLink)
 	sc.Step(`^the approval manifest is moved to "([^"]*)"$`, w.slice111MoveManifest)
 	sc.Step(`^that folder held the approved lock file as "([^"]*)", with the content the approval holds$`, w.slice111LockHeld)
 	sc.Step(`^the two runs gave the CLI the same --workspace-folder, in the control state under "features" and named by 64 lowercase hex digits$`, w.slice111SameCopy)
@@ -601,6 +604,56 @@ func (w *world) slice111LockHeld(name string) error {
 		got, ok := c.ConfigFiles[name]
 		if !ok || !strings.HasSuffix(got, ":"+want) {
 			return fmt.Errorf("the %s call's copy held %q for %s, want the lock file's content %s: %v", c.Verb, got, name, want, c.ConfigFiles)
+		}
+	}
+	return nil
+}
+
+// slice111LinkDigest checks the last doctor report's one local feature against the digest this
+// harness calculates with every link kept as a link.
+func (w *world) slice111LinkDigest(id string) error {
+	effective, err := devcontainerEffective(w.stdout)
+	if err != nil {
+		return err
+	}
+	features, _ := devcontainerAt(effective, "/devcontainer/features")
+	list, _ := features.([]any)
+	folder, err := w.devcontainerFirstFolder()
+	if err != nil {
+		return err
+	}
+	want, err := devcontainerFolderDigest(folder, true)
+	if err != nil {
+		return err
+	}
+	if len(list) != 1 {
+		return fmt.Errorf("want one file-path feature, got %s", approvalJSON(features))
+	}
+	entry, _ := list[0].(map[string]any)
+	if entry["id"] != id || entry["type"] != "file-path" || entry["digest"] != want {
+		return fmt.Errorf("the feature is %s, want id %s with digest %s", approvalJSON(entry), id, want)
+	}
+	return nil
+}
+
+// slice111CopyLink checks that the copy kept the link the folder holds, as a link to the same
+// target, so what it points to was never read.
+func (w *world) slice111CopyLink(name, folder string) error {
+	source, err := w.devcontainerFirstFolder()
+	if err != nil {
+		return err
+	}
+	target, err := os.Readlink(filepath.Join(source, name))
+	if err != nil {
+		return err
+	}
+	calls, err := w.slice98After()
+	if err != nil || len(calls) == 0 {
+		return fmt.Errorf("the devcontainer CLI made no call after the read (%v)", err)
+	}
+	for _, c := range calls {
+		if got := c.ConfigLinks[folder+"/"+name]; got != target {
+			return fmt.Errorf("the %s call's copy held %q for %s/%s, want a link to %q: %v", c.Verb, got, folder, name, target, c.ConfigLinks)
 		}
 	}
 	return nil
