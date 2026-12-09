@@ -45,6 +45,11 @@ coordinator made. A change to a line is the person's, and it replaces the line.
   the container; nothing is kept after the run, and itos-container needs nothing new for it:
   "ok agreed on all 4". 2026-12-08. `docs/charter.md`, "A caller's session home is mounted for
   resume, 2026-12-08".
+- Codex comes next after Claude Code: slice-97, then slice-98, then the rest of Claude Code in
+  itos-container, then Codex in itos-container (slice-109), then the rest of the work. Codex's
+  login is a private host login directory bound read-write, never `~/.codex`, with the
+  container's own `CODEX_HOME` linking `auth.json`. 2026-12-08 and 2026-12-04.
+  `docs/charter.md`, "Codex comes next after Claude Code, 2026-12-08".
 - Proof of concept first: "every project starts without any security work in place, as a
   PoC, and once we have something working we start the lock down". Lock-down starts only once
   the product works end to end, for its real use, on the person's machine; until then no new
