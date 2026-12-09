@@ -28,9 +28,10 @@ type devcontainer struct {
 	Lock          *string         `json:"lock"`
 }
 
-// member is the candidate's devcontainer member, or none when no CLI was read.
+// member is the candidate's devcontainer member. Until the CLI is read it is the
+// empty one for every checkout, so a plain run still matches its approval.
 func member(_ *readiness.Devcontainer) *devcontainer {
-	return nil
+	return &devcontainer{Configuration: json.RawMessage("{}"), Features: []feature{}}
 }
 
 // validDevcontainer accepts a record's member only in the shape the product writes.

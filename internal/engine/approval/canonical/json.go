@@ -190,6 +190,7 @@ func (JSON) Candidate(r readiness.Result, uid, gid string) port.Candidate {
 		s.Home = &h
 		s.Profile = strings.TrimSuffix(s.Profile, "-v1") + "-home-v1"
 	}
+	s.Devcontainer = member(r.Devcontainer)
 	return candidate(s)
 }
 
