@@ -455,7 +455,7 @@ func (c CLI) complete(startup context.Context, err error) error {
 	if c.Consent == nil || !errors.As(err, &refusal) || refusal.View != nil || refusal.Reason != "changed" {
 		return err
 	}
-	view, failed := budget.Call(startup, "preflight engine inspection", func(context.Context) approvalport.View { return c.Consent.Complete() })
+	view, failed := await(startup, func() approvalport.View { return c.Consent.Complete(startup) })
 	if failed != nil {
 		return failed
 	}
@@ -488,12 +488,30 @@ func (c CLI) consent(ctx context.Context, ui *cli.UI, refusal domain.ApprovalRef
 			return ctx, approvalport.Durable{}, none, domain.ApprovalDeclined{}
 		}
 	}
-	if published := c.Consent.Approve(*refusal.View); published.Failure != "" {
-		return ctx, approvalport.Durable{}, none, domain.Prerequisite{View: published}
-	}
 	startup, end := budget.Start(ctx, budget.StartupDuration, "startup")
+	published, err := await(startup, func() approvalport.View { return c.Consent.Approve(startup, *refusal.View) })
+	if err == nil && published.Failure != "" {
+		err = domain.Prerequisite{View: published}
+	}
+	if err != nil {
+		return startup, approvalport.Durable{}, end, err
+	}
 	frozen, err := c.preflight(startup, ui)
 	return startup, frozen, end, err
+}
+
+// await ends run's wait for inspect with startup: run captures SIGINT and SIGTERM,
+// and a filesystem call that blocks cannot be interrupted. A call that ran out of
+// time ends startup too, so its cause wins over whatever view came back.
+func await(startup context.Context, inspect func() approvalport.View) (approvalport.View, error) {
+	done := make(chan approvalport.View, 1)
+	go func() { done <- inspect() }()
+	select {
+	case <-startup.Done():
+		return approvalport.View{}, budget.Cause(startup)
+	case view := <-done:
+		return view, budget.Cause(startup)
+	}
 }
 
 // showReview prints what a run that needs approval found, once each host terminal is

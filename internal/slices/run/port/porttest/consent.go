@@ -1,6 +1,10 @@
 package porttest
 
-import approval "github.com/donvargax/itos-container/internal/engine/approval/port"
+import (
+	"context"
+
+	approval "github.com/donvargax/itos-container/internal/engine/approval/port"
+)
 
 // Consent records what run showed and asked, and answers as told. It does no I/O.
 type Consent struct {
@@ -20,7 +24,7 @@ type Consent struct {
 }
 
 func (c *Consent) Terminal() bool { return c.IsTerminal }
-func (c *Consent) Complete() approval.View {
+func (c *Consent) Complete(context.Context) approval.View {
 	c.Completions++
 	if c.OnComplete != nil {
 		c.OnComplete()
@@ -32,7 +36,7 @@ func (c *Consent) Review(v approval.View) bool {
 	c.Reviewed = append(c.Reviewed, v)
 	return c.Yes
 }
-func (c *Consent) Approve(v approval.View) approval.View {
+func (c *Consent) Approve(_ context.Context, v approval.View) approval.View {
 	c.Asked = append(c.Asked, v)
 	if c.OnApprove != nil {
 		c.OnApprove()
