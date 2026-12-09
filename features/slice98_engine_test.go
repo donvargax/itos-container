@@ -284,8 +284,7 @@ func (w *world) slice98Steps2(sc *godog.ScenarioContext) {
 		if !strings.Contains(report, "rootopts:ro,") && !strings.Contains(report, "rootopts:ro\n") {
 			return fmt.Errorf("the probe saw a root that is not read-only\n%s", w.report())
 		}
-		// A user with no passwd entry has HOME "/": its home is the read-only root, as it is unnamed.
-		if !strings.Contains(report, "home:/\n") && !strings.Contains(report, "writable:home\n") {
+		if !strings.Contains(report, "writable:home\n") {
 			return fmt.Errorf("the probe's home is not writable\n%s", w.report())
 		}
 		return nil

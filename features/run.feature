@@ -939,6 +939,36 @@ Feature: Run invocation refusals
     Then every call after the read was given updateRemoteUserUID false in its generated configuration
     And it exits with code 0
 
+  # The CLI mounts the checkout at /workspaces/<name> whatever workspaceFolder says, but the approval
+  # validated /workspace, or /workspace/<sub>, as where the command works. So the generated file binds
+  # the checkout at /workspace itself and gives workspaceFolder the approved value.
+  @wip @slice-98 @ID-RUN-31 @local-engine-fixture @linux
+  Scenario Outline: The generated configuration binds the checkout at /workspace and works in the approved folder
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout's devcontainer.json also sets "<project keys>"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given workspaceMount "type=bind,source=<the approved checkout>,target=/workspace" and workspaceFolder "<folder>"
+    And it exits with code 0
+
+    Examples:
+      | project keys                              | folder           |
+      | "containerEnv": {}                        | /workspace       |
+      | "workspaceFolder": "/workspace"           | /workspace       |
+      | "workspaceFolder": "/workspace/nested"    | /workspace/nested |
+
+  # A user with no passwd entry gets HOME "/", the read-only root. The command's HOME is the tmpfs home
+  # the run mounts for it.
+  @wip @slice-98 @ID-RUN-32 @local-engine-fixture @linux
+  Scenario: The generated configuration gives the command the writable home the run mounts
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given remoteEnv HOME equal to the tmpfs home in its runArgs
+    And it exits with code 0
+
   # Old-path scenarios this item supersedes. The fix commit removes each, as AGENTS.md allows for
   # a behavior that no longer exists, and does not touch the dead code (T-121). Replacement noted.
   #   run.feature:   ID-RUN-06 -> RUN-21; ID-RUN-07 -> RUN-27; both ID-RUN-20 (DOCKER_* variables,

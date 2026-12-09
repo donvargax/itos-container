@@ -68,6 +68,8 @@ func (w *world) slice98Steps(sc *godog.ScenarioContext) {
 	sc.Step(`^the generated configuration the devcontainer CLI was given held every project key unchanged, and in "runArgs" and "mounts" the project's entries first$`, w.slice98ProjectKept)
 	sc.Step(`^every call after the read was given the approved user and group as containerUser and remoteUser$`, w.slice98ApprovedIdentity)
 	sc.Step(`^every call after the read was given updateRemoteUserUID false in its generated configuration$`, w.slice98NoUserImage)
+	sc.Step(`^every call after the read was given workspaceMount "([^"]*)" and workspaceFolder "([^"]*)"$`, w.slice98WorkspaceLayout)
+	sc.Step(`^every call after the read was given remoteEnv HOME equal to the tmpfs home in its runArgs$`, w.slice98HomeEnv)
 	sc.Step(`^its runArgs ended with exactly "([^"]*)"$`, w.slice98RunArgs)
 	sc.Step(`^its mounts ended with a bind of the run's empty environment file at "([^"]*)"$`, w.slice98Mounts)
 	sc.Step(`^the generated configuration and that file were outside the checkout, in a private directory of the control state, and are gone after the run$`, w.slice98Placed)
@@ -219,6 +221,12 @@ func (w *world) slice98ProjectKeys(fragment string) error {
 			continue
 		}
 		d.manifest[key], dc.merged[key] = value, value
+		// The approval validates a nested workspace folder as an existing directory of the checkout.
+		if folder, _ := value.(string); key == "workspaceFolder" && strings.HasPrefix(folder, "/workspace/") {
+			if err := os.MkdirAll(filepath.Join(d.checkout, strings.TrimPrefix(folder, "/workspace/")), 0o700); err != nil {
+				return err
+			}
+		}
 	}
 	if err := w.approvalManifest(); err != nil {
 		return err
@@ -533,6 +541,63 @@ func (w *world) slice98NoUserImage() error {
 		}
 		if update, ok := over["updateRemoteUserUID"].(bool); !ok || update {
 			return fmt.Errorf("the %s call's generated configuration has updateRemoteUserUID %v, want false", c.Verb, over["updateRemoteUserUID"])
+		}
+	}
+	return nil
+}
+
+// slice98Overrides is the generated configuration of every call after the read.
+func (w *world) slice98Overrides() ([]map[string]any, error) {
+	calls, err := w.slice98After()
+	if err != nil || len(calls) == 0 {
+		return nil, fmt.Errorf("the devcontainer CLI made no call after the read (%v)", err)
+	}
+	var out []map[string]any
+	for _, c := range calls {
+		var over map[string]any
+		if err := json.Unmarshal([]byte(c.Override), &over); err != nil {
+			return nil, fmt.Errorf("the %s call's generated configuration %q is not a JSON object: %w", c.Verb, c.Override, err)
+		}
+		out = append(out, over)
+	}
+	return out, nil
+}
+
+// slice98WorkspaceLayout reads the layout the approval validated: the checkout bound at /workspace and
+// the working directory the approval records.
+func (w *world) slice98WorkspaceLayout(mount, folder string) error {
+	checkout, _ := object(w.approval.settings["checkout"])["root"].(string)
+	mount = strings.ReplaceAll(mount, "<the approved checkout>", checkout)
+	overrides, err := w.slice98Overrides()
+	if err != nil {
+		return err
+	}
+	for i, over := range overrides {
+		if over["workspaceMount"] != mount || over["workspaceFolder"] != folder {
+			return fmt.Errorf("call %d had workspaceMount %v and workspaceFolder %v, want %q and %q", i+1, over["workspaceMount"], over["workspaceFolder"], mount, folder)
+		}
+	}
+	return nil
+}
+
+// slice98HomeEnv reads the home the run mounts as a tmpfs (the one that is neither /tmp nor
+// /var/devcontainer) and that the command's HOME names it.
+func (w *world) slice98HomeEnv() error {
+	overrides, err := w.slice98Overrides()
+	if err != nil {
+		return err
+	}
+	for i, over := range overrides {
+		home := ""
+		for _, arg := range slice98List(over["runArgs"]) {
+			text, _ := arg.(string)
+			if mount, ok := strings.CutPrefix(text, "--tmpfs="); ok && !strings.HasPrefix(mount, "/tmp") && !strings.HasPrefix(mount, "/var/devcontainer") {
+				home, _, _ = strings.Cut(mount, ":")
+			}
+		}
+		env, _ := over["remoteEnv"].(map[string]any)
+		if home == "" || env["HOME"] != home {
+			return fmt.Errorf("call %d had remoteEnv %v with the tmpfs home %q", i+1, over["remoteEnv"], home)
 		}
 	}
 	return nil
