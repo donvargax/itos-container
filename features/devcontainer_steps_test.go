@@ -368,6 +368,21 @@ func (w *world) devcontainerEngineCheckout() error {
 	w.approval = &approvalWorld{uid: strconv.Itoa(os.Geteuid()), gid: strconv.Itoa(os.Getegid())}
 	// slice-98's real-engine rows read the argument fixture and the product's output here.
 	w.offline = &offlineRuntime{exit: -1}
+	if err := w.devcontainerRealCLI(); err != nil {
+		return err
+	}
+	containers, err := d.real.snapshotResources()
+	if err != nil {
+		return err
+	}
+	w.dc().engineContainers = containers["/containers/json?all=1"]
+	return nil
+}
+
+// devcontainerRealCLI points the row at the host's engine and puts the engine job's pinned CLI, node
+// and docker where the product finds them, in place of the fake.
+func (w *world) devcontainerRealCLI() error {
+	d := w.doctor
 	d.env["DOCKER_HOST"] = "unix:///var/run/docker.sock"
 	if w.devcontainerDir == "" {
 		return fmt.Errorf("no folder for the CLI")
@@ -394,11 +409,6 @@ func (w *world) devcontainerEngineCheckout() error {
 		}
 	}
 	d.env["PATH"] = strings.Join(path, string(os.PathListSeparator))
-	containers, err := d.real.snapshotResources()
-	if err != nil {
-		return err
-	}
-	w.dc().engineContainers = containers["/containers/json?all=1"]
 	return nil
 }
 
