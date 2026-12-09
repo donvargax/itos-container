@@ -38,14 +38,14 @@ func TestHomeIsTheUsersAndRootWhenNoNameIsKnown(t *testing.T) {
 	}
 }
 
-func TestComposeKeepsEveryProjectKeyAndAddsTheProjectsEntriesFirst(t *testing.T) {
+func TestComposeKeepsEveryProjectKeyAndAddsTheLayerAfterTheProjectsRunArgs(t *testing.T) {
 	project := map[string]any{"privileged": true, "mounts": []any{"a"}, "runArgs": []any{"--x"}}
 	got := Compose(project, "/env", "7:8", "/the/checkout", "/workspace/sub")
-	if !reflect.DeepEqual(got["privileged"], true) || !reflect.DeepEqual(got["mounts"], []any{"a", "type=bind,source=/env,target=/etc/environment"}) {
+	if !reflect.DeepEqual(got["privileged"], true) || !reflect.DeepEqual(got["mounts"], []any{"a"}) {
 		t.Errorf("composed = %v", got)
 	}
 	runArgs := got["runArgs"].([]any)
-	if len(runArgs) != 9 || runArgs[0] != "--x" || runArgs[6] != "--tmpfs=/tmp:rw,exec,nosuid,nodev,mode=1777" || runArgs[7] != "--tmpfs=/var/devcontainer" || runArgs[8] != "--tmpfs=/root:rw,exec,nosuid,nodev,mode=1777" {
+	if len(runArgs) != 10 || runArgs[0] != "--x" || runArgs[9] != "--mount=type=bind,source=/env,target=/etc/environment" || runArgs[6] != "--tmpfs=/tmp:rw,exec,nosuid,nodev,mode=1777" || runArgs[7] != "--tmpfs=/var/devcontainer" || runArgs[8] != "--tmpfs=/root:rw,exec,nosuid,nodev,mode=1777" {
 		t.Errorf("runArgs = %v", runArgs)
 	}
 	if len(project["mounts"].([]any)) != 1 || len(project["runArgs"].([]any)) != 1 {
@@ -63,7 +63,7 @@ func TestComposeKeepsEveryProjectKeyAndAddsTheProjectsEntriesFirst(t *testing.T)
 	if !reflect.DeepEqual(got["remoteEnv"], map[string]any{"HOME": "/root"}) {
 		t.Errorf("remoteEnv = %v", got["remoteEnv"])
 	}
-	if len(got) != 9 {
+	if len(got) != 9 { // the project's two keys, the six the layer sets and runArgs
 		t.Errorf("keys = %v", got)
 	}
 }
@@ -106,6 +106,40 @@ func TestSubstituteNamesTheLastElementOfARootWithATrailingSlashOrNone(t *testing
 		got := Substitute(map[string]any{"x": "${localWorkspaceFolderBasename}"}, root)["x"]
 		if got != base && (root != "/" || got != "/") {
 			t.Errorf("root %q: basename %q, want %q", root, got, base)
+		}
+	}
+}
+
+func TestComposeLeavesTheProjectsMountsAloneAndBindsTheEnvironmentFileInRunArgs(t *testing.T) {
+	// The CLI records a configuration's mounts in its features image's label, so the per-run
+	// environment file is bound through runArgs and no mounts key is made for it.
+	got := Compose(map[string]any{"image": "x"}, "/env", "7:8", "/c", "/workspace")
+	if _, ok := got["mounts"]; ok {
+		t.Errorf("mounts = %v", got["mounts"])
+	}
+	runArgs := got["runArgs"].([]any)
+	if runArgs[len(runArgs)-1] != "--mount=type=bind,source=/env,target=/etc/environment" {
+		t.Errorf("runArgs = %v", runArgs)
+	}
+}
+
+func TestTheLayerReplacesTheProjectsRunArgsItSetsAndKeepsTheRest(t *testing.T) {
+	for name, c := range map[string]struct{ args, want []any }{
+		"network joined":       {[]any{"--network=host", "--init"}, []any{"--init"}},
+		"net joined":           {[]any{"--net=host"}, []any{}},
+		"network separate":     {[]any{"--network", "host", "--init"}, []any{"--init"}},
+		"net separate":         {[]any{"--net", "bridge"}, []any{}},
+		"pids joined":          {[]any{"--pids-limit=9999"}, []any{}},
+		"pids separate":        {[]any{"--pids-limit", "9999", "--init"}, []any{"--init"}},
+		"read-only false":      {[]any{"--read-only=false", "--init"}, []any{"--init"}},
+		"bare read-only":       {[]any{"--read-only", "--init"}, []any{"--init"}},
+		"tmpfs at the layer":   {[]any{"--tmpfs=/tmp:size=1m", "--tmpfs=/var/devcontainer", "--tmpfs=/root", "--init"}, []any{"--init"}},
+		"tmpfs separate":       {[]any{"--tmpfs", "/tmp", "--init"}, []any{"--init"}},
+		"tmpfs elsewhere":      {[]any{"--tmpfs=/scratch", "--tmpfs", "/other:rw", "--tmpfs"}, []any{"--tmpfs=/scratch", "--tmpfs", "/other:rw", "--tmpfs"}},
+		"others kept in order": {[]any{"--cap-add=ALL", "--label=a=b", 7, "--privileged"}, []any{"--cap-add=ALL", "--label=a=b", 7, "--privileged"}},
+	} {
+		if got := replaced(c.args, "/root"); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
 		}
 	}
 }

@@ -711,9 +711,13 @@ Feature: Run invocation refusals
   #      --cap-drop=ALL  --security-opt=no-new-privileges  --pids-limit=4096  --read-only
   #      --network=none  --tmpfs=/tmp  --tmpfs=/var/devcontainer  --tmpfs=<the remote user's home>
   #    where the home is /root for remoteUser (else containerUser, else the image's configured
-  #    User, else root) "root" and /home/<name> otherwise, with the option "mode=1777"; and mounts
-  #    gets, after the project's own, a bind of the run's empty file <run dir>/environment at
-  #    /etc/environment. The file is created per run, empty, mode 0666 (the spike: a root with every
+  #    User, else root) "root" and /home/<name> otherwise, with the option "mode=1777"; and, last,
+  #    --mount=type=bind,source=<run dir>/environment,target=/etc/environment, a bind of the run's
+  #    empty file at /etc/environment (slice-111: in runArgs and not in mounts, because the CLI
+  #    records mounts in the label of the features image, whose tag is stable, and a per-run path
+  #    there made every run build a new image). A project runArgs entry the layer sets itself
+  #    (--network, --net, --pids-limit, --read-only, a --tmpfs at the layer's paths) is replaced by
+  #    the layer's, since docker refuses a second network. The file is created per run, empty, mode 0666 (the spike: a root with every
   #    capability dropped cannot write a file only its owner can). No other key is added; every
   #    key the project wrote stays, `privileged` and `capAdd` included, since approval covered it.
   # 3. Run calls, one after the other, each with stdin from /dev/null, the working directory "/" and
@@ -808,8 +812,8 @@ Feature: Run invocation refusals
     And a seeded matching approval at generation "1"
     When itos-container runs with "run -- git status"
     Then the generated configuration the devcontainer CLI was given held every project key unchanged, and in "runArgs" and "mounts" the project's entries first
-    And its runArgs ended with exactly "--cap-drop=ALL --security-opt=no-new-privileges --pids-limit=4096 --read-only --network=none --tmpfs=/tmp:rw,exec,nosuid,nodev,mode=1777 --tmpfs=/var/devcontainer --tmpfs=<home>:rw,exec,nosuid,nodev,mode=1777"
-    And its mounts ended with a bind of the run's empty environment file at "/etc/environment"
+    And its runArgs ended with exactly "--cap-drop=ALL --security-opt=no-new-privileges --pids-limit=4096 --read-only --network=none --tmpfs=/tmp:rw,exec,nosuid,nodev,mode=1777 --tmpfs=/var/devcontainer --tmpfs=<home>:rw,exec,nosuid,nodev,mode=1777 --mount=type=bind,source=<environment-file>,target=/etc/environment"
+    And the run's empty environment file was bound at "/etc/environment"
     And the generated configuration and that file were outside the checkout, in a private directory of the control state, and are gone after the run
     And the generated configuration held no key beyond the project's, the approved user keys, "updateRemoteUserUID", the workspace keys, "remoteEnv", "runArgs" and "mounts"
     And the checkout is unchanged

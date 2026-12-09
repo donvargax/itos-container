@@ -8,18 +8,60 @@ import "strings"
 const scratch = "rw,exec,nosuid,nodev,mode=1777"
 
 // layer is what the product adds to the project's runArgs: every capability
-// dropped, no new privileges, a pids limit, a read-only root, no network, and
-// tmpfs mounts for the places the CLI and its lifecycle commands write.
-func layer(home string) []any {
+// dropped, no new privileges, a pids limit, a read-only root, no network, tmpfs
+// mounts for the places the CLI and its lifecycle commands write, and the run's empty
+// environment file bound at /etc/environment. The file is bound here and not in "mounts"
+// because the CLI records a configuration's mounts in the devcontainer.metadata label of
+// the features image it builds, whose tag is stable: a per-run path there made every run
+// build a new image. runArgs are not recorded.
+func layer(home, environment string) []any {
 	return []any{
 		"--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=4096", "--read-only", "--network=none",
 		"--tmpfs=/tmp:" + scratch, "--tmpfs=/var/devcontainer", "--tmpfs=" + home + ":" + scratch,
+		"--mount=type=bind,source=" + environment + ",target=/etc/environment",
 	}
 }
 
+// replaced drops the project's runArgs the layer sets itself, so the layer's setting is the
+// one docker gets: docker refuses a second --network when the first is host, and a second
+// tmpfs at the same path. A flag whose value is a separate argument is dropped with it.
+func replaced(args []any, home string) []any {
+	own := map[string]bool{"/tmp": true, "/var/devcontainer": true, home: true}
+	out := make([]any, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		text, ok := args[i].(string)
+		name, value, joined := strings.Cut(text, "=")
+		next, _ := args[min(i+1, len(args)-1)].(string)
+		switch {
+		case !ok:
+			out = append(out, args[i])
+		case name == "--read-only":
+			// a boolean flag: it never takes the next argument
+		case name == "--network" || name == "--net" || name == "--pids-limit":
+			if !joined {
+				i++
+			}
+		case name == "--tmpfs":
+			if !joined {
+				value = next
+			}
+			if path, _, _ := strings.Cut(value, ":"); !own[path] {
+				out = append(out, args[i])
+				continue
+			}
+			if !joined {
+				i++
+			}
+		default:
+			out = append(out, args[i])
+		}
+	}
+	return out
+}
+
 // Compose is the project's configuration with the product's layer added to runArgs
-// and mounts and nothing else changed: every key the project wrote stays, since the
-// approval covered it. environment is the empty file mounted at /etc/environment,
+// and nothing else changed but what the layer replaces: every key the project wrote stays, since
+// the approval covered it. environment is the empty file mounted at /etc/environment,
 // which the CLI appends the merged containerEnv to and cannot write to a read-only root.
 // user is the approved host user and group as "uid:gid", which the container and every
 // command run as: a bare numeric user has no passwd entry, so docker would give it group 0.
@@ -49,8 +91,7 @@ func Compose(project map[string]any, environment, user, checkout, workspace stri
 	}
 	remoteEnv["HOME"] = home(project)
 	out["remoteEnv"] = remoteEnv
-	out["runArgs"] = append(existing("runArgs"), layer(home(project))...)
-	out["mounts"] = append(existing("mounts"), "type=bind,source="+environment+",target=/etc/environment")
+	out["runArgs"] = append(replaced(existing("runArgs"), home(project)), layer(home(project), environment)...)
 	return out
 }
 
