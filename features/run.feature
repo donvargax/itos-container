@@ -1244,7 +1244,7 @@ Feature: Run invocation refusals
   # Review finding: the CLI takes the working directory of initializeCommand and every path from
   # the workspace folder, so a run with no local feature keeps the checkout as that folder, and
   # only its configuration and the lock file beside it come from the approved copy.
-  @wip @slice-111 @ID-RUN-52 @local-engine-fixture @linux
+  @slice-111 @ID-RUN-52 @local-engine-fixture @linux
   Scenario: A tagged OCI feature and no local feature leaves the checkout as the workspace folder
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label

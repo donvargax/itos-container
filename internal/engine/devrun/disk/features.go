@@ -59,6 +59,12 @@ func (f Files) Prepare(plan port.Plan) (port.Folders, error) {
 			dir += "." + strconv.Itoa(slot)
 		}
 		folders := port.Folders{Workspace: dir, Config: filepath.Join(dir, ".devcontainer", plan.ConfigDir, "devcontainer.json")}
+		if len(plan.Locals) == 0 {
+			// No local feature needs the copy as its workspace, so the checkout stays the workspace
+			// folder, as every path the CLI takes from it expects, and only the configuration and its
+			// lock file come from the copy. The CLI reads the lock beside the configuration it is given.
+			folders.Workspace = plan.Root
+		}
 		if f.intact(dir, plan, config) {
 			return folders, nil
 		}

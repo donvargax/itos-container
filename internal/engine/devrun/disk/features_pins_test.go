@@ -26,13 +26,14 @@ func keptLock(t *testing.T, got port.Folders) string {
 	return string(data)
 }
 
-func TestAPlanWithOnlyAPinIsGivenACopyHoldingALockFileThatNamesIt(t *testing.T) {
+func TestAPlanWithOnlyAPinKeepsTheCheckoutAsWorkspaceAndTakesAConfigurationAndLockFromACopy(t *testing.T) {
 	r := newCopyRig(t)
 	r.plan.Locals = nil
 	r.plan.Pins = []port.Pin{pinned}
 	r.files.Digest = nil // no local feature to check
 	got, err := r.files.Prepare(r.plan)
-	if err != nil || got.Workspace == r.plan.Root {
+	// The checkout stays the workspace folder; the configuration and its lock file are the copy's.
+	if err != nil || got.Workspace != r.plan.Root || !strings.HasPrefix(got.Config, filepath.Join(r.root, "features", r.plan.Key)+string(filepath.Separator)) {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 	var lock struct {
