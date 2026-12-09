@@ -3581,7 +3581,7 @@ items:
     phase: 1
     owner: null
     status: todo
-    depends_on: [slice-98]
+    depends_on: [slice-98, slice-112]
     kind: slice
     why: >
       Step 4 of moving onto the devcontainer CLI, approved by the owner on 2026-12-04 ("Go"). For a
@@ -4078,3 +4078,25 @@ items:
     status: done
     depends_on: []
     kind: task
+  - id: slice-112
+    title: An initializeCommand's checkout files join the approval fingerprint, and every run warns that it runs on the host
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-111]
+    kind: slice
+    why: >
+      The owner chose on 2026-12-09 to keep initializeCommand supported after a security review of
+      slice-111. The hook runs on the host, outside the sandbox, and the approval binds only its
+      command text, so a workload that rewrites the script it names (./init.sh) after approval runs
+      its own code on the host on the next run. The threat model: the attacker is a hostile workload
+      controlling the checkout between runs; the way in is rewriting a checkout file an approved
+      initializeCommand runs; the gain is code execution on the host as the owner. The guard: files
+      in the checkout that the command names (a command word such as ./init.sh, or a path argument)
+      join the approval fingerprint, so a rewritten script is a changed approval that needs a new
+      terminal yes. Every run with an initializeCommand prints a warning that it runs on the host
+      outside the sandbox, naming the fingerprinted files. It never blocks a run. Accepted gap:
+      files the script reads indirectly are not bound. Red-first scenarios: a script rewritten after
+      approval asks for approval again; the warning is printed; an unchanged script runs without
+      asking. It lands right after slice-111 and before slice-99.
+    refs: [features/approval.feature, features/run.feature, docs/charter.md]
