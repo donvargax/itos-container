@@ -135,13 +135,15 @@ func (f Files) build(dir string, plan port.Plan, config []byte) error {
 			return err
 		}
 	}
-	// A folder that lies inside another approved one is copied with it, once, and still checked
+	// A folder that lies inside another approved one, or is the same one approved again, is copied with it, once, and still checked
 	// against its own digest. The folders are taken in path order, so an outer one comes first.
 	locals := slices.SortedFunc(slices.Values(plan.Locals), func(a, b port.Local) int { return strings.Compare(a.Relative, b.Relative) })
 	var roots []string
 	for _, local := range locals {
 		target := filepath.Join(dir, ".devcontainer", local.Relative)
-		if !slices.ContainsFunc(roots, func(root string) bool { return strings.HasPrefix(local.Relative, root+string(filepath.Separator)) }) {
+		if !slices.ContainsFunc(roots, func(root string) bool {
+			return local.Relative == root || strings.HasPrefix(local.Relative, root+string(filepath.Separator))
+		}) {
 			if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 				return err
 			}
