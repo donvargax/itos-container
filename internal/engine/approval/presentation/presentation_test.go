@@ -336,3 +336,45 @@ func TestDevcontainerLinesEscapeControls(t *testing.T) {
 		}
 	}
 }
+
+func TestHostCommandsAreShownWholeOnALineOfTheirOwn(t *testing.T) {
+	for name, c := range map[string]struct {
+		value any
+		want  []string
+	}{
+		"none":                   {nil, nil},
+		"a string":               {"make setup", []string{"make setup"}},
+		"a list of words":        {[]any{"echo", "a b"}, []string{"echo a b"}},
+		"an empty list":          {[]any{}, nil},
+		"a list of commands":     {[]any{"one", []any{"two", "x"}}, []string{"one", "two x"}},
+		"an object by key":       {map[string]any{"b": "second", "a": []any{"first", "1"}}, []string{"first 1", "second"}},
+		"a number is no command": {json.Number("7"), nil},
+		"nested objects":         {map[string]any{"a": map[string]any{"z": "deep"}}, []string{"deep"}},
+	} {
+		if got := hostCommands(c.value); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestTheReviewShowsTheInitializeCommandOfTheMergedConfigurationEscaped(t *testing.T) {
+	view := devcontainerView(`[]`, "null")
+	var candidate map[string]any
+	_ = json.Unmarshal([]byte(view.Candidate.Canonical), &candidate)
+	member := candidate["devcontainer"].(map[string]any)
+	member["configuration"] = map[string]any{"initializeCommand": []any{"curl", "x\u001b[31m"}}
+	data, _ := json.Marshal(candidate)
+	lines := devcontainerLines(object(string(data)))
+	var found []string
+	for _, line := range lines {
+		if strings.Contains(line, "initializeCommand") {
+			found = append(found, line)
+		}
+	}
+	if len(found) != 1 || !strings.HasPrefix(found[0], "runs on the host before the container starts: initializeCommand curl x") || strings.ContainsRune(found[0], 0x1b) {
+		t.Fatalf("%q", lines)
+	}
+	if lines[len(lines)-1] != "Lock file: none" {
+		t.Fatalf("the lock line is not last: %q", lines)
+	}
+}

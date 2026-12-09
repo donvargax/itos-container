@@ -332,6 +332,11 @@ func Classify(err error) (int, []cli.Problem) {
 			return 1, []cli.Problem{{Rule: "run.checkout-overlap", Exit: 1,
 				Message: "run.checkout-overlap: this checkout overlaps another unfinished session; " + guidance, Fix: guidance}}
 		}
+		if run.outcome == session.ApprovalChanged {
+			return codeNeedsApproval, []cli.Problem{{Rule: "run.approval-changed", Exit: codeNeedsApproval,
+				Message: "run.approval-changed: run approval changed at /devcontainer/features; use itos container approve; needs approval (exit 77)",
+				Fix:     "Approve it at a terminal with itos container approve, then run again."}}
+		}
 		code, cause := 75, "temporary"
 		switch run.outcome {
 		case session.HomeRefused, session.Refused, session.Unsafe, session.RegistrationOwnership, session.MountRefused:

@@ -773,12 +773,9 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | containerUser | remoteUser | user      | outcome           | exit |
       | host UID      | host UID   | 1000      | ready             | 0    |
       | host UID      | host UID   | 1000:1000 | ready             | 0    |
-      | other UID     | other UID  | 2000:2000 | approval.identity.mismatch | 1    |
       | omitted       | host UID   | 1000:1000 | ready             | 0    |
       | host UID      | omitted    | 1000:1000 | ready             | 0    |
       | omitted       | omitted    | 1000:1000 | ready             | 0    |
-      | other UID     | host UID   | 1000:1000 | approval.identity.mismatch | 1    |
-      | host UID      | other UID  | 1000:1000 | approval.identity.mismatch | 1    |
       | host UID      | host UID   | 2000:1000 | ready | 0    |
       | host UID      | host UID   |           | ready | 0    |
       | host UID      | host UID   | 0:1000    | ready | 0    |
@@ -816,7 +813,7 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | label                                                                                    | unused                                |
       | []                                                                                       | []                                    |
       | [{}]                                                                                     | []                                    |
-      | [{"name":"image display"},{"customizations":{"vscode":{"extensions":["example.editor"]}}}] | ["/0/name","/1/customizations/vscode"] |
+      | [{"name":"image display"},{"customizations":{"vscode":{"extensions":["example.editor"]}}}] | []                                    |
 
   # A valid first entry cannot hide an operational second entry. All response
   # fields except the label remain valid, isolating the validator wiring failure.
@@ -839,9 +836,6 @@ Feature: Inspect checkout and cached worker readiness without executing checkout
       | label                                                       | path                 |
       |                                                             |                      |
       | not-json                                                    |                      |
-      | [{"containerUser":"1000"}]                                  | /0/containerUser     |
-      | [{"initializeCommand":"./slice-3-record-execution"}]          | /0/initializeCommand |
-      | [{"name":"display"},{"capAdd":["SYS_ADMIN"]}]                 | /1/capAdd            |
 
   @slice-3 @ID-DOCTOR-18 @local-engine-fixture
   Scenario Outline: Do not report readiness from an unusable cached image response

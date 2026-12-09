@@ -448,3 +448,48 @@ func TestTheCommandIsGivenToExecAfterASeparatorThatTheCheckDoesNotNeed(t *testin
 		}
 	}
 }
+
+func TestALocalFeatureFolderThatChangedIsAnApprovalChangeBeforeTheCLIIsCalled(t *testing.T) {
+	r := newRig()
+	r.files.PrepareErr = port.ErrChanged
+	got := r.run(context.Background(), session.Streams{}, "git")
+	if got.Outcome != session.ApprovalChanged || len(r.cli.Calls) != 0 || r.files.Written != nil || !r.files.Removed || got.Cleanup != session.Complete {
+		t.Errorf("result %+v, %d calls, written %v, removed %v", got, len(r.cli.Calls), r.files.Written, r.files.Removed)
+	}
+}
+
+func TestACopyThatCannotBePreparedIsInvalidAndStartsNothing(t *testing.T) {
+	r := newRig()
+	r.files.PrepareErr = porttest.ErrFailure
+	got := r.run(context.Background(), session.Streams{}, "git")
+	if got.Outcome != session.Invalid || len(r.cli.Calls) != 0 || !r.files.Removed {
+		t.Errorf("result %+v, %d calls, removed %v", got, len(r.cli.Calls), r.files.Removed)
+	}
+}
+
+func TestTheCLIIsGivenThePreparedFoldersAndThePlanIsPrepared(t *testing.T) {
+	r := newRig()
+	r.files.FoldersValue = port.Folders{Workspace: "/state/features/k", Config: "/state/features/k/.devcontainer/devcontainer.json"}
+	r.files.PlanValue.Project = map[string]any{"image": "x", "mounts": []any{"source=${localWorkspaceFolder},target=/m", "${localWorkspaceFolderBasename}"}}
+	r.run(context.Background(), session.Streams{}, "git")
+	if len(r.files.Prepared) != 1 || r.files.Prepared[0].Root != "/checkout" {
+		t.Errorf("prepared %+v", r.files.Prepared)
+	}
+	if len(r.cli.Calls) == 0 || !slices.Equal(r.cli.Calls[0].Args[1:5], []string{"--workspace-folder", "/state/features/k", "--config", "/state/features/k/.devcontainer/devcontainer.json"}) {
+		t.Fatalf("calls %+v", r.cli.Calls)
+	}
+	mounts, _ := r.files.Written["mounts"].([]any)
+	if len(mounts) < 3 || mounts[0] != "source=/checkout,target=/m" || mounts[1] != "checkout" {
+		t.Errorf("mounts %v: the checkout's variables must point at the checkout", mounts)
+	}
+}
+
+func TestTheProjectIsLeftAloneWhenTheCLIWorksInTheCheckout(t *testing.T) {
+	r := newRig()
+	r.files.PlanValue.Project = map[string]any{"image": "x", "mounts": []any{"${localWorkspaceFolder}"}}
+	r.run(context.Background(), session.Streams{}, "git")
+	mounts, _ := r.files.Written["mounts"].([]any)
+	if len(mounts) == 0 || mounts[0] != "${localWorkspaceFolder}" {
+		t.Errorf("mounts %v", mounts)
+	}
+}

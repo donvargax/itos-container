@@ -8,6 +8,7 @@ import (
 	"golang.org/x/term"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf16"
@@ -285,8 +286,56 @@ func devcontainerLines(effective any) []string {
 			lines = append(lines, "Feature: "+id+" ("+kind+") "+terminalText(digest))
 		}
 	}
+	// initializeCommand runs on the host before the container starts, so each command is shown
+	// whole, on a line of its own, from the merged configuration: a feature or an image label can add one.
+	configuration, _ := member["configuration"].(map[string]any)
+	for _, command := range hostCommands(configuration["initializeCommand"]) {
+		lines = append(lines, "runs on the host before the container starts: initializeCommand "+terminalText(command))
+	}
 	if lock, ok := member["lock"].(string); ok {
 		return append(lines, "Lock file: "+terminalText(lock))
 	}
 	return append(lines, "Lock file: none")
+}
+
+// hostCommands are the commands an initializeCommand value holds: a string is one command, a list of
+// strings is one command's words, and a list of other values or an object is one command for each entry.
+func hostCommands(value any) []string {
+	switch v := value.(type) {
+	case string:
+		return []string{v}
+	case []any:
+		if len(v) == 0 {
+			return nil
+		}
+		words := make([]string, 0, len(v))
+		for _, word := range v {
+			text, ok := word.(string)
+			if !ok {
+				words = nil
+				break
+			}
+			words = append(words, text)
+		}
+		if words != nil {
+			return []string{strings.Join(words, " ")}
+		}
+		var commands []string
+		for _, entry := range v {
+			commands = append(commands, hostCommands(entry)...)
+		}
+		return commands
+	case map[string]any:
+		keys := make([]string, 0, len(v))
+		for key := range v {
+			keys = append(keys, key)
+		}
+		slices.Sort(keys)
+		var commands []string
+		for _, key := range keys {
+			commands = append(commands, hostCommands(v[key])...)
+		}
+		return commands
+	}
+	return nil
 }

@@ -468,30 +468,6 @@ Feature: Inspect the restricted single-worker manifest
       | build               | {"dockerfile":"Dockerfile"}                |
       | dockerFile          | "Dockerfile"                               |
       | dockerComposeFile   | "compose.yaml"                             |
-      | service             | "worker"                                   |
-      | runServices         | []                                         |
-      | mounts              | []                                         |
-      | workspaceMount      | "source=/tmp,target=/workspace,type=bind"   |
-      | runArgs             | []                                         |
-      | privileged          | false                                      |
-      | capAdd              | []                                         |
-      | securityOpt         | []                                         |
-      | init                | true                                       |
-      | forwardPorts        | [3000]                                     |
-      | appPort             | 3000                                       |
-      | portsAttributes     | {}                                         |
-      | otherPortsAttributes | {}                                        |
-      | overrideCommand     | false                                      |
-      | shutdownAction      | "none"                                     |
-      | updateRemoteUserUID  | true                                       |
-      | userEnvProbe        | "loginInteractiveShell"                    |
-      | remoteEnv           | {"MODE":"test"}                            |
-      | hostRequirements    | {}                                         |
-      | extensions          | ["example.editor"]                         |
-      | settings            | {}                                         |
-      | Image               | "ignored-misspelling"                      |
-      | x-worker            | {}                                         |
-      | $schema             | "https://example.invalid/schema.json"      |
 
   @slice-2 @ID-MANIFEST-08
   Scenario Outline: Validate the types and values of supported manifest fields
@@ -515,8 +491,6 @@ Feature: Inspect the restricted single-worker manifest
       | containerEnv  | {"9MODE":"test"}           | /containerEnv/9MODE |
       | containerEnv  | {"APP-MODE":"test"}        | /containerEnv/APP-MODE |
       | containerEnv  | {"":"test"}                | /containerEnv/     |
-      | containerUser | 1000                       | /containerUser     |
-      | remoteUser    | null                       | /remoteUser        |
 
   @slice-2 @ID-MANIFEST-09
   Scenario Outline: Refuse an image that is not a valid tagged or digest-pinned reference
@@ -630,36 +604,6 @@ Feature: Inspect the restricted single-worker manifest
       | src/nested | intermediate symlink to an in-checkout directory       |
       | src/nested | intermediate symlink outside the checkout             |
 
-  @slice-2 @ID-MANIFEST-13
-  Scenario Outline: Refuse user values that are not positive decimal UIDs
-    Given the manifest member "<field>" has JSON value <user>
-    When itos-container runs with "doctor --manifest-only --json"
-    Then its JSON output reports "manifest.identity" at "/<field>" with exit 2
-    And it exits with code 2
-
-    Examples:
-      | field         | user        |
-      | containerUser | "root"      |
-      | containerUser | "0"         |
-      | containerUser | "-1"        |
-      | containerUser | "+1000"     |
-      | containerUser | " 1000"     |
-      | containerUser | "1000 "     |
-      | containerUser | "1.0"       |
-      | containerUser | ""          |
-      | containerUser | "1000:0"    |
-      | containerUser | "01000"     |
-      | remoteUser    | "root"      |
-      | remoteUser    | "0"         |
-      | remoteUser    | "01000"     |
-      | remoteUser    | "-1"        |
-      | remoteUser    | "+1000"     |
-      | remoteUser    | " 1000"     |
-      | remoteUser    | "1.0"       |
-      | remoteUser    | ""          |
-      | remoteUser    | "worker"    |
-      | remoteUser    | "1000:1000" |
-
   # These are literal, synthetic data, not credentials. A host marker is deliberately
   # different from the written dollar expression and must never enter effective settings.
   # UID 1 and values beyond uint64 prove decimal syntax without an assumed host UID range;
@@ -760,74 +704,10 @@ Feature: Inspect the restricted single-worker manifest
       | image           | "${localEnv:SLICE_2_HOST}"                  | /image             |
       | workspaceFolder | "${localWorkspaceFolder}"                  | /workspaceFolder   |
       | workspaceFolder | "${containerWorkspaceFolder}"              | /workspaceFolder   |
-      | containerUser   | "${localEnv:UID}"                          | /containerUser     |
-      | remoteUser      | "${containerEnv:USER}"                     | /remoteUser        |
       | containerEnv    | {"MODE":"${localEnv:SLICE_2_HOST}"}         | /containerEnv/MODE |
       | containerEnv    | {"MODE":"${containerEnv:PATH}"}             | /containerEnv/MODE |
       | containerEnv    | {"MODE":"${HOME}"}                          | /containerEnv/MODE |
       | containerEnv    | {"MODE":"${devcontainerId}"}                | /containerEnv/MODE |
-
-  # No hook is a supported command yet. Empty, array and object forms cannot bypass
-  # that decision; initializeCommand must not run even before reporting its refusal.
-  @slice-2 @ID-MANIFEST-17
-  Scenario Outline: Refuse every lifecycle hook while its runtime semantics remain unspecified
-    Given the manifest member "<field>" has JSON value <value>
-    And host execution sentinels are installed
-    When itos-container runs with "doctor --manifest-only --json"
-    Then its JSON output reports "manifest.unsupported" at "/<field>" with exit 2
-    And it exits with code 2
-    And inspection has no host side effects
-
-    Examples:
-      | field                | value                         |
-      | initializeCommand    | "./slice-2-record-execution"  |
-      | initializeCommand    | ["./slice-2-record-execution"] |
-      | onCreateCommand      | ["./slice-2-record-execution"] |
-      | updateContentCommand | ["./slice-2-record-execution"] |
-      | postCreateCommand    | ["./slice-2-record-execution"] |
-      | postStartCommand     | ["./slice-2-record-execution"] |
-      | postAttachCommand    | ["./slice-2-record-execution"] |
-      | postCreateCommand    | ""                            |
-      | postCreateCommand    | []                            |
-      | postCreateCommand    | {"parallel":["true"]}          |
-      | waitFor              | "postCreateCommand"           |
-
-  # Editor settings are opaque data. Recognizing the namespace is not consent to
-  # install extensions, expand an editor variable or invoke task/customization code.
-  @slice-2 @ID-MANIFEST-18
-  Scenario: Report recognized editor customizations as unused without executing their data
-    Given the manifest member "customizations" has JSON value {"vscode":{"extensions":["example.editor"],"settings":{"example.command":"./slice-2-record-execution","example.variable":"${localEnv:SLICE_2_HOST}"}}}
-    And host execution sentinels are installed
-    When itos-container runs with "doctor --manifest-only --json" and the environment "SLICE_2_HOST=host-only-marker"
-    Then its JSON output reports a valid manifest at ".devcontainer/devcontainer.json"
-    And its JSON value at "/manifest/unused" is:
-      """
-      ["/customizations/vscode"]
-      """
-    And its JSON value at "/manifest/effective/containerEnv" is:
-      """
-      {}
-      """
-    And its standard output does not say "host-only-marker"
-    And its error output does not say "host-only-marker"
-    And inspection has no host side effects
-
-  @slice-2 @ID-MANIFEST-19
-  Scenario Outline: Refuse unknown editor namespaces and malformed recognized customizations
-    Given the manifest member "customizations" has JSON value <value>
-    When itos-container runs with "doctor --manifest-only --json"
-    Then its JSON output reports "<rule>" at "<path>" with exit 2
-    And it exits with code 2
-
-    Examples:
-      | value                                      | rule                 | path                                  |
-      | []                                         | manifest.value       | /customizations                       |
-      | {"otherEditor":{}}                          | manifest.unsupported | /customizations/otherEditor           |
-      | {"vscode":null}                             | manifest.value       | /customizations/vscode                |
-      | {"vscode":{"command":"true"}}               | manifest.unsupported | /customizations/vscode/command        |
-      | {"vscode":{"extensions":"example.editor"}}  | manifest.value       | /customizations/vscode/extensions     |
-      | {"vscode":{"extensions":[""]}}              | manifest.value       | /customizations/vscode/extensions/0   |
-      | {"vscode":{"settings":[]}}                  | manifest.value       | /customizations/vscode/settings       |
 
   # Absence is an explicit input, not the default result of skipping image inspection.
   @slice-2 @ID-MANIFEST-29
@@ -872,7 +752,7 @@ Feature: Inspect the restricted single-worker manifest
       | label                                                                                               | unused                                        |
       | []                                                                                                  | []                                            |
       | [{}]                                                                                                | []                                            |
-      | [{"name":"image display"},{"customizations":{"vscode":{"extensions":["example.editor"]}}}]            | ["/0/name","/1/customizations/vscode"]         |
+      | [{"name":"image display"},{"customizations":{"vscode":{"extensions":["example.editor"]}}}]            | []                                            |
 
   # The whole label is checked, including later entries. Metadata has a stricter
   # descriptive-only field profile than the visible manifest, and cannot supply a user.
@@ -901,20 +781,6 @@ Feature: Inspect the restricted single-worker manifest
       | [{"name":"one","n\u0061me":"two"}]                     | /0/name               |
       | [{"customizations":{"vscode":{"settings":{"x":1,"x":2}}}}] | /0/customizations/vscode/settings/x |
       | [{"customizations":{"vscode":{"settings":{"a/b~c":1,"a\\u002fb~c":2}}}}] | /0/customizations/vscode/settings/a~1b~0c |
-      | [{"name":42}]                                           | /0/name               |
-      | [{"customizations":{"otherEditor":{}}}]                 | /0/customizations/otherEditor |
-      | [{"image":"other"}]                                     | /0/image              |
-      | [{"workspaceFolder":"/tmp"}]                            | /0/workspaceFolder    |
-      | [{"containerEnv":{"MODE":"hidden"}}]                    | /0/containerEnv       |
-      | [{"containerUser":"1000"}]                              | /0/containerUser      |
-      | [{"remoteUser":"root"}]                                 | /0/remoteUser         |
-      | [{"initializeCommand":"./slice-2-record-execution"}]     | /0/initializeCommand  |
-      | [{"postCreateCommand":["./slice-2-record-execution"]}]    | /0/postCreateCommand  |
-      | [{"mounts":[]}]                                         | /0/mounts             |
-      | [{"runArgs":[]}]                                        | /0/runArgs            |
-      | [{"privileged":true}]                                   | /0/privileged         |
-      | [{"name":"display"},{"capAdd":["SYS_ADMIN"]}]             | /1/capAdd             |
-      | [{"unknown":false}]                                     | /0/unknown            |
 
   # Exercise diagnostics at the same validator/presenter boundary as the other label
   # cases. No CLI environment variable or engine lookup supplies the hostile input.
@@ -936,37 +802,19 @@ Feature: Inspect the restricted single-worker manifest
 
     Examples:
       | text                                                 | path                 |
-      | [{"initializeCommand":"echo slice-2-private-marker"}] | /0/initializeCommand |
       | [{"name":"slice-2-private-marker"                     |                      |
 
   # Show all independent mistakes, not only the first map iteration's result.
   @slice-2 @ID-MANIFEST-22
   Scenario: Report independent manifest problems together with typed paths and one refusal code
     Given the manifest member "containerEnv" has JSON value {"PATH":"","APP_MODE":false}
-    And the manifest member "remoteUser" has JSON value "0"
-    And the manifest member "privileged" has JSON value false
+    And the manifest member "build" has JSON value {"dockerfile":"Dockerfile"}
     When itos-container runs with "doctor --manifest-only --json"
     Then its JSON output reports "manifest.value" at "/containerEnv/APP_MODE" with exit 2
     And its JSON output reports "manifest.reserved" at "/containerEnv/PATH" with exit 2
-    And its JSON output reports "manifest.unsupported" at "/privileged" with exit 2
-    And its JSON output reports "manifest.identity" at "/remoteUser" with exit 2
+    And its JSON output reports "manifest.unsupported" at "/build" with exit 2
     And its JSON output gives each problem a rule, a message and a fix
     And it exits with code 2
-
-  # A key can contain a slash or tilde without naming a child field. Escaped pointer
-  # segments keep the refusal's subject unambiguous for scripts and remediation tools.
-  @slice-2 @ID-MANIFEST-25
-  Scenario Outline: Keep diagnostic paths distinct from literal slashes and tildes in keys
-    Given the manifest member "<field>" has JSON value <value>
-    When itos-container runs with "doctor --manifest-only --json"
-    Then its JSON output reports "manifest.unsupported" at "<path>" with exit 2
-    And it exits with code 2
-
-    Examples:
-      | field                  | value                 | path                                |
-      | customizations/vscode  | {}                    | /customizations~1vscode              |
-      | customizations~1vscode | {}                    | /customizations~01vscode             |
-      | customizations         | {"vs/code~1":{}}       | /customizations/vs~1code~01          |
 
   # Synthetic marker only. Parser errors must not echo a source line, and semantic
   # errors must not dump the rejected command or environment value. The PATH
@@ -986,7 +834,6 @@ Feature: Inspect the restricted single-worker manifest
     Examples:
       | source   | text                                                            | rule                 | path                 |
       | manifest | {"name":"slice-2-private-marker"                                 | manifest.syntax      |                      |
-      | manifest | {"initializeCommand":"echo slice-2-private-marker"}               | manifest.unsupported | /initializeCommand   |
       | manifest | {"containerEnv":{"PATH":"slice-2-private-marker"}}               | manifest.reserved    | /containerEnv/PATH   |
 
   # A separate plain-output path must not reintroduce parser source snippets or rejected
@@ -1010,15 +857,4 @@ Feature: Inspect the restricted single-worker manifest
     Examples:
       | source   | text                                                  | subject                        |
       | manifest | {"name":"slice-2-private-marker"                       | .devcontainer/devcontainer.json |
-      | manifest | {"initializeCommand":"echo slice-2-private-marker"}    | .devcontainer/devcontainer.json |
       | manifest | {"containerEnv":{"PATH":"slice-2-private-marker"}}    | .devcontainer/devcontainer.json |
-
-  @slice-2 @ID-MANIFEST-24
-  Scenario: Plain doctor output identifies the manifest and explains unused editor data
-    Given the manifest member "customizations" has JSON value {"vscode":{"extensions":["example.editor"]}}
-    And host execution sentinels are installed
-    When itos-container runs with "doctor --manifest-only"
-    Then its standard output says ".devcontainer/devcontainer.json"
-    And its standard output says "customizations.vscode"
-    And its standard output says "unused"
-    And inspection has no host side effects

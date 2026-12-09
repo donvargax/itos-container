@@ -21,11 +21,6 @@ func (s Preflight) Inspect() port.View {
 	}
 	localChange := false
 	v.Inspection = s.Local.InspectBeforeEngine(func(r readiness.Result) bool {
-		v.Field = Mismatch(r, uid)
-		if v.Field != "" {
-			v.Failure = "identity.mismatch"
-			return false
-		}
 		c := s.Canonical.LocalCandidate(r, uid, gid)
 		v.Record, v.Failure = s.Store.Read(c)
 		if v.Failure != "" {
@@ -52,7 +47,6 @@ func (s Preflight) Inspect() port.View {
 	}
 	v.Candidate, v.Failure = Resolve(v.Inspection, uid, gid, s.Codec)
 	if v.Failure != "" {
-		v.Field = Mismatch(v.Inspection, uid)
 		return v
 	}
 	v.Socket = s.Host.Socket(v.Inspection.Engine.Endpoint)

@@ -35,10 +35,7 @@ type Inspector struct {
 	// Devcontainers reads the merged devcontainer configuration once the other
 	// checks have passed; nil leaves the approval without that member.
 	Devcontainers port.Devcontainers
-	// Features admits a features object in the manifest file, because the CLI is the
-	// parser of what a feature contributes: doctor and approve set it, run does not.
-	Features bool
-	Engine   port.Engine
+	Engine        port.Engine
 }
 
 // Inspect stops at unsafe prerequisites and retains only facts actually read.
@@ -104,7 +101,7 @@ func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result)
 			return result
 		}
 	}
-	m := manifest.InspectOptions(p.Policy.Manifest, i.Files, i.Parser, i.References, manifest.Options{Features: i.Features}, p.Policy.ReservedEnvironment()...)
+	m := manifest.Inspect(p.Policy.Manifest, i.Files, i.Parser, i.References, p.Policy.ReservedEnvironment()...)
 	result.Manifest = &m
 	if m.Effective == nil || len(m.Issues) != 0 {
 		return result

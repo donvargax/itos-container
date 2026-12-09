@@ -251,10 +251,7 @@ Feature: Review and record approval of exact settings
     Examples:
       | edit                                                        |
       | reorder YAML and JSON keys and add comments and whitespace   |
-      | spell default workspace and empty environment explicitly    |
-      | omit both manifest users that equal the effective host UID  |
       | change JSON string escaping without changing decoded values |
-      | change unused editor and accepted image-label display data  |
       | change Git HEAD, origin and an ordinary source file         |
       | negotiate another supported Engine API version              |
 
@@ -296,22 +293,6 @@ Feature: Review and record approval of exact settings
       | 0:0       |
       | 2000:3000 |
       | worker    |
-
-  @slice-4 @ID-APPROVAL-05 @local-engine-fixture
-  Scenario Outline: Refuse a manifest identity different from the effective host UID
-    Given an approval checkout and isolated host state
-    And "<field>" requests a positive UID different from the process effective UID
-    When itos-container runs with "<command> --json"
-    Then it reports approval problem "approval.identity.mismatch" with exit 1 and field "<field>"
-    And no approval record or frozen input is produced
-    And no engine mutation or image acquisition was attempted
-
-    Examples:
-      | command | field         |
-      | doctor  | containerUser |
-      | doctor  | remoteUser    |
-      | approve | containerUser |
-      | approve | remoteUser    |
 
   @slice-4 @ID-APPROVAL-06
   Scenario Outline: Root and unavailable host identities cannot yield an approval candidate
@@ -1022,7 +1003,7 @@ Feature: Review and record approval of exact settings
     Examples:
       | change                                                | pointer                |
       | resolve the OCI feature to another manifest digest    | /devcontainer/features |
-      | change the OCI feature reference to node:2            | /devcontainer/features |
+      | change the OCI feature reference to node:2            | /devcontainer/features /manifest/configuration/features/ghcr.io~1devcontainers~1features~1node:2 |
       | change one byte of the lock file                      | /devcontainer/lock     |
       | remove the lock file                                  | /devcontainer/lock     |
 
@@ -1966,8 +1947,6 @@ Feature: Review and record approval of exact settings
 
     Examples:
       | defect                                    | rule                       | exit |
-      | unsupported manifest initializeCommand    | manifest.unsupported       | 2    |
-      | hidden image label requests a user         | manifest.metadata          | 2    |
       | cached image is absent                    | doctor.image.missing       | 3    |
       | daemon identity changes during inspection | doctor.engine.changed      | 1    |
       | checkout root changes during inspection   | doctor.checkout.changed    | 1    |
@@ -1988,8 +1967,6 @@ Feature: Review and record approval of exact settings
 
     Examples:
       | defect                                 | rule                 | exit |
-      | unsupported manifest initializeCommand | manifest.unsupported | 2    |
-      | hidden image label requests a user     | manifest.metadata    | 2    |
       | cached image is absent                 | doctor.image.missing | 3    |
       | the selected manifest is absent        | manifest.missing     | 2    |
 
@@ -2192,7 +2169,7 @@ Feature: Review and record approval of exact settings
   # approval "changed" before up. The window between that comparison and the CLI's read stays open,
   # as it does for the project's file today before slice-98; it is accepted for now.
 
-  @slice-111 @ID-APPROVAL-89 @local-engine-fixture @wip
+  @slice-111 @ID-APPROVAL-89 @local-engine-fixture
   Scenario Outline: Approve accepts a configuration with keys the restricted profile refused and shows them in the review
     Given an approval checkout and isolated host state
     And the checkout's devcontainer.json also sets "<keys>"
@@ -2216,7 +2193,7 @@ Feature: Review and record approval of exact settings
       | "x-worker": {}, "$schema": "https://example.invalid/schema.json"           | "x-worker":{}                              |
 
   # Doctor and run take the same check, so a file approve accepts is not refused by either.
-  @slice-111 @ID-APPROVAL-90 @local-engine-fixture @wip
+  @slice-111 @ID-APPROVAL-90 @local-engine-fixture
   Scenario Outline: Doctor and run accept the same keys approve does
     Given an approval checkout and isolated host state
     And the checkout's devcontainer.json also sets "<keys>"
@@ -2237,7 +2214,7 @@ Feature: Review and record approval of exact settings
   # Any change of any key of the file, one the merged configuration may not show (runArgs is not in
   # an image's metadata), is a difference the run stops for. The unchanged-from-record case stays
   # matching.
-  @slice-111 @ID-APPROVAL-92 @local-engine-fixture @wip
+  @slice-111 @ID-APPROVAL-92 @local-engine-fixture
   Scenario Outline: A changed key of the file needs a new approval at that key
     Given an approval checkout and isolated host state
     And the checkout's devcontainer.json also sets "<before>"
@@ -2257,7 +2234,7 @@ Feature: Review and record approval of exact settings
 
   # The identity guard is gone: a named user is not a mismatch with the effective UID, because the
   # run's user is the approved uid:gid, recorded in the manifest member as before.
-  @slice-111 @ID-APPROVAL-93 @local-engine-fixture @wip
+  @slice-111 @ID-APPROVAL-93 @local-engine-fixture
   Scenario Outline: A named user in the configuration is not a mismatch with the effective UID
     Given an approval checkout and isolated host state
     And the checkout's devcontainer.json also sets "<keys>"
@@ -2328,7 +2305,7 @@ Feature: Review and record approval of exact settings
   # each command (a string, or each word of an array or object form). It reads the merged
   # configuration, so one that an image label or a feature contributes is shown too.
 
-  @slice-111 @ID-APPROVAL-94 @local-engine-fixture @wip
+  @slice-111 @ID-APPROVAL-94 @local-engine-fixture
   Scenario Outline: An image label's hooks, named user and mounts are accepted and shown at approval
     Given an approval checkout and isolated host state
     And the cached image's devcontainer.metadata label is <label>
@@ -2343,7 +2320,7 @@ Feature: Review and record approval of exact settings
       | [{"postCreateCommand":"npm ci","mounts":["type=volume,target=/cache"]}]                    | "postCreateCommand":"npm ci"   |
       | [{"privileged":true,"capAdd":["SYS_PTRACE"],"customizations":{"anyEditor":{}}}]            | "capAdd":["SYS_PTRACE"]        |
 
-  @slice-111 @ID-APPROVAL-96 @local-engine-fixture @wip
+  @slice-111 @ID-APPROVAL-96 @local-engine-fixture
   Scenario Outline: The review shows a host command's exact text before the question
     Given an approval checkout and isolated host state
     And the <source> sets "initializeCommand" to <command>

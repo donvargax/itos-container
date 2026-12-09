@@ -3,6 +3,7 @@ package command
 import (
 	"bytes"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -115,3 +116,24 @@ func TestSuppliedMetadataPresentation(t *testing.T) {
 		}
 	}
 }
+
+func TestTheReportedUsersAreTheOnesTheFileNamesAndNoneOtherwise(t *testing.T) {
+	str := func(text string) port.Value { return port.Value{Kind: port.String, Text: text} }
+	obj := func(fields map[string]port.Value) port.Value { return port.Value{Kind: port.Object, Fields: fields} }
+	for name, c := range map[string]struct {
+		file              port.Value
+		container, remote *string
+	}{
+		"both named": {obj(map[string]port.Value{"containerUser": str("node"), "remoteUser": str("vscode")}), ptr("node"), ptr("vscode")},
+		"neither":    {obj(map[string]port.Value{}), nil, nil},
+		"not a text": {obj(map[string]port.Value{"containerUser": {Kind: port.Number, Text: "1"}, "remoteUser": {Kind: port.Null}}), nil, nil},
+		"no object":  {port.Value{}, nil, nil},
+	} {
+		view := manifestView(port.Result{Effective: &port.Settings{Image: "i", Configuration: c.file}})
+		if view.Effective == nil || !reflect.DeepEqual(view.Effective.ContainerUser, c.container) || !reflect.DeepEqual(view.Effective.RemoteUser, c.remote) {
+			t.Errorf("%s: %+v", name, view.Effective)
+		}
+	}
+}
+
+func ptr(s string) *string { return &s }

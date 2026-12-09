@@ -75,11 +75,12 @@ type References interface{ Valid(image string) bool }
 // Settings is the effective request. Nil strings represent omissions, not null
 // input, and no omitted image or identity is sourced from host, policy or labels.
 type Settings struct {
-	Name                      *string
-	Image                     string
-	WorkspaceFolder           string
-	ContainerEnv              map[string]string
-	ContainerUser, RemoteUser *string
+	Name            *string
+	Image           string
+	WorkspaceFolder string
+	ContainerEnv    map[string]string
+	// Configuration is the whole file, every key as written: the approval binds all of it.
+	Configuration Value
 }
 
 // Label is supplied only after an actual inspection. File-only validation does

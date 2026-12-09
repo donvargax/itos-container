@@ -26,18 +26,6 @@ func TestResolveIdentityAndManifest(t *testing.T) {
 			t.Errorf("identity %q:%q = %#v %s", tc.uid, tc.gid, c, f)
 		}
 	}
-	for _, field := range []string{"containerUser", "remoteUser"} {
-		r := porttest.Ready()
-		other := "999"
-		if field == "containerUser" {
-			r.Manifest.Effective.ContainerUser = &other
-		} else {
-			r.Manifest.Effective.RemoteUser = &other
-		}
-		if _, f := Resolve(r, "2000", "3000", service.Codec); f != "identity.mismatch" || Mismatch(r, "2000") != field {
-			t.Errorf("mismatch %s = %s", field, f)
-		}
-	}
 	r := porttest.Ready()
 	r.Ready = false
 	if _, f := Resolve(r, "2000", "3000", service.Codec); f != "prerequisite" {

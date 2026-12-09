@@ -9,26 +9,17 @@ import (
 	"github.com/donvargax/itos-container/internal/engine/manifest/port"
 )
 
-// Inspect validates only the selected file and workspace. Image lookup, host
-// readiness and approval are deliberately absent from its dependencies.
+// Inspect validates the selected file and workspace. Image lookup, host readiness and approval
+// are deliberately absent from its dependencies.
+//
+// Every key of the file is accepted with any value: the approval of the merged configuration is
+// the guard, and the settings carry the whole file. Only the keys the product itself reads are
+// checked (image, name, workspaceFolder, containerEnv), and build, dockerFile and
+// dockerComposeFile stay refused because the CLI would build an image the approval never inspected.
 //
 // The reserved names are upper-case containerEnv names a selection reserves besides the fixed
 // ones, each matched under ASCII case folding.
 func Inspect(path string, files port.Files, parser port.Parser, references port.References, reserved ...string) port.Result {
-	return InspectOptions(path, files, parser, references, Options{}, reserved...)
-}
-
-// Options select what a caller admits beyond the restricted profile. The zero value
-// is the restricted profile.
-type Options struct {
-	// Features admits a features object of any options: the devcontainer CLI is the
-	// parser of what a feature contributes, and the approval binds the result.
-	// Without it, any features member is unsupported, an empty object included.
-	Features bool
-}
-
-// InspectOptions is Inspect with the options a caller selects.
-func InspectOptions(path string, files port.Files, parser port.Parser, references port.References, options Options, reserved ...string) port.Result {
 	result := port.Result{Path: path}
 	data, failure := files.Read(path)
 	if failure != port.None {
@@ -44,13 +35,13 @@ func InspectOptions(path string, files port.Files, parser port.Parser, reference
 		result.Issues = []port.Issue{{Kind: port.InvalidValue}}
 		return result
 	}
-	settings := &port.Settings{WorkspaceFolder: "/workspace", ContainerEnv: map[string]string{}}
+	settings := &port.Settings{WorkspaceFolder: "/workspace", ContainerEnv: map[string]string{}, Configuration: value}
 	if _, exists := value.Fields["image"]; !exists {
 		result.Issues = append(result.Issues, port.Issue{Kind: port.Image, Path: []string{"image"}})
 	}
 	for key, value := range value.Fields {
 		path := []string{key}
-		if slices.Contains([]string{"name", "image", "workspaceFolder", "containerUser", "remoteUser"}, key) || key == "containerEnv" && value.Kind != port.Object {
+		if slices.Contains([]string{"name", "image", "workspaceFolder"}, key) || key == "containerEnv" && value.Kind != port.Object {
 			if issues := interpolations(value, path); len(issues) != 0 {
 				result.Issues = append(result.Issues, issues...)
 				continue
@@ -79,29 +70,11 @@ func InspectOptions(path string, files port.Files, parser port.Parser, reference
 		case "containerEnv":
 			settings.ContainerEnv, issues = environment(value, path, reserved)
 			result.Issues = append(result.Issues, issues...)
-		case "containerUser", "remoteUser":
-			failure := identity(value)
-			if failure != port.None {
-				result.Issues = append(result.Issues, port.Issue{Kind: failure, Path: path})
-			} else if key == "containerUser" {
-				settings.ContainerUser = &value.Text
-			} else {
-				settings.RemoteUser = &value.Text
-			}
-		case "features":
-			if !options.Features || value.Kind != port.Object {
-				result.Issues = append(result.Issues, port.Issue{Kind: port.Unsupported, Path: path})
-			}
-		case "customizations":
-			unused, issues := customizations(value, path)
-			result.Unused = append(result.Unused, unused...)
-			result.Issues = append(result.Issues, issues...)
-		default:
+		case "build", "dockerFile", "dockerComposeFile":
 			result.Issues = append(result.Issues, port.Issue{Kind: port.Unsupported, Path: path})
 		}
 	}
 	sortIssues(result.Issues)
-	slices.Sort(result.Unused)
 	if len(result.Issues) == 0 {
 		result.Effective, result.Image = settings, settings.Image
 	}
@@ -138,21 +111,6 @@ func validName(value port.Value) bool {
 		}
 	}
 	return true
-}
-
-func identity(value port.Value) port.Failure {
-	if value.Kind != port.String {
-		return port.InvalidValue
-	}
-	if value.Text == "" || value.Text[0] < '1' || value.Text[0] > '9' {
-		return port.Identity
-	}
-	for _, b := range value.Text {
-		if b < '0' || b > '9' {
-			return port.Identity
-		}
-	}
-	return port.None
 }
 
 func workspace(value port.Value, files port.Files) port.Failure {
