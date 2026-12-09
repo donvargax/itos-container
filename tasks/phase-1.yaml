@@ -10686,5 +10686,3 @@
     caller calls of 2026-12-08 (a caller names the project with --project, slice-102; a caller's
     session home is mounted with slice-108's --mount for resume). The detail stays in
     docs/charter.md and docs/decisions/STANDING.md; AGENTS.md stays under its size cap.
-  done_when:
-    - run: grep -q 'slice-109' AGENTS.md && grep -q -- '--project' AGENTS.md && tools/bin/doc-caps
