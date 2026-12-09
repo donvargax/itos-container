@@ -73,7 +73,7 @@ func (w *world) slice98Steps(sc *godog.ScenarioContext) {
 	sc.Step(`^its runArgs ended with exactly "([^"]*)"$`, w.slice98RunArgs)
 	sc.Step(`^its mounts ended with a bind of the run's empty environment file at "([^"]*)"$`, w.slice98Mounts)
 	sc.Step(`^the generated configuration and that file were outside the checkout, in a private directory of the control state, and are gone after the run$`, w.slice98Placed)
-	sc.Step(`^the generated configuration held no key beyond the project's, the approved user keys, "updateRemoteUserUID", "runArgs" and "mounts"$`, w.slice98NoOtherKey)
+	sc.Step(`^the generated configuration held no key beyond the project's, the approved user keys, "updateRemoteUserUID", the workspace keys, "remoteEnv", "runArgs" and "mounts"$`, w.slice98NoOtherKey)
 
 	sc.Step(`^the engine removed every container labeled with the run's label and no other$`, func() error { return w.slice98Removed(false) })
 	sc.Step(`^the engine listed containers by exactly the run's label and force-removed each one it listed$`, func() error { return w.slice98Removed(true) })
@@ -429,7 +429,7 @@ func (w *world) slice98NoOtherKey() error {
 		return err
 	}
 	for key := range over {
-		if _, ok := project[key]; !ok && key != "runArgs" && key != "mounts" && key != "containerUser" && key != "remoteUser" && key != "updateRemoteUserUID" {
+		if _, ok := project[key]; !ok && key != "runArgs" && key != "mounts" && key != "containerUser" && key != "remoteUser" && key != "updateRemoteUserUID" && key != "workspaceMount" && key != "workspaceFolder" && key != "remoteEnv" {
 			return fmt.Errorf("the generated configuration added the key %s", key)
 		}
 	}

@@ -33,7 +33,7 @@ type rig struct {
 
 func newRig() *rig {
 	r := &rig{
-		files:  &porttest.Files{PlanValue: port.Plan{Root: "/checkout", Config: "/checkout/.devcontainer/devcontainer.json", Endpoint: "unix:///sock", UID: "1001", GID: "1002"}, ProjectValue: map[string]any{"image": "x"}},
+		files:  &porttest.Files{PlanValue: port.Plan{Root: "/checkout", Config: "/checkout/.devcontainer/devcontainer.json", Endpoint: "unix:///sock", UID: "1001", GID: "1002", Workspace: "/workspace"}, ProjectValue: map[string]any{"image": "x"}},
 		cli:    &porttest.CLI{},
 		engine: &porttest.Engine{},
 	}
@@ -298,6 +298,7 @@ func TestTheGeneratedConfigurationIsTheProjectsPlusTheLayer(t *testing.T) {
 	r.run(context.Background(), session.Streams{}, "git")
 	want := map[string]any{
 		"image": "x", "remoteUser": "1001:1002", "containerUser": "1001:1002", "updateRemoteUserUID": false,
+		"workspaceMount": "type=bind,source=/checkout,target=/workspace", "workspaceFolder": "/workspace", "remoteEnv": map[string]any{"HOME": "/home/vscode"},
 		"runArgs": []any{"--label=a=b", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=4096", "--read-only", "--network=none", "--tmpfs=/tmp", "--tmpfs=/var/devcontainer", "--tmpfs=/home/vscode:mode=1777"},
 		"mounts":  []any{"type=bind,source=/state/runs/0123456789abcdef0123456789abcdef/environment,target=/etc/environment"},
 	}
@@ -392,5 +393,14 @@ func TestOnlyTheLastOfTheCLIsStandardErrorIsShown(t *testing.T) {
 	want := strings.Repeat("a", stderrBound-40000) + strings.Repeat("b", 40000)
 	if errs.String() != want {
 		t.Errorf("shown %d bytes, want the last %d", errs.Len(), len(want))
+	}
+}
+
+func TestEveryCallWorksInTheApprovedWorkspaceFolderOfTheBoundCheckout(t *testing.T) {
+	r := newRig()
+	r.files.PlanValue.Workspace = "/workspace/nested"
+	r.run(context.Background(), session.Streams{}, "git")
+	if r.files.Written["workspaceMount"] != "type=bind,source=/checkout,target=/workspace" || r.files.Written["workspaceFolder"] != "/workspace/nested" {
+		t.Errorf("workspace = %v, %v", r.files.Written["workspaceMount"], r.files.Written["workspaceFolder"])
 	}
 }

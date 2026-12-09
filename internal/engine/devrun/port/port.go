@@ -20,8 +20,9 @@ var ErrSocket = errors.New("the checkout holds a Unix socket")
 
 // Plan is what a run takes from its approved settings: the checkout root, the
 // project's configuration file as an absolute path, the engine endpoint, and the
-// approved host user and group IDs the command runs as.
-type Plan struct{ Root, Config, Endpoint, UID, GID string }
+// approved host user and group IDs the command runs as, and the approved workspace
+// folder, where the command works inside the checkout bound at /workspace.
+type Plan struct{ Root, Config, Endpoint, UID, GID, Workspace string }
 
 // Dir is one run's private directory outside the checkout.
 type Dir interface {

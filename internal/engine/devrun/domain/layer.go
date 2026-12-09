@@ -18,8 +18,12 @@ func layer(home string) []any {
 // which the CLI appends the merged containerEnv to and cannot write to a read-only root.
 // user is the approved host user and group as "uid:gid", which the container and every
 // command run as: a bare numeric user has no passwd entry, so docker would give it group 0.
-func Compose(project map[string]any, environment, user string) map[string]any {
-	out := make(map[string]any, len(project)+5)
+// checkout is bound at /workspace, and workspace, the approved folder under it, is where the
+// command works: the CLI otherwise mounts the checkout at /workspaces/<name> whatever
+// workspaceFolder says. HOME is the tmpfs home the run mounts, as a user with no passwd entry
+// would have the read-only root.
+func Compose(project map[string]any, environment, user, checkout, workspace string) map[string]any {
+	out := make(map[string]any, len(project)+8)
 	for key, value := range project {
 		out[key] = value
 	}
@@ -30,6 +34,16 @@ func Compose(project map[string]any, environment, user string) map[string]any {
 	out["containerUser"], out["remoteUser"] = user, user
 	// The CLI's own user image is built on every up and not reproducibly; the user is already given.
 	out["updateRemoteUserUID"] = false
+	out["workspaceMount"] = "type=bind,source=" + checkout + ",target=/workspace"
+	out["workspaceFolder"] = workspace
+	remoteEnv := map[string]any{}
+	if env, ok := project["remoteEnv"].(map[string]any); ok {
+		for key, value := range env {
+			remoteEnv[key] = value
+		}
+	}
+	remoteEnv["HOME"] = home(project)
+	out["remoteEnv"] = remoteEnv
 	out["runArgs"] = append(existing("runArgs"), layer(home(project))...)
 	out["mounts"] = append(existing("mounts"), "type=bind,source="+environment+",target=/etc/environment")
 	return out

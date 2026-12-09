@@ -62,7 +62,7 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 	}
 	result.Reference = label
 	defer func() { result.Cleanup = r.cleanup(ctx, plan, label, dir) }()
-	override, err := dir.Write(Compose(project, dir.Environment(), plan.UID+":"+plan.GID))
+	override, err := dir.Write(Compose(project, dir.Environment(), plan.UID+":"+plan.GID, plan.Root, plan.Workspace))
 	if err != nil {
 		result.Outcome = session.IntentWrite
 		return result

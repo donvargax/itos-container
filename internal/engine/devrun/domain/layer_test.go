@@ -27,7 +27,7 @@ func TestHomeIsTheUsersAndRootWhenNoNameIsKnown(t *testing.T) {
 
 func TestComposeKeepsEveryProjectKeyAndAddsTheProjectsEntriesFirst(t *testing.T) {
 	project := map[string]any{"privileged": true, "mounts": []any{"a"}, "runArgs": []any{"--x"}}
-	got := Compose(project, "/env", "7:8")
+	got := Compose(project, "/env", "7:8", "/the/checkout", "/workspace/sub")
 	if !reflect.DeepEqual(got["privileged"], true) || !reflect.DeepEqual(got["mounts"], []any{"a", "type=bind,source=/env,target=/etc/environment"}) {
 		t.Errorf("composed = %v", got)
 	}
@@ -44,7 +44,24 @@ func TestComposeKeepsEveryProjectKeyAndAddsTheProjectsEntriesFirst(t *testing.T)
 	if got["updateRemoteUserUID"] != false {
 		t.Errorf("updateRemoteUserUID = %v", got["updateRemoteUserUID"])
 	}
-	if len(got) != 6 {
+	if got["workspaceMount"] != "type=bind,source=/the/checkout,target=/workspace" || got["workspaceFolder"] != "/workspace/sub" {
+		t.Errorf("workspace = %v, %v", got["workspaceMount"], got["workspaceFolder"])
+	}
+	if !reflect.DeepEqual(got["remoteEnv"], map[string]any{"HOME": "/root"}) {
+		t.Errorf("remoteEnv = %v", got["remoteEnv"])
+	}
+	if len(got) != 9 {
 		t.Errorf("keys = %v", got)
+	}
+}
+
+func TestComposeNamesTheMountedHomeAndKeepsTheProjectsOtherRemoteEnv(t *testing.T) {
+	project := map[string]any{"remoteUser": "dev", "remoteEnv": map[string]any{"A": "b", "HOME": "/elsewhere"}}
+	got := Compose(project, "/env", "7:8", "/c", "/workspace")
+	if !reflect.DeepEqual(got["remoteEnv"], map[string]any{"A": "b", "HOME": "/home/dev"}) {
+		t.Errorf("remoteEnv = %v", got["remoteEnv"])
+	}
+	if !reflect.DeepEqual(project["remoteEnv"], map[string]any{"A": "b", "HOME": "/elsewhere"}) {
+		t.Error("Compose changed the project's own remoteEnv")
 	}
 }
