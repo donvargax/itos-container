@@ -153,3 +153,23 @@ func TestAllowlistComparisonReportsOnlyObservedPaths(t *testing.T) {
 		t.Fatal("invalid comparison returned paths")
 	}
 }
+
+// The largest candidate approval accepts must still be readable as a record and
+// as a frozen input, whatever generation it has reached.
+func TestLargestAcceptedSettingsFitTheRecordReadBound(t *testing.T) {
+	codec := JSON{}
+	ready := porttest.Ready()
+	ready.Manifest.Effective.ContainerEnv["PADDING"] = ""
+	base := codec.Candidate(ready, "1000", "2000")
+	ready.Manifest.Effective.ContainerEnv["PADDING"] = strings.Repeat("x", port.MaxSettings-len(base.Canonical))
+	c := codec.Candidate(ready, "1000", "2000")
+	const generation = "18446744073709551615"
+	record := port.Record{Candidate: c, Generation: generation}
+	if size := len(codec.Encode(record)); len(c.Canonical) != port.MaxSettings || size > 1024*1024 {
+		t.Fatalf("settings %d, record %d", len(c.Canonical), size)
+	}
+	frozen := port.Frozen{Project: c.Project, Generation: generation, Fingerprint: c.Fingerprint, Settings: c.Canonical}
+	if got, failure := codec.FrozenRecord(frozen); failure != "" || got != record {
+		t.Fatalf("failure = %q", failure)
+	}
+}

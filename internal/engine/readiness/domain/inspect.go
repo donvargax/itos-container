@@ -32,7 +32,13 @@ type Inspector struct {
 	Parser      manifestport.Parser
 	References  manifestport.References
 	Digests     port.Digests
-	Engine      port.Engine
+	// Devcontainers reads the merged devcontainer configuration once the other
+	// checks have passed; nil leaves the approval without that member.
+	Devcontainers port.Devcontainers
+	// Features admits a features object in the manifest file, because the CLI is the
+	// parser of what a feature contributes: doctor and approve set it, run does not.
+	Features bool
+	Engine   port.Engine
 }
 
 // Inspect stops at unsafe prerequisites and retains only facts actually read.
@@ -98,7 +104,7 @@ func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result)
 			return result
 		}
 	}
-	m := manifest.Inspect(p.Policy.Manifest, i.Files, i.Parser, i.References, p.Policy.ReservedEnvironment()...)
+	m := manifest.InspectOptions(p.Policy.Manifest, i.Files, i.Parser, i.References, manifest.Options{Features: i.Features}, p.Policy.ReservedEnvironment()...)
 	result.Manifest = &m
 	if m.Effective == nil || len(m.Issues) != 0 {
 		return result
@@ -130,6 +136,20 @@ func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result)
 		result.Credentials = &observation
 		if len(observation.Issues) > 0 {
 			return result
+		}
+	}
+	if i.Devcontainers != nil && len(result.Issues) == 0 && len(result.Manifest.Issues) == 0 {
+		// Last of the checks: the CLI is slow, so it runs only for a checkout the other
+		// checks passed, and the unchanged check below covers its whole call.
+		started := time.Now()
+		read, issue := i.Devcontainers.Read(port.DevcontainerRequest{Root: checkout.Root, Manifest: p.Policy.Manifest, Endpoint: session.Endpoint()})
+		// Doctor's later engine observations keep the time they had: the CLI's own
+		// call is not engine time.
+		result.EngineDeadline = result.EngineDeadline.Add(time.Since(started))
+		if issue.Kind != port.None {
+			result.Issues = append(result.Issues, issue)
+		} else {
+			result.Devcontainer = &read
 		}
 	}
 	if !i.Checkout.Unchanged() {

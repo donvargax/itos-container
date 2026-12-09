@@ -41,6 +41,13 @@ const (
 	EgressEngine
 	EgressImage
 	EgressImageMissing
+	// The devcontainer CLI read (slice-97): the CLI cannot answer in a shape this
+	// product knows, its output or configuration passes a bound, a local feature
+	// folder cannot be read completely, or the lock file is unusable.
+	DevcontainerUnavailable
+	DevcontainerComplexity
+	DevcontainerLocalFeature
+	DevcontainerLock
 )
 
 // Issue contains only a typed failure and its safe subject, never source data.
@@ -140,6 +147,9 @@ type Result struct {
 	Issues          []Issue
 	Ready           bool
 	Credentials     *CredentialResult
+	// Devcontainer is the merged configuration read after every other check passed;
+	// nil where no reader is assembled or a refusal stopped it.
+	Devcontainer *Devcontainer
 
 	// ScanCaps is the caps the hard-link scans passed since the pin, whatever
 	// the outcome. A failed pin scanned nothing, so it is none.

@@ -180,3 +180,29 @@ func TestIndependentProblemsSurviveInterpolation(t *testing.T) {
 		t.Fatalf("%#v", got)
 	}
 }
+
+func TestFeaturesAreAdmittedOnlyWhenTheCallerAdmitsThem(t *testing.T) {
+	for name, features := range map[string]port.Value{
+		"empty":    obj(map[string]port.Value{}),
+		"nonempty": obj(map[string]port.Value{"ghcr.io/x/y:1": obj(map[string]port.Value{"version": str("1")})}),
+	} {
+		fields := map[string]port.Value{"image": str("literal-image"), "features": features}
+		refs := &porttest.References{Images: map[string]bool{"literal-image": true}}
+		restricted := domain.Inspect("m.json", &porttest.Files{Data: map[string][]byte{"m.json": nil}}, &porttest.Parser{Value: obj(fields)}, refs)
+		if len(restricted.Issues) != 1 || restricted.Issues[0].Kind != port.Unsupported {
+			t.Errorf("%s: restricted profile admitted features: %#v", name, restricted.Issues)
+		}
+		admitted := domain.InspectOptions("m.json", &porttest.Files{Data: map[string][]byte{"m.json": nil}}, &porttest.Parser{Value: obj(fields)}, refs, domain.Options{Features: true})
+		if len(admitted.Issues) != 0 || admitted.Effective == nil {
+			t.Errorf("%s: admitted profile refused features: %#v", name, admitted.Issues)
+		}
+	}
+	// Admitted or not, features must be an object.
+	for _, value := range []port.Value{str("x"), arr(), {Kind: port.Null}} {
+		fields := map[string]port.Value{"image": str("literal-image"), "features": value}
+		got := domain.InspectOptions("m.json", &porttest.Files{Data: map[string][]byte{"m.json": nil}}, &porttest.Parser{Value: obj(fields)}, &porttest.References{Images: map[string]bool{"literal-image": true}}, domain.Options{Features: true})
+		if len(got.Issues) != 1 || got.Issues[0].Kind != port.Unsupported {
+			t.Errorf("%v: %#v", value.Kind, got.Issues)
+		}
+	}
+}

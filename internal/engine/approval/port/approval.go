@@ -6,6 +6,13 @@ import readiness "github.com/donvargax/itos-container/internal/engine/readiness/
 // Failure is a stable internal refusal, independent of CLI presentation.
 type Failure string
 
+// TooLarge refuses a candidate whose record would pass the record's read bound.
+const TooLarge Failure = "devcontainer.complexity"
+
+// MaxSettings is the longest canonical settings a record may hold: its 1 MiB read
+// bound, less the envelope of schema, project, generation and fingerprint.
+const MaxSettings = 1<<20 - 256
+
 // Candidate is a complete validated canonical value. Strings give callers no
 // mutable buffer that could change an already selected approval.
 type Candidate struct {

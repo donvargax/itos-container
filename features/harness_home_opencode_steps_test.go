@@ -344,14 +344,10 @@ func (w *world) homeOpenCodeSteps(sc *godog.ScenarioContext) {
 		w.dir = base
 		return nil
 	})
-	sc.Step(`^each mismatch reports changed approval at /home/harnesses with exit 1 and the Engine API fixture saw no connection and journalled no request$`, func() error {
+	sc.Step(`^each mismatch stops for approval at /home/harnesses with exit 77 and the printed review, and its Engine API fixture journal holds only reads$`, func() error {
 		for _, c := range cases[:2] {
-			want := "itos-container: run.approval-changed: run approval changed at /home/harnesses; use itos container approve"
-			if c.exit != 1 || c.stdout != "" || !strings.Contains(c.stderr, want+"\n") {
-				return fmt.Errorf("%s: expected exit 1 and %q: exit %d, stdout %q, stderr %q", c.name, want, c.exit, c.stdout, c.stderr)
-			}
-			if c.connections != 0 || len(c.journal) != 0 {
-				return fmt.Errorf("%s: the engine saw %d connections and %+v", c.name, c.connections, c.journal)
+			if err := c.stoppedForApproval("/home/harnesses"); err != nil {
+				return err
 			}
 		}
 		return nil
@@ -374,4 +370,22 @@ func (w *world) homeOpenCodeSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+}
+
+// stoppedForApproval is slice-97's refusal of a changed request without a review
+// terminal: exit 77, the review on standard output, and nothing but engine reads.
+func (c *openCodeMismatch) stoppedForApproval(pointer string) error {
+	want := "itos-container: run.approval-changed: run approval changed at " + pointer + "; use itos container approve; needs approval (exit 77)\n"
+	if c.exit != 77 || !strings.Contains(c.stderr, want) {
+		return fmt.Errorf("%s: expected exit 77 and %q: exit %d, stdout %q, stderr %q", c.name, want, c.exit, c.stdout, c.stderr)
+	}
+	if !strings.HasPrefix(c.stdout, "Effective offline settings: ") || !strings.HasSuffix(c.stdout, "Approve it at a terminal: itos container approve\n") || strings.Contains(c.stdout, "y/N") {
+		return fmt.Errorf("%s: standard output is not the review without a prompt: %q", c.name, c.stdout)
+	}
+	for _, request := range c.journal {
+		if request.Method != "GET" && request.Method != "HEAD" {
+			return fmt.Errorf("%s: the engine saw more than reads: %+v", c.name, c.journal)
+		}
+	}
+	return nil
 }

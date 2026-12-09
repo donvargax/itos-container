@@ -259,3 +259,80 @@ func TestCodexHarnessIsDisclosedBeforeConsentAndByPlainDoctor(t *testing.T) {
 		t.Fatal(plain.RequestedText)
 	}
 }
+
+func devcontainerView(features string, lock string) port.View {
+	canonical := `{"devcontainer":{"configuration":{"n":1.50},"features":` + features + `,"lock":` + lock + `},"image":{"id":"sha256:` + strings.Repeat("b", 64) + `","reference":"reg/team/dev:1"},"policy":{"version":1}}`
+	return port.View{Status: "missing", Candidate: port.Candidate{Canonical: canonical, Fingerprint: "sha256:" + strings.Repeat("f", 64)}}
+}
+
+func TestShowPrintsTheReviewWithTheDevcontainerLinesAndNoPrompt(t *testing.T) {
+	var out strings.Builder
+	view := devcontainerView(`[{"id":"./f","type":"file-path","digest":"sha256:`+strings.Repeat("1", 64)+`","path":"/c/f","resolved":"/c/real"},`+
+		`{"id":"a/b","type":"github-repo","digest":null,"path":null,"resolved":null},`+
+		`{"id":"ghcr.io/x:1","type":"oci","digest":"sha256:`+strings.Repeat("2", 64)+`","path":null,"resolved":null}]`, "null")
+	UI{In: strings.NewReader(""), Out: &out, Err: io.Discard}.Show(view)
+	text := out.String()
+	for _, want := range []string{
+		"Image: reg/team/dev:1 resolves to sha256:" + strings.Repeat("b", 64),
+		"Feature: ./f (file-path) sha256:" + strings.Repeat("1", 64) + ", folder /c/f resolves to /c/real",
+		"Feature: a/b (github-repo) not pinned: its content can change behind this reference",
+		"Feature: ghcr.io/x:1 (oci) sha256:" + strings.Repeat("2", 64),
+		"Lock file: none",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("%q missing from\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "y/N") {
+		t.Fatalf("Show asked: %s", text)
+	}
+}
+
+func TestReviewAsksAfterTheSameLinesAndNamesTheLock(t *testing.T) {
+	var out strings.Builder
+	view := devcontainerView(`[]`, `"sha256:`+strings.Repeat("3", 64)+`"`)
+	if !(UI{In: strings.NewReader("y\n"), Out: &out, Err: io.Discard}).Review(view) {
+		t.Fatal("a yes was not a yes")
+	}
+	if !strings.Contains(out.String(), "Lock file: sha256:"+strings.Repeat("3", 64)) || !strings.HasSuffix(out.String(), "Approve these settings? y/N: ") {
+		t.Fatal(out.String())
+	}
+	out.Reset()
+	if (UI{In: strings.NewReader("n\n"), Out: &out, Err: io.Discard}).Review(view) || (UI{In: strings.NewReader(""), Out: io.Discard, Err: io.Discard}).Review(view) {
+		t.Fatal("a no or end of input was a yes")
+	}
+}
+
+func TestPlainStatusAndReportCarryTheDevcontainerLines(t *testing.T) {
+	var out strings.Builder
+	view := devcontainerView(`[]`, "null")
+	u := UI{Out: &out, Err: io.Discard}
+	u.Print(view, false)
+	if !strings.Contains(out.String(), "Lock file: none") || !strings.Contains(out.String(), "Image: reg/team/dev:1") {
+		t.Fatal(out.String())
+	}
+	report := u.Report(view)
+	if len(report.RequestedText) == 0 || !strings.HasPrefix(report.RequestedText[0], "Image: ") {
+		t.Fatalf("%v", report.RequestedText)
+	}
+	// A candidate without the member shows none of it, and a number keeps its spelling.
+	if lines := devcontainerLines(object(`{"policy":{"version":1}}`)); lines != nil {
+		t.Fatalf("%v", lines)
+	}
+	if got := jsonText(object(`{"n":1.50}`)); got != `{"n":1.50}` {
+		t.Fatalf("%s", got)
+	}
+}
+
+func TestDevcontainerLinesEscapeControls(t *testing.T) {
+	view := devcontainerView(`[{"id":"x\u001b[31m","type":"oci","digest":"sha256:`+strings.Repeat("2", 64)+`","path":null,"resolved":null}]`, "null")
+	lines := devcontainerLines(object(view.Candidate.Canonical))
+	if len(lines) != 3 || !strings.Contains(lines[1], `Feature: x\u001b[31m (oci) sha256:`) {
+		t.Fatalf("the feature line was not written, escaped: %q", lines)
+	}
+	for _, line := range lines {
+		if strings.ContainsRune(line, 0x1b) {
+			t.Fatalf("raw control in %q", line)
+		}
+	}
+}

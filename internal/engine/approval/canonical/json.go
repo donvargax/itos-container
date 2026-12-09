@@ -78,6 +78,9 @@ type settings struct {
 	Manifest    manifest               `json:"manifest"`
 	Image       image                  `json:"image"`
 	Credentials []port.CredentialGrant `json:"credentials,omitempty"`
+	// Devcontainer binds the merged configuration, feature sources and lock file the
+	// CLI read (slice-97). A record written before it has none and compares as changed.
+	Devcontainer *devcontainer `json:"devcontainer,omitempty"`
 }
 type home struct {
 	Storage   string        `json:"storage"`
@@ -185,6 +188,7 @@ func (JSON) Candidate(r readiness.Result, uid, gid string) port.Candidate {
 		s.Home = &h
 		s.Profile = strings.TrimSuffix(s.Profile, "-v1") + "-home-v1"
 	}
+	s.Devcontainer = member(r.Devcontainer)
 	return candidate(s)
 }
 
@@ -263,7 +267,7 @@ func sha(s string) bool {
 	return strings.HasPrefix(s, "sha256:") && len(s) == 71 && strings.Trim(s[7:], "0123456789abcdef") == ""
 }
 func valid(s settings) bool {
-	return s.Schema == 1 && validProfile(s) && decimal(s.Host.UID) && s.Host.UID != "0" && decimal(s.Host.GID) &&
+	return s.Schema == 1 && validProfile(s) && validDevcontainer(s.Devcontainer) && decimal(s.Host.UID) && s.Host.UID != "0" && decimal(s.Host.GID) &&
 		s.Checkout.Root != "" && decimal(s.Checkout.Device) && decimal(s.Checkout.Inode) && decimal(s.Checkout.GitDevice) && decimal(s.Checkout.GitInode) &&
 		s.Engine.Endpoint != "" && s.Engine.ID != "" && s.Engine.OS == "linux" && (s.Engine.Architecture == "amd64" || s.Engine.Architecture == "arm64") &&
 		s.Policy.Manifest != "" &&

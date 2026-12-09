@@ -1,6 +1,7 @@
 package features
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -102,6 +103,41 @@ func devcontainerCLIWorkflowIssues(data []byte) []string {
 	return issues
 }
 
+// smokeCLIIssues holds the Claude smoke job to the engine job's pinned install:
+// its doctor, approve and run need the CLI (slice-97), and it never runs it itself.
+func smokeCLIIssues(ci, smoke []byte) []string {
+	var engine, other engineWorkflow
+	if err := yaml.Unmarshal(ci, &engine); err != nil {
+		return []string{err.Error()}
+	}
+	if err := yaml.Unmarshal(smoke, &other); err != nil {
+		return []string{err.Error()}
+	}
+	var pinned workflowStep
+	for _, step := range engine.Jobs["engine-shard"].Steps {
+		if step.Name == devcontainerInstallStep {
+			pinned = step
+		}
+	}
+	installs, issues := 0, []string{}
+	for _, job := range other.Jobs {
+		for _, step := range job.Steps {
+			if step.Name == devcontainerInstallStep && step.Uses == pinned.Uses && maps.Equal(step.With, pinned.With) {
+				installs++
+			} else if strings.HasPrefix(step.Uses, "jdx/mise-action") {
+				issues = append(issues, "e2e-claude.yml installs mise other than by the engine job's step")
+			}
+		}
+	}
+	if installs != 1 {
+		issues = append(issues, "e2e-claude.yml needs the engine job's devcontainer CLI install step once")
+	}
+	if regexp.MustCompile(`\bdevcontainer\s+[a-z-]+\s+--`).Match(smoke) {
+		issues = append(issues, "e2e-claude.yml runs devcontainer itself")
+	}
+	return issues
+}
+
 func TestEngineWorkflowDevcontainerCLI(t *testing.T) {
 	data, err := os.ReadFile("../.github/workflows/ci.yml")
 	if err != nil {
@@ -111,14 +147,22 @@ func TestEngineWorkflowDevcontainerCLI(t *testing.T) {
 		for _, issue := range devcontainerCLIWorkflowIssues(data) {
 			t.Error(issue)
 		}
-		for _, name := range []string{"e2e-claude.yml", "release.yml"} {
-			other, err := os.ReadFile(filepath.Join("..", ".github", "workflows", name))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if miseOrCLIUse.Match(other) {
-				t.Errorf("%s installs mise or runs devcontainer", name)
-			}
+		release, err := os.ReadFile("../.github/workflows/release.yml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if miseOrCLIUse.Match(release) {
+			t.Error("release.yml installs mise or runs devcontainer")
+		}
+		smoke, err := os.ReadFile("../.github/workflows/e2e-claude.yml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, issue := range smokeCLIIssues(data, smoke) {
+			t.Error(issue)
+		}
+		if without := strings.Replace(string(smoke), devcontainerInstallStep, "Something else", 1); len(smokeCLIIssues(data, []byte(without))) == 0 {
+			t.Error("a smoke job without the pinned install step passed")
 		}
 	})
 

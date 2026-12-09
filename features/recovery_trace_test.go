@@ -214,7 +214,7 @@ func main() {
     fail := func() { cmd.Process.Kill(); os.Exit(96) }
     var status unix.WaitStatus
     if _, err = unix.Wait4(pid, &status, 0, nil); err != nil || !status.Stopped() { fail() }
-    options := unix.PTRACE_O_TRACECLONE | unix.PTRACE_O_TRACEFORK | unix.PTRACE_O_TRACEVFORK | unix.PTRACE_O_TRACESYSGOOD | unix.PTRACE_O_EXITKILL
+    options := unix.PTRACE_O_TRACECLONE | unix.PTRACE_O_TRACEFORK | unix.PTRACE_O_TRACEVFORK | unix.PTRACE_O_TRACEEXEC | unix.PTRACE_O_TRACESYSGOOD | unix.PTRACE_O_EXITKILL
     if unix.PtraceSetOptions(pid, options) != nil { fail() }
     if os.WriteFile(os.Args[2], []byte(strconv.Itoa(pid)), 0600) != nil { fail() }
     calls := map[int]*call{pid:{}}
@@ -274,6 +274,10 @@ func main() {
                 child, err := unix.PtraceGetEventMsg(tid)
                 if err != nil { fail() }
                 if calls[int(child)] == nil && !gone[int(child)] { calls[int(child)] = &call{} }
+                signal = 0
+            case unix.PTRACE_EVENT_EXEC:
+                // A child's exec, the devcontainer CLI's, is the tracer's stop and not
+                // a signal of its own to forward.
                 signal = 0
             }
         } else if signal == int(unix.SIGSTOP) {

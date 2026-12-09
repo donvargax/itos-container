@@ -199,3 +199,27 @@ func TestDifferencesObjectBoundaries(t *testing.T) {
 		})
 	}
 }
+
+func TestDifferencesCompareNumbersKeptAsLiteralText(t *testing.T) {
+	number := func(text string) any {
+		decoder := json.NewDecoder(strings.NewReader(text))
+		decoder.UseNumber()
+		var value any
+		if err := decoder.Decode(&value); err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	if got := Differences(map[string]any{"n": number("1.50")}, map[string]any{"n": number("1.50")}); len(got) != 0 {
+		t.Fatalf("equal literals differ: %v", got)
+	}
+	if got := Differences(map[string]any{"n": number("1.50")}, map[string]any{"n": number("1.5")}); len(got) != 1 || got[0].Path != "/n" {
+		t.Fatalf("a respelled number is a difference: %v", got)
+	}
+	if got := Differences(map[string]any{"n": number("1")}, map[string]any{"n": "1"}); len(got) != 1 {
+		t.Fatalf("a number is not its text: %v", got)
+	}
+	if got := Differences(map[string]any{"n": number("1")}, map[string]any{"n": nil}); len(got) != 1 {
+		t.Fatalf("a number is not null: %v", got)
+	}
+}

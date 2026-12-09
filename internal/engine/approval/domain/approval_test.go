@@ -173,3 +173,20 @@ func TestApproveReportsTheUnionOfBothInspectionsCaps(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveRefusesSettingsTooLargeToRecord(t *testing.T) {
+	for _, tc := range []struct {
+		size    int
+		failure port.Failure
+	}{{port.MaxSettings, ""}, {port.MaxSettings + 1, "devcontainer.complexity"}} {
+		service, ready, _, _ := serviceFixture()
+		codec := service.Codec.(*porttest.Codec)
+		large := codec.Values["2000:3000"]
+		large.Canonical = strings.Repeat("a", tc.size)
+		codec.Values["2000:3000"] = large
+		c, failure := Resolve(ready.Result, "2000", "3000", codec)
+		if failure != tc.failure || (failure == "") != (c == large) {
+			t.Errorf("%d bytes: failure = %q", tc.size, failure)
+		}
+	}
+}

@@ -23,6 +23,9 @@ func (i Inspector) InspectBeforeEngineContext(ctx context.Context, input port.In
 	if i.Executables != nil {
 		i.Executables = boundedExecutables{i.Executables, ctx}
 	}
+	if i.Devcontainers != nil {
+		i.Devcontainers = boundedDevcontainers{i.Devcontainers, ctx}
+	}
 	return i.InspectBeforeEngine(input, check)
 }
 
@@ -164,6 +167,31 @@ func (b boundedSession) current(ctx context.Context) port.Session {
 		return contextual.ForContext(ctx)
 	}
 	return b.Session
+}
+
+// boundedDevcontainers abandons the CLI read when the invocation's lifetime ends.
+// The CLI keeps its own ten second deadline, so an abandoned call ends by itself.
+type boundedDevcontainers struct {
+	port.Devcontainers
+	ctx context.Context
+}
+
+func (b boundedDevcontainers) Read(request port.DevcontainerRequest) (port.Devcontainer, port.Issue) {
+	type answer struct {
+		read  port.Devcontainer
+		issue port.Issue
+	}
+	done := make(chan answer, 1)
+	go func() {
+		read, issue := b.Devcontainers.Read(request)
+		done <- answer{read, issue}
+	}()
+	select {
+	case a := <-done:
+		return a.read, a.issue
+	case <-b.ctx.Done():
+		return port.Devcontainer{}, port.Issue{Kind: port.DevcontainerUnavailable, Subject: request.Manifest}
+	}
 }
 
 // ScanLimited reads through the same gate and call budget; once the budget has

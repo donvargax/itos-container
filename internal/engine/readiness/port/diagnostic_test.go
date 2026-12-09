@@ -150,3 +150,20 @@ func TestStatePathDiagnosticEscapesSemicolons(t *testing.T) {
 		t.Fatalf("fix %q does not escape the path semicolon", p.Fix)
 	}
 }
+
+func TestDevcontainerDiagnosticsKeepTheirOwnRuleNamespace(t *testing.T) {
+	for kind, want := range map[port.Failure]struct {
+		rule string
+		exit int
+	}{
+		port.DevcontainerUnavailable:  {"devcontainer.unavailable", 3},
+		port.DevcontainerComplexity:   {"devcontainer.complexity", 2},
+		port.DevcontainerLocalFeature: {"devcontainer.local-feature", 2},
+		port.DevcontainerLock:         {"devcontainer.lock", 2},
+	} {
+		p := port.Diagnostic(port.Issue{Kind: kind, Subject: "x"})
+		if p.Rule != want.rule || p.Exit != want.exit || p.Message == "" || p.Fix == "" || p.Field != "x" {
+			t.Errorf("%v: %+v", kind, p)
+		}
+	}
+}

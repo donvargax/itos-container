@@ -15,6 +15,20 @@ import (
 // The reserved names are upper-case containerEnv names a selection reserves besides the fixed
 // ones, each matched under ASCII case folding.
 func Inspect(path string, files port.Files, parser port.Parser, references port.References, reserved ...string) port.Result {
+	return InspectOptions(path, files, parser, references, Options{}, reserved...)
+}
+
+// Options select what a caller admits beyond the restricted profile. The zero value
+// is the restricted profile.
+type Options struct {
+	// Features admits a features object of any options: the devcontainer CLI is the
+	// parser of what a feature contributes, and the approval binds the result.
+	// Without it, any features member is unsupported, an empty object included.
+	Features bool
+}
+
+// InspectOptions is Inspect with the options a caller selects.
+func InspectOptions(path string, files port.Files, parser port.Parser, references port.References, options Options, reserved ...string) port.Result {
 	result := port.Result{Path: path}
 	data, failure := files.Read(path)
 	if failure != port.None {
@@ -73,6 +87,10 @@ func Inspect(path string, files port.Files, parser port.Parser, references port.
 				settings.ContainerUser = &value.Text
 			} else {
 				settings.RemoteUser = &value.Text
+			}
+		case "features":
+			if !options.Features || value.Kind != port.Object {
+				result.Issues = append(result.Issues, port.Issue{Kind: port.Unsupported, Path: path})
 			}
 		case "customizations":
 			unused, issues := customizations(value, path)

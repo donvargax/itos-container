@@ -63,6 +63,15 @@ func TestPreflightReturnsSelectedValueAndDurableReference(t *testing.T) {
 	}
 }
 
+func TestPreflightKeepsTheSizeRefusalThatApprovingCannotFix(t *testing.T) {
+	a := &porttest.Approval{View: approval.View{Status: "missing", Inspection: af.Ready(), Failure: approval.TooLarge}}
+	_, err := Preflight(a, &af.Snapshots{})
+	var prerequisite Prerequisite
+	if !errors.As(err, &prerequisite) || prerequisite.View.Failure != approval.TooLarge || a.Selections != 0 {
+		t.Fatalf("size refusal lost its diagnostic: %v", err)
+	}
+}
+
 func TestPreflightPreservesControlPathRefusal(t *testing.T) {
 	a := &porttest.Approval{View: approval.View{Status: "invalid", Inspection: af.Ready(), Failure: "state.path"}}
 	snapshots := &af.Snapshots{}
@@ -224,5 +233,26 @@ func TestPreflightKeepsThePathDetailOfAControlPathRefusal(t *testing.T) {
 	}
 	if a.Selections != 0 {
 		t.Fatal("refusal reached approval selection")
+	}
+}
+
+func TestMissingOrChangedApprovalCarriesTheReviewedView(t *testing.T) {
+	for _, status := range []string{"missing", "changed"} {
+		a := &porttest.Approval{View: approval.View{Status: status, Inspection: af.Ready(), Candidate: approval.Candidate{Project: "p", Fingerprint: "hash", Canonical: "selected"}, ChangedPaths: []string{"/devcontainer"}}}
+		_, err := Preflight(a, &af.Snapshots{})
+		var refusal ApprovalRefusal
+		if !errors.As(err, &refusal) || refusal.Reason != status || refusal.View == nil || refusal.View.Candidate.Canonical != "selected" {
+			t.Fatalf("%s: %#v", status, err)
+		}
+	}
+	// A refusal decided on local facts alone has no candidate, so nothing to review.
+	a := &porttest.Approval{View: approval.View{Status: "changed", Inspection: af.Ready(), ChangedPaths: []string{"/policy/version"}}}
+	_, err := Preflight(a, &af.Snapshots{})
+	var refusal ApprovalRefusal
+	if !errors.As(err, &refusal) || refusal.View != nil {
+		t.Fatalf("%#v", err)
+	}
+	if (ApprovalDeclined{}).Error() == "" {
+		t.Fatal("no message")
 	}
 }

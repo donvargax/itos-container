@@ -19,7 +19,7 @@ func (s Preflight) Inspect() port.View {
 	if v.Failure = IdentityFailure(uid, gid); v.Failure != "" {
 		return v
 	}
-	localMatched := false
+	localChange := false
 	v.Inspection = s.Local.InspectBeforeEngine(func(r readiness.Result) bool {
 		v.Field = Mismatch(r, uid)
 		if v.Field != "" {
@@ -32,18 +32,22 @@ func (s Preflight) Inspect() port.View {
 			v.Status = "invalid"
 			return false
 		}
+		// The review of a missing approval needs the complete candidate, so the
+		// inspection goes on.
 		if v.Record.Generation == "" {
-			return false
+			return true
 		}
 		v.Status = "changed"
 		if !s.Canonical.LocalMatches(c, v.Record) {
+			// Decided on local facts alone: no engine is read here and no candidate
+			// exists. A caller that wants the review completes the inspection itself.
+			localChange = true
 			v.ChangedPaths = s.Canonical.ChangedPaths(c, v.Record, true)
 			return false
 		}
-		localMatched = true
 		return true
 	})
-	if !localMatched || !v.Inspection.Ready {
+	if localChange || v.Failure != "" || !v.Inspection.Ready {
 		return v
 	}
 	v.Candidate, v.Failure = Resolve(v.Inspection, uid, gid, s.Codec)
@@ -56,7 +60,9 @@ func (s Preflight) Inspect() port.View {
 		v.Failure = "identity.unavailable"
 		return v
 	}
-	v.Status = "changed"
+	if v.Record.Generation == "" {
+		return v
+	}
 	if v.Record.Canonical == v.Candidate.Canonical {
 		v.Status = "matching"
 	} else {

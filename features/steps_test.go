@@ -67,6 +67,9 @@ type world struct {
 	control             *controlFixture
 	egress              *egressWorld
 	duringQuiet         func() // Selected independent cases inside a stable quiet-worker lifetime.
+	devcontainerDir     string // the fake devcontainer CLI's folder, outside dir (slice-97)
+	featureCopyDir      string // a scenario's copy of a local feature folder, outside dir
+	devcontainer        *devcontainerWorld
 }
 
 func (w *world) fixtureSocketRoot() string {
@@ -135,6 +138,7 @@ func initializeScenario(sc *godog.ScenarioContext, root, bin string) *world {
 		ctx = withSignalOffsets(ctx, w.lifecycle.signalOffsets())
 		sessionErr := errors.Join(w.closeCredentialRun(), w.closeHomeNative(), w.closeLifecycleNative(), w.closeOverlap(), w.closeRecoveryNative(), w.closeOfflineRuntime(), w.closeAnchor(), w.closeSockets(), w.closeSession(), w.closeEgressNative(), w.closeLandlock())
 		w.closeCredentials()
+		w.closeDevcontainer()
 		w.closeDoctor()
 		w.closePolicy()
 		_ = os.RemoveAll(w.dir)
@@ -263,7 +267,7 @@ func (w *world) setUp() error {
 	if w.dir, err = os.MkdirTemp("", "itos-container-features-"); err != nil {
 		return err
 	}
-	return nil
+	return w.setUpDevcontainer()
 }
 
 // The folder holding go.mod, above the working directory go test gives.
@@ -312,7 +316,7 @@ func (w *world) env() []string {
 		"GIT_COMMITTER_EMAIL=features@localhost",
 		"PATH="+callerPath(),
 	)
-	return w.coverageEnv(w.doctorEnv(w.manifestEnv(w.policyEnv(env))))
+	return w.devcontainerEnv(w.coverageEnv(w.doctorEnv(w.manifestEnv(w.policyEnv(env)))))
 }
 
 // withEnv is the scenarios' environment with each NAME=value of vars, a
@@ -332,7 +336,7 @@ func (w *world) withEnv(vars string) []string {
 // run its own policy where a scenario meant only itos-container (itos's
 // T-087), and itos runs and lists every extension it finds, so one installed
 // on the machine would change what a scenario sees (itos's T-080).
-var hiddenAlways = []string{"claude", "itos", "itos-*"}
+var hiddenAlways = []string{"claude", "devcontainer", "itos", "itos-*"}
 
 var (
 	hiddenPathsMu sync.Mutex

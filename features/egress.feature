@@ -253,17 +253,17 @@ Feature: Run through the approved egress proxy
 
   # Approval comparison and the gate's replacement.
   @slice-27 @ID-EGRESS-01 @local-engine-fixture @linux
-  Scenario Outline: Run explains a changed approved list before opening the engine
+  Scenario Outline: Run explains a changed approved list and stops for approval after read-only inspection
     Given an approval checkout and isolated host state
     And the checkout requests the allowlist "api.example.com registry.example.org"
+    And an egress-capable local Engine API fixture
     And a seeded matching approval at generation "7"
     And the egress request is edited to "<request>"
     And the run preflight files are snapshotted
     When itos-container runs with "run -- fixture-workload"
-    Then run reports preflight problem "run.approval-changed" with exit 1 and subject ""
-    And the egress refusal says exactly "run approval changed at <pointers>; use itos container approve" without either list's values
-    And the Engine API journal is empty
-    And no endpoint connection was attempted
+    Then run reports preflight problem "run.approval-changed" with exit 77 and subject ""
+    And the egress refusal says exactly "run approval changed at <pointers>; use itos container approve; needs approval (exit 77)" without either list's values
+    And the egress run Engine API journal contains inspection requests only
     And it never prompts or records approval
     And run preflight has changed no checkout or host state
 

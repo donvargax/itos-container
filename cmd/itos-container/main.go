@@ -44,6 +44,8 @@ import (
 	"github.com/donvargax/itos-container/internal/engine/policy/disk"
 	policyidna "github.com/donvargax/itos-container/internal/engine/policy/idna"
 	policyyaml "github.com/donvargax/itos-container/internal/engine/policy/yaml"
+
+	readinessdevcontainer "github.com/donvargax/itos-container/internal/engine/readiness/devcontainer"
 	readinessdisk "github.com/donvargax/itos-container/internal/engine/readiness/disk"
 	"github.com/donvargax/itos-container/internal/engine/readiness/docker"
 	readiness "github.com/donvargax/itos-container/internal/engine/readiness/domain"
@@ -148,7 +150,7 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 		return c.Count.Run(ui)
 	case "doctor":
 		c.Doctor.Policies = doctorPolicies()
-		c.Doctor.Manifests = inspection.Manifests{Files: manifestdisk.Files{}, Parser: jsonc.Parser{}, References: reference.References{}}
+		c.Doctor.Manifests = inspection.Manifests{Files: manifestdisk.Files{}, Parser: jsonc.Parser{}, References: reference.References{}, Features: true}
 		service, presentation := approvalServices(command, in, stdout, stderr)
 		c.Doctor.Readiness = service.Readiness
 		c.Doctor.Approval = service
@@ -175,7 +177,8 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 		input, _ := in.(*os.File)
 		output, _ := stdout.(*os.File)
 		c.Run.Terminal = terminalnative.NewPair(input, output, runtime.GOOS)
-		service, _ := approvalServices(command, in, stdout, stderr)
+		service, presentation := approvalServices(command, in, stdout, stderr)
+		c.Run.Consent = runConsent{UI: presentation, service: service}
 		c.Run.Approval = approvaldomain.Preflight{Service: service, Local: service.Readiness.(approvalport.StagedReadiness), Canonical: approvalcanonical.JSON{}}
 		c.Run.Snapshots = approvaldisk.Snapshots{Store: service.Store.(approvaldisk.Store), Records: approvalcanonical.JSON{}}
 		runner, _ := sessionServices(service)
@@ -337,7 +340,9 @@ func approvalServices(command string, in io.Reader, out, errout io.Writer) (appr
 		Executables: readinessexecutable.Program{}, ProxyImage: approvalcanonical.ProxyImage,
 		Checkout: checkout, Policy: policyyaml.Source{Files: disk.Files{OpenRoot: checkout.OpenRoot}}, Names: policyidna.Names{},
 		Files: manifestdisk.Files{OpenRoot: checkout.OpenRoot}, Parser: jsonc.Parser{}, References: reference.References{}, Engine: docker.Engine{},
-		Digests: readinessreference.Digests{},
+		Digests: readinessreference.Digests{}, Devcontainers: readinessdevcontainer.CLI{},
+		// run refuses a features object until slice-98: only doctor and approve admit one.
+		Features: command == "doctor" || command == "approve",
 	}, Input: readinessport.Input{Root: root, OS: runtime.GOOS, Architecture: runtime.GOARCH,
 		Host: os.Getenv("DOCKER_HOST"), Context: os.Getenv("DOCKER_CONTEXT"), TLSVerify: os.Getenv("DOCKER_TLS_VERIFY"), CertPath: os.Getenv("DOCKER_CERT_PATH"), APIVersion: os.Getenv("DOCKER_API_VERSION"),
 	}}
@@ -392,3 +397,20 @@ func coordinatedApproval(service approvaldomain.Service, account approvalport.Ac
 }
 
 var accountLookup approvalport.Account = approvalhost.Process{}
+
+// runConsent is run's way of asking for an approval it found missing or changed: the
+// approve command's own review and publication, not a second implementation.
+type runConsent struct {
+	approvalpresentation.UI
+	service approvaldomain.Service
+}
+
+// Complete reads the engine and the devcontainer CLI for a refusal that local facts
+// alone decided, so the person can review the whole candidate.
+func (r runConsent) Complete(ctx context.Context) approvalport.View {
+	return r.service.Bounded(ctx).Inspect()
+}
+
+func (r runConsent) Approve(ctx context.Context, view approvalport.View) approvalport.View {
+	return r.service.Bounded(ctx).Approve(view)
+}

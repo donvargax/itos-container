@@ -587,11 +587,10 @@ Feature: Deliver the approved Claude token to one owned run
     And the credential approval request is "<current>" on "offline"
     And the run preflight files are snapshotted
     When itos-container runs with "run -- fixture-workload"
-    Then the Engine API journal is empty
-    And run refuses approval "changed" with exit 1 and names "itos container approve"
+    Then the run Engine API journal contains inspection requests only
+    And run refuses approval "changed" with exit 77 and names "itos container approve"
     And its error output says "run.approval-changed: run approval changed at <pointers>; use itos container approve"
     And its error output does not say "sources/claude"
-    And its standard output is empty
     And it never prompts or records approval
     And credential inspection is read-only with no publication or source data access
     And run preflight has changed no checkout or host state

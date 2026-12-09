@@ -389,7 +389,7 @@ func (w *world) localOfflineOwned() error {
 			}
 			return fmt.Errorf("unowned volume operation")
 		}
-		if doctorAllowedAfter(requests[:i], r, w.doctor.image, true) || (r.Method == "GET" && p == "/images/"+doctorImageID+"/json") || (r.Method == "POST" && p == "/containers/create") {
+		if doctorAllowedAfter(requests[:i], r, w.doctor.image, true) || (w.run != nil && w.run.firstImage != "" && doctorAllowedAfter(requests[:i], r, w.run.firstImage, true)) || (r.Method == "GET" && p == "/images/"+doctorImageID+"/json") || (r.Method == "POST" && p == "/containers/create") {
 			continue
 		}
 		parts := strings.Split(strings.TrimPrefix(p, "/containers/"), "/")

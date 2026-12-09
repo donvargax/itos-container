@@ -1,13 +1,11 @@
 package features
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -32,9 +30,12 @@ type runObservation struct {
 	pid         int
 }
 type runWorld struct {
-	before              map[string]runEntry
-	mask                string
-	imageObservation    bool
+	before           map[string]runEntry
+	mask             string
+	imageObservation bool
+	// firstImage is the image the request named before a step changed it: an earlier run
+	// inspected it, and that inspection stays an owned read.
+	firstImage          string
 	results             []runObservation
 	original            []byte
 	originalInfo        os.FileInfo
@@ -132,6 +133,10 @@ func (w *world) runSameTree(allowSnapshot bool) error {
 	return nil
 }
 func (w *world) runSnapshot(generation string) error {
+	// A run that published the approval itself (ID-APPROVAL-86) has no seeded generation.
+	if w.approval.generation == "" {
+		w.approval.generation = generation
+	}
 	data, err := os.ReadFile(w.runSnapshotPath())
 	if err != nil {
 		return fmt.Errorf("snapshot missing/unreadable: %w", err)
@@ -174,7 +179,7 @@ func (w *world) runValidateSnapshot(data []byte, generation string) error {
 	return nil
 }
 func (w *world) runProblem(rule string, code int, subject string) error {
-	if w.exit != code || w.stdout != "" {
+	if w.exit != code || w.stdout != "" && code != 77 {
 		return fmt.Errorf("preflight result expected exit %d and empty stdout: %s", code, w.report())
 	}
 	switch subject {
@@ -231,124 +236,6 @@ func (w *world) runJournal(journal []doctorRequest, class string, image bool) er
 	return nil
 }
 
-type runProcess struct {
-	approval map[string]runEntry
-	cmd      *exec.Cmd
-	cancel   context.CancelFunc
-	done     chan struct{}
-	out, err strings.Builder
-	start    time.Time
-	count    int64
-	coverage string
-}
-
-func (w *world) startRun(env []string, args ...string) (*runProcess, error) {
-	originalArgs := append([]string{}, args...)
-	bin := w.bin
-	if w.doctor.engine.offline != nil && len(args) > 0 && args[0] == "run" {
-		var err error
-		bin, err = w.sessionProbeBinary()
-		if err != nil {
-			return nil, err
-		}
-		args = append([]string{"-test.run=^TestLocalRunCommand$", "-test.count=1", "--"}, args...)
-		env = append(env, "SLICE_17_LOCAL_RUN=1", "SLICE_17_LOCAL_MOUNT_ROOT="+w.doctor.checkout)
-	}
-	// The limit bounds the run, not a cold build of the assembly it runs.
-	ctx, cancel := context.WithTimeout(context.Background(), w.runLimit())
-	r := w.runFixture()
-	bin = w.egressController(bin)
-	if r.mask != "" {
-		helper, err := os.Executable()
-		if err != nil {
-			cancel()
-			return nil, err
-		}
-		args = append([]string{"-test.run=^TestRunMaskHelper$", "--", "slice-8-mask", r.mask, bin}, args...)
-		bin = helper
-	}
-	approvalBefore, err := runTree(filepath.Dir(w.approval.record))
-	if err != nil && !os.IsNotExist(err) {
-		cancel()
-		return nil, err
-	}
-	p := &runProcess{approval: approvalBefore, cancel: cancel, done: make(chan struct{}), start: time.Now(), count: w.doctor.engine.listener.connections.Load()}
-	if cover := w.coverageDir(); cover != "" && r.mask != "" {
-		dir, err := os.MkdirTemp(cover, "slice-8-mask-")
-		if err != nil {
-			cancel()
-			return nil, err
-		}
-		p.coverage = dir
-		env = setEnv(env, "GOCOVERDIR", dir)
-	}
-	p.cmd = exec.CommandContext(ctx, bin, args...)
-	p.cmd.Env = env
-	p.cmd.Dir = w.doctor.cwd
-	p.cmd.Stdout = &p.out
-	p.cmd.Stderr = &p.err
-	p.cmd.WaitDelay = time.Second
-	if err := w.startLocalCommand(p.cmd); err != nil {
-		cancel()
-		return nil, err
-	}
-	if a := w.doctor.engine.offline; a != nil {
-		for i, arg := range originalArgs {
-			if arg == "--" {
-				a.mu.Lock()
-				a.expected[p.cmd.Process.Pid] = append([]string{}, originalArgs[i+1:]...)
-				a.mu.Unlock()
-				break
-			}
-		}
-	}
-	go func() {
-		_ = p.cmd.Wait()
-		unlock := w.lockLocalAPI()
-		defer unlock()
-		close(p.done)
-	}()
-	return p, nil
-}
-func (w *world) finishRun(p *runProcess) (runObservation, error) {
-	<-p.done
-	p.cancel()
-	r := runObservation{result: doctorResult{stdout: p.out.String(), stderr: p.err.String(), exit: p.cmd.ProcessState.ExitCode(), elapsed: time.Since(p.start)}, pid: p.cmd.Process.Pid, connections: w.doctor.engine.listener.connections.Load() - p.count}
-	for _, request := range w.doctor.engine.requests() {
-		if request.PID == r.pid {
-			r.journal = append(r.journal, request)
-		}
-	}
-	after, afterErr := runTree(filepath.Dir(w.approval.record))
-	if afterErr != nil && !os.IsNotExist(afterErr) {
-		r.approvalErr = afterErr
-	} else if !reflect.DeepEqual(after, p.approval) {
-		r.approvalErr = fmt.Errorf("run rewrote approval state")
-	}
-	r.info, r.snapshotErr = os.Lstat(w.runSnapshotPath())
-	if r.snapshotErr == nil && r.info.Mode().IsRegular() {
-		r.data, r.snapshotErr = os.ReadFile(w.runSnapshotPath())
-	} else if r.snapshotErr == nil {
-		r.snapshotErr = fmt.Errorf("snapshot is not a regular file")
-	}
-	if p.coverage != "" {
-		defer func() { _ = os.RemoveAll(p.coverage) }()
-		if err := exportApprovalKernelCoverage(p.coverage, w.coverageDir()); err != nil {
-			return r, err
-		}
-	}
-	return r, nil
-}
-func (w *world) runPreflightProcess(env []string, args ...string) error {
-	p, err := w.startRun(env, args...)
-	if err != nil {
-		return err
-	}
-	r, err := w.finishRun(p)
-	w.run.results = append(w.run.results, r)
-	w.stdout, w.stderr, w.exit = r.result.stdout, r.result.stderr, r.result.exit
-	return err
-}
 func (w *world) runObservedSnapshot(index int, g string) error {
 	r := w.runFixture()
 	if len(r.results) <= index {
@@ -422,7 +309,7 @@ func (w *world) runSecondProblem(rule string, exit int, journal string) error {
 		return fmt.Errorf("missing runs")
 	}
 	o := w.run.results[1]
-	if o.result.exit != exit || o.result.stdout != "" || !strings.Contains(o.result.stderr, rule) || strings.Contains(o.result.stderr, "approval matched") {
+	if o.result.exit != exit || o.result.stdout != "" && exit != 77 || !strings.Contains(o.result.stderr, rule) || strings.Contains(o.result.stderr, "approval matched") {
 		return fmt.Errorf("second result: %+v", o.result)
 	}
 	if journal == "empty" && o.connections != 0 {

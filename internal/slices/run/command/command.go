@@ -4,6 +4,8 @@ package command
 import (
 	"context"
 	"errors"
+	"fmt"
+
 	approvalport "github.com/donvargax/itos-container/internal/engine/approval/port"
 	budget "github.com/donvargax/itos-container/internal/engine/budget/domain"
 	session "github.com/donvargax/itos-container/internal/engine/session/port"
@@ -19,6 +21,11 @@ import (
 
 var errWorkloadExitUnknown = errors.New("workload exit is unknown; cleanup is complete")
 
+// codeNeedsApproval is the exit code of a run that found its approval missing or
+// changed and had no terminal to ask at. A workload can exit 77 itself; the line on
+// standard error tells the two apart.
+const codeNeedsApproval = 77
+
 // CLI lets Kong retain the first separator and every subsequent literal word.
 type CLI struct {
 	TTY           bool                   `name:"tty" help:"Attach terminal stdin and stdout to the workload."`
@@ -26,6 +33,7 @@ type CLI struct {
 	Context       context.Context        `kong:"-"`
 	Snapshots     approvalport.Snapshots `kong:"-"`
 	Approval      port.Approval          `kong:"-"`
+	Consent       port.Consent           `kong:"-"`
 	Runner        port.Runner            `kong:"-"`
 	JSON          bool                   `name:"json" negatable:"" help:"Request JSON (refused by run)."`
 	Args          []string               `arg:"" optional:"" passthrough:"partial" sep:"none" help:"-- followed by a nonempty executable and its arguments."`
@@ -47,7 +55,9 @@ func (CLI) Help() string {
 		"    Such sockets can expose host actions or networking despite the offline network namespace.\n" +
 		"    Exit codes:\n" +
 		"      2  missing command/separator or unsupported JSON request\n" +
-		"      1  approval missing, changed, invalid or superseded; use itos container approve\n" +
+		"      1  approval invalid or superseded, or declined at the review; use itos container approve\n" +
+		"      77 approval missing or changed with no review terminal, or under --tty: run printed the\n" +
+		"         review and started nothing; approve at a terminal and run again\n" +
 		"      1  control state exposed to a worker checkout or at an unsafe path (approval.state.exposed,\n" +
 		"         approval.state.path); approve cannot fix it: choose another state location or finish\n" +
 		"         recovery from the blocking worker's checkout\n" +
@@ -111,15 +121,19 @@ func (c CLI) Run(ui *cli.UI) int {
 	if lease != nil && lease.Close().RestoreErr != nil {
 		result.Restore = session.TerminalRestore
 	}
+	c.showReview(ui, err)
 	return reportRunError(ui, result, err)
 }
 
 func (c CLI) run(ctx, startup context.Context, ui *cli.UI, args []string, streams session.Streams) (session.RunResult, error) {
-	frozen, err := domain.PreflightObserved(startup, c.Approval, c.Snapshots, func(view approvalport.View) {
-		if line := view.Inspection.ScanCapWarning(); line != "" {
-			ui.Line(line)
-		}
-	})
+	frozen, err := c.preflight(startup, ui)
+	err = c.complete(startup, err)
+	var refusal domain.ApprovalRefusal
+	if errors.As(err, &refusal) && refusal.View != nil && c.Consent != nil {
+		var end func()
+		startup, frozen, end, err = c.consent(ctx, ui, refusal)
+		defer end()
+	}
 	if err != nil {
 		if interrupted, ok := context.Cause(ctx).(session.Interrupt); ok {
 			return session.RunResult{Signal: interrupted.Signal}, nil
@@ -138,6 +152,16 @@ func (c CLI) run(ctx, startup context.Context, ui *cli.UI, args []string, stream
 		return session.RunResult{Signal: interrupted.Signal}, nil
 	}
 	return c.Runner.Run(budget.WithStartup(ctx, startup), frozen, args, streams), nil
+}
+
+// preflight selects the approval, printing the scan-cap warning as soon as the
+// inspection returns.
+func (c CLI) preflight(startup context.Context, ui *cli.UI) (approvalport.Durable, error) {
+	return domain.PreflightObserved(startup, c.Approval, c.Snapshots, func(view approvalport.View) {
+		if line := view.Inspection.ScanCapWarning(); line != "" {
+			ui.Line(line)
+		}
+	})
 }
 
 func reportRun(ui *cli.UI, result session.RunResult) int {
@@ -354,6 +378,15 @@ func Classify(err error) (int, []cli.Problem) {
 		}
 		return code, []cli.Problem{{Rule: rule, Exit: code, Message: message, Fix: fix}}
 	}
+	var needs domain.NeedsApproval
+	if errors.As(err, &needs) {
+		rule := "run.approval-" + needs.Reason
+		return codeNeedsApproval, []cli.Problem{{Rule: rule, Exit: codeNeedsApproval, Message: rule + ": " + needs.Error() + "; needs approval (exit 77)", Fix: "Approve it at a terminal with itos container approve, then run again."}}
+	}
+	var declined domain.ApprovalDeclined
+	if errors.As(err, &declined) {
+		return 1, []cli.Problem{{Rule: "run.approval-declined", Exit: 1, Message: "run.approval-declined: " + declined.Error(), Fix: "Review the settings with itos container approve when ready."}}
+	}
 	var approval domain.ApprovalRefusal
 	if errors.As(err, &approval) {
 		return 1, []cli.Problem{{Rule: "run.approval-" + approval.Reason, Exit: 1, Message: "run.approval-" + approval.Reason + ": " + approval.Error(), Fix: "Review current settings with itos container approve."}}
@@ -412,4 +445,82 @@ func Classify(err error) (int, []cli.Problem) {
 	default:
 		return 0, nil
 	}
+}
+
+// complete gives a changed refusal that only local facts decided the candidate a
+// person reviews, by reading the engine and the CLI as approve does. An inspection
+// that yields no candidate leaves the refusal as it was: exit 1, the local paths.
+func (c CLI) complete(startup context.Context, err error) error {
+	var refusal domain.ApprovalRefusal
+	if c.Consent == nil || !errors.As(err, &refusal) || refusal.View != nil || refusal.Reason != "changed" {
+		return err
+	}
+	view, failed := await(startup, func() approvalport.View { return c.Consent.Complete(startup) })
+	if failed != nil {
+		return failed
+	}
+	if view.Failure == "" && view.Status == "changed" && view.Candidate.Canonical != "" {
+		refusal.View = &view
+	}
+	return refusal
+}
+
+// consent is slice-97's G5: a new or changed fingerprint runs only after a yes at a
+// terminal. With stdin and stdout both terminals, and not --tty, which hands the
+// terminal to the workload, run shows the review, asks once and publishes the
+// exact candidate as approve does; it then goes on as if the approval had matched,
+// under a startup budget of its own, since the person's reading time is not run's.
+// Otherwise it stops with exit 77 and Run prints the review without a prompt.
+func (c CLI) consent(ctx context.Context, ui *cli.UI, refusal domain.ApprovalRefusal) (context.Context, approvalport.Durable, func(), error) {
+	none := func() {}
+	if c.TTY || !c.Consent.Terminal() {
+		return ctx, approvalport.Durable{}, none, domain.NeedsApproval{ApprovalRefusal: refusal}
+	}
+	// run captures SIGINT and SIGTERM, so a signal does not end the blocked read:
+	// the wait for the answer ends with the invocation instead.
+	answer := make(chan bool, 1)
+	go func() { answer <- c.Consent.Review(*refusal.View) }()
+	select {
+	case <-ctx.Done():
+		return ctx, approvalport.Durable{}, none, context.Cause(ctx)
+	case yes := <-answer:
+		if !yes {
+			return ctx, approvalport.Durable{}, none, domain.ApprovalDeclined{}
+		}
+	}
+	startup, end := budget.Start(ctx, budget.StartupDuration, "startup")
+	published, err := await(startup, func() approvalport.View { return c.Consent.Approve(startup, *refusal.View) })
+	if err == nil && published.Failure != "" {
+		err = domain.Prerequisite{View: published}
+	}
+	if err != nil {
+		return startup, approvalport.Durable{}, end, err
+	}
+	frozen, err := c.preflight(startup, ui)
+	return startup, frozen, end, err
+}
+
+// await ends run's wait for inspect with startup: run captures SIGINT and SIGTERM,
+// and a filesystem call that blocks cannot be interrupted. A call that ran out of
+// time ends startup too, so its cause wins over whatever view came back.
+func await(startup context.Context, inspect func() approvalport.View) (approvalport.View, error) {
+	done := make(chan approvalport.View, 1)
+	go func() { done <- inspect() }()
+	select {
+	case <-startup.Done():
+		return approvalport.View{}, budget.Cause(startup)
+	case view := <-done:
+		return view, budget.Cause(startup)
+	}
+}
+
+// showReview prints what a run that needs approval found, once each host terminal is
+// back in its saved state: the review without a prompt, then where to approve.
+func (c CLI) showReview(ui *cli.UI, err error) {
+	var needs domain.NeedsApproval
+	if !errors.As(err, &needs) || needs.View == nil || c.Consent == nil {
+		return
+	}
+	c.Consent.Show(*needs.View)
+	_, _ = fmt.Fprintln(ui.Stdout, "Approve it at a terminal: itos container approve")
 }

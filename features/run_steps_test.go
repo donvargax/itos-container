@@ -26,6 +26,27 @@ func (w *world) runSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+	sc.Step(`^the run's Engine API journal is "(empty|inspection only)"$`, func(journal string) error {
+		if journal == "empty" {
+			if err := w.doctorEmptyJournal(); err != nil {
+				return err
+			}
+			return w.doctorNoConnection()
+		}
+		return w.runJournal(w.doctor.engine.requests(), journal, w.runFixture().imageObservation)
+	})
+	sc.Step(`^the run's standard output is "(empty|the review)"$`, func(output string) error {
+		if output == "empty" {
+			if w.stdout != "" {
+				return fmt.Errorf("expected zero stdout bytes\n%s", w.report())
+			}
+			return nil
+		}
+		if !strings.Contains(w.stdout, "Approve it at a terminal: itos container approve") || strings.Contains(w.stdout, "y/N") {
+			return fmt.Errorf("expected the review without a prompt\n%s", w.report())
+		}
+		return nil
+	})
 	sc.Step(`^its run JSON reports exactly one refusal with rule "([^"]*)" and exit (\d+)$`, w.runJSONRefusal)
 	sc.Step(`^itos-container runs at a terminal with "([^"]*)" and the environment "([^"]*)"$`, func(args, vars string) error {
 		return w.runAtTerminal(w.withEnv(vars), args)

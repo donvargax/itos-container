@@ -433,33 +433,32 @@ Feature: Run invocation refusals
       | remoteUser differs from effective UID       | approval.identity.mismatch | 1    | remoteUser                  |
       | embedded .git is a symlink outside checkout  | doctor.checkout.path       | 1    | checkout path               |
 
-  # Today even missing/corrupt approval contacts the synthetic daemon; the empty
-  # journal is the first failing assertion, paired with the precise refusal.
+  # A missing or changed approval stops run after its read-only inspection, with exit 77 and
+  # the review on standard output (slice-97); an invalid one is refused locally with exit 1.
   @slice-8 @ID-RUN-09 @local-engine-fixture @linux
-  Scenario Outline: Locally decidable approval failures need no daemon
+  Scenario Outline: Run stops for a missing or changed approval after inspection and refuses an invalid one locally
     Given an approval checkout and isolated host state
     And executable marker fixtures for Git hooks, fsmonitor, credential helpers, builds and PATH tools
     And run preflight has local approval condition "<condition>"
     And the run preflight files are snapshotted
     When itos-container runs with "run -- fixture-workload"
-    Then the Engine API journal is empty
-    And no endpoint connection was attempted
-    And run refuses approval "<reason>" with exit 1 and names "itos container approve"
+    Then the run's Engine API journal is "<journal>"
+    And run refuses approval "<reason>" with exit <exit> and names "itos container approve"
     And its error output says "run.approval-<reason>"
-    And its standard output is empty
+    And the run's standard output is "<output>"
     And run preflight has changed no checkout or host state
     And no inspection helper sentinel was executed
     And no executable marker was created
 
     Examples:
-      | condition                              | reason  |
-      | no host approval                       | missing |
-      | approval only inside the checkout      | missing |
-      | truncated active approval              | invalid |
-      | manifest environment differs from A    | changed |
-      | manifest image differs from A          | changed |
-      | historical A with active B             | changed |
-      | active approval has mode 0644          | invalid |
+      | condition                              | reason  | exit | journal         | output     |
+      | no host approval                       | missing | 77   | inspection only | the review |
+      | approval only inside the checkout      | missing | 77   | inspection only | the review |
+      | truncated active approval              | invalid | 1    | empty           | empty      |
+      | manifest environment differs from A    | changed | 77   | inspection only | the review |
+      | manifest image differs from A          | changed | 77   | inspection only | the review |
+      | historical A with active B             | changed | 77   | inspection only | the review |
+      | active approval has mode 0644          | invalid | 1    | empty           | empty      |
 
   # The real run entry currently flattens these failures, and inspects the engine
   # before resolving host identity. The contract first checks the specific cause.
@@ -607,12 +606,12 @@ Feature: Run invocation refusals
 
     Examples:
       | change                           | rule                 | exit | journal         |
-      | active approval is removed       | run.approval-missing | 1    | empty           |
+      | active approval is removed       | run.approval-missing | 77   | inspection only |
       | active approval is truncated     | run.approval-invalid | 1    | empty           |
-      | literal manifest environment     | run.approval-changed | 1    | empty           |
-      | manifest requests another digest | run.approval-changed | 1    | empty           |
-      | daemon ID at the same endpoint   | run.approval-changed | 1    | inspection only |
-      | cached image config digest       | run.approval-changed | 1    | inspection only |
+      | literal manifest environment     | run.approval-changed | 77   | inspection only |
+      | manifest requests another digest | run.approval-changed | 77   | inspection only |
+      | daemon ID at the same endpoint   | run.approval-changed | 77   | inspection only |
+      | cached image config digest       | run.approval-changed | 77   | inspection only |
       | requested image becomes absent   | doctor.image.missing | 3    | inspection only |
 
   # Exercise run's actual selection-to-publication ordering, not just slice-4's

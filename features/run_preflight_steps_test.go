@@ -173,8 +173,10 @@ func (w *world) runApprovalCondition(condition string) error {
 	}
 }
 func (w *world) runChangeImage() error {
-	w.doctor.manifest["image"] = "worker.test/agent@sha256:" + strings.Repeat("c", 64)
-	return w.approvalManifest()
+	// The request changes and so does the image the engine answers for: run now
+	// inspects the requested image before it decides the approval is changed.
+	w.runFixture().firstImage = w.doctor.image
+	return w.approvalEdit("request and inspect another pinned image digest")
 }
 func (w *world) runEngineObservation(observation string) error {
 	r := w.runFixture()

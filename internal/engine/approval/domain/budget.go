@@ -20,6 +20,29 @@ func (s Preflight) FreezeContext(ctx context.Context, v port.View) (port.Frozen,
 	return s.Freeze(v)
 }
 
+// Bounded is the service for run's inspections after its preflight, the
+// publication after a yes included: each observation and the commit is its own
+// finite call under ctx, and none starts once ctx has ended.
+func (s Service) Bounded(ctx context.Context) Service {
+	s.Host = boundedHost{s.Host, ctx}
+	s.Store = boundedStore{s.Store, ctx}
+	s.Readiness = boundedInspection{s.Readiness, ctx}
+	return s
+}
+
+type boundedInspection struct {
+	port.Readiness
+	ctx context.Context
+}
+
+func (s boundedInspection) Inspect() rp.Result {
+	if contextual, ok := s.Readiness.(port.ContextReadiness); ok {
+		return contextual.InspectBeforeEngineContext(s.ctx, nil)
+	}
+	r, _ := budget.Call(s.ctx, "preflight engine inspection", func(context.Context) rp.Result { return s.Readiness.Inspect() })
+	return r
+}
+
 type boundedHost struct {
 	port.Host
 	ctx context.Context
@@ -50,6 +73,14 @@ func (s boundedStore) Select(c port.Candidate, g string) (port.Frozen, port.Fail
 	r, f, err := budget.Call2(s.ctx, "approval selection", func(context.Context) (port.Frozen, port.Failure) { return s.Store.Select(c, g) })
 	if err != nil {
 		return port.Frozen{}, "state.unavailable"
+	}
+	return r, f
+}
+
+func (s boundedStore) Commit(c port.Candidate, g string) (port.Record, port.Failure) {
+	r, f, err := budget.Call2(s.ctx, "approval publication", func(context.Context) (port.Record, port.Failure) { return s.Store.Commit(c, g) })
+	if err != nil {
+		return port.Record{}, "state.unavailable"
 	}
 	return r, f
 }

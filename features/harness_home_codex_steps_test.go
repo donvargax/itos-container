@@ -510,16 +510,16 @@ func (w *world) homeCodexSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the removing checkout reports changed approval at /home/harness with exit 1, the adding and matching checkouts report the Codex harness run gate with exit 2, and none of the three Engine API fixtures saw a connection$`, func() error {
-		for _, c := range cases[:3] {
-			want, code := "itos-container: run.approval-changed: run approval changed at /home/harness; use itos container approve", 1
-			if c.name != "removing" {
-				want, code = codexGateMsg, 2
-			}
+	sc.Step(`^the removing checkout stops for approval at /home/harness with exit 77 and the printed review after engine reads only, the adding and matching checkouts report the Codex harness run gate with exit 2, and neither gated Engine API fixture saw a connection$`, func() error {
+		if err := cases[0].stoppedForApproval("/home/harness"); err != nil {
+			return err
+		}
+		for _, c := range cases[1:3] {
+			want, code := codexGateMsg, 2
 			if c.exit != code || c.stdout != "" || !strings.Contains(c.stderr, want+"\n") {
 				return fmt.Errorf("%s: expected exit %d and %q: exit %d, stdout %q, stderr %q", c.name, code, want, c.exit, c.stdout, c.stderr)
 			}
-			if c.name != "removing" && c.stderr != want+"\n" {
+			if c.stderr != want+"\n" {
 				return fmt.Errorf("%s: stderr holds more than the gate: %q", c.name, c.stderr)
 			}
 			if c.connections != 0 || len(c.journal) != 0 {
