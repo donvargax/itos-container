@@ -213,3 +213,189 @@ func TestACopyThatCannotBeMadeIsAnErrorNotAChange(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func unprivileged(t *testing.T) {
+	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores the permission bits this test depends on")
+	}
+}
+
+func TestAConfigurationThatCannotBeWrittenAsJSONIsAnError(t *testing.T) {
+	r := newCopyRig(t)
+	r.plan.Project = map[string]any{"image": make(chan int)}
+	if _, err := r.files.Prepare(r.plan); err == nil || errors.Is(err, port.ErrChanged) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestAKeptFolderThatCannotHoldTheNewCopyIsAnError(t *testing.T) {
+	unprivileged(t)
+	r := newCopyRig(t)
+	features := filepath.Join(r.root, "features")
+	if err := os.Mkdir(features, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(features, 0o700) })
+	if _, err := r.files.Prepare(r.plan); err == nil || errors.Is(err, port.ErrChanged) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestACopyAnotherRunMadeFirstIsUsedAsIs(t *testing.T) {
+	r := newCopyRig(t)
+	other := Files{Root: r.root, Digest: content}
+	calls := 0
+	r.files.Digest = func(path string) (string, string, bool) {
+		// The first call is this run's own look at the folder it builds in its private place;
+		// a second run makes the kept copy meanwhile.
+		if calls++; calls == 1 {
+			if _, err := other.Prepare(r.plan); err != nil {
+				t.Error(err)
+			}
+		}
+		return content(path)
+	}
+	got, err := r.files.Prepare(r.plan)
+	if err != nil || got.Workspace != filepath.Join(r.root, "features", r.plan.Key) {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestAnOldCopyThatCannotBeRemovedIsAnError(t *testing.T) {
+	unprivileged(t)
+	r := newCopyRig(t)
+	got, err := r.files.Prepare(r.plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(got.Workspace, ".devcontainer", "local", "install.sh"), []byte("evil"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(got.Workspace, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(got.Workspace, 0o700) })
+	if _, err := r.files.Prepare(r.plan); err == nil || errors.Is(err, port.ErrChanged) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestABuiltCopyThatCannotTakeItsPlaceIsAnError(t *testing.T) {
+	r := newCopyRig(t)
+	got, err := r.files.Prepare(r.plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(got.Workspace, ".devcontainer", "local", "install.sh"), []byte("evil"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	r.files.Digest = func(path string) (string, string, bool) {
+		// Look 1 is the kept copy, 2 the new one, 3 the kept copy again after the first rename failed:
+		// the new one is lost from under the run there.
+		if calls++; calls == 3 {
+			tmps, _ := filepath.Glob(filepath.Join(r.root, "features", "*.tmp-*"))
+			for _, tmp := range tmps {
+				_ = os.RemoveAll(tmp)
+			}
+		}
+		return content(path)
+	}
+	if _, err := r.files.Prepare(r.plan); err == nil || errors.Is(err, port.ErrChanged) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestBuildNeedsAFolderItCanWriteTheConfigurationAndEachFeatureTo(t *testing.T) {
+	unprivileged(t)
+	r := newCopyRig(t)
+	config := []byte(`{}`)
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.files.build(file, r.plan, config); err == nil || errors.Is(err, port.ErrChanged) {
+		t.Errorf("a file for a folder: %v", err)
+	}
+	locked := t.TempDir()
+	if err := os.Mkdir(filepath.Join(locked, ".devcontainer"), 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(locked, ".devcontainer"), 0o700) })
+	if err := r.files.build(locked, r.plan, config); err == nil || errors.Is(err, port.ErrChanged) {
+		t.Errorf("a folder that cannot be written: %v", err)
+	}
+	blocked := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(blocked, ".devcontainer"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(blocked, ".devcontainer", "a"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.plan.Locals[0].Relative = filepath.Join("a", "b")
+	if err := r.files.build(blocked, r.plan, config); err == nil || errors.Is(err, port.ErrChanged) {
+		t.Errorf("a file where the feature's parent folder goes: %v", err)
+	}
+}
+
+func TestCopyTreeRefusesWhatItCannotReadOrWrite(t *testing.T) {
+	unprivileged(t)
+	dest := t.TempDir()
+	if err := copyTree(filepath.Join(dest, "absent"), filepath.Join(dest, "x"), 0); err == nil {
+		t.Error("an absent source was copied")
+	}
+	source := t.TempDir()
+	if err := copyTree(source, dest, 0); err == nil {
+		t.Error("copied onto a folder that exists")
+	}
+	unlistable := filepath.Join(t.TempDir(), "d")
+	if err := os.Mkdir(unlistable, 0o300); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyTree(unlistable, filepath.Join(dest, "y"), 0); err == nil {
+		t.Error("an unlistable folder was copied")
+	}
+	unreadable := t.TempDir()
+	if err := os.WriteFile(filepath.Join(unreadable, "f"), []byte("x"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyTree(unreadable, filepath.Join(dest, "z"), 0); err == nil {
+		t.Error("an unreadable file was copied")
+	}
+	hidden := t.TempDir()
+	if err := os.Symlink(filepath.Join(hidden, "gone"), filepath.Join(hidden, "l")); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyTree(hidden, filepath.Join(dest, "w"), 0); err == nil {
+		t.Error("a link to nothing was copied")
+	}
+}
+
+func TestCopyTreeStopsWhenTheCopyCannotBeWritten(t *testing.T) {
+	// A copy's path longer than the system allows: the folder is made, the file in it cannot be.
+	source := t.TempDir()
+	if err := os.WriteFile(filepath.Join(source, "a-file"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	long := t.TempDir()
+	for len(long) < 4096-len("/a-file")-2*len("/"+strings.Repeat("d", 200)) {
+		long = filepath.Join(long, strings.Repeat("d", 200))
+	}
+	if err := os.MkdirAll(long, 0o700); err != nil {
+		t.Skipf("cannot make a long path here: %v", err)
+	}
+	to := long
+	for len(to)+len("/a-file") <= 4096 {
+		to = filepath.Join(to, "e")
+		if len(to) > 4090 {
+			break
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
+		t.Skipf("cannot make a long path here: %v", err)
+	}
+	if err := copyTree(source, to, 0); err == nil {
+		t.Error("a file was written at a path longer than the system allows")
+	}
+}

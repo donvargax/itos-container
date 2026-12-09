@@ -216,3 +216,27 @@ func TestPlanRefusesAManifestWithoutAnImage(t *testing.T) {
 		t.Error("accepted settings with no image")
 	}
 }
+
+func TestPlanTakesTheApprovedLocalFeaturesAndSkipsTheOthers(t *testing.T) {
+	const base = `{"checkout":{"root":"/c"},"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace","configuration":{"image":"img"}}`
+	got, err := Files{}.Plan(base + `,"devcontainer":{"features":[` +
+		`{"type":"oci","digest":"sha256:1","path":null},` +
+		`{"type":"file-path","digest":"sha256:2","path":"/c/.devcontainer/lf"},` +
+		`{"type":"file-path","digest":"sha256:3","path":"/c/.devcontainer/sub/lg"}]}}`)
+	want := []port.Local{{Relative: "lf", Source: "/c/.devcontainer/lf", Digest: "sha256:2"}, {Relative: "sub/lg", Source: "/c/.devcontainer/sub/lg", Digest: "sha256:3"}}
+	if err != nil || !reflect.DeepEqual(got.Locals, want) || len(got.Key) != 64 {
+		t.Errorf("locals = %+v, key %q, %v", got.Locals, got.Key, err)
+	}
+	for name, feature := range map[string]string{
+		"no folder":         `{"type":"file-path","digest":"sha256:2"}`,
+		"no digest":         `{"type":"file-path","path":"/c/.devcontainer/lf"}`,
+		"outside":           `{"type":"file-path","digest":"sha256:2","path":"/c/other/lf"}`,
+		"the folder itself": `{"type":"file-path","digest":"sha256:2","path":"/c/.devcontainer"}`,
+		"above it":          `{"type":"file-path","digest":"sha256:2","path":"/c"}`,
+		"a sibling":         `{"type":"file-path","digest":"sha256:2","path":"/c/.devcontainer/../x"}`,
+	} {
+		if _, err := (Files{}).Plan(base + `,"devcontainer":{"features":[` + feature + `]}}`); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
