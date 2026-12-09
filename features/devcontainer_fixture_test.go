@@ -113,7 +113,7 @@ func (w *world) devcontainerEnv(env []string) []string {
 func (w *world) closeDevcontainer() {
 	if w.featureCopyDir != "" {
 		// A row's outcome never leaves the unreadable directory behind.
-		_ = os.Chmod(filepath.Join(w.featureCopyDir, "private"), 0o700)
+		_ = os.Chmod(filepath.Join(w.featureCopyDir, "feature", "private"), 0o700)
 		_ = os.RemoveAll(w.featureCopyDir)
 	}
 	if w.devcontainerDir != "" {
