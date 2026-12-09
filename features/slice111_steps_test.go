@@ -20,6 +20,7 @@ import (
 
 func (w *world) slice111Steps(sc *godog.ScenarioContext) {
 	w.slice111EngineSteps(sc)
+	w.slice111DependencySteps(sc)
 	sc.Step(`^the terminal review's effective settings hold "(.*)" under "(\w+)" and "(\w+)"$`, w.slice111Shown)
 	sc.Step(`^the approved record's manifest configuration holds every key the file holds$`, w.slice111RecordHoldsFile)
 	sc.Step(`^the approved record's manifest containerUser and remoteUser are the effective UID$`, w.slice111RecordUsers)

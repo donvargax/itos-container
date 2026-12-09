@@ -59,6 +59,8 @@ type record struct {
 	Config          string            `json:"config,omitempty"`
 	ConfigFiles     map[string]string `json:"config_files,omitempty"`
 	ConfigLinks     map[string]string `json:"config_links,omitempty"`
+	// Lock is the lock file the CLI would read beside --config, as it lay while the call ran.
+	Lock string `json:"lock,omitempty"`
 }
 
 func main() { os.Exit(run()) }
@@ -105,6 +107,7 @@ func run() int {
 		}
 		if a == "--config" && i+2 < len(os.Args) {
 			rec.Config = os.Args[i+2]
+			rec.Lock = observeLock(os.Args[i+2])
 			// The nearest folder named ".devcontainer" above the configuration: its tree is the
 			// CLI's own boundary for local features, and a nested configuration sits inside it.
 			for dir := filepath.Dir(os.Args[i+2]); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
@@ -269,4 +272,18 @@ func observeLinks(dir string) map[string]string {
 		return nil
 	})
 	return out
+}
+
+// observeLock is the lock file beside a configuration, named as the CLI names it, or "" when the
+// folder holds none.
+func observeLock(config string) string {
+	name := "devcontainer-lock.json"
+	if strings.HasPrefix(filepath.Base(config), ".") {
+		name = ".devcontainer-lock.json"
+	}
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(config), name))
+	if err != nil {
+		return ""
+	}
+	return string(data)
 }

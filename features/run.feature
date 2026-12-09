@@ -1209,3 +1209,34 @@ Feature: Run invocation refusals
     Then every call after the read was given the approved copy's directory in the control state as --workspace-folder and a "devcontainer.json" in a folder named ".devcontainer" under it as --config
     And that folder held "secret" in "local-tool" as a link to the file outside the checkout, not as its bytes
     And it exits with code 0
+
+  # Review finding on the pins: a feature that only another feature names (dependsOn by tag) is
+  # approved with its digest but is not in the configuration's features, so a pinned key cannot
+  # reach it. The CLI reads the lock file beside --config for every feature, so the copy's lock
+  # file names each approved OCI feature by its digest, over the project's own lock where it has one.
+  @wip @slice-111 @ID-RUN-50 @local-engine-fixture @linux
+  Scenario: A feature that only another feature names reaches the CLI at its approved digest
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the devcontainer CLI reports the feature sources:
+      | id                                    | type | digest or path                                                          |
+      | ghcr.io/devcontainers/features/node:1 | oci  | sha256:1111111111111111111111111111111111111111111111111111111111111111 |
+    And the devcontainer CLI also reports the dependency "ghcr.io/devcontainers/features/common-utils:2" at "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read found beside its configuration a lock file that names "ghcr.io/devcontainers/features/common-utils:2" at "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    And it exits with code 0
+
+  @wip @slice-111 @ID-RUN-51 @local-engine-fixture @linux
+  Scenario: A feature that only another feature names reaches the CLI at its approved digest when the project has a lock file
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the devcontainer CLI reports the feature sources:
+      | id                                    | type | digest or path                                                          |
+      | ghcr.io/devcontainers/features/node:1 | oci  | sha256:1111111111111111111111111111111111111111111111111111111111111111 |
+    And the devcontainer CLI also reports the dependency "ghcr.io/devcontainers/features/common-utils:2" at "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    And the checkout holds the lock file
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read found beside its configuration a lock file that names "ghcr.io/devcontainers/features/common-utils:2" at "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    And it exits with code 0
