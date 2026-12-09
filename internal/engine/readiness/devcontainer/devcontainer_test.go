@@ -77,7 +77,7 @@ func TestReadMergesConfigurationFeaturesAndLock(t *testing.T) {
 	if file.Digest == nil || file.Resolved == nil || *file.Path != local {
 		t.Fatalf("file-path entry %+v", file)
 	}
-	want := sha256.Sum256([]byte(`[{"mode":"0700","path":"sub","sha256":null,"type":"dir"},{"mode":"0700","path":"sub/install.sh","sha256":"` +
+	want := sha256.Sum256([]byte(`[{"mode":"0700","path":"` + hex.EncodeToString([]byte("sub")) + `","sha256":null,"type":"dir"},{"mode":"0700","path":"` + hex.EncodeToString([]byte("sub/install.sh")) + `","sha256":"` +
 		func() string { s := sha256.Sum256([]byte("echo hi\n")); return hex.EncodeToString(s[:]) }() + `","type":"file"}]`))
 	if *file.Digest != "sha256:"+hex.EncodeToString(want[:]) {
 		t.Fatalf("folder digest %s", *file.Digest)
@@ -322,11 +322,12 @@ func TestFolderKeepsEachLinkAsALinkAndRefusesWhatItCannotCover(t *testing.T) {
 		t.Fatal("a link to the folder was refused")
 	}
 	_ = os.Remove(filepath.Join(feature, "d", "loop"))
-	// The digest is of exactly these entries, so a folder with no link encodes as before.
+	// The digest is of exactly these entries, so a folder with no link has no target.
 	if err := os.Remove(filepath.Join(feature, "d", "link")); err != nil {
 		t.Fatal(err)
 	}
-	want := `[{"mode":"0755","path":"d","sha256":null,"type":"dir"}]`
+	// Paths and link targets are held as hex of their bytes, so none is lost to the JSON encoding.
+	want := `[{"mode":"0755","path":"64","sha256":null,"type":"dir"}]`
 	sum := sha256.Sum256([]byte(want))
 	if _, digest, _ := folder(feature); digest != "sha256:"+hex.EncodeToString(sum[:]) {
 		t.Fatalf("a folder without a link digests as %s, not as %s", digest, want)
@@ -334,7 +335,7 @@ func TestFolderKeepsEachLinkAsALinkAndRefusesWhatItCannotCover(t *testing.T) {
 	if err := os.Symlink("t", filepath.Join(feature, "l")); err != nil {
 		t.Fatal(err)
 	}
-	want = `[{"mode":"0755","path":"d","sha256":null,"type":"dir"},{"mode":"0777","path":"l","sha256":null,"target":"t","type":"link"}]`
+	want = `[{"mode":"0755","path":"64","sha256":null,"type":"dir"},{"mode":"0777","path":"6c","sha256":null,"target":"74","type":"link"}]`
 	sum = sha256.Sum256([]byte(want))
 	if _, digest, _ := folder(feature); digest != "sha256:"+hex.EncodeToString(sum[:]) {
 		t.Fatalf("a folder with a link digests as %s, not as %s", digest, want)

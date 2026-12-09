@@ -32,6 +32,21 @@ type entry struct {
 	Type   string  `json:"type"`
 }
 
+// encoded is the entries as the digest holds them. A name or a link target is bytes, and JSON would
+// turn each byte that is not UTF-8 into one replacement character, so two that differ only in such
+// bytes would share a digest. Both are hex of the raw bytes, which loses nothing.
+func encoded(entries []entry) []entry {
+	out := make([]entry, len(entries))
+	for i, e := range entries {
+		e.Path = hex.EncodeToString([]byte(e.Path))
+		if e.Target != "" {
+			e.Target = hex.EncodeToString([]byte(e.Target))
+		}
+		out[i] = e
+	}
+	return out
+}
+
 // linkMode is the mode a link entry records: a link's own permission bits mean nothing, and this
 // keeps the digest the same on every system.
 const linkMode = "0777"
@@ -65,7 +80,7 @@ func folder(path string) (resolved, digest string, ok bool) {
 	if entries == nil {
 		entries = []entry{}
 	}
-	data, _ := json.Marshal(entries) // entries hold only strings, which always encode
+	data, _ := json.Marshal(encoded(entries)) // entries hold only strings, which always encode
 	sum := sha256.Sum256(data)
 	return resolved, "sha256:" + hex.EncodeToString(sum[:]), true
 }
