@@ -10718,6 +10718,8 @@
     Anthropic, so it now fails on main with 'No such file or directory', exit 1 (50a3afc, 672e99c,
     067ef91). The owner approved on 2026-12-09 that it runs on workflow_dispatch only until
     slice-100, and that slice-100 switches push and nightly back on. A comment in the workflow names
-    slice-100 so the switch is not forgotten.
+    slice-100 so the switch is not forgotten. The slice-65 smoke proof names the workflow's
+    triggers, so it says the same: dispatch only until slice-100, then push and nightly again.
   done_when:
     - run: grep -q 'workflow_dispatch:' .github/workflows/e2e-claude.yml && ! grep -Eq '^[[:space:]]+(push|schedule|pull_request):' .github/workflows/e2e-claude.yml && grep -q 'slice-100' .github/workflows/e2e-claude.yml
+    - run: grep -q 'dispatch only until slice-100' docs/proof/slice-65-claude-smoke.md && ! grep -q 'on pushes to .main., nightly' docs/proof/slice-65-claude-smoke.md
