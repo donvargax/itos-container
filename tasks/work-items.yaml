@@ -4030,7 +4030,7 @@ items:
   - id: T-127
     title: The template record names the Go template's new address
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: []
     kind: task
