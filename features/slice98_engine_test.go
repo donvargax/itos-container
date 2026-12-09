@@ -219,7 +219,7 @@ func (w *world) slice98Steps2(sc *godog.ScenarioContext) {
 			return err
 		}
 		// The container exists once up has finished; read it from outside, then release the probe.
-		deadline := time.Now().Add(5 * time.Minute)
+		deadline := time.Now().Add(90 * time.Second)
 		for {
 			select {
 			case <-p.done:
@@ -241,7 +241,7 @@ func (w *world) slice98Steps2(sc *godog.ScenarioContext) {
 			}
 			if time.Now().After(deadline) {
 				p.cancel()
-				return fmt.Errorf("no container carried the run's label within five minutes")
+				return fmt.Errorf("no container carried the run's label within 90 seconds")
 			}
 			time.Sleep(500 * time.Millisecond)
 		}
@@ -295,7 +295,9 @@ func (w *world) slice98Steps2(sc *godog.ScenarioContext) {
 		if err := w.slice98Approved(); err != nil {
 			return err
 		}
-		args := []string{"run", "--", "sh", "-c", fmt.Sprintf(`./slice-10-probe argv "$@"; exit %d`, code), "sh"}
+		// /etc/environment is the empty file the product mounts for the CLI path: the command ran
+		// in the container the product configured when it is writable, and exits 99 when it is not.
+		args := []string{"run", "--", "sh", "-c", fmt.Sprintf(`test -w /etc/environment || exit 99; ./slice-10-probe argv "$@"; exit %d`, code), "sh"}
 		if err := w.slice98Product(append(args, w.offline.arguments...)...); err != nil {
 			return err
 		}
