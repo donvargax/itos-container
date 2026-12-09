@@ -110,9 +110,9 @@ func main() {
  must(os.Chmod(path, 0600))
  f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0); must(err)
  _, err = io.WriteString(f, "slice-20 overwritten through original inode\n"); must(err); must(f.Close())
- must(os.WriteFile("/workspace/slice-20-edit", []byte("initial"), 0600))
- must(os.Link("/workspace/slice-20-edit", "/workspace/slice-20-edit-alias"))
- f, err = os.OpenFile("/workspace/slice-20-edit-alias", os.O_WRONLY|os.O_TRUNC, 0); must(err)
+ must(os.WriteFile("slice-20-edit", []byte("initial"), 0600))
+ must(os.Link("slice-20-edit", "slice-20-edit-alias"))
+ f, err = os.OpenFile("slice-20-edit-alias", os.O_WRONLY|os.O_TRUNC, 0); must(err)
  _, err = io.WriteString(f, "slice-20 linked edit\n"); must(err); must(f.Close())
  fmt.Printf("slice-20-ready %d %d\n", os.Geteuid(), os.Getegid())
  data, err := io.ReadAll(os.Stdin); must(err)
@@ -145,7 +145,7 @@ func (w *world) hardlinkNativeRun() (hardlinkNativeResult, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, w.bin, "run", "--", "/workspace/slice-20-probe", "/workspace/"+filepath.ToSlash(relative))
+	cmd := exec.CommandContext(ctx, w.bin, "run", "--", "./slice-20-probe", filepath.ToSlash(relative))
 	cmd.Dir, cmd.Env = w.doctor.checkout, w.env()
 	out := &hardlinkOutput{ready: make(chan struct{})}
 	var stderr offlineBuffer
