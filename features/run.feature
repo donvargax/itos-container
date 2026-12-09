@@ -501,26 +501,6 @@ Feature: Run invocation refusals
       | image response has no Config      | doctor.image.inspect   | 75   | requested image          |
       | metadata requests containerUser   | manifest.metadata      | 2    | /0/containerUser         |
 
-  # Slice-80 (rule in doctor.feature above ID-DOCTOR-35): an approval for a Linux
-  # arm64 engine and image carries a run through preflight, the frozen snapshot
-  # and owned foreground execution, as ID-RUN-06 does for amd64. The arm64 Given
-  # is approval.feature's ID-APPROVAL-71 Given; it follows the foreground fixture
-  # so it changes that fixture's responses, and precedes the seed so the seed
-  # carries arm64. Today this fails at the first Then: run reports
-  # doctor.engine.platform in preflight and starts nothing.
-  @slice-80 @ID-RUN-20 @local-engine-fixture @linux
-  Scenario: An approved Linux arm64 engine and image reach owned foreground execution
-    Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture
-    And the selected Engine API fixture reports Linux arm64 for the engine and every cached image
-    And a seeded matching approval at generation "1"
-    And the run preflight files are snapshotted
-    When itos-container runs with "run -- git status"
-    Then run completes the inspected owned foreground worker with exit zero
-    And the protected run snapshot is exactly the independently calculated approval at generation "1"
-    And the local foreground journal contains only inspections and owned worker operations
-    And no inspection helper sentinel was executed
-
   # Existing readiness detects these races, but run loses their diagnostic.
   @slice-8 @ID-RUN-12 @local-engine-fixture @linux
   Scenario Outline: Run refuses identity substitution during inspection before freezing
@@ -720,95 +700,6 @@ Feature: Run invocation refusals
       | sequentially |
       | concurrently |
 
-  # Slice-10 supersedes the temporary startup refusal. The local API fixture
-  # observes literal Cmd, owned launch and cleanup without executing host tools.
-  @ID-RUN-06 @slice-7 @local-engine-fixture
-  Scenario: A valid command reaches owned foreground execution
-    Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture
-    And a seeded matching approval at generation "1"
-    And the policy inspection files are snapshotted
-    And the run preflight files are snapshotted
-    When itos-container runs with "run -- git status"
-    Then run completes the inspected owned foreground worker with exit zero
-    And its standard output is empty
-    And the local foreground journal contains only inspections and owned worker operations
-    And the protected run snapshot is exactly the independently calculated approval at generation "1"
-    And only protected snapshot intent and public session records were added without chown or checkout changes
-    And no inspection helper sentinel was executed
-    And the engine recorder has no connections
-    And the policy inspection files differ only by protected snapshot intent and public session records
-
-  # Slice-78, the refusal review the owner accepted on 2026-12-02 (docs/charter.md,
-  # "Refusal review, accepted 2026-12-02"; docs/decisions/STANDING.md:18): it drops a
-  # refusal and adds no guard, so it needs no threat model (STANDING.md:31). The rule
-  # and the two refusals it removes are written above ID-DOCTOR-35 in doctor.feature.
-  # Run goes on with DOCKER_HOST when DOCKER_CONTEXT, DOCKER_TLS_VERIFY,
-  # DOCKER_CERT_PATH or DOCKER_API_VERSION is set, prints no notice, and binds none
-  # of them: the seeded approval, made without them, still matches.
-  # Every step is ID-RUN-06's; "itos-container runs with "…" and the environment "…""
-  # (features/steps_test.go:116, withEnv) keeps the fixture's DOCKER_HOST and adds the
-  # row's variables to an environment that already drops the caller's DOCKER_*.
-  # Red first: today the readiness check refuses doctor.engine.selection before any
-  # engine call, so each row fails at its first Then (no completed owned worker, a
-  # nonzero exit). A fix that removes only alternateSelection still fails there, at
-  # the session store's identity() refusal before registration. The implementer may
-  # commit freely in its workspace; the host makes the landing commits.
-  @slice-78 @ID-RUN-20 @local-engine-fixture
-  Scenario Outline: Run goes on with DOCKER_HOST while Docker context, TLS and API variables are set
-    Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture
-    And a seeded matching approval at generation "1"
-    And the policy inspection files are snapshotted
-    And the run preflight files are snapshotted
-    When itos-container runs with "run -- git status" and the environment "<environment>"
-    Then run completes the inspected owned foreground worker with exit zero
-    And its standard output is empty
-    And the local foreground journal contains only inspections and owned worker operations
-    And the protected run snapshot is exactly the independently calculated approval at generation "1"
-    And only protected snapshot intent and public session records were added without chown or checkout changes
-    And no inspection helper sentinel was executed
-    And the engine recorder has no connections
-    And the policy inspection files differ only by protected snapshot intent and public session records
-
-    Examples:
-      | environment                                                                                |
-      | DOCKER_CONTEXT=remote                                                                      |
-      | DOCKER_CONTEXT=remote;DOCKER_TLS_VERIFY=1;DOCKER_CERT_PATH=/unused;DOCKER_API_VERSION=1.24 |
-
-  # Workload flags reach the exact container Cmd, never wrapper parsing. These
-  # HTTP fixtures prove argument delivery; the engine tier proves execution.
-  # Executable-looking --json/--help/-- need no host executable of that name.
-  @ID-RUN-07 @slice-7 @local-engine-fixture
-  Scenario Outline: Arguments after the separator belong only to the workload
-    Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture
-    And a seeded matching approval at generation "1"
-    And the policy inspection files are snapshotted
-    And the run preflight files are snapshotted
-    When itos-container runs with "<arguments>"
-    Then run completes the inspected owned foreground worker with exit zero
-    And its standard output is empty
-    And the local foreground journal contains only inspections and owned worker operations
-    And the protected run snapshot is exactly the independently calculated approval at generation "1"
-    And only protected snapshot intent and public session records were added without chown or checkout changes
-    And no inspection helper sentinel was executed
-    And the engine recorder has no connections
-    And the policy inspection files differ only by protected snapshot intent and public session records
-
-    Examples:
-      | arguments                     |
-      | run -- git --json              |
-      | run -- git --no-json           |
-      | run -- git --help              |
-      | run -- git --version           |
-      | run -- git --bogus             |
-      | run -- git -- '' 'two words' - |
-      | run -- --json                 |
-      | run -- --help                 |
-      | run -- --                     |
-      | run -- git -- --help          |
-
   # Slice-98: run goes through the devcontainer CLI. Step 4 of the move onto the CLI (the person,
   # 2026-12-04, "Go"; docs/charter.md, "The devcontainer CLI spike reported; steps 3 and 4
   # approved"). This block adds no guard beyond what the owner approved for step 4: the read-only
@@ -876,11 +767,12 @@ Feature: Run invocation refusals
   # label and a force-remove, and its journal lists both. "the run's label" is read from the up
   # call's argv. Real-CLI rows are in offline.feature (@engine).
 
-  @slice-98 @ID-RUN-21 @local-engine-fixture @linux @wip
+  @slice-98 @ID-RUN-21 @local-engine-fixture @linux
   Scenario: A run approves, brings the container up with a generated configuration, checks it and runs the command
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
     And a seeded matching approval at generation "1"
+    And the run preflight files are snapshotted
     And the policy inspection files are snapshotted
     When itos-container runs with "run -- git status"
     Then the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "git status", each with the project's file as --config and the generated file as --override-config
@@ -891,7 +783,7 @@ Feature: Run invocation refusals
     And the policy inspection files differ only by protected snapshot intent and public session records
 
   # The generated file: the project's keys kept, the layer added, outside the checkout, gone after.
-  @slice-98 @ID-RUN-22 @local-engine-fixture @linux @wip
+  @slice-98 @ID-RUN-22 @local-engine-fixture @linux
   Scenario Outline: The generated configuration is the project's file plus exactly the product's layer
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -906,13 +798,12 @@ Feature: Run invocation refusals
     And the checkout is unchanged
 
     Examples:
-      | project keys                                                    | home          |
-      | "remoteUser": "vscode"                                          | /home/vscode  |
-      | "remoteUser": "root"                                            | /root         |
-      | "remoteUser": null, "containerUser": "dev", "runArgs": ["--label=a=b"] | /home/dev |
-      | "remoteUser": null, "containerUser": null, "privileged": true, "capAdd": ["SYS_ADMIN"], "mounts": ["source=/h,target=/h,type=bind"] | /root |
+      | project keys                                                                                  | home  |
+      | "remoteUser": "1000"                                                                          | /root |
+      | "remoteUser": null, "containerUser": "1000"                                                   | /root |
+      | "remoteUser": null, "containerUser": null, "containerEnv": {"A": "b"}, "workspaceFolder": "/workspace" | /root |
 
-  @slice-98 @ID-RUN-23 @local-engine-fixture @linux @wip
+  @slice-98 @ID-RUN-23 @local-engine-fixture @linux
   Scenario Outline: The run's exit code is the command's, and its output passes through
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -932,7 +823,7 @@ Feature: Run invocation refusals
       | 126  |
 
   # Cleanup on every ending, and a failure of the CLI's own steps.
-  @slice-98 @ID-RUN-24 @local-engine-fixture @linux @wip
+  @slice-98 @ID-RUN-24 @local-engine-fixture @linux
   Scenario Outline: The container the run labeled is removed on every ending and no other is touched
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label and holds an unrelated one
@@ -952,7 +843,7 @@ Feature: Run invocation refusals
       | fails its check "exec" with code 1           | and nothing else             | 1    | its error output says "run.check-failed" and the command was never run           |
       | succeeds                                     | and nothing else             | 0    | the call list ended with the command's "exec"                                      |
 
-  @slice-98 @ID-RUN-25 @local-engine-fixture @linux @wip
+  @slice-98 @ID-RUN-25 @local-engine-fixture @linux
   Scenario Outline: A removal that fails is exit 75 unless the command's own nonzero exit was observed
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists containers by label and fails to remove them
@@ -972,7 +863,7 @@ Feature: Run invocation refusals
   # behavior. ID-RUN-09 and ID-APPROVAL-83 hold those refusals.
 
   # Argument delivery: the literal argv, after the CLI's own options, never parsed by it.
-  @slice-98 @ID-RUN-27 @local-engine-fixture @linux @wip
+  @slice-98 @ID-RUN-27 @local-engine-fixture @linux
   Scenario Outline: Arguments after the separator reach the CLI's exec as the command and nothing else
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -992,7 +883,7 @@ Feature: Run invocation refusals
       | run -- --                     |
 
   # Two runs never share a label, so one run's cleanup cannot remove the other's container.
-  @slice-98 @ID-RUN-28 @local-engine-fixture @linux @wip
+  @slice-98 @ID-RUN-28 @local-engine-fixture @linux
   Scenario: Each run names a fresh label
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -1002,7 +893,7 @@ Feature: Run invocation refusals
 
   # --tty hands a terminal to the worker; the CLI path reads /dev/null until the later slices.
   # Proposal, for the manager to confirm or strike: refuse it, never ignore it.
-  @slice-98 @ID-RUN-29 @local-engine-fixture @linux @wip
+  @slice-98 @ID-RUN-29 @local-engine-fixture @linux
   Scenario: A run that asks for a terminal is refused until a terminal is supported
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label

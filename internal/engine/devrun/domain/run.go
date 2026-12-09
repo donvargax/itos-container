@@ -1,0 +1,176 @@
+// Package domain runs one command through the devcontainer CLI: it generates the
+// run's configuration, brings the container up, checks it, runs the command and
+// removes what it labeled, on every ending.
+package domain
+
+import (
+	"bytes"
+	"context"
+	"time"
+
+	approval "github.com/donvargax/itos-container/internal/engine/approval/port"
+	budget "github.com/donvargax/itos-container/internal/engine/budget/domain"
+	"github.com/donvargax/itos-container/internal/engine/devrun/port"
+	session "github.com/donvargax/itos-container/internal/engine/session/port"
+)
+
+// stderrBound is the most of the CLI's standard error a failed up or check shows.
+const stderrBound = 64 << 10
+
+// Runner is the run slice's port.Runner for the CLI path.
+type Runner struct {
+	Files   port.Files
+	CLI     port.CLI
+	Engine  port.Engine
+	Entropy session.Entropy
+	// Up bounds devcontainer up alone; zero is budget.UpDuration.
+	Up time.Duration
+	// Check bounds the check alone; zero is budget.CallDuration.
+	Check time.Duration
+}
+
+// Run follows the run's six steps. Whatever ends it, the labeled container and the
+// run's directory are removed within the call limit.
+func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string, streams session.Streams) (result session.RunResult) {
+	refuse := func(outcome session.Outcome) session.RunResult {
+		return session.RunResult{Result: session.Result{Outcome: outcome}}
+	}
+	plan, err := r.Files.Plan(durable.Frozen.Settings)
+	if err != nil {
+		return refuse(session.Invalid)
+	}
+	project, err := r.Files.Project(plan)
+	if err != nil {
+		return refuse(session.Invalid)
+	}
+	token, outcome := r.Entropy.Token()
+	if outcome != "" {
+		return refuse(outcome)
+	}
+	token = token[:32]
+	label := port.LabelKey + "=" + token
+	dir, err := r.Files.Create(token)
+	if err != nil {
+		return refuse(session.IntentWrite)
+	}
+	result.Reference = label
+	defer func() { result.Cleanup = r.cleanup(ctx, plan, label, dir) }()
+	override, err := dir.Write(Compose(project, dir.Environment()))
+	if err != nil {
+		result.Outcome = session.IntentWrite
+		return result
+	}
+	options := []string{"--workspace-folder", plan.Root, "--config", plan.Config, "--override-config", override, "--id-label", label}
+	call := func(ctx context.Context, verb string, rest []string, out, errs port.Writer) port.Result {
+		args := append(append([]string{verb}, options...), rest...)
+		return r.CLI.Run(ctx, port.Call{Args: args, Endpoint: plan.Endpoint, Out: out, Err: errs})
+	}
+
+	up := r.Up
+	if up == 0 {
+		up = budget.UpDuration
+	}
+	upCtx, end := context.WithTimeout(ctx, up)
+	var shown tail
+	started := call(upCtx, "up", nil, nil, &shown)
+	timedOut := upCtx.Err() != nil
+	end()
+	if stopped, done := r.stopped(ctx, timedOut, "devcontainer up", result); done {
+		return stopped
+	}
+	if failed := r.failure(started, session.UpFailed, &shown, streams, result); failed != nil {
+		return *failed
+	}
+
+	check := r.Check
+	if check == 0 {
+		check = budget.CallDuration
+	}
+	checkCtx, end := context.WithTimeout(ctx, check)
+	shown = tail{}
+	checked := call(checkCtx, "exec", []string{"true"}, nil, &shown)
+	timedOut = checkCtx.Err() != nil
+	end()
+	if stopped, done := r.stopped(ctx, timedOut, "devcontainer exec check", result); done {
+		return stopped
+	}
+	if failed := r.failure(checked, session.CheckFailed, &shown, streams, result); failed != nil {
+		return *failed
+	}
+
+	finished := call(ctx, "exec", argv, streams.Out, streams.Err)
+	result.Started = true
+	if interrupt, ok := context.Cause(ctx).(session.Interrupt); ok {
+		result.Signal = interrupt.Signal
+		return result
+	}
+	if finished.Err != nil {
+		result.Outcome = session.ExecutionFailed
+		return result
+	}
+	if finished.Code >= 0 {
+		result.Exited, result.Exit = true, finished.Code
+	}
+	return result
+}
+
+// stopped is an ending the caller did not choose: the host signal, or the bound of one call.
+func (r Runner) stopped(ctx context.Context, timedOut bool, operation string, result session.RunResult) (session.RunResult, bool) {
+	if interrupt, ok := context.Cause(ctx).(session.Interrupt); ok {
+		result.Signal = interrupt.Signal
+		return result, true
+	}
+	if !timedOut || ctx.Err() != nil {
+		return result, false
+	}
+	result.Operation = operation
+	result.Outcome = session.CallTimeout
+	if operation == "devcontainer up" {
+		result.Outcome = session.StartupTimeout
+	}
+	return result, true
+}
+
+// failure is a call that did not end with exit zero: its standard error is shown
+// before the run's own refusal, and the command is never run.
+func (r Runner) failure(done port.Result, outcome session.Outcome, shown *tail, streams session.Streams, result session.RunResult) *session.RunResult {
+	if done.Err == nil && done.Code == 0 {
+		return nil
+	}
+	if streams.Err != nil {
+		_, _ = streams.Err.Write(shown.bytes())
+	}
+	result.Outcome = outcome
+	if done.Err != nil {
+		result.Outcome = session.ExecutionFailed
+	}
+	return &result
+}
+
+// cleanup removes the labeled containers, then the run's directory. It runs even
+// after the run's context ended, within the call limit each.
+func (r Runner) cleanup(ctx context.Context, plan port.Plan, label string, dir port.Dir) session.Outcome {
+	call, end := context.WithTimeout(context.WithoutCancel(ctx), budget.CallDuration)
+	defer end()
+	outcome := session.Complete
+	if r.Engine.Remove(call, plan.Endpoint, label) != nil {
+		outcome = session.Incomplete
+	}
+	if dir.Remove() != nil {
+		outcome = session.Incomplete
+	}
+	return outcome
+}
+
+// tail keeps the last stderrBound bytes written to it.
+type tail struct{ data []byte }
+
+func (t *tail) Write(p []byte) (int, error) {
+	t.data = append(t.data, p...)
+	if len(t.data) > stderrBound {
+		t.data = bytes.Clone(t.data[len(t.data)-stderrBound:])
+	}
+	return len(p), nil
+}
+
+func (t *tail) bytes() []byte { return t.data }
