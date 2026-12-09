@@ -969,6 +969,25 @@ Feature: Run invocation refusals
     Then every call after the read was given remoteEnv HOME equal to the tmpfs home in its runArgs
     And it exits with code 0
 
+  # devcontainer exec parses its own flags before the command, so a command whose first word starts
+  # with "-" would be read as the CLI's. A "--" right before the command ends the CLI's options; it
+  # is checked against the pinned CLI 0.86.0 that the command then gets every word exactly and never
+  # gets the separator.
+  @wip @slice-98 @ID-RUN-33 @local-engine-fixture @linux
+  Scenario Outline: The command is given to the CLI after a separator that ends its own options
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- <command>"
+    Then the devcontainer CLI's command call put "--" right before "<command>"
+    And it exits with code 0
+
+    Examples:
+      | command         |
+      | git status      |
+      | --help          |
+      | -x -- b --json  |
+
   # Old-path scenarios this item supersedes. The fix commit removes each, as AGENTS.md allows for
   # a behavior that no longer exists, and does not touch the dead code (T-121). Replacement noted.
   #   run.feature:   ID-RUN-06 -> RUN-21; ID-RUN-07 -> RUN-27; both ID-RUN-20 (DOCKER_* variables,

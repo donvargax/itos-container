@@ -70,6 +70,7 @@ func (w *world) slice98Steps(sc *godog.ScenarioContext) {
 	sc.Step(`^every call after the read was given updateRemoteUserUID false in its generated configuration$`, w.slice98NoUserImage)
 	sc.Step(`^every call after the read was given workspaceMount "([^"]*)" and workspaceFolder "([^"]*)"$`, w.slice98WorkspaceLayout)
 	sc.Step(`^every call after the read was given remoteEnv HOME equal to the tmpfs home in its runArgs$`, w.slice98HomeEnv)
+	sc.Step(`^the devcontainer CLI's command call put "--" right before "([^"]*)"$`, w.slice98Separator)
 	sc.Step(`^its runArgs ended with exactly "([^"]*)"$`, w.slice98RunArgs)
 	sc.Step(`^its mounts ended with a bind of the run's empty environment file at "([^"]*)"$`, w.slice98Mounts)
 	sc.Step(`^the generated configuration and that file were outside the checkout, in a private directory of the control state, and are gone after the run$`, w.slice98Placed)
@@ -599,6 +600,25 @@ func (w *world) slice98HomeEnv() error {
 		if home == "" || env["HOME"] != home {
 			return fmt.Errorf("call %d had remoteEnv %v with the tmpfs home %q", i+1, over["remoteEnv"], home)
 		}
+	}
+	return nil
+}
+
+// slice98Separator reads the command call: "--" ends the CLI's options, so it comes right before the
+// command's words, which follow exactly as given.
+func (w *world) slice98Separator(command string) error {
+	calls, err := w.slice98After()
+	if err != nil || len(calls) != 3 {
+		return fmt.Errorf("the devcontainer CLI made %d calls after the read (%v), want up, check and the command", len(calls), err)
+	}
+	words, err := commandWords(command)
+	if err != nil {
+		return err
+	}
+	argv := calls[2].Argv
+	n := len(words)
+	if calls[2].Verb != "exec" || len(argv) < n+1 || argv[len(argv)-n-1] != "--" || !slices.Equal(argv[len(argv)-n:], words) {
+		return fmt.Errorf("the command call was %q, want %q after a %q", argv, words, "--")
 	}
 	return nil
 }
