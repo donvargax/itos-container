@@ -358,6 +358,8 @@ func (w *world) devcontainerImageLine(text string) error {
 
 // devcontainerEngineCheckout is the approval checkout on the CI engine tier, with
 // the real CLI, which the engine job installs, first on the PATH instead of the fake.
+// The product hands the CLI only its own PATH, so node, which the CLI is a script
+// of, and docker, which it runs by name, are on it too.
 func (w *world) devcontainerEngineCheckout() error {
 	if err := w.doctorRealCheckout(false); err != nil {
 		return err
@@ -365,24 +367,31 @@ func (w *world) devcontainerEngineCheckout() error {
 	d := w.doctor
 	w.approval = &approvalWorld{uid: strconv.Itoa(os.Geteuid()), gid: strconv.Itoa(os.Getegid())}
 	d.env["DOCKER_HOST"] = "unix:///var/run/docker.sock"
-	cli, err := exec.LookPath("devcontainer")
-	if err != nil {
-		return fmt.Errorf("the engine job's devcontainer CLI is not on the harness's PATH: %w", err)
-	}
 	if w.devcontainerDir == "" {
 		return fmt.Errorf("no folder for the CLI")
+	}
+	programs := map[string]string{}
+	for _, name := range []string{"devcontainer", "node", "docker"} {
+		resolved, err := devcontainerProgram(w.root, name)
+		if err != nil {
+			return fmt.Errorf("the engine job's %s cannot be resolved: %w", name, err)
+		}
+		programs[name] = resolved
 	}
 	target := filepath.Join(w.devcontainerDir, "devcontainer")
 	if err := os.Remove(target); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	if err := os.Symlink(cli, target); err != nil {
+	if err := os.Symlink(programs["devcontainer"], target); err != nil {
 		return err
 	}
-	// The CLI is a Node script that finds its interpreter on the PATH it is given.
-	if node, err := exec.LookPath("node"); err == nil {
-		d.env["PATH"] = d.env["PATH"] + string(os.PathListSeparator) + filepath.Dir(node)
+	path := filepath.SplitList(d.env["PATH"])
+	for _, name := range []string{"node", "docker"} {
+		if dir := filepath.Dir(programs[name]); !slices.Contains(path, dir) {
+			path = append(path, dir)
+		}
 	}
+	d.env["PATH"] = strings.Join(path, string(os.PathListSeparator))
 	containers, err := d.real.snapshotResources()
 	if err != nil {
 		return err
@@ -391,12 +400,37 @@ func (w *world) devcontainerEngineCheckout() error {
 	return nil
 }
 
+// devcontainerProgram is the file the harness's PATH names, links resolved. A mise
+// shim is never used: the product runs the CLI from "/" with a scratch HOME, where a
+// shim finds no mise.toml, so mise is asked for the program it stands for.
+func devcontainerProgram(root, name string) (string, error) {
+	found, err := exec.LookPath(name)
+	if err != nil {
+		return "", err
+	}
+	resolved, err := filepath.EvalSymlinks(found)
+	if err != nil || filepath.Base(resolved) != "mise" {
+		return resolved, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, resolved, "which", name)
+	cmd.Dir = root
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("mise which %s: %w", name, err)
+	}
+	return filepath.EvalSymlinks(strings.TrimSpace(string(out)))
+}
+
+// devcontainerEngineFolder takes rel from the checkout root and names the folder in
+// the manifest relative to the manifest's own directory, as the CLI reports it.
 func (w *world) devcontainerEngineFolder(rel string) error {
 	root, err := filepath.EvalSymlinks(w.doctor.checkout)
 	if err != nil {
 		return err
 	}
-	folder := filepath.Join(root, ".devcontainer", rel)
+	folder := filepath.Join(root, rel)
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		return err
 	}
@@ -406,8 +440,16 @@ func (w *world) devcontainerEngineFolder(rel string) error {
 	if err := os.WriteFile(filepath.Join(folder, "install.sh"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
 		return err
 	}
+	manifest, err := w.devcontainerManifestPath()
+	if err != nil {
+		return err
+	}
+	id, err := filepath.Rel(filepath.Join(root, filepath.Dir(manifest)), folder)
+	if err != nil {
+		return err
+	}
 	w.dc().folders = append(w.dc().folders, folder)
-	return w.devcontainerAddFeature("./" + rel)
+	return w.devcontainerAddFeature("./" + filepath.ToSlash(id))
 }
 
 func (w *world) devcontainerEngineUnchanged() error {
