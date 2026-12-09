@@ -967,23 +967,9 @@ Feature: Run invocation refusals
       | 0       | 75   | run.cleanup-temporary     |
       | 42      | 42   | run.cleanup-temporary     |
 
-  # Nothing starts before approval, and nothing a run did not start is removed.
-  @slice-98 @ID-RUN-26 @local-engine-fixture @linux @wip
-  Scenario Outline: A run that needs approval or fails before the CLI starts a container creates and removes nothing
-    Given an approval checkout and isolated host state
-    And a local Engine API fixture that lists and removes containers by label
-    And <state>
-    When itos-container runs with "run -- git status"
-    Then it exits with code <code>
-    And the devcontainer CLI was never called as "up" or "exec"
-    And the engine journal holds no list by label, no container creation and no removal
-    And no generated configuration or run directory exists
-
-    Examples:
-      | state                                             | code |
-      | no approval was ever recorded                     | 77   |
-      | a seeded approval at generation "1" that differs  | 77   |
-      | the devcontainer CLI is not on PATH               | 3    |
+  # ID-RUN-26 was dropped: a run that needs approval, or whose CLI is missing, already starts and
+  # removes nothing on the tree without this item, so a scenario for it passed red and added no
+  # behavior. ID-RUN-09 and ID-APPROVAL-83 hold those refusals.
 
   # Argument delivery: the literal argv, after the CLI's own options, never parsed by it.
   @slice-98 @ID-RUN-27 @local-engine-fixture @linux @wip

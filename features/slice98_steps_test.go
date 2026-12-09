@@ -35,8 +35,6 @@ func (w *world) slice98Steps(sc *godog.ScenarioContext) {
 	sc.Step(`^the devcontainer CLI fails its check "exec" with code (\d+)$`, func(code int) error {
 		return w.slice98Verb("check", map[string]any{"code": code})
 	})
-	sc.Step(`^no approval was ever recorded$`, func() error { return nil })
-	sc.Step(`^a seeded approval at generation "1" that differs$`, func() error { return w.approvalSeed("2", true) })
 
 	sc.Step(`^itos-container runs with "([^"]*)" (and the command is signalled|and nothing else)$`, func(args, how string) error {
 		if how == "and nothing else" {
@@ -138,19 +136,6 @@ func (w *world) slice98Steps(sc *godog.ScenarioContext) {
 			if (r.Method == "GET" && doctorRequestPath(r.Path) == "/containers/json") || (r.Method == "POST" && strings.HasPrefix(doctorRequestPath(r.Path), "/containers/")) || r.Method == "DELETE" {
 				return fmt.Errorf("the engine journal holds %s %s?%s", r.Method, r.Path, r.Query)
 			}
-		}
-		return nil
-	})
-	sc.Step(`^no generated configuration or run directory exists$`, func() error {
-		var found []string
-		_ = filepath.WalkDir(w.slice98StateRoot(), func(path string, entry os.DirEntry, err error) error {
-			if err == nil && (entry.Name() == "override.json" || entry.Name() == "environment") {
-				found = append(found, path)
-			}
-			return nil
-		})
-		if len(found) > 0 {
-			return fmt.Errorf("the control state holds %v", found)
 		}
 		return nil
 	})
