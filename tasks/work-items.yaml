@@ -4069,3 +4069,10 @@ items:
       checkout between that run's checks and its container start, so the second container would
       mount something else. No guard is built until the person approves a threat model naming that
       attacker, what it gains and what is accepted.
+  - id: T-128
+    title: The Claude E2E workflow runs only when dispatched until slice-100 restores credentials and egress
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: task
