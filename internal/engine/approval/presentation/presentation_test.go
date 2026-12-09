@@ -399,3 +399,27 @@ func TestTheRestrictionLineClaimsOnlyWhatTheLayerHolds(t *testing.T) {
 		}
 	}
 }
+
+func TestTheRestrictionLineNamesTheCapabilitiesTheFileAdds(t *testing.T) {
+	for name, c := range map[string]struct{ configuration, want string }{
+		"none":                 {`{"image":"i"}`, "dropped capabilities"},
+		"privileged false":     {`{"privileged":false}`, "dropped capabilities"},
+		"an empty capAdd":      {`{"capAdd":[]}`, "dropped capabilities"},
+		"runArgs without any":  {`{"runArgs":["--init","--cap-drop=ALL",7]}`, "dropped capabilities"},
+		"privileged":           {`{"privileged":true}`, "capabilities added by the file (privileged)"},
+		"capAdd":               {`{"capAdd":["SYS_ADMIN"]}`, "capabilities added by the file (capAdd)"},
+		"runArgs privileged":   {`{"runArgs":["--init","--privileged"]}`, "capabilities added by the file (runArgs)"},
+		"runArgs privileged=":  {`{"runArgs":["--privileged=true"]}`, "capabilities added by the file (runArgs)"},
+		"runArgs cap-add=":     {`{"runArgs":["--cap-add=ALL","--privileged"]}`, "capabilities added by the file (runArgs)"},
+		"runArgs cap-add word": {`{"runArgs":["--cap-add","ALL"]}`, "capabilities added by the file (runArgs)"},
+		"all three":            {`{"privileged":true,"capAdd":["A"],"runArgs":["--privileged"]}`, "capabilities added by the file (privileged, capAdd, runArgs)"},
+	} {
+		got := restriction(object(`{"profile":"offline-v1","manifest":{"configuration":` + c.configuration + `}}`))
+		if want := "read-only root; " + c.want + "; no-new-privileges; "; !strings.Contains(got, want) {
+			t.Errorf("%s: %q lacks %q", name, got, want)
+		}
+	}
+	if got := restriction(object(`{"profile":"offline-v1"}`)); !strings.Contains(got, "read-only root; dropped capabilities; no-new-privileges; ") {
+		t.Errorf("no manifest: %q", got)
+	}
+}

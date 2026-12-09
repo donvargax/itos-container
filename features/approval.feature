@@ -2360,7 +2360,7 @@ Feature: Review and record approval of exact settings
   # configuration adds none: no privileged true, no capAdd entry, no --privileged or --cap-add in
   # runArgs. Otherwise the line says what the file adds, and the configuration above carries the
   # specifics. No refusal and no change to what runs.
-  @slice-111 @ID-APPROVAL-98 @local-engine-fixture @wip
+  @slice-111 @ID-APPROVAL-98 @local-engine-fixture
   Scenario Outline: The restriction line does not claim dropped capabilities the file adds back
     Given an approval checkout and isolated host state
     And the checkout's devcontainer.json also sets "<keys>"
