@@ -58,10 +58,7 @@ func folder(path string) (resolved, digest string, ok bool) {
 	if entries == nil {
 		entries = []entry{}
 	}
-	data, err := json.Marshal(entries)
-	if err != nil {
-		return "", "", false
-	}
+	data, _ := json.Marshal(entries) // entries hold only strings, which always encode
 	sum := sha256.Sum256(data)
 	return resolved, "sha256:" + hex.EncodeToString(sum[:]), true
 }
