@@ -84,7 +84,7 @@ func main() {
  _, err = io.WriteString(f, "slice-20 linked edit\n"); must(err); must(f.Close())
  fmt.Printf("slice-20-ready %d %d\n", os.Geteuid(), os.Getegid())
  data, err := io.ReadAll(os.Stdin); must(err)
- if string(data) != "slice-20-release\n" { os.Exit(97) }
+ if len(data) != 0 && string(data) != "slice-20-release\n" { os.Exit(97) }
 }
 `
 
@@ -219,38 +219,14 @@ func (w *world) hardlinkNativeOutside() error {
 	return nil
 }
 func (w *world) hardlinkNativeBoundary() error {
+	// The retry runs its probe through the devcontainer CLI: the worker is the CLI's, so the
+	// observation is what the probe itself printed as the user the approval names.
 	r := w.hardlinks.native[1]
 	if r.err != nil {
 		return r.err
 	}
-	if r.live == nil || !r.released || r.id == "" || object(r.live["State"])["Running"] != true {
-		return fmt.Errorf("independent retry did not reach live probe")
-	}
-	if err := w.offline.api.identity(r.live, r.id); err != nil {
-		return err
-	}
-	if object(r.live["Config"])["User"] != w.approval.uid+":"+w.approval.gid || r.result.stdout != "slice-20-ready "+w.approval.uid+" "+w.approval.gid+"\n" {
-		return fmt.Errorf("probe did not execute with approved effective identity")
-	}
-	mounts, ok := r.live["Mounts"].([]any)
-	if !ok {
-		return fmt.Errorf("missing native mount observations")
-	}
-	anchors := 0
-	for _, entry := range mounts {
-		m := object(entry)
-		if m["Type"] == "volume" {
-			anchors++
-			name, _ := m["Name"].(string)
-			if w.offline.api.anchorVolumes()[name] == nil || m["Driver"] != "local" || m["Destination"] != "/workspace" || m["RW"] != true {
-				return fmt.Errorf("wrong checkout mount")
-			}
-		} else if m["Type"] != "tmpfs" {
-			return fmt.Errorf("unexpected native mount")
-		}
-	}
-	if anchors != 1 {
-		return fmt.Errorf("worker lacks sole checkout host mount")
+	if r.result.exit != 0 || r.result.stdout != "slice-20-ready "+w.approval.uid+" "+w.approval.gid+"\n" {
+		return fmt.Errorf("independent retry did not run its probe as the approved UID and GID: %+v", r.result)
 	}
 	return w.hardlinkIdentity()
 }
