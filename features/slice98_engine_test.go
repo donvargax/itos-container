@@ -281,28 +281,35 @@ func (w *world) slice98Steps2(sc *godog.ScenarioContext) {
 		return nil
 	})
 	sc.Step(`^the probe reports a read-only root, a writable "/tmp", "/var/devcontainer" and home, an empty effective capability set and no_new_privs set$`, func() error {
-		report := w.stdout
+		// Whole lines: "noexec:/tmp" contains "exec:/tmp", so a substring would pass a noexec mount.
+		report := slice98Lines(w.stdout)
 		for _, want := range []string{"writable:/tmp", "writable:/var/devcontainer", "cap:0000000000000000", "nnp:1"} {
-			if !strings.Contains(report, want+"\n") {
-				return fmt.Errorf("the probe's report lacks %q\n%s", want, w.report())
+			if !report[want] {
+				return fmt.Errorf("the probe's report lacks the line %q\n%s", want, w.report())
 			}
 		}
-		if !strings.Contains(report, "rootopts:ro,") && !strings.Contains(report, "rootopts:ro\n") {
+		if !report["rootopts:ro"] && !slice98LinePrefixed(w.stdout, "rootopts:ro,") {
 			return fmt.Errorf("the probe saw a root that is not read-only\n%s", w.report())
 		}
 		// A temporary binary must run from /tmp and from home: go test and go run write one and run it.
 		for _, want := range []string{"exec:/tmp", "exec:home"} {
-			if !strings.Contains(report, want+"\n") {
-				return fmt.Errorf("the probe could not execute a binary it wrote: lacks %q\n%s", want, w.report())
+			if !report[want] {
+				return fmt.Errorf("the probe could not execute a binary it wrote: lacks the line %q\n%s", want, w.report())
 			}
 		}
-		if !strings.Contains(report, "writable:home\n") {
+		for line := range report {
+			if strings.HasPrefix(line, "noexec:") {
+				return fmt.Errorf("the probe found a mount that refuses execution: %q\n%s", line, w.report())
+			}
+		}
+		if !report["writable:home"] {
 			return fmt.Errorf("the probe's home is not writable\n%s", w.report())
 		}
 		return nil
 	})
 	sc.Step(`^the probe reports no network interface but loopback and no name resolution$`, func() error {
-		if !strings.Contains(w.stdout, "net:lo \n") || !strings.Contains(w.stdout, "dns:none\n") {
+		report := slice98Lines(w.stdout)
+		if !report["net:lo "] || !report["dns:none"] {
 			return fmt.Errorf("the probe saw a network or name resolution\n%s", w.report())
 		}
 		return nil
@@ -370,4 +377,23 @@ func (w *world) slice98ExitAndGone(code int) error {
 		return fmt.Errorf("the containers %v still carry the run's label", ids)
 	}
 	return nil
+}
+
+// slice98Lines is the set of whole lines of a probe's report.
+func slice98Lines(report string) map[string]bool {
+	lines := map[string]bool{}
+	for _, line := range strings.Split(report, "\n") {
+		lines[line] = true
+	}
+	return lines
+}
+
+// slice98LinePrefixed is whether some whole line of the report starts with prefix.
+func slice98LinePrefixed(report, prefix string) bool {
+	for _, line := range strings.Split(report, "\n") {
+		if strings.HasPrefix(line, prefix) {
+			return true
+		}
+	}
+	return false
 }
