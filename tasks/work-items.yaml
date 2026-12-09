@@ -4055,3 +4055,17 @@ items:
       hard-link rows, egress holds credential, doctor and socket rows. The shard contract tests pin
       exactly four named shards with live rows, so renaming or collapsing them means editing those
       tests and ci.yml together.
+  - id: p1-overlapping-nested-runs
+    title: Overlapping runs on nested checkouts, needs a threat model the person approves before any guard
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: idea
+    why: >
+      The old engine path refused a run whose checkout overlapped another unfinished run and mounted
+      the approved checkout inode non-recursively; the devcontainer CLI path does neither. A review
+      of slice-98 described a hostile workload in one run replacing the path of another run's nested
+      checkout between that run's checks and its container start, so the second container would
+      mount something else. No guard is built until the person approves a threat model naming that
+      attacker, what it gains and what is accepted.
