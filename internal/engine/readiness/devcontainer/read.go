@@ -2,6 +2,8 @@
 // pinned CLI, the feature sources it resolved, the lock file and each local
 // feature folder, so the approval can bind what the checkout asks a container to
 // become. It never starts a container and never lets the CLI see a credential.
+// Scenarios answer for the CLI with features/testdata/devcontainer, which takes
+// any arguments: try a changed call against the real CLI.
 package devcontainer
 
 import (
