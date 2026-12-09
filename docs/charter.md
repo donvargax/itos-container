@@ -215,13 +215,24 @@ Credentials and sandboxes:
   bundle, and the host imports them only into a per-run review ref with a size cap, running no
   hooks; GitHub stays on the host. With no host checkout mount, a workload cannot plant hooks or
   config in the host `.git`, write through hard links, reach checkout sockets or swap the
-  checkout, so those scans are not needed for a copy. Go caches: GOMODCACHE from the host is
-  mounted read-only, and each project gets its own GOCACHE volume instead of the host's.
-  Runs on untrusted or free model providers get no cache mounts.
+  checkout, so those scans are not needed for a copy. Go caches follow the 2026-12-09 entry
+  below, which replaced this model's cache rules.
 - **Workspace copy mode accepted risks.** Returned commits can be hostile; the person reviews
-  them before anything lands. A workload can poison its own project's GOCACHE volume, reaching
-  that project's later runs but not the person's host builds. Uncommitted host edits go into the
-  copy only when the person asks for that on a run.
+  them before anything lands. Uncommitted host edits go into the copy only when the person asks
+  for that on a run.
+- **Go build caches by provider, approved 2026-12-09.** Approved providers (Claude, Codex,
+  OpenCode and any provider the person approves, listed in itos-container's configuration)
+  share the host's GOCACHE and GOMODCACHE read-write. Any provider not on that list is risky.
+  A risky run never mounts the host caches; it gets a GOCACHE volume of its project's own,
+  used only by that project's risky runs, and a writable GOMODCACHE fed read-only through a
+  `file://` GOPROXY holding only the modules its go.sum names, with go.sum and the checksum
+  database verifying each. The attacker is a risky provider's workload; the way in is a cache
+  the host also reads, where Go trusts an entry under a valid key; the gain is code running in
+  the person's host builds, or other projects' compiled code and module source. It replaces
+  the copy-mode cache rules of 2026-12-01.
+- **Go build cache accepted risks.** An approved provider can write the host caches. A risky
+  workload can poison its own project's risky-run volume, which later risky runs of that
+  project use, cached `go test` passes included; sandbox test output is not a gate, CI is.
 - **Per-run GitHub tokens from the person's GitHub App, approved for later (2026-12-02).**
   itos-container would mint a one-hour token for the run's repository only, with no Workflows
   permission for untrusted or free providers, and put it into the run for whatever pushes. It
