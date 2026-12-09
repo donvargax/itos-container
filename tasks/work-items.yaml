@@ -3997,3 +3997,10 @@ items:
       or a feature the product publishes and pins by digest, and binds what it adds into the
       approval as slice-97 binds features. It adds no guard of its own.
     refs: [features/run.feature, docs/charter.md]
+  - id: T-126
+    title: Pull requests run a quick CI of the smoke set and the scenarios the change names, and every push to main runs the full suite and the release in cd.yml
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: task
