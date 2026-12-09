@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -69,7 +70,9 @@ func (Files) Plan(settings string) (port.Plan, error) {
 	if err := decoder.Decode(&project); err != nil || len(project) == 0 {
 		return port.Plan{}, errors.New("approved settings lack the configuration")
 	}
-	pinFeatures(project, s.Devcontainer.Features)
+	if err := pinFeatures(project, s.Devcontainer.Features); err != nil {
+		return port.Plan{}, err
+	}
 	config := filepath.Join(s.Checkout.Root, s.Policy.Manifest)
 	// The CLI accepts a local feature only below the .devcontainer folder of its workspace, so a
 	// configuration in that folder, at any depth, keeps its place in the copy and a feature may lie
@@ -219,8 +222,10 @@ type approvedFeature struct {
 // name@digest. A feature named by a tag is fetched again at up, and a registry could serve another
 // one then; named by its digest, up fetches exactly what was approved or fails. A feature that is not
 // OCI, or is named by a digest already, is left as it is.
-func pinFeatures(project map[string]any, approved []approvedFeature) {
+func pinFeatures(project map[string]any, approved []approvedFeature) error {
 	features, _ := project["features"].(map[string]any)
+	// owner is the key of the configuration each pinned key came from.
+	owner := map[string]string{}
 	for _, feature := range approved {
 		options, listed := features[feature.ID]
 		if feature.Type != "oci" || feature.Digest == nil || !listed || strings.Contains(feature.ID, "@") {
@@ -230,7 +235,19 @@ func pinFeatures(project map[string]any, approved []approvedFeature) {
 		if colon := strings.LastIndex(name, ":"); colon > strings.LastIndex(name, "/") {
 			name = name[:colon]
 		}
+		pinned := name + "@" + *feature.Digest
+		// Two keys that resolve to one digest would be one key here, and the options of one would be
+		// dropped without a word, so the run stops and says which two.
+		if _, taken := features[pinned]; taken {
+			first, ok := owner[pinned]
+			if !ok {
+				first = pinned
+			}
+			return fmt.Errorf("approved settings hold two OCI features that resolve to one digest: %q and %q", first, feature.ID)
+		}
 		delete(features, feature.ID)
-		features[name+"@"+*feature.Digest] = options
+		features[pinned] = options
+		owner[pinned] = feature.ID
 	}
+	return nil
 }
