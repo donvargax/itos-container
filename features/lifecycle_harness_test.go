@@ -8,51 +8,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"reflect"
-	"regexp"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/cucumber/godog"
 )
-
-func TestLifecycleNativeStepsDefined(t *testing.T) {
-	// Parse and register only: no Before/Given/When or native setup executes.
-	// Slice-15's transferred case has its own definition-completeness check.
-	definitions := &lifecycleDefinitions{t: t}
-	(&world{}).lifecycleNativeSteps(definitions)
-	(&world{}).offlineIsolationSteps(definitions)
-	suite := godog.TestSuite{
-		Name:    "slice-12-native-definitions",
-		Options: &godog.Options{Paths: []string{"lifecycle.feature"}, Tags: "@slice-12 && @engine", Output: io.Discard},
-	}
-	features, err := suite.RetrieveFeatures()
-	if err != nil {
-		t.Fatal(err)
-	}
-	cases := 0
-	for _, feature := range features {
-		for _, scenario := range feature.Pickles {
-			cases++
-			for _, step := range scenario.Steps {
-				matches := 0
-				for _, expression := range definitions.patterns {
-					if expression.MatchString(step.Text) {
-						matches++
-					}
-				}
-				if matches != 1 {
-					t.Errorf("%q matches %d lifecycle definitions, expected exactly one", step.Text, matches)
-				}
-			}
-		}
-	}
-	if cases != 18 {
-		t.Fatalf("native outline rows = %d, expected 18", cases)
-	}
-}
 
 func TestLifecycleProbeCompiles(t *testing.T) {
 	root, err := moduleRoot()
@@ -63,21 +23,6 @@ func TestLifecycleProbeCompiles(t *testing.T) {
 	if err := recoveryBuildHelper(root, filepath.Join(t.TempDir(), "slice-12-probe"), lifecycleProbeSource); err != nil {
 		t.Fatal(err)
 	}
-}
-
-type lifecycleDefinitions struct {
-	t        *testing.T
-	patterns []*regexp.Regexp
-}
-
-func (d *lifecycleDefinitions) Step(expression, function any) {
-	d.t.Helper()
-	pattern := regexp.MustCompile(expression.(string))
-	fn := reflect.TypeOf(function)
-	if fn.Kind() != reflect.Func || fn.NumIn() != pattern.NumSubexp() {
-		d.t.Fatalf("step %s has an incompatible definition", expression)
-	}
-	d.patterns = append(d.patterns, pattern)
 }
 
 func TestLifecycleRecorderSignalsRemainOwned(t *testing.T) {

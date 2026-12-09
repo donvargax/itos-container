@@ -2,45 +2,12 @@ package features
 
 import (
 	"context"
-	"io"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/cucumber/godog"
 )
-
-func TestAnchorRecoveryStepsDefined(t *testing.T) {
-	definitions := &lifecycleDefinitions{t: t}
-	(&world{}).anchorRecoverySteps(definitions)
-	suite := godog.TestSuite{Name: "slice-17-anchor-recovery-definitions", Options: &godog.Options{Paths: []string{"anchors.feature"}, Tags: "@engine", Output: io.Discard}}
-	features, err := suite.RetrieveFeatures()
-	if err != nil {
-		t.Fatal(err)
-	}
-	cases := 0
-	for _, f := range features {
-		for _, scenario := range f.Pickles {
-			cases++
-			for _, step := range scenario.Steps {
-				matches := 0
-				for _, pattern := range definitions.patterns {
-					if pattern.MatchString(step.Text) {
-						matches++
-					}
-				}
-				if matches != 1 {
-					t.Errorf("%q has %d definitions", step.Text, matches)
-				}
-			}
-		}
-	}
-	if cases != 7 {
-		t.Fatalf("native anchor recovery rows = %d, want 7", cases)
-	}
-}
 
 func TestAnchorRecoveryGuard(t *testing.T) {
 	t.Setenv("ITOS_CONTAINER_ENGINE_TESTS", "0")

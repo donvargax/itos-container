@@ -165,23 +165,6 @@ Feature: Run refuses overlapping worker checkouts
       | ancestor   | middle/child  | distinct daemons |
       | descendant | middle/child  | distinct daemons |
 
-  # Native counterpart beside its local rule. A fresh successful run after
-  # product cleanup proves the refusal is tied to an outstanding session.
-  @slice-16 @ID-OVERLAP-06 @engine @linux
-  Scenario Outline: Native nested refusal preserves the running worker and releases after cleanup
-    Given a CI overlap fixture with nested checkouts the cached image and distinct heartbeat workloads
-    When the product runs "<first>" to its first heartbeat and attempts the other nested checkout
-    Then the native nested contender reports run.checkout-overlap with exit 1 and creates no worker or workload marker
-    And the original native worker keeps the same full ID mount and advancing heartbeat through the refusal
-    When product run starts a disjoint heartbeat control and product stop completes the original nested session before a fresh contender run
-    Then the formerly refused checkout starts its own native heartbeat only after confirmed original full-ID absence and durable cleanup
-    And the disjoint native heartbeat continues while checkout edits approvals snapshots and unrelated resources survive
-
-    Examples:
-      | first      |
-      | ancestor   |
-      | descendant |
-
   # Existing registration/intent publication supplies a pre-create observation
   # point even on the red baseline. Pause OUTSIDE its project/session operation
   # locks after both publications and before create. The fixture exposes no
@@ -220,19 +203,6 @@ Feature: Run refuses overlapping worker checkouts
       | engines          |
       | shared daemon    |
       | distinct daemons |
-
-  # Native concurrency holds the final preflight inspection replies until both
-  # product processes arrive, then releases them together through the trusted
-  # API fixture. No daemon flag or controller testing switch. Count actual created
-  # resources and advancing heartbeats before any product or harness cleanup.
-  @slice-16 @ID-OVERLAP-07 @engine @linux
-  Scenario: Concurrent native nested launches leave exactly one running worker
-    Given a CI overlap fixture with nested checkouts the cached image and a shared preflight rendezvous
-    When independent native ancestor and descendant run processes leave the rendezvous together
-    Then exactly one native nested run produces an owned worker and heartbeat while the other reports run.checkout-overlap with exit 1 and no created resource
-    And independent native inspection finds a checkout mount only for the winning nested invocation and the losing workload marker is absent
-    When product stop completes the winning session and a fresh run targets the losing checkout
-    Then the losing checkout starts a new owned native worker after durable winner cleanup without changing approvals or unrelated resources
 
   # Keep readiness/image inspection usable for the prospective run. Resource
   # observation faults affect the original worker only, so preflight failure

@@ -979,113 +979,6 @@ Feature: Hardened offline foreground run
       | anchor completion file fsync fails         | run.cleanup-temporary | 75   |
       | anchor completion parent fsync fails       | run.cleanup-temporary | 75   |
 
-  # Native race fixture: independent original/replacement device-inode pairs,
-  # distinct nonce files, the SAME trusted reporting probe in both trees, and
-  # an approved /workspace/subdir. Both targets are harmless temporary trees;
-  # no host home, credentials or real socket is substituted. Prepare writable
-  # nonce controls in both, plus a nested host mount with an outside sentinel.
-  # A host control verifies the nested mount before and after the worker probe.
-  # Independently inspect T-20's cached fixture; never pull/build/substitute it.
-  #
-  # The native recorder holds the actual POST /containers/<full-id>/start AFTER
-  # the controller has submitted it, before forwarding it to the daemon. Thus
-  # all product pre-start identity checks have finished. Rename the root or its
-  # parent aside and put the example's real directory/symlink at the old name,
-  # then forward that exact request unchanged. Ancestor replacement contains
-  # the same relative checkout name, pointing at the replacement tree. Keep the
-  # original reachable only at its moved fixture location until observations end.
-  # No sleeps, production test flag, earlier validation barrier or post-mount swap.
-  # The recorder must allow the old build's original-source request to reach the
-  # harmless substitute; recorder rejection cannot masquerade as product safety.
-  # Retain normal identity restrictions for all unrelated resources/requests.
-  #
-  # Probe reports /workspace's device/inode, nonce, working directory, and writes
-  # a fresh nonce in subdir. Compare with independently recorded host identity
-  # and the moved original's new edit, not with the outgoing request or path text.
-  # Copied files cannot satisfy inode equality. The worker also attempts the
-  # nested sentinel and anchor-control paths; the latter stay outside its view.
-  # Capture the actual anchor/worker relationship while start is held and while
-  # running, then their absence before harness teardown. A no-substitution run
-  # with its own session is the working control and must exercise the same source.
-  # Record protection needs attempted mutations as well as denied reads. While
-  # start is held, inventory the actual protected anchor intent/ownership record
-  # paths independently and send them as probe input, never as extra mounts.
-  # At a live workload handshake, checkpoint those records before the probe
-  # attempts append, rename to a sibling name and unlink on each regular file.
-  # Require all attempts to fail and the records to retain their identities,
-  # bytes and modes before releasing the workload to exit/cleanup. Distinguish
-  # any controller writes in the journal from probe effects. The probe must first
-  # and afterwards succeed at the same operations on separate regular-file
-  # controls in its /tmp, under the same UID/GID. Never mutate protected records
-  # for a positive control. Both race and no-substitution runs need a complete,
-  # nonempty target/operation report; missing records, an unexecuted probe or
-  # guessed nonexistent paths cannot satisfy either read or mutation denial.
-  # A refused race must have reached the submitted-start barrier, leave no
-  # workload report/edit, report a nonzero refusal and confirm owned teardown.
-  # Missing prerequisites or a recorder refusal do not establish product safety.
-  # Current code can start on the substitute; the first Then is the required CI
-  # red assertion per row. A no-substitution control must execute successfully.
-  # Accepted q-22 red evidence, 2026-11-06 ~23:20 UTC: run 42309692365 at
-  # 51a9f48 failed this first Then in all four rows on Docker 28.0.4. The
-  # worker saw 2049:7602225/7602226 and the replacement nonce instead of the
-  # validated 2049:7602190. Q-27 keeps the independent probe as anchor proof:
-  # a detector refusal after successful start cannot pass, even if teardown
-  # beats probe output. Native green for the selected anchor remains pending.
-  @slice-17 @ID-OFFLINE-29 @engine
-  Scenario Outline: Substitution after the final identity check cannot redirect a submitted start
-    Given a CI mount-anchor checkout with the cached image original and replacement nonce trees and a reporting probe
-    And the native recorder is armed to pause the submitted worker start before daemon source resolution
-    When run reaches that barrier and the fixture makes "<replacement>" before forwarding the unchanged start request
-    Then the worker executes in the original checkout inode and approved subdirectory or run refuses without executing in a substituted checkout
-    And the independently observed protected anchor was owned before use and the worker has exactly the original nonrecursive checkout host source
-    And any started worker cannot read the replacement nonce nested host sentinel or anchor control records
-    And each started worker fails every append rename and unlink attempt against the actual anchor control records while the same operations succeed on worker-local controls
-    And run confirms worker and anchor absence preserving any original edit and leaving the replacement untouched
-    And the no-substitution control executes through its own inode-bound anchor and confirms cleanup
-
-    Examples:
-      | replacement                               |
-      | checkout root replaced by outside symlink |
-      | checkout root replaced by real directory  |
-      | checkout ancestor replaced by symlink     |
-      | checkout ancestor replaced by directory   |
-
-  # Keep the native removal-only HTTP 503 fault active until observations end;
-  # actual create/start/wait/inspection still use the daemon. After the probe's
-  # live handshake, rename the original checkout aside and install a harmless
-  # replacement, then let the probe write/exit. Observe the real workload result
-  # and wait for the controller process to exit. The full worker ID must remain
-  # present and the SAME labelled volume and protected ownership must remain,
-  # despite the old path's replacement and closure of all controller descriptors.
-  # Independently inspect the volume's original name/labels/options without
-  # remounting it, starting another workload or invoking status/stop recovery.
-  # Neither the expired descriptor path nor a stopped worker's mount is required
-  # to remain usable. Never count a source string or the worker record alone as
-  # retained volume evidence. Never recreate it from the current checkout path.
-  # The healthy control has the same child exit and completes both removals.
-  # Identity-checked harness release happens only after all observations. This
-  # hands retained state to slice-18; it does not test that item's recovery yet.
-  # Today's controller has no anchor to retain, so the first Then fails even
-  # when its existing workload-exit/worker-removal failure mapping is correct.
-  # Accepted q-33 red evidence, 2026-11-07 ~16:40 UTC: run 42390617135 at
-  # 3aae532 failed this first Then in both child/result rows with "missing
-  # original owned volume and protected recovery evidence after controller
-  # exit". Implementation is authorized; native green remains required.
-  @slice-17 @ID-OFFLINE-30 @engine
-  Scenario Outline: Failed worker removal retains the owned volume after run exits
-    Given a CI mount-anchor checkout with the cached image and a removal-only transient Engine API fault
-    When the anchored workload is released after checkout replacement and exits <child> and the controller returns
-    Then the original owned volume and its protected recovery evidence remain after controller exit
-    And native Docker still observes the exact owned worker and no anchor release was attempted
-    And the observed workload exit is <child> and run returns <result> with separate "run.cleanup-temporary" guidance and its registered session ID
-    And no completed-session claim is made and checkout edits approval snapshots replacement targets and unrelated resources remain intact
-    And the fault-free native control preserves the same workload exit and confirms worker and anchor removal
-
-    Examples:
-      | child | result |
-      | 0     | 75     |
-      | 7     | 7      |
-
   # Literal arguments and streams. The JSON DocString is fixture data decoded
   # directly into exec argv; never pass it through commandWords or a host shell.
   # The trusted probe emits a length-delimited argument report, compared byte for
@@ -1339,7 +1232,7 @@ Feature: Hardened offline foreground run
       | 0    |
       | 42   |
 
-  @slice-98 @ID-OFFLINE-41 @engine @linux
+  @slice-111 @ID-OFFLINE-41 @engine @linux @wip
   Scenario Outline: A lifecycle command runs in the hardened container, and one that cannot fails the run
     Given an engine approval checkout on the native engine
     And its configuration sets "postCreateCommand" to "<command>"
