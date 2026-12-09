@@ -785,7 +785,7 @@ Feature: Run invocation refusals
   # Slice-78: DOCKER_CONTEXT, DOCKER_TLS_VERIFY, DOCKER_CERT_PATH and DOCKER_API_VERSION in the
   # caller's environment neither refuse nor bind the run, and none reaches the CLI, whose environment
   # is exactly DOCKER_HOST, HOME and PATH with DOCKER_HOST the inspected endpoint.
-  @slice-78 @ID-RUN-20 @local-engine-fixture @linux @wip
+  @slice-78 @ID-RUN-20 @local-engine-fixture @linux
   Scenario Outline: Run goes on with DOCKER_HOST while Docker context, TLS and API variables are set
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
