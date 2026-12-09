@@ -281,16 +281,55 @@ func (w *world) slice111Held(keys []string) error {
 	return nil
 }
 
-// slice111LayerLast reads the up call's runArgs and mounts: the project's entries, then the layer.
+// slice111Compatible is the project's runArgs less the ones the layer sets itself, as an oracle
+// of what the generated configuration may carry: --network, --net, --pids-limit, --read-only and a
+// --tmpfs at one of the layer's paths, each with its separate value argument.
+func slice111Compatible(args []any, over map[string]any) []any {
+	home := "/root"
+	for _, arg := range slice98List(over["runArgs"]) {
+		if text, _ := arg.(string); strings.HasPrefix(text, "--tmpfs=/home/") {
+			home, _, _ = strings.Cut(strings.TrimPrefix(text, "--tmpfs="), ":")
+		}
+	}
+	out := []any{}
+	for i := 0; i < len(args); i++ {
+		text, _ := args[i].(string)
+		name, value, joined := strings.Cut(text, "=")
+		switch name {
+		case "--read-only":
+			continue
+		case "--network", "--net", "--pids-limit":
+			if !joined {
+				i++
+			}
+			continue
+		case "--tmpfs":
+			if !joined && i+1 < len(args) {
+				value, _ = args[i+1].(string)
+			}
+			if path, _, _ := strings.Cut(value, ":"); path == "/tmp" || path == "/var/devcontainer" || path == home {
+				if !joined {
+					i++
+				}
+				continue
+			}
+		}
+		out = append(out, args[i])
+	}
+	return out
+}
+
+// slice111LayerLast reads the up call's runArgs and mounts: the project's entries the layer does
+// not replace, then the layer, and the project's mounts alone.
 func (w *world) slice111LayerLast() error {
 	over, project, call, err := w.slice98Override()
 	if err != nil {
 		return err
 	}
 	runArgs := slice98List(over["runArgs"])
-	own := slice98List(project["runArgs"])
-	if len(runArgs) != len(own)+8 || !slices.Equal(runArgs[:len(own)], own) {
-		return fmt.Errorf("runArgs is %v, want the project's %v and the eight layer arguments", runArgs, own)
+	own := slice111Compatible(slice98List(project["runArgs"]), over)
+	if len(runArgs) != len(own)+9 || !slices.Equal(runArgs[:len(own)], own) {
+		return fmt.Errorf("runArgs is %v, want the project's %v and the nine layer arguments", runArgs, own)
 	}
 	layer := runArgs[len(own):]
 	for i, want := range []string{"--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=4096", "--read-only", "--network=none"} {
@@ -298,17 +337,16 @@ func (w *world) slice111LayerLast() error {
 			return fmt.Errorf("layer argument %d is %v, want %s (runArgs %v)", i, layer[i], want, runArgs)
 		}
 	}
-	for _, arg := range layer[5:] {
+	for _, arg := range layer[5:8] {
 		if text, _ := arg.(string); !strings.HasPrefix(text, "--tmpfs=") {
 			return fmt.Errorf("layer argument %v is not a tmpfs", arg)
 		}
 	}
-	mounts := slice98List(over["mounts"])
-	if n := len(slice98List(project["mounts"])); len(mounts) != n+1 || !slices.Equal(mounts[:n], slice98List(project["mounts"])) {
-		return fmt.Errorf("mounts is %v, want the project's and one more", mounts)
+	if last, _ := layer[8].(string); !strings.HasPrefix(last, "--mount=type=bind,") || !strings.HasSuffix(last, ",target=/etc/environment") || !strings.Contains(last, filepath.Dir(call.OverridePath)) {
+		return fmt.Errorf("the last runArgs entry %v is not the run's environment file", layer[8])
 	}
-	if last, _ := mounts[len(mounts)-1].(string); !strings.Contains(last, "target=/etc/environment") || !strings.Contains(last, filepath.Dir(call.OverridePath)) {
-		return fmt.Errorf("the last mount %v is not the run's environment file", mounts[len(mounts)-1])
+	if !reflect.DeepEqual(slice98List(over["mounts"]), slice98List(project["mounts"])) {
+		return fmt.Errorf("mounts is %v, want the project's alone", over["mounts"])
 	}
 	return nil
 }

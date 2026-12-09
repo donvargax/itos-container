@@ -298,8 +298,7 @@ func TestTheGeneratedConfigurationIsTheProjectsPlusTheLayer(t *testing.T) {
 	want := map[string]any{
 		"image": "x", "remoteUser": "1001:1002", "containerUser": "1001:1002", "updateRemoteUserUID": false,
 		"workspaceMount": "type=bind,source=/checkout,target=/workspace", "workspaceFolder": "/workspace", "remoteEnv": map[string]any{"HOME": "/home/vscode"},
-		"runArgs": []any{"--label=a=b", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=4096", "--read-only", "--network=none", "--tmpfs=/tmp:rw,exec,nosuid,nodev,mode=1777", "--tmpfs=/var/devcontainer", "--tmpfs=/home/vscode:rw,exec,nosuid,nodev,mode=1777"},
-		"mounts":  []any{"type=bind,source=/state/runs/0123456789abcdef0123456789abcdef/environment,target=/etc/environment"},
+		"runArgs": []any{"--label=a=b", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=4096", "--read-only", "--network=none", "--tmpfs=/tmp:rw,exec,nosuid,nodev,mode=1777", "--tmpfs=/var/devcontainer", "--tmpfs=/home/vscode:rw,exec,nosuid,nodev,mode=1777", "--mount=type=bind,source=/state/runs/0123456789abcdef0123456789abcdef/environment,target=/etc/environment"},
 	}
 	if !reflect.DeepEqual(r.files.Written, want) {
 		t.Errorf("written = %v\nwant %v", r.files.Written, want)
@@ -479,7 +478,7 @@ func TestTheCLIIsGivenThePreparedFoldersAndThePlanIsPrepared(t *testing.T) {
 		t.Fatalf("calls %+v", r.cli.Calls)
 	}
 	mounts, _ := r.files.Written["mounts"].([]any)
-	if len(mounts) < 3 || mounts[0] != "source=/checkout,target=/m" || mounts[1] != "checkout" {
+	if len(mounts) != 2 || mounts[0] != "source=/checkout,target=/m" || mounts[1] != "checkout" {
 		t.Errorf("mounts %v: the checkout's variables must point at the checkout", mounts)
 	}
 }

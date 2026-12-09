@@ -75,7 +75,7 @@ func (w *world) slice98Steps(sc *godog.ScenarioContext) {
 	sc.Step(`^the checkout's devcontainer\.json is replaced, once the CLI has read it, by one that adds a host bind mount and "--privileged"$`, w.slice98ReplacedAfterRead)
 	sc.Step(`^every call after the read was given a generated configuration with none of what the checkout's file was replaced by$`, w.slice98NoLateChange)
 	sc.Step(`^its runArgs ended with exactly "([^"]*)"$`, w.slice98RunArgs)
-	sc.Step(`^its mounts ended with a bind of the run's empty environment file at "([^"]*)"$`, w.slice98Mounts)
+	sc.Step(`^the run's empty environment file was bound at "([^"]*)"$`, w.slice98Mounts)
 	sc.Step(`^the generated configuration and that file were outside the checkout, in a private directory of the control state, and are gone after the run$`, w.slice98Placed)
 	sc.Step(`^the generated configuration held no key beyond the project's, the approved user keys, "updateRemoteUserUID", the workspace keys, "remoteEnv", "runArgs" and "mounts"$`, w.slice98NoOtherKey)
 
@@ -355,13 +355,14 @@ func (w *world) slice98ProjectKept() error {
 }
 
 func (w *world) slice98RunArgs(layer string) error {
-	over, project, _, err := w.slice98Override()
+	over, project, call, err := w.slice98Override()
 	if err != nil {
 		return err
 	}
-	want := slice98List(project["runArgs"])
+	want := slice111Compatible(slice98List(project["runArgs"]), over)
+	environment := filepath.Join(filepath.Dir(call.OverridePath), "environment")
 	for _, arg := range strings.Fields(layer) {
-		want = append(want, arg)
+		want = append(want, strings.ReplaceAll(arg, "<environment-file>", environment))
 	}
 	if !reflect.DeepEqual(slice98List(over["runArgs"]), want) {
 		return fmt.Errorf("runArgs is %v, want %v", over["runArgs"], want)
@@ -369,30 +370,21 @@ func (w *world) slice98RunArgs(layer string) error {
 	return nil
 }
 
+// slice98Mounts reads the run's environment file bound at the target: in runArgs, not in mounts,
+// so the CLI does not record a per-run path in the features image's label. The project's mounts
+// are the generated configuration's, unchanged.
 func (w *world) slice98Mounts(target string) error {
 	over, project, call, err := w.slice98Override()
 	if err != nil {
 		return err
 	}
-	mounts := slice98List(over["mounts"])
-	if len(mounts) != len(slice98List(project["mounts"]))+1 {
-		return fmt.Errorf("mounts is %v, want the project's and one more", over["mounts"])
+	if !reflect.DeepEqual(slice98List(over["mounts"]), slice98List(project["mounts"])) {
+		return fmt.Errorf("mounts is %v, want the project's %v alone", over["mounts"], project["mounts"])
 	}
 	source := filepath.Join(filepath.Dir(call.OverridePath), "environment")
-	fields := map[string]string{}
-	switch last := mounts[len(mounts)-1].(type) {
-	case string:
-		for _, part := range strings.Split(last, ",") {
-			key, value, _ := strings.Cut(part, "=")
-			fields[key] = value
-		}
-	case map[string]any:
-		for key, value := range last {
-			fields[key], _ = value.(string)
-		}
-	}
-	if fields["type"] != "bind" || fields["source"] != source || fields["target"] != target {
-		return fmt.Errorf("the last mount %v is not a bind of %s at %s", mounts[len(mounts)-1], source, target)
+	args := slice98List(over["runArgs"])
+	if len(args) == 0 || args[len(args)-1] != "--mount=type=bind,source="+source+",target="+target {
+		return fmt.Errorf("the last runArgs entry is not a bind of %s at %s: %v", source, target, args)
 	}
 	if !call.EnvExists || call.EnvSize != 0 || call.EnvMode != 0o666 {
 		return fmt.Errorf("while up ran the environment file existed %v, held %d bytes, with mode %o; want an empty file of mode 666", call.EnvExists, call.EnvSize, call.EnvMode)
