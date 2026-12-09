@@ -54,10 +54,14 @@ func writer(w port.Writer) io.Writer {
 	return w
 }
 
-// environment is built from nothing: PATH and HOME as the product has them, and the
-// engine endpoint the product inspected.
+// environment is built from nothing: PATH and HOME as the product has them, the engine endpoint
+// the product inspected, and BUILDX_NO_DEFAULT_ATTESTATIONS=1. Without that a Docker engine with
+// the containerd image store gives every build a provenance attestation whose build reference and
+// time are part of the image's identity, so the features image the CLI builds under a stable tag
+// got a new ID on every run although its configuration and layers were the same (measured with
+// Docker 29.10 and the containerd snapshotter).
 func environment(getenv func(string) string, endpoint string) []string {
-	var env []string
+	env := []string{"BUILDX_NO_DEFAULT_ATTESTATIONS=1"}
 	for _, name := range []string{"PATH", "HOME"} {
 		if value := getenv(name); value != "" {
 			env = append(env, name+"="+value)
