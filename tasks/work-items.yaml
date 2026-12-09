@@ -3620,7 +3620,9 @@ items:
       command's environment, a prompt that edited a file in the checkout, and no token in the image,
       labels or the read-configuration output read with the variable unset. The acceptance run is
       itos container run -- claude -p on the owner's machine, with the approved setup-token and the
-      allowlist api.anthropic.com, editing a file.
+      allowlist api.anthropic.com, editing a file. It is done only when e2e-claude.yml runs on push
+      and nightly again, green: T-128 made that workflow dispatch-only until slice-100 restores
+      credentials and egress (the owner, 2026-12-09).
     refs: [features/credentials-run.feature, features/harness-home.feature, docs/charter.md]
   - id: T-121
     title: The engine code and scenarios the devcontainer CLI replaces are deleted, with no feature flag
