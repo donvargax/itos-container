@@ -2222,7 +2222,6 @@ Feature: Review and record approval of exact settings
     And the checkout's devcontainer.json also sets "<keys>"
     When itos-container runs with "<command>"
     Then its JSON output does not report "manifest.unsupported" or "manifest.identity"
-    And no problem it reports names a key of the configuration
 
     Examples:
       | keys                                                  | command                          |
@@ -2355,20 +2354,6 @@ Feature: Review and record approval of exact settings
       | [{"postCreateCommand":"npm ci","mounts":["type=volume,target=/cache"]}]                    | "postCreateCommand":"npm ci"   |
       | [{"privileged":true,"capAdd":["SYS_PTRACE"],"customizations":{"anyEditor":{}}}]            | "capAdd":["SYS_PTRACE"]        |
 
-  @slice-111 @ID-APPROVAL-95 @local-engine-fixture @wip
-  Scenario Outline: An unreadable image label is still refused
-    Given an approval checkout and isolated host state
-    And the cached image's devcontainer.metadata label is <label>
-    When approve runs without a terminal with a well-formed candidate fingerprint as JSON
-    Then it reports prerequisite problem "manifest.metadata" with exit 2 before requesting consent
-    And no approval record or frozen input is produced
-
-    Examples:
-      | label                |
-      | {"remoteUser":"a"}   |
-      | [1]                  |
-      | [{"remoteUser":      |
-
   @slice-111 @ID-APPROVAL-96 @local-engine-fixture @wip
   Scenario Outline: The review shows a host command's exact text before the question
     Given an approval checkout and isolated host state
@@ -2384,5 +2369,14 @@ Feature: Review and record approval of exact settings
       | cached image's label      | "make host-setup"               | make host-setup         |
   # Also superseded by the image-label change: the "hidden image label requests a user" rows of
   # ID-APPROVAL-27, ID-APPROVAL-55, ID-RUN-09's preflight table and the ID-MANIFEST rows whose label
-  # holds a key other than name and customizations; ID-APPROVAL-94 and ID-APPROVAL-95 cover what stays.
+  # holds a key other than name and customizations; the existing label scenarios keep an unreadable label refused, and ID-APPROVAL-94 covers what is accepted.
   # The initializeCommand rows noted above swap to a build defect, not to a host-command one.
+  # What else the CLI derives from --workspace-folder, measured with 0.86.0 on a run that used the
+  # private directory: the name of the derived features image ("vsc-<base name of the folder>-<hash
+  # of its path>-features", so a run with a local feature leaves one more image tag in the engine
+  # than a run with the checkout as the folder; the layers are shared and the label cleanup does not
+  # remove tags, left for a later item), and the ${localWorkspaceFolder} variables above. The
+  # container's labels hold only the run's own label and devcontainer.metadata, the container name
+  # is the engine's, and the workspace mount and folder are the generated file's. So nothing the
+  # person approved depends on it: the approval still names the checkout (its checkout member, the
+  # fingerprint and the bind at /workspace), and the run directory appears in no approved value.

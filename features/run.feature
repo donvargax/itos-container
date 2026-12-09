@@ -1078,7 +1078,7 @@ Feature: Run invocation refusals
   Scenario: The whole approved configuration is used even when the checkout's file later drops it
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
-    And the checkout's devcontainer.json also sets "privileged": true, "runArgs": ["--init"], "postCreateCommand": "true"
+    And the checkout's devcontainer.json also sets ""privileged": true, "runArgs": ["--init"], "postCreateCommand": "true""
     And a seeded matching approval at generation "1"
     And the checkout's devcontainer.json is replaced, once the CLI has read it, by one with the image alone
     When itos-container runs with "run -- git status"
@@ -1138,7 +1138,8 @@ Feature: Run invocation refusals
   Scenario: A run with a local feature gives the CLI a copy of the approved feature folder in its private directory
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
-    And the checkout's devcontainer.json also sets "features": {"./local-tool": {}} and "mounts": ["source=${localWorkspaceFolder}/data,target=/data,type=bind"]
+    And the checkout holds the local feature folder ".devcontainer/local-tool"
+    And the checkout's devcontainer.json also sets ""mounts": ["source=${localWorkspaceFolder}/data,target=/data,type=bind"]"
     And a seeded matching approval at generation "1"
     When itos-container runs with "run -- git status"
     Then every call after the read was given the run's private directory as --workspace-folder and a "devcontainer.json" in a folder named ".devcontainer" under it as --config
@@ -1151,7 +1152,7 @@ Feature: Run invocation refusals
   Scenario: A local feature changed after the readiness compare is refused before the CLI is called
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
-    And the checkout's devcontainer.json also sets "features": {"./local-tool": {}}
+    And the checkout holds the local feature folder ".devcontainer/local-tool"
     And a seeded matching approval at generation "1"
     And the checkout's local feature "local-tool" has "devcontainer-feature.json" replaced by one that adds a host bind mount and "privileged", once the CLI has read the configuration
     When itos-container runs with "run -- git status"

@@ -122,9 +122,8 @@ func (w *world) slice98Approved() error {
 	}
 	tag := fmt.Sprintf("%d", time.Now().UnixNano())
 	ref := slice98Repo + ":" + tag
-	status, err := w.slice98Call("POST", "/images/"+url.PathEscape(d.imageID)+"/tag?repo="+slice98Repo+"&tag="+tag)
-	if err != nil || status != http.StatusCreated {
-		return fmt.Errorf("tagging the fixture image: status %d, %v", status, err)
+	if err := w.slice111Tag(slice98Repo, tag); err != nil {
+		return err
 	}
 	d.cleanup = append(d.cleanup, func() {
 		// Every container the row or the product started, labeled or not, goes before the images do.
@@ -242,7 +241,7 @@ func (w *world) slice98Steps2(sc *godog.ScenarioContext) {
 		if err := w.slice98Approved(); err != nil {
 			return err
 		}
-		p, err := w.slice98Start("run", "--", "sh", "-c", slice98Script)
+		p, err := w.slice98Start("run", "--", "sh", "-c", slice98Script+w.slice111State().probe)
 		if err != nil {
 			return err
 		}
@@ -262,6 +261,10 @@ func (w *world) slice98Steps2(sc *godog.ScenarioContext) {
 			}
 			if len(ids) == 1 {
 				if err := w.doctor.real.read("/containers/"+ids[0]+"/json", &inspected, 200); err != nil {
+					p.cancel()
+					return err
+				}
+				if err := w.doctor.real.read("/containers/"+ids[0]+"/json", &w.slice111State().host, 200); err != nil {
 					p.cancel()
 					return err
 				}

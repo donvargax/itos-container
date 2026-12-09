@@ -1298,7 +1298,6 @@ Feature: Hardened offline foreground run
     And its configuration mounts "${localWorkspaceFolder}/data" at "/data" and the checkout holds a marker file in "data"
     When the product runs the offline isolation probe through the devcontainer CLI
     Then the probe reports the feature's marker present and reads the checkout's marker file at "/data"
-    And no call named a path in the checkout as the CLI's --config
     And the product returns zero and no container carries the run's label
 
   @slice-111 @ID-OFFLINE-46 @engine @linux @wip

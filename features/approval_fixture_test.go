@@ -98,7 +98,7 @@ func (w *world) approvalOracle() error {
 	a.settings = map[string]any{"schema": 1, "profile": "offline-v1", "host": map[string]any{"uid": a.uid, "gid": a.gid}, "checkout": checkout,
 		"engine":   map[string]any{"endpoint": endpoint, "id": id, "os": "linux", "architecture": engineArchitecture},
 		"policy":   map[string]any{"version": 1, "manifest": path, "network": map[string]any{"mode": "offline"}},
-		"manifest": map[string]any{"name": name, "image": d.manifest["image"], "workspaceFolder": workspace, "containerEnv": env, "containerUser": a.uid, "remoteUser": a.uid},
+		"manifest": map[string]any{"name": name, "image": d.manifest["image"], "workspaceFolder": workspace, "containerEnv": env, "containerUser": a.uid, "remoteUser": a.uid, "configuration": approvalClone(d.manifest)},
 		"image":    map[string]any{"reference": d.manifest["image"], "id": imageID, "os": "linux", "architecture": imageArchitecture}}
 	// The merged devcontainer configuration, its feature digests and its lock file
 	// (slice-97), calculated from the fake CLI's report and the fixture's files.
