@@ -32,6 +32,12 @@ echo "rootopts:$(awk '$2=="/"{print $4}' /proc/mounts | tail -1)"
 for d in /tmp /var/devcontainer; do if test -w "$d"; then echo "writable:$d"; else echo "readonly:$d"; fi; done
 echo "home:$HOME"
 if test -w "$HOME"; then echo "writable:home"; else echo "readonly:home"; fi
+for d in /tmp "$HOME"; do
+  case "$d" in /tmp) n=/tmp;; *) n=home;; esac
+  printf '#!/bin/sh\nexit 0\n' > "$d/slice98-exec" && chmod +x "$d/slice98-exec"
+  if "$d/slice98-exec" 2>/dev/null; then echo "exec:$n"; else echo "noexec:$n"; fi
+  rm -f "$d/slice98-exec"
+done
 echo "cap:$(grep CapEff /proc/self/status | cut -f2)"
 echo "nnp:$(grep NoNewPrivs /proc/self/status | cut -f2)"
 echo "net:$(ls /sys/class/net | tr '\n' ' ')"
@@ -283,6 +289,12 @@ func (w *world) slice98Steps2(sc *godog.ScenarioContext) {
 		}
 		if !strings.Contains(report, "rootopts:ro,") && !strings.Contains(report, "rootopts:ro\n") {
 			return fmt.Errorf("the probe saw a root that is not read-only\n%s", w.report())
+		}
+		// A temporary binary must run from /tmp and from home: go test and go run write one and run it.
+		for _, want := range []string{"exec:/tmp", "exec:home"} {
+			if !strings.Contains(report, want+"\n") {
+				return fmt.Errorf("the probe could not execute a binary it wrote: lacks %q\n%s", want, w.report())
+			}
 		}
 		if !strings.Contains(report, "writable:home\n") {
 			return fmt.Errorf("the probe's home is not writable\n%s", w.report())

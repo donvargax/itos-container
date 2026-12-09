@@ -71,6 +71,7 @@ func (w *world) slice98Steps(sc *godog.ScenarioContext) {
 	sc.Step(`^every call after the read was given workspaceMount "([^"]*)" and workspaceFolder "([^"]*)"$`, w.slice98WorkspaceLayout)
 	sc.Step(`^every call after the read was given remoteEnv HOME equal to the tmpfs home in its runArgs$`, w.slice98HomeEnv)
 	sc.Step(`^the devcontainer CLI's command call put "--" right before "([^"]*)"$`, w.slice98Separator)
+	sc.Step(`^every call after the read mounted "/tmp" and the home as tmpfs with "([^"]*)"$`, w.slice98TmpfsOptions)
 	sc.Step(`^its runArgs ended with exactly "([^"]*)"$`, w.slice98RunArgs)
 	sc.Step(`^its mounts ended with a bind of the run's empty environment file at "([^"]*)"$`, w.slice98Mounts)
 	sc.Step(`^the generated configuration and that file were outside the checkout, in a private directory of the control state, and are gone after the run$`, w.slice98Placed)
@@ -620,6 +621,34 @@ func (w *world) slice98Separator(command string) error {
 	n := len(words)
 	if calls[2].Verb != "exec" || len(argv) < n+1 || argv[len(argv)-n-1] != "--" || !slices.Equal(argv[len(argv)-n:], words) {
 		return fmt.Errorf("the command call was %q, want %q after a %q", argv, words, "--")
+	}
+	return nil
+}
+
+// slice98TmpfsOptions reads the tmpfs mounts of /tmp and of the home in each call's generated runArgs.
+func (w *world) slice98TmpfsOptions(options string) error {
+	overrides, err := w.slice98Overrides()
+	if err != nil {
+		return err
+	}
+	for i, over := range overrides {
+		got := map[string]string{}
+		for _, arg := range slice98List(over["runArgs"]) {
+			text, _ := arg.(string)
+			if mount, ok := strings.CutPrefix(text, "--tmpfs="); ok {
+				path, opts, _ := strings.Cut(mount, ":")
+				got[path] = opts
+			}
+		}
+		home := ""
+		for path := range got {
+			if path != "/tmp" && path != "/var/devcontainer" {
+				home = path
+			}
+		}
+		if home == "" || got["/tmp"] != options || got[home] != options {
+			return fmt.Errorf("call %d mounted /tmp with %q and the home %q with %q, want %q", i+1, got["/tmp"], home, got[home], options)
+		}
 	}
 	return nil
 }
