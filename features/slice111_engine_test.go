@@ -125,6 +125,17 @@ func (w *world) slice111EngineSteps(sc *godog.ScenarioContext) {
 		w.slice111Probe(`echo "marker:$(cat /usr/local/lf-marker)"`)
 		return w.slice111LocalFeature("")
 	})
+	// OFFLINE-41's own closing line: the run's label is read from the engine, whole containers, as slice-98's.
+	sc.Step(`^no container carries the run's label$`, func() error {
+		ids, err := w.slice98Labeled()
+		if err != nil {
+			return err
+		}
+		if len(ids) != 0 {
+			return fmt.Errorf("the containers %v still carry the run's label", ids)
+		}
+		return nil
+	})
 	sc.Step(`^the product runs "([^"]*)" through the devcontainer CLI twice in a row with one approval$`, func(command string) error {
 		if err := w.slice98Approved(); err != nil {
 			return err
