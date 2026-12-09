@@ -3945,3 +3945,32 @@ items:
       write it races and make the test independent of disk speed, without loosening the product's
       own bounds.
     refs: [cmd/itos-container/public_registry_test.go]
+  - id: slice-109
+    title: Codex runs in itos-container on the devcontainer CLI, with the host's Codex login shared through a private login directory
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-100]
+    kind: slice
+    why: >
+      The owner's order of 2026-12-08: once Claude Code runs in itos-container, Codex running in it
+      comes next, before the rest of the work (docs/charter.md, "Codex comes next after Claude Code,
+      2026-12-08"). It builds on slice-100's delivery path: the run names its harness, the generated
+      configuration adds a pinned Codex install when the project lacks one, and the approved egress
+      reaches OpenAI's hosts. Codex uses the ChatGPT subscription, not an API key, so its credential
+      is the host's own auth.json, shared and refreshed in place. The spec starts by reading how
+      Codex writes its login and its sessions before it fixes any mount: CODEX_HOME, auth.json saved
+      by a temporary file and a rename (a bind of the single file refuses the rename with EBUSY),
+      and the sessions Codex keeps under CODEX_HOME. The mount shape follows the threat model the
+      owner approved on 2026-12-04: the host's login lives in a private directory (for example
+      ~/.codex-login/auth.json, mode 0700) with ~/.codex/auth.json a symbolic link to it; the run
+      binds only that directory read-write, never ~/.codex; the container gets its own CODEX_HOME
+      with auth.json linked into it. The attacker is a hostile workload in the sandbox; binding the
+      login directory instead of ~/.codex stops it rewriting config.toml or AGENTS.md, which the
+      host's Codex runs, and reading other sessions. Accepted: use or theft of the token during a
+      run, the workload replacing the login, leftovers and refresh races. doctor warns, never
+      refuses, on extra files in the login directory. The acceptance run is itos container run --
+      codex exec on the owner's machine, editing a file in the checkout, with the host's Codex still
+      logged in afterwards. Replaces slice-66, which was built for the engine path the devcontainer
+      CLI replaces.
+    refs: [features/credentials-run.feature, docs/charter.md]
