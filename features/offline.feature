@@ -1589,3 +1589,53 @@ Feature: Hardened offline foreground run
       | 0     | 75     |
       | 7     | 7      |
       | 75    | 75     |
+
+  # Slice-98: the real pinned devcontainer CLI and the host's Docker. See run.feature's slice-98
+  # block for the flow. These are the only rows that run the real CLI; the local rows use the fake
+  # (slice-97 learned that a fake hides a flag the real CLI refuses, a name@sha256 image the CLI
+  # tries to pull, and a CI with no CLI on PATH). The image is a local one named by tag (bug-23: the
+  # approval pins its ID), the CLI is the one mise pins (T-120), run from the engine jobs. The
+  # fixture is slice-97's devcontainerEngineCheckout, with a plain "image" configuration, no
+  # features. Each row ends with: no container carries the run's label, and the run directory
+  # is gone. The workload's own report is the oracle for what it saw, as ID-OFFLINE-08..12 do.
+  # The /etc/environment bind must make the CLI's own write there succeed (spike, b).
+
+  @slice-98 @ID-OFFLINE-39 @engine @linux @wip
+  Scenario: The real CLI starts a hardened offline container and the product removes it
+    Given an engine approval checkout on the native engine
+    When the product runs the offline isolation probe through the devcontainer CLI
+    Then the probe reports a read-only root, a writable "/tmp", "/var/devcontainer" and home, an empty effective capability set and no_new_privs set
+    And the probe reports no network interface but loopback and no name resolution
+    And the engine inspects the container with ReadonlyRootfs, CapDrop ALL, no-new-privileges, NetworkMode none and a PidsLimit of 4096
+    And the product returns zero and no container carries the run's label
+
+  @slice-98 @ID-OFFLINE-40 @engine @linux @wip
+  Scenario Outline: The real CLI delivers every argument literally and the command's exit code is the run's
+    Given an engine approval checkout on the native engine
+    And the offline argument fixture contains these exact JSON arguments
+      """
+      ["", "two words", "tab\tvalue", "line\nvalue", "雪", "'quoted'", "\"double\"", "*?[ab]", "$HOME", "$(touch shell-marker)", "`touch backtick-marker`", "; touch semicolon-marker", "> redirect-marker", "--help", "--json", "--no-json", "--", "--dangerously-skip-permissions"]
+      """
+    When the product runs the offline argument probe through the devcontainer CLI and it exits with <code>
+    Then the worker report contains exactly those argument bytes in that order with no inserted or missing argument
+    And no offline shell marker exists in the checkout or host fixture
+    And the product exits with <code> and no container carries the run's label
+
+    Examples:
+      | code |
+      | 0    |
+      | 42   |
+
+  @slice-98 @ID-OFFLINE-41 @engine @linux @wip
+  Scenario Outline: A lifecycle command runs in the hardened container, and one that cannot fails the run
+    Given an engine approval checkout on the native engine
+    And its configuration sets "postCreateCommand" to "<command>"
+    When the product runs "true" through the devcontainer CLI
+    Then the product exits with <code>
+    And <report>
+    And no container carries the run's label
+
+    Examples:
+      | command                          | code | report                                                           |
+      | touch ~/pc-ok && test -w /tmp    | 0    | the post-create command succeeded in the hardened container     |
+      | touch /usr/local/bin/pc-fail     | 1    | its error output says "run.up-failed"                           |
