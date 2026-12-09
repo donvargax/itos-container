@@ -310,7 +310,7 @@ func (w *world) hardlinkNativePreserved() error {
 		return err
 	}
 	if !reflect.DeepEqual(resources, w.hardlinks.resources) {
-		return fmt.Errorf("unrelated native resources changed")
+		return fmt.Errorf("unrelated native resources changed:\n%s", hardlinkResourceDiff(w.hardlinks.resources, resources))
 	}
 	for _, r := range w.hardlinks.native {
 		for _, req := range r.requests {
