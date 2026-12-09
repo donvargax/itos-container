@@ -3975,3 +3975,10 @@ items:
       logged in afterwards. Replaces slice-66, which was built for the engine path the devcontainer
       CLI replaces.
     refs: [features/credentials-run.feature, docs/charter.md]
+  - id: T-125
+    title: AGENTS.md names the order of the sandbox path and the two caller calls of 2026-12-08
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: task
