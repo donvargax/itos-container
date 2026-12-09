@@ -1,0 +1,506 @@
+package features
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/cucumber/godog"
+)
+
+// slice98Steps are the local rows' steps (run.feature, ID-RUN-21 to 29). The real-CLI rows'
+// are in slice98_engine_test.go.
+func (w *world) slice98Steps(sc *godog.ScenarioContext) {
+	w.slice98Steps2(sc)
+	sc.Step(`^a local Engine API fixture that lists and removes containers by label$`, func() error { return w.slice98Fixture(false, false) })
+	sc.Step(`^a local Engine API fixture that lists and removes containers by label and holds an unrelated one$`, func() error { return w.slice98Fixture(true, false) })
+	sc.Step(`^a local Engine API fixture that lists containers by label and fails to remove them$`, func() error { return w.slice98Fixture(false, true) })
+	sc.Step(`^the checkout's devcontainer\.json also sets "(.*)"$`, w.slice98ProjectKeys)
+
+	sc.Step(`^the devcontainer CLI's command exec writes "([^"]*)" to standard output, "([^"]*)" to standard error and exits with (\d+)$`, func(out, err string, code int) error {
+		return w.slice98Verb("exec", map[string]any{"stdout": out, "stderr": err, "code": code})
+	})
+	sc.Step(`^the devcontainer CLI's command exec exits with (\d+)$`, func(code int) error {
+		return w.slice98Verb("exec", map[string]any{"code": code})
+	})
+	sc.Step(`^the devcontainer CLI succeeds$`, func() error { return nil })
+	sc.Step(`^the devcontainer CLI fails its "up" with code (\d+) and says "([^"]*)"$`, func(code int, text string) error {
+		return w.slice98Verb("up", map[string]any{"code": code, "stderr": text})
+	})
+	sc.Step(`^the devcontainer CLI fails its check "exec" with code (\d+)$`, func(code int) error {
+		return w.slice98Verb("check", map[string]any{"code": code})
+	})
+	sc.Step(`^no approval was ever recorded$`, func() error { return nil })
+	sc.Step(`^a seeded approval at generation "1" that differs$`, func() error { return w.approvalSeed("2", true) })
+
+	sc.Step(`^itos-container runs with "([^"]*)" (and the command is signalled|and nothing else)$`, func(args, how string) error {
+		if how == "and nothing else" {
+			w.lastArgs = args
+			return w.runWith(w.env(), args)
+		}
+		w.lastArgs = args
+		return w.slice98Signalled(args)
+	})
+	sc.Step(`^itos-container runs with "([^"]*)" twice in a row$`, func(args string) error {
+		for i := 0; i < 2; i++ {
+			if err := w.runWith(w.env(), args); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+
+	sc.Step(`^the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "([^"]*)", each with the project's file as --config and the generated file as --override-config$`, w.slice98Calls3)
+	sc.Step(`^every call after the read named the same run label "itos-container\.run=<32 lowercase hex digits>"$`, w.slice98SameLabel)
+	sc.Step(`^every call after the read had standard input from /dev/null and the environment names "([^"]*)"$`, w.slice98Environment)
+	sc.Step(`^the checkout is unchanged$`, w.slice98Unchanged)
+	sc.Step(`^its standard output is exactly "([^"]*)"$`, func(text string) error {
+		if w.stdout != text {
+			return fmt.Errorf("standard output is %q, not %q\n%s", w.stdout, text, w.report())
+		}
+		return nil
+	})
+
+	sc.Step(`^the generated configuration the devcontainer CLI was given held every project key unchanged, and in "runArgs" and "mounts" the project's entries first$`, w.slice98ProjectKept)
+	sc.Step(`^its runArgs ended with exactly "([^"]*)"$`, w.slice98RunArgs)
+	sc.Step(`^its mounts ended with a bind of the run's empty environment file at "([^"]*)"$`, w.slice98Mounts)
+	sc.Step(`^the generated configuration and that file were outside the checkout, in a private directory of the control state, and are gone after the run$`, w.slice98Placed)
+	sc.Step(`^the generated configuration held no key beyond the project's and "runArgs" and "mounts"$`, w.slice98NoOtherKey)
+
+	sc.Step(`^the engine removed every container labeled with the run's label and no other$`, func() error { return w.slice98Removed(false) })
+	sc.Step(`^the engine listed containers by exactly the run's label and force-removed each one it listed$`, func() error { return w.slice98Removed(true) })
+	sc.Step(`^the unrelated container was never removed$`, func() error {
+		for _, r := range w.doctor.engine.requests() {
+			if r.Method == "DELETE" && strings.HasSuffix(r.Path, slice98UnrelatedID) {
+				return fmt.Errorf("the run removed the container with another label")
+			}
+		}
+		return nil
+	})
+	sc.Step(`^the generated configuration and the run's directory are gone$`, func() error {
+		calls, err := w.slice98After()
+		if err != nil {
+			return err
+		}
+		for _, c := range calls {
+			if c.OverridePath == "" {
+				continue
+			}
+			for _, path := range []string{c.OverridePath, filepath.Dir(c.OverridePath)} {
+				if _, err := os.Lstat(path); !os.IsNotExist(err) {
+					return fmt.Errorf("%s still exists after the run", path)
+				}
+			}
+			return nil
+		}
+		return fmt.Errorf("the devcontainer CLI was never given a generated configuration")
+	})
+	sc.Step(`^its error output says "([^"]*)" and "([^"]*)" and the command was never run$`, func(rule, text string) error {
+		if err := w.errorSays(rule, text); err != nil {
+			return err
+		}
+		return w.slice98CommandNeverRun(0)
+	})
+	sc.Step(`^its error output says "([^"]*)" and the command was never run$`, func(rule string) error {
+		if err := w.errorSays(rule); err != nil {
+			return err
+		}
+		return w.slice98CommandNeverRun(1)
+	})
+	sc.Step(`^its error output says "([^"]*)" and the run's label$`, func(rule string) error {
+		calls, err := w.slice98After()
+		if err != nil || len(calls) == 0 {
+			return fmt.Errorf("the devcontainer CLI was never called: %v", err)
+		}
+		return w.errorSays(rule, calls[0].label())
+	})
+	sc.Step(`^the call list ended with the command's "exec"$`, func() error {
+		calls, err := w.slice98After()
+		if err != nil || len(calls) == 0 || calls[len(calls)-1].Verb != "exec" || len(calls) != 3 {
+			return fmt.Errorf("the calls after the read were %d, the last %q (%v)", len(calls), slice98Last(calls), err)
+		}
+		return nil
+	})
+	sc.Step(`^the devcontainer CLI was never called as "up" or "exec"$`, func() error {
+		calls, err := w.slice98After()
+		if len(calls) != 0 {
+			return fmt.Errorf("the devcontainer CLI was called %d times after its read, first as %q (%v)", len(calls), calls[0].Verb, err)
+		}
+		return err
+	})
+	sc.Step(`^the engine journal holds no list by label, no container creation and no removal$`, func() error {
+		for _, r := range w.doctor.engine.requests() {
+			if (r.Method == "GET" && doctorRequestPath(r.Path) == "/containers/json") || (r.Method == "POST" && strings.HasPrefix(doctorRequestPath(r.Path), "/containers/")) || r.Method == "DELETE" {
+				return fmt.Errorf("the engine journal holds %s %s?%s", r.Method, r.Path, r.Query)
+			}
+		}
+		return nil
+	})
+	sc.Step(`^no generated configuration or run directory exists$`, func() error {
+		var found []string
+		_ = filepath.WalkDir(w.slice98StateRoot(), func(path string, entry os.DirEntry, err error) error {
+			if err == nil && (entry.Name() == "override.json" || entry.Name() == "environment") {
+				found = append(found, path)
+			}
+			return nil
+		})
+		if len(found) > 0 {
+			return fmt.Errorf("the control state holds %v", found)
+		}
+		return nil
+	})
+	sc.Step(`^the devcontainer CLI's command exec received exactly the words after the separator, in order, as its command and arguments$`, w.slice98Words)
+	sc.Step(`^the two runs' labels are different and each is "itos-container\.run=" and 32 lowercase hex digits$`, func() error {
+		calls, err := w.slice98After()
+		if err != nil {
+			return err
+		}
+		seen := map[string]bool{}
+		for _, c := range calls {
+			if c.Verb == "up" {
+				if !slice98Label.MatchString(c.label()) {
+					return fmt.Errorf("label %q is not itos-container.run= and 32 lowercase hex digits", c.label())
+				}
+				seen[c.label()] = true
+			}
+		}
+		if len(seen) != 2 {
+			return fmt.Errorf("the two runs used %d distinct labels: %v", len(seen), seen)
+		}
+		return nil
+	})
+}
+
+func slice98Last(calls []slice98Call) string {
+	if len(calls) == 0 {
+		return ""
+	}
+	return calls[len(calls)-1].Verb
+}
+
+// errorSays is its error output holding every text.
+func (w *world) errorSays(texts ...string) error {
+	for _, text := range texts {
+		if !strings.Contains(w.stderr, text) {
+			return fmt.Errorf("its error output does not say %q\n%s", text, w.report())
+		}
+	}
+	return nil
+}
+
+func (w *world) slice98CommandNeverRun(execs int) error {
+	calls, err := w.slice98After()
+	if err != nil {
+		return err
+	}
+	n := 0
+	for _, c := range calls {
+		if c.Verb == "exec" {
+			n++
+		}
+	}
+	if n != 0 {
+		return fmt.Errorf("the command was run: %d exec calls after the check", n)
+	}
+	if execs == 0 && slices.ContainsFunc(calls, func(c slice98Call) bool { return c.Verb == "check" }) {
+		return fmt.Errorf("the check ran after a failed up")
+	}
+	return nil
+}
+
+// slice98ProjectKeys adds each key of the fragment to the project's devcontainer.json and to what
+// the fake CLI merges; a null removes the key. It runs before the approval is seeded, so the
+// approval covers them.
+func (w *world) slice98ProjectKeys(fragment string) error {
+	var keys map[string]any
+	if err := json.Unmarshal([]byte("{"+fragment+"}"), &keys); err != nil {
+		return fmt.Errorf("the project keys %q: %w", fragment, err)
+	}
+	d, dc := w.doctor, w.dc()
+	for key, value := range keys {
+		if value == nil {
+			delete(d.manifest, key)
+			delete(dc.merged, key)
+			continue
+		}
+		d.manifest[key], dc.merged[key] = value, value
+	}
+	if err := w.approvalManifest(); err != nil {
+		return err
+	}
+	if err := w.devcontainerWrite(); err != nil {
+		return err
+	}
+	return w.slice98Snapshot()
+}
+
+// slice98Base is the options every call after the read carries.
+func (w *world) slice98Base(up slice98Call) ([]string, error) {
+	root, err := filepath.EvalSymlinks(w.doctor.checkout)
+	if err != nil {
+		return nil, err
+	}
+	manifest, err := w.devcontainerManifestPath()
+	if err != nil {
+		return nil, err
+	}
+	if !filepath.IsAbs(up.OverridePath) {
+		return nil, fmt.Errorf("--override-config is %q, not an absolute path", up.OverridePath)
+	}
+	return []string{"--workspace-folder", root, "--config", filepath.Join(root, manifest), "--override-config", up.OverridePath, "--id-label", up.label()}, nil
+}
+
+func (w *world) slice98Calls3(command string) error {
+	calls, err := w.slice98After()
+	if err != nil {
+		return err
+	}
+	words, err := commandWords(command)
+	if err != nil {
+		return err
+	}
+	if len(calls) != 3 {
+		return fmt.Errorf("the devcontainer CLI was called %d times after its read, not up, check, command", len(calls))
+	}
+	base, err := w.slice98Base(calls[0])
+	if err != nil {
+		return err
+	}
+	want := [][]string{append([]string{"up"}, base...), append(append([]string{"exec"}, base...), "true"), append(append([]string{"exec"}, base...), words...)}
+	for i, c := range calls {
+		if !slices.Equal(c.Argv, want[i]) || c.Dir != "/" {
+			return fmt.Errorf("call %d was %q in %q, want %q in /", i+1, c.Argv, c.Dir, want[i])
+		}
+	}
+	return nil
+}
+
+func (w *world) slice98SameLabel() error {
+	calls, err := w.slice98After()
+	if err != nil || len(calls) == 0 {
+		return fmt.Errorf("the devcontainer CLI was never called after its read (%v)", err)
+	}
+	for _, c := range calls {
+		if !slice98Label.MatchString(c.label()) || c.label() != calls[0].label() {
+			return fmt.Errorf("call %q named the label %q, not %q of itos-container.run= and 32 lowercase hex digits", c.Argv, c.label(), calls[0].label())
+		}
+	}
+	return nil
+}
+
+func (w *world) slice98Environment(names string) error {
+	calls, err := w.slice98After()
+	if err != nil || len(calls) == 0 {
+		return fmt.Errorf("the devcontainer CLI was never called after its read (%v)", err)
+	}
+	for _, c := range calls {
+		if !c.StdinNull {
+			return fmt.Errorf("the %s call's standard input was not /dev/null", c.Verb)
+		}
+		if got := strings.Join(c.Names, " "); got != names || c.DockerHost != w.doctor.env["DOCKER_HOST"] {
+			return fmt.Errorf("the %s call saw the environment names %q and DOCKER_HOST %q, want %q and %q", c.Verb, got, c.DockerHost, names, w.doctor.env["DOCKER_HOST"])
+		}
+	}
+	return nil
+}
+
+// slice98Override is the generated configuration the up call was given, and the project's file.
+func (w *world) slice98Override() (map[string]any, map[string]any, slice98Call, error) {
+	calls, err := w.slice98After()
+	if err != nil || len(calls) == 0 || calls[0].Verb != "up" {
+		return nil, nil, slice98Call{}, fmt.Errorf("the devcontainer CLI was never called as up (%v)", err)
+	}
+	var over, project map[string]any
+	if err := json.Unmarshal([]byte(calls[0].Override), &over); err != nil {
+		return nil, nil, calls[0], fmt.Errorf("the generated configuration %q is not a JSON object: %w", calls[0].Override, err)
+	}
+	data, _ := json.Marshal(w.doctor.manifest)
+	_ = json.Unmarshal(data, &project)
+	return over, project, calls[0], nil
+}
+
+func slice98List(value any) []any {
+	list, _ := value.([]any)
+	return list
+}
+
+func (w *world) slice98ProjectKept() error {
+	over, project, _, err := w.slice98Override()
+	if err != nil {
+		return err
+	}
+	for key, want := range project {
+		if key == "runArgs" || key == "mounts" {
+			head := slice98List(over[key])
+			if n := len(slice98List(want)); len(head) < n || !reflect.DeepEqual(head[:n], slice98List(want)) {
+				return fmt.Errorf("%s does not begin with the project's %v: %v", key, want, over[key])
+			}
+			continue
+		}
+		if !reflect.DeepEqual(over[key], want) {
+			return fmt.Errorf("the generated configuration has %s = %v, the project's is %v", key, over[key], want)
+		}
+	}
+	return nil
+}
+
+func (w *world) slice98RunArgs(layer string) error {
+	over, project, _, err := w.slice98Override()
+	if err != nil {
+		return err
+	}
+	want := slice98List(project["runArgs"])
+	for _, arg := range strings.Fields(layer) {
+		want = append(want, arg)
+	}
+	if !reflect.DeepEqual(slice98List(over["runArgs"]), want) {
+		return fmt.Errorf("runArgs is %v, want %v", over["runArgs"], want)
+	}
+	return nil
+}
+
+func (w *world) slice98Mounts(target string) error {
+	over, project, call, err := w.slice98Override()
+	if err != nil {
+		return err
+	}
+	mounts := slice98List(over["mounts"])
+	if len(mounts) != len(slice98List(project["mounts"]))+1 {
+		return fmt.Errorf("mounts is %v, want the project's and one more", over["mounts"])
+	}
+	source := filepath.Join(filepath.Dir(call.OverridePath), "environment")
+	fields := map[string]string{}
+	switch last := mounts[len(mounts)-1].(type) {
+	case string:
+		for _, part := range strings.Split(last, ",") {
+			key, value, _ := strings.Cut(part, "=")
+			fields[key] = value
+		}
+	case map[string]any:
+		for key, value := range last {
+			fields[key], _ = value.(string)
+		}
+	}
+	if fields["type"] != "bind" || fields["source"] != source || fields["target"] != target {
+		return fmt.Errorf("the last mount %v is not a bind of %s at %s", mounts[len(mounts)-1], source, target)
+	}
+	if !call.EnvExists || call.EnvSize != 0 || call.EnvMode != 0o666 {
+		return fmt.Errorf("while up ran the environment file existed %v, held %d bytes, with mode %o; want an empty file of mode 666", call.EnvExists, call.EnvSize, call.EnvMode)
+	}
+	return nil
+}
+
+func (w *world) slice98Placed() error {
+	_, _, call, err := w.slice98Override()
+	if err != nil {
+		return err
+	}
+	checkout, err := filepath.EvalSymlinks(w.doctor.checkout)
+	if err != nil {
+		return err
+	}
+	path := call.OverridePath
+	if slice98Under(path, checkout) || slice98Under(path, w.doctor.checkout) {
+		return fmt.Errorf("the generated configuration %s is inside the checkout", path)
+	}
+	if !slice98Under(path, w.slice98StateRoot()) {
+		return fmt.Errorf("the generated configuration %s is not in the control state %s", path, w.slice98StateRoot())
+	}
+	if call.DirMode != 0o700 || call.OverrideMode != 0o600 {
+		return fmt.Errorf("its directory had mode %o and it mode %o, want 700 and 600", call.DirMode, call.OverrideMode)
+	}
+	for _, gone := range []string{path, filepath.Join(filepath.Dir(path), "environment"), filepath.Dir(path)} {
+		if _, err := os.Lstat(gone); !os.IsNotExist(err) {
+			return fmt.Errorf("%s still exists after the run", gone)
+		}
+	}
+	return nil
+}
+
+func (w *world) slice98NoOtherKey() error {
+	over, project, _, err := w.slice98Override()
+	if err != nil {
+		return err
+	}
+	for key := range over {
+		if _, ok := project[key]; !ok && key != "runArgs" && key != "mounts" {
+			return fmt.Errorf("the generated configuration added the key %s", key)
+		}
+	}
+	return nil
+}
+
+// slice98Removed reads the engine's journal: the removals are exactly the containers the fake's
+// ups labeled, each forced; with listed, also that each list named exactly the run's label.
+func (w *world) slice98Removed(listed bool) error {
+	calls, err := w.slice98After()
+	if err != nil {
+		return err
+	}
+	want := map[string]bool{}
+	var label string
+	for _, c := range calls {
+		if c.Verb == "up" {
+			want[slice98ID(c.label())] = true
+			label = c.label()
+		}
+	}
+	if len(want) == 0 {
+		return fmt.Errorf("the devcontainer CLI was never called as up")
+	}
+	got, lists := map[string]bool{}, 0
+	for _, r := range w.doctor.engine.requests() {
+		path := doctorRequestPath(r.Path)
+		if r.Method == "GET" && path == "/containers/json" {
+			lists++
+			values, _ := url.ParseQuery(r.Query)
+			filters := slice98Filters(values.Get("filters"))
+			if listed && !slices.Equal(filters, []string{label}) {
+				return fmt.Errorf("a list used the filters %v, not exactly the label %q", filters, label)
+			}
+		}
+		if r.Method == "DELETE" && strings.HasPrefix(path, "/containers/") {
+			values, _ := url.ParseQuery(r.Query)
+			if force := values.Get("force"); listed && force != "1" && force != "true" {
+				return fmt.Errorf("a removal was not forced: %s?%s", r.Path, r.Query)
+			}
+			got[strings.TrimPrefix(path, "/containers/")] = true
+		}
+	}
+	if lists == 0 {
+		return fmt.Errorf("the engine was never asked to list containers by label")
+	}
+	if !reflect.DeepEqual(got, want) {
+		return fmt.Errorf("the engine removed %v, want exactly %v", got, want)
+	}
+	return nil
+}
+
+func (w *world) slice98Words() error {
+	calls, err := w.slice98After()
+	if err != nil {
+		return err
+	}
+	fields, err := commandWords(w.lastArgs)
+	if err != nil {
+		return err
+	}
+	i := slices.Index(fields, "--")
+	if i < 0 || len(calls) != 3 {
+		return fmt.Errorf("the run %q made %d calls after its read", w.lastArgs, len(calls))
+	}
+	argv := calls[2].Argv
+	at := slices.Index(argv, "--id-label")
+	if at < 0 || at+2 > len(argv) {
+		return fmt.Errorf("the command call %q has no --id-label", argv)
+	}
+	if got := argv[at+2:]; !slices.Equal(got, fields[i+1:]) {
+		return fmt.Errorf("the command exec received %q, want %q", got, fields[i+1:])
+	}
+	return nil
+}

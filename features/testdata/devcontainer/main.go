@@ -5,24 +5,48 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 )
 
-type report struct {
+// verb is what slice-98's calls do: "up", "check" (the first exec after an up) and "exec".
+type verb struct {
 	Stdout string `json:"stdout"`
+	Stderr string `json:"stderr"`
 	Code   int    `json:"code"`
+	Hang   bool   `json:"hang"`
 }
 
+type report struct {
+	Stdout string          `json:"stdout"`
+	Code   int             `json:"code"`
+	Verbs  map[string]verb `json:"verbs"`
+}
+
+// record is one call. The fields after DockerHost are slice-98's: which verb it was, whether
+// standard input was /dev/null, and what the generated configuration and its run directory
+// looked like while the call ran (the product removes them afterwards).
 type record struct {
-	Argv       []string `json:"argv"`
-	Dir        string   `json:"dir"`
-	Names      []string `json:"names"`
-	DockerHost string   `json:"docker_host"`
+	Argv         []string `json:"argv"`
+	Dir          string   `json:"dir"`
+	Names        []string `json:"names"`
+	DockerHost   string   `json:"docker_host"`
+	Verb         string   `json:"verb,omitempty"`
+	StdinNull    bool     `json:"stdin_null"`
+	OverridePath string   `json:"override_path,omitempty"`
+	Override     string   `json:"override,omitempty"`
+	OverrideMode uint32   `json:"override_mode,omitempty"`
+	DirMode      uint32   `json:"dir_mode,omitempty"`
+	EnvMode      uint32   `json:"env_mode,omitempty"`
+	EnvSize      int64    `json:"env_size"`
+	EnvExists    bool     `json:"env_exists"`
 }
 
 func main() { os.Exit(run()) }
@@ -52,7 +76,20 @@ func run() int {
 		}
 	}
 	sort.Strings(names)
-	line, err := json.Marshal(record{Argv: os.Args[1:], Dir: filepath.ToSlash(wd), Names: names, DockerHost: dockerHost})
+	rec := record{Argv: os.Args[1:], Dir: filepath.ToSlash(wd), Names: names, DockerHost: dockerHost}
+	name := verbName(dir, os.Args[1:])
+	rec.Verb = name
+	if null, err := os.Stat(os.DevNull); err == nil {
+		if in, err := os.Stdin.Stat(); err == nil {
+			rec.StdinNull = os.SameFile(in, null)
+		}
+	}
+	for i, a := range os.Args[1:] {
+		if a == "--override-config" && i+2 < len(os.Args) {
+			observeOverride(&rec, os.Args[i+2])
+		}
+	}
+	line, err := json.Marshal(rec)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "fake devcontainer: cannot encode the call:", err)
 		return 70
@@ -80,8 +117,67 @@ func run() int {
 		fmt.Fprintln(os.Stderr, "fake devcontainer: bad report:", err)
 		return 70
 	}
+	if v, ok := r.Verbs[name]; ok {
+		_, _ = os.Stderr.WriteString(v.Stderr)
+		if _, err := os.Stdout.WriteString(v.Stdout); err != nil {
+			return 70
+		}
+		if v.Hang {
+			stop := make(chan os.Signal, 1)
+			signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+			<-stop
+			return 130
+		}
+		return v.Code
+	}
 	if _, err := os.Stdout.WriteString(r.Stdout); err != nil {
 		return 70
 	}
 	return r.Code
+}
+
+// verbName tells a call apart: the first exec after the last up is the check.
+func verbName(dir string, argv []string) string {
+	if len(argv) == 0 {
+		return ""
+	}
+	if argv[0] != "exec" {
+		return argv[0]
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, "journal"))
+	execs := 0
+	for _, line := range bytes.Split(data, []byte("\n")) {
+		var earlier record
+		if json.Unmarshal(line, &earlier) != nil || len(earlier.Argv) == 0 {
+			continue
+		}
+		switch earlier.Argv[0] {
+		case "up":
+			execs = 0
+		case "exec":
+			execs++
+		}
+	}
+	if execs == 0 {
+		return "check"
+	}
+	return "exec"
+}
+
+// observeOverride reads the generated configuration, its run directory and the
+// /etc/environment file beside it, as they are while the call runs.
+func observeOverride(rec *record, path string) {
+	rec.OverridePath = path
+	if data, err := os.ReadFile(path); err == nil {
+		rec.Override = string(data)
+	}
+	if info, err := os.Stat(path); err == nil {
+		rec.OverrideMode = uint32(info.Mode().Perm())
+	}
+	if info, err := os.Stat(filepath.Dir(path)); err == nil {
+		rec.DirMode = uint32(info.Mode().Perm())
+	}
+	if info, err := os.Stat(filepath.Join(filepath.Dir(path), "environment")); err == nil {
+		rec.EnvExists, rec.EnvMode, rec.EnvSize = true, uint32(info.Mode().Perm()), info.Size()
+	}
 }

@@ -366,6 +366,8 @@ func (w *world) devcontainerEngineCheckout() error {
 	}
 	d := w.doctor
 	w.approval = &approvalWorld{uid: strconv.Itoa(os.Geteuid()), gid: strconv.Itoa(os.Getegid())}
+	// slice-98's real-engine rows read the argument fixture and the product's output here.
+	w.offline = &offlineRuntime{exit: -1}
 	d.env["DOCKER_HOST"] = "unix:///var/run/docker.sock"
 	if w.devcontainerDir == "" {
 		return fmt.Errorf("no folder for the CLI")

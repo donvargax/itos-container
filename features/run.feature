@@ -860,23 +860,26 @@ Feature: Run invocation refusals
   # Bounds (STANDING.md:233-235): the check exec, the command's startup and every engine call keep
   # the ten-second call limit. `devcontainer up` builds or pulls and cannot: the spike measured 203 s
   # cold (235 s with --build-no-cache), 16 to 68 s with the images cached and the container gone, and
-  # 0.5 to 1.7 s warm. THIS REOPENS the owner's rule for up alone. The spec's proposal, for the owner to
-  # accept or change: up gets its own bound of 600 s (about two and a half times the cold build), the
-  # startup budget of 120 s then covers everything but up, and an up past its bound is exit 75, rule
-  # run.startup-timeout, process group killed, label removed. No scenario below waits that long; the
-  # fix commit lands the owner's number.
+  # 0.5 to 1.7 s warm. The owner settled it (docs/charter.md, "`devcontainer up` gets 600 seconds,
+  # 2026-12-08", and STANDING.md): up alone gets 600 s, the startup budget of 120 s covers everything
+  # but up, and an up past its bound is exit 75, rule run.startup-timeout, process group killed, label
+  # removed. Every other call keeps 10 s. No scenario below waits that long.
+  #
+  # The scenarios say "a local Engine API fixture that lists and removes containers by label",
+  # not the old "a local owned foreground Engine API fixture", whose handler serves the old create
+  # and attach path and stays until the fix commit removes the scenarios that use it.
   #
   # Step definitions (NEW, for the red turn): the fake CLI (features/testdata/devcontainer) learns
   # up and exec: it appends each call to its journal with the file its stdin was (/dev/null or
   # not), reports a container for the label to the engine fixture on up, and takes its codes and
-  # standard error from the report. The foreground Engine API fixture answers a list filtered by
+  # standard error from the report. The local Engine API fixture answers a list filtered by
   # label and a force-remove, and its journal lists both. "the run's label" is read from the up
   # call's argv. Real-CLI rows are in offline.feature (@engine).
 
   @slice-98 @ID-RUN-21 @local-engine-fixture @linux @wip
   Scenario: A run approves, brings the container up with a generated configuration, checks it and runs the command
     Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture
+    And a local Engine API fixture that lists and removes containers by label
     And a seeded matching approval at generation "1"
     And the policy inspection files are snapshotted
     When itos-container runs with "run -- git status"
@@ -891,7 +894,7 @@ Feature: Run invocation refusals
   @slice-98 @ID-RUN-22 @local-engine-fixture @linux @wip
   Scenario Outline: The generated configuration is the project's file plus exactly the product's layer
     Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture
+    And a local Engine API fixture that lists and removes containers by label
     And the checkout's devcontainer.json also sets "<project keys>"
     And a seeded matching approval at generation "1"
     When itos-container runs with "run -- git status"
@@ -906,13 +909,13 @@ Feature: Run invocation refusals
       | project keys                                                    | home          |
       | "remoteUser": "vscode"                                          | /home/vscode  |
       | "remoteUser": "root"                                            | /root         |
-      | "containerUser": "dev", "runArgs": ["--label=a=b"]             | /home/dev     |
-      | "privileged": true, "capAdd": ["SYS_ADMIN"], "mounts": ["source=/h,target=/h,type=bind"] | /root |
+      | "remoteUser": null, "containerUser": "dev", "runArgs": ["--label=a=b"] | /home/dev |
+      | "remoteUser": null, "containerUser": null, "privileged": true, "capAdd": ["SYS_ADMIN"], "mounts": ["source=/h,target=/h,type=bind"] | /root |
 
   @slice-98 @ID-RUN-23 @local-engine-fixture @linux @wip
   Scenario Outline: The run's exit code is the command's, and its output passes through
     Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture
+    And a local Engine API fixture that lists and removes containers by label
     And the devcontainer CLI's command exec writes "out" to standard output, "err" to standard error and exits with <code>
     And a seeded matching approval at generation "1"
     When itos-container runs with "run -- git status"
@@ -932,7 +935,7 @@ Feature: Run invocation refusals
   @slice-98 @ID-RUN-24 @local-engine-fixture @linux @wip
   Scenario Outline: The container the run labeled is removed on every ending and no other is touched
     Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture holding an unrelated container with another label
+    And a local Engine API fixture that lists and removes containers by label and holds an unrelated one
     And the devcontainer CLI <fault>
     And a seeded matching approval at generation "1"
     When itos-container runs with "run -- git status" <action>
@@ -952,7 +955,7 @@ Feature: Run invocation refusals
   @slice-98 @ID-RUN-25 @local-engine-fixture @linux @wip
   Scenario Outline: A removal that fails is exit 75 unless the command's own nonzero exit was observed
     Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture whose removal of a labeled container fails
+    And a local Engine API fixture that lists containers by label and fails to remove them
     And the devcontainer CLI's command exec exits with <command>
     And a seeded matching approval at generation "1"
     When itos-container runs with "run -- git status"
@@ -968,7 +971,7 @@ Feature: Run invocation refusals
   @slice-98 @ID-RUN-26 @local-engine-fixture @linux @wip
   Scenario Outline: A run that needs approval or fails before the CLI starts a container creates and removes nothing
     Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture
+    And a local Engine API fixture that lists and removes containers by label
     And <state>
     When itos-container runs with "run -- git status"
     Then it exits with code <code>
@@ -986,7 +989,7 @@ Feature: Run invocation refusals
   @slice-98 @ID-RUN-27 @local-engine-fixture @linux @wip
   Scenario Outline: Arguments after the separator reach the CLI's exec as the command and nothing else
     Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture
+    And a local Engine API fixture that lists and removes containers by label
     And a seeded matching approval at generation "1"
     When itos-container runs with "<arguments>"
     Then the devcontainer CLI's command exec received exactly the words after the separator, in order, as its command and arguments
@@ -1006,7 +1009,7 @@ Feature: Run invocation refusals
   @slice-98 @ID-RUN-28 @local-engine-fixture @linux @wip
   Scenario: Each run names a fresh label
     Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture
+    And a local Engine API fixture that lists and removes containers by label
     And a seeded matching approval at generation "1"
     When itos-container runs with "run -- git status" twice in a row
     Then the two runs' labels are different and each is "itos-container.run=" and 32 lowercase hex digits
@@ -1016,7 +1019,7 @@ Feature: Run invocation refusals
   @slice-98 @ID-RUN-29 @local-engine-fixture @linux @wip
   Scenario: A run that asks for a terminal is refused until a terminal is supported
     Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture
+    And a local Engine API fixture that lists and removes containers by label
     And a seeded matching approval at generation "1"
     When itos-container runs with "run --tty -- git status"
     Then its error output says "run.tty-unsupported"

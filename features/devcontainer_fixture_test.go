@@ -39,10 +39,11 @@ type devcontainerWorld struct {
 	sets             []devcontainerSet
 	raw              *string
 	code             int
-	absent           bool              // the fake is off the PATH
-	folders          []string          // absolute paths of the local feature folders made
-	firstDigests     map[string]string // folder path to its digest at the first inspection
-	engineContainers string            // the engine's container list before a real-engine row
+	absent           bool                      // the fake is off the PATH
+	folders          []string                  // absolute paths of the local feature folders made
+	firstDigests     map[string]string         // folder path to its digest at the first inspection
+	engineContainers string                    // the engine's container list before a real-engine row
+	verbs            map[string]map[string]any // slice-98: what the fake does for "up", "check" and "exec"
 }
 
 func (w *world) dc() *devcontainerWorld {
@@ -179,7 +180,7 @@ func (w *world) devcontainerWrite() error {
 		}
 		return nil
 	}
-	data, _ := json.Marshal(map[string]any{"stdout": w.devcontainerStdout(), "code": dc.code})
+	data, _ := json.Marshal(map[string]any{"stdout": w.devcontainerStdout(), "code": dc.code, "verbs": dc.verbs})
 	if err := os.WriteFile(filepath.Join(w.devcontainerDir, "report.json"), data, 0o600); err != nil {
 		return err
 	}
