@@ -4,6 +4,7 @@ phases:
 queue:
   - T-122
   - slice-111
+  - slice-112
   - slice-105
   - slice-106
   - slice-107
