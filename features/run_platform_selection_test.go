@@ -18,10 +18,10 @@ func TestRunPlatformSelection(t *testing.T) {
 			pattern              string
 			portable, pty, local int
 		}{
-			{"^@slice-7$", 24, 3, 11},
+			{"^@slice-7$", 24, 3, 0},
 			{"^@ID-RUN-04$", 0, 3, 0},
 			{"^@ID-RUN-03$|^@ID-RUN-04$", 9, 3, 0},
-			{"^@ID-RUN-06$|^@ID-RUN-07$", 0, 0, 11},
+			{"^@ID-RUN-21$", 0, 0, 1},
 		} {
 			t.Run(platform.os+"/"+platform.arch+"/"+tc.pattern, func(t *testing.T) {
 				want, excluded := tc.portable, tc.pty+tc.local
@@ -46,7 +46,12 @@ func TestRunPlatformSelection(t *testing.T) {
 				}
 				for _, reason := range selected.excluded {
 					ptyExcluded := platform.os != "linux" && strings.HasPrefix(reason, "@ID-RUN-04 ") && strings.Contains(reason, "@linux requires Linux")
-					localExcluded := !local && (strings.HasPrefix(reason, "@ID-RUN-06 ") || strings.HasPrefix(reason, "@ID-RUN-07 ")) && strings.Contains(reason, "other platform")
+					// The local engine rows carry @linux: another OS is refused for that, another architecture as another platform.
+					why := "other platform"
+					if platform.os != "linux" {
+						why = "@linux requires Linux"
+					}
+					localExcluded := !local && strings.HasPrefix(reason, "@ID-RUN-21 ") && strings.Contains(reason, why)
 					if !ptyExcluded && !localExcluded {
 						t.Errorf("unexpected exclusion: %s", reason)
 					}

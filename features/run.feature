@@ -821,8 +821,8 @@ Feature: Run invocation refusals
 
     Examples:
       | project keys                                                                                  | home  |
-      | "remoteUser": "1000"                                                                          | /root |
-      | "remoteUser": null, "containerUser": "1000"                                                   | /root |
+      | "remoteUser": "<uid>"                                                                         | /root |
+      | "remoteUser": null, "containerUser": "<uid>"                                                   | /root |
       | "remoteUser": null, "containerUser": null, "containerEnv": {"A": "b"}, "workspaceFolder": "/workspace" | /root |
 
   @slice-98 @ID-RUN-23 @local-engine-fixture @linux

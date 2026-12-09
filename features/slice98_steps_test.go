@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/cucumber/godog"
@@ -203,6 +204,8 @@ func (w *world) slice98CommandNeverRun(execs int) error {
 // approval covers them.
 func (w *world) slice98ProjectKeys(fragment string) error {
 	var keys map[string]any
+	// <uid> is the host user's: the approval refuses a user that is not the one running the product.
+	fragment = strings.ReplaceAll(fragment, "<uid>", strconv.Itoa(os.Geteuid()))
 	if err := json.Unmarshal([]byte("{"+fragment+"}"), &keys); err != nil {
 		return fmt.Errorf("the project keys %q: %w", fragment, err)
 	}
