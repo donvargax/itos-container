@@ -817,7 +817,7 @@ Feature: Run invocation refusals
     And its runArgs ended with exactly "--cap-drop=ALL --security-opt=no-new-privileges --pids-limit=4096 --read-only --network=none --tmpfs=/tmp --tmpfs=/var/devcontainer --tmpfs=<home>:mode=1777"
     And its mounts ended with a bind of the run's empty environment file at "/etc/environment"
     And the generated configuration and that file were outside the checkout, in a private directory of the control state, and are gone after the run
-    And the generated configuration held no key beyond the project's and "runArgs" and "mounts"
+    And the generated configuration held no key beyond the project's, the approved user keys, "updateRemoteUserUID", "runArgs" and "mounts"
     And the checkout is unchanged
 
     Examples:
@@ -930,7 +930,7 @@ Feature: Run invocation refusals
   # The CLI's updateRemoteUserUID step builds a user image named vsc-<checkout>-<hash>-uid on every
   # up, and the build is not reproducible, so every run would replace an engine image. The approved
   # UID and GID are already given to the CLI, so the rewrite has nothing to do and is turned off.
-  @wip @slice-98 @ID-RUN-30 @local-engine-fixture @linux
+  @slice-98 @ID-RUN-30 @local-engine-fixture @linux
   Scenario: The generated configuration turns off the CLI's own user image
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label

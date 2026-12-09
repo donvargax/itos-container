@@ -41,7 +41,10 @@ func TestComposeKeepsEveryProjectKeyAndAddsTheProjectsEntriesFirst(t *testing.T)
 	if got["containerUser"] != "7:8" || got["remoteUser"] != "7:8" {
 		t.Errorf("users = %v, %v", got["containerUser"], got["remoteUser"])
 	}
-	if len(got) != 5 {
+	if got["updateRemoteUserUID"] != false {
+		t.Errorf("updateRemoteUserUID = %v", got["updateRemoteUserUID"])
+	}
+	if len(got) != 6 {
 		t.Errorf("keys = %v", got)
 	}
 }

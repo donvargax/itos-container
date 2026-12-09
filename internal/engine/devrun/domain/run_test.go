@@ -297,7 +297,7 @@ func TestTheGeneratedConfigurationIsTheProjectsPlusTheLayer(t *testing.T) {
 	r.files.ProjectValue = map[string]any{"image": "x", "remoteUser": "vscode", "runArgs": []any{"--label=a=b"}}
 	r.run(context.Background(), session.Streams{}, "git")
 	want := map[string]any{
-		"image": "x", "remoteUser": "1001:1002", "containerUser": "1001:1002",
+		"image": "x", "remoteUser": "1001:1002", "containerUser": "1001:1002", "updateRemoteUserUID": false,
 		"runArgs": []any{"--label=a=b", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=4096", "--read-only", "--network=none", "--tmpfs=/tmp", "--tmpfs=/var/devcontainer", "--tmpfs=/home/vscode:mode=1777"},
 		"mounts":  []any{"type=bind,source=/state/runs/0123456789abcdef0123456789abcdef/environment,target=/etc/environment"},
 	}
