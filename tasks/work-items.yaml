@@ -4027,3 +4027,10 @@ items:
       runArgs or mounts is shown at approval and, once approved, runs with the product's layer still
       applied after the project's entries.
     refs: [features/approval.feature, features/offline.feature, docs/charter.md]
+  - id: T-127
+    title: The template record names the Go template's new address
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: task
