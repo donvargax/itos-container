@@ -259,19 +259,14 @@ func (w *world) hardlinkNativeAbsent() error {
 	if err := w.hardlinkNativeEdits(); err != nil {
 		return err
 	}
-	r := w.hardlinks.native[1]
-	if !offlineHex(r.id) || !r.absent {
-		return fmt.Errorf("full-ID native worker not independently absent")
-	}
-	record, err := sessionReadRecord(w.sessionRecordPath())
+	ids, err := w.slice98Labeled()
 	if err != nil {
 		return err
 	}
-	if !recoveryJSONEqual(record.Bytes, w.sessionExpectedRecord("absent", r.id)) {
-		return fmt.Errorf("protected native cleanup not complete")
+	if len(ids) != 0 {
+		return fmt.Errorf("a container carrying the run label remains: %v", ids)
 	}
-	_, err = w.offlineCompletedRegistryPaths()
-	return err
+	return nil
 }
 func (w *world) hardlinkNativePreserved() error {
 	if err := w.approvalRecordUnchanged(); err != nil {
@@ -296,13 +291,11 @@ func (w *world) hardlinkNativePreserved() error {
 
 func (w *world) hardlinkNativeTreePreserved() error {
 	h := w.hardlinks
-	allowed, err := w.offlineCompletedRegistryPaths()
-	if err != nil {
-		return err
-	}
+	// The CLI path keeps no session registry: its only trace is the run directory, removed when
+	// the run ends, and the checkout edits the probe made.
 	state := filepath.Join(w.doctor.env["XDG_STATE_HOME"], "itos-container")
-	intent := filepath.Join(state, w.session.reference)
-	for _, path := range []string{intent, filepath.Join(filepath.Dir(intent), ".lock"), w.sessionSnapshotPath(), filepath.Join(w.doctor.checkout, "slice-20-edit"), filepath.Join(w.doctor.checkout, "slice-20-edit-alias")} {
+	allowed := map[string]bool{}
+	for _, path := range []string{filepath.Join(state, "runs"), w.sessionSnapshotPath(), filepath.Join(w.doctor.checkout, "slice-20-edit"), filepath.Join(w.doctor.checkout, "slice-20-edit-alias")} {
 		allowed[path] = true
 	}
 	// Only ancestors of the exact validated additions can change directory
