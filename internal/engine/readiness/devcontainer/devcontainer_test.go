@@ -1,3 +1,5 @@
+//go:build unix
+
 package devcontainer
 
 import (
@@ -173,7 +175,7 @@ func TestReadGivesTheCLIOnlyItsThreeVariablesAndTheFixedArguments(t *testing.T) 
 	if strings.Contains(text, "SECRET_TOKEN") || !strings.Contains(text, "DOCKER_HOST=unix:///engine.sock") || !strings.Contains(text, "HOME=/home/person") {
 		t.Fatalf("environment: %s", text)
 	}
-	if !strings.Contains(text, "args: read-configuration --workspace-folder "+req.Root+" --config "+filepath.Join(req.Root, ".devcontainer/devcontainer.json")+" --include-merged-configuration --include-features-configuration --log-level error") || !strings.HasSuffix(strings.TrimSpace(text), "/") {
+	if !strings.Contains(text, "args: read-configuration --workspace-folder "+req.Root+" --config "+filepath.Join(req.Root, ".devcontainer/devcontainer.json")+" --include-merged-configuration --include-features-configuration\n") || !strings.HasSuffix(strings.TrimSpace(text), "/") {
 		t.Fatalf("call: %s", text)
 	}
 }

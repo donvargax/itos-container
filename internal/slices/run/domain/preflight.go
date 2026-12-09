@@ -56,7 +56,14 @@ func PreflightObserved(ctx context.Context, a port.Approval, snapshots approval.
 		return approval.Durable{}, ApprovalRefusal{Reason: "invalid"}
 	}
 	if view.Status != "matching" {
-		return approval.Durable{}, ApprovalRefusal{Reason: view.Status, Paths: view.ChangedPaths}
+		refusal := ApprovalRefusal{Reason: view.Status, Paths: view.ChangedPaths}
+		if (view.Status == "missing" || view.Status == "changed") && view.Candidate.Canonical != "" {
+			// The inspection went on to the engine and the CLI: this is what a person
+			// reviews and is asked about.
+			reviewed := view
+			refusal.View = &reviewed
+		}
+		return approval.Durable{}, refusal
 	}
 	if !view.Inspection.Ready {
 		return approval.Durable{}, ApprovalRefusal{Reason: "invalid"}
@@ -100,11 +107,12 @@ func PreflightObserved(ctx context.Context, a port.Approval, snapshots approval.
 	return durable, nil
 }
 
-// unresolvedByApproval names the state refusals that fresh consent cannot fix: the
-// person must choose another location or finish recovery. Run presents the shared
-// diagnostic for them instead of the generic invalid-approval request to approve.
+// unresolvedByApproval names the refusals that fresh consent cannot fix: the person
+// must choose another state location, finish recovery or shrink the configuration.
+// Run presents the shared diagnostic for them instead of the generic
+// invalid-approval request to approve.
 func unresolvedByApproval(f approval.Failure) bool {
-	return f.Rule() == "state.path" || f.Rule() == "state.exposed"
+	return f.Rule() == "state.path" || f.Rule() == "state.exposed" || f == approval.TooLarge
 }
 
 func hasIssues(v approval.View) bool {

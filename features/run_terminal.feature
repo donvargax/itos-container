@@ -474,13 +474,13 @@ Feature: An explicitly selected terminal for an owned foreground run
 
     Examples:
       | terminals | fault                                         | rule                      | exit |
-      | shared    | missing approval                              | run.approval-missing      | 1    |
+      | shared    | missing approval                              | run.approval-missing      | 77   |
       | shared    | created worker reports TTY disabled           | run.isolation-unverified  | 1    |
       | shared    | created worker reports different initial size | run.isolation-unverified  | 1    |
       | shared    | attach fails before start                     | run.execution-unavailable | 75   |
       | shared    | start accepted but its reply times out        | run.call-timeout          | 75   |
       | shared    | host SIGTERM during preflight                 | run.cancelled             | 143  |
-      | distinct  | missing approval                              | run.approval-missing      | 1    |
+      | distinct  | missing approval                              | run.approval-missing      | 77   |
       | distinct  | attach fails before start                     | run.execution-unavailable | 75   |
       | distinct  | host SIGTERM during preflight                 | run.cancelled             | 143  |
 

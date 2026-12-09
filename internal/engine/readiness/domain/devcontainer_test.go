@@ -14,10 +14,12 @@ type devcontainerReader struct {
 	read    port.Devcontainer
 	issue   port.Issue
 	block   chan struct{}
+	takes   time.Duration
 }
 
 func (d *devcontainerReader) Read(request port.DevcontainerRequest) (port.Devcontainer, port.Issue) {
 	d.request, d.reads = request, d.reads+1
+	time.Sleep(d.takes)
 	if d.block != nil {
 		<-d.block
 	}
@@ -34,6 +36,18 @@ func TestDevcontainerIsReadOnceAfterEveryOtherCheckPassed(t *testing.T) {
 	}
 	if reader.request.Root != "/checkout" || reader.request.Manifest != "worker.json" || reader.request.Endpoint == "" {
 		t.Fatalf("request %+v", reader.request)
+	}
+}
+
+// Doctor observes the engine again after the inspection, against the engine
+// deadline: the time the CLI took must not come out of it.
+func TestDevcontainerReadDoesNotSpendTheEngineDeadline(t *testing.T) {
+	i, input, engine, _ := fixture()
+	deadline := time.Date(2030, time.January, 2, 3, 4, 5, 0, time.UTC)
+	engine.Session.DeadlineValue = deadline
+	i.Devcontainers = &devcontainerReader{read: port.Devcontainer{Configuration: "{}"}, takes: 30 * time.Millisecond}
+	if got := i.Inspect(input).EngineDeadline.Sub(deadline); got < 30*time.Millisecond || got > 10*time.Second {
+		t.Fatalf("engine deadline moved by %s", got)
 	}
 }
 

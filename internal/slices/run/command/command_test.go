@@ -1,6 +1,7 @@
 package command_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -167,6 +168,118 @@ func TestPrerequisiteNamesTheChangedPathAsItsSubject(t *testing.T) {
 	}
 }
 
+func consentRequest(status string, consent *porttest.Consent, tty bool) (command.CLI, *porttest.Approval, *porttest.Runner) {
+	view := approval.View{
+		Status: status, Inspection: af.Ready(),
+		Candidate: approval.Candidate{Project: "p", Fingerprint: "hash", Canonical: "selected"},
+	}
+	if status == "changed" {
+		view.Record = approval.Record{Generation: "1"}
+		view.ChangedPaths = []string{"/devcontainer"}
+	}
+	a := &porttest.Approval{View: view}
+	runner := &porttest.Runner{Result: session.RunResult{Exited: true}}
+	return command.CLI{Args: []string{"--", "git", "status"}, TTY: tty, Approval: a, Snapshots: &af.Snapshots{}, Runner: runner, Consent: consent}, a, runner
+}
+
+func TestRunWithoutATerminalPrintsTheReviewAndExits77(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status string
+		tty    bool
+		term   bool
+	}{{"missing", "missing", false, false}, {"changed", "changed", false, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			consent := &porttest.Consent{IsTerminal: tc.term, Yes: true}
+			request, _, runner := consentRequest(tc.status, consent, tc.tty)
+			var stdout, stderr strings.Builder
+			if code := request.Run(&cli.UI{Classify: command.Classify, Stdout: &stdout, Stderr: &stderr}); code != 77 {
+				t.Fatalf("exit %d\n%s", code, stderr.String())
+			}
+			if len(consent.Shown) != 1 || len(consent.Reviewed) != 0 || len(consent.Asked) != 0 || len(runner.Argv) != 0 {
+				t.Fatalf("shown %d reviewed %d asked %d argv %v", len(consent.Shown), len(consent.Reviewed), len(consent.Asked), runner.Argv)
+			}
+			if !strings.Contains(stdout.String(), "Approve it at a terminal: itos container approve") ||
+				!strings.Contains(stderr.String(), "run.approval-"+tc.status) || !strings.Contains(stderr.String(), "needs approval (exit 77)") {
+				t.Fatalf("stdout %q stderr %q", stdout.String(), stderr.String())
+			}
+		})
+	}
+}
+
+func TestRunAtATerminalRecordsAYesAndThenRuns(t *testing.T) {
+	consent := &porttest.Consent{IsTerminal: true, Yes: true}
+	request, a, runner := consentRequest("missing", consent, false)
+	consent.OnApprove = func() { a.View.Status = "matching"; a.View.Record = approval.Record{Generation: "1"} }
+	var stdout, stderr strings.Builder
+	if code := request.Run(&cli.UI{Classify: command.Classify, Stdout: &stdout, Stderr: &stderr}); code != 0 {
+		t.Fatalf("exit %d\n%s", code, stderr.String())
+	}
+	if len(consent.Reviewed) != 1 || len(consent.Asked) != 1 || len(consent.Shown) != 0 || len(runner.Argv) == 0 || a.Inspections != 2 {
+		t.Fatalf("reviewed %d asked %d shown %d inspections %d", len(consent.Reviewed), len(consent.Asked), len(consent.Shown), a.Inspections)
+	}
+}
+
+func TestRunAtATerminalThatDoesNotSayYesStartsNothing(t *testing.T) {
+	consent := &porttest.Consent{IsTerminal: true}
+	request, _, runner := consentRequest("changed", consent, false)
+	var stdout, stderr strings.Builder
+	if code := request.Run(&cli.UI{Classify: command.Classify, Stdout: &stdout, Stderr: &stderr}); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	if len(consent.Asked) != 0 || len(runner.Argv) != 0 || !strings.Contains(stderr.String(), "run.approval-declined") || !strings.Contains(stderr.String(), "no worker started") {
+		t.Fatalf("asked %d argv %v stderr %q", len(consent.Asked), runner.Argv, stderr.String())
+	}
+}
+
+func TestRunStopsWhenThePublicationAfterAYesIsRefused(t *testing.T) {
+	published := approval.View{Failure: "approve.conflict", Status: "changed"}
+	consent := &porttest.Consent{IsTerminal: true, Yes: true, Published: published}
+	request, _, runner := consentRequest("missing", consent, false)
+	var stdout, stderr strings.Builder
+	if code := request.Run(&cli.UI{Classify: command.Classify, Stdout: &stdout, Stderr: &stderr}); code == 0 || code == 77 || len(runner.Argv) != 0 {
+		t.Fatalf("exit %d argv %v", code, runner.Argv)
+	}
+	if len(consent.Reviewed) != 1 || len(consent.Asked) != 1 || len(consent.Shown) != 0 {
+		t.Fatalf("the yes was not asked for and published: reviewed %d asked %d shown %d", len(consent.Reviewed), len(consent.Asked), len(consent.Shown))
+	}
+}
+
+func TestRunKeepsItsOldRefusalForInvalidApprovalAndForNoConsentAssembly(t *testing.T) {
+	consent := &porttest.Consent{IsTerminal: true, Yes: true}
+	request, _, runner := consentRequest("invalid", consent, false)
+	var stdout, stderr strings.Builder
+	if code := request.Run(&cli.UI{Classify: command.Classify, Stdout: &stdout, Stderr: &stderr}); code != 1 || len(consent.Shown)+len(consent.Reviewed) != 0 || len(runner.Argv) != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	request, _, _ = consentRequest("missing", nil, false)
+	request.Consent = nil
+	stdout.Reset()
+	stderr.Reset()
+	if code := request.Run(&cli.UI{Classify: command.Classify, Stdout: &stdout, Stderr: &stderr}); code != 1 || !strings.Contains(stderr.String(), "run.approval-missing") || strings.Contains(stderr.String(), "exit 77") {
+		t.Fatalf("exit %d %q", code, stderr.String())
+	}
+	// Only an assembled consent turns that refusal into a review and exit 77.
+	assembled := &porttest.Consent{}
+	request, _, _ = consentRequest("missing", assembled, false)
+	stdout.Reset()
+	stderr.Reset()
+	if code := request.Run(&cli.UI{Classify: command.Classify, Stdout: &stdout, Stderr: &stderr}); code != 77 || len(assembled.Shown) != 1 {
+		t.Fatalf("exit %d shown %d", code, len(assembled.Shown))
+	}
+}
+
+func TestClassifierNamesNeedsApprovalAndDeclined(t *testing.T) {
+	code, problems := command.Classify(fmt.Errorf("w: %w", domain.NeedsApproval{ApprovalRefusal: domain.ApprovalRefusal{Reason: "changed", Paths: []string{"/a"}}}))
+	if code != 77 || len(problems) != 1 || problems[0].Rule != "run.approval-changed" || problems[0].Exit != 77 || !strings.Contains(problems[0].Message, "/a") {
+		t.Fatalf("%d %+v", code, problems)
+	}
+	code, problems = command.Classify(domain.ApprovalDeclined{})
+	if code != 1 || len(problems) != 1 || problems[0].Rule != "run.approval-declined" {
+		t.Fatalf("%d %+v", code, problems)
+	}
+}
+
 func TestRunPrintsTheScanCapWarningFirst(t *testing.T) {
 	t.Run("none", func(t *testing.T) {
 		a := &porttest.Approval{View: approval.View{
@@ -201,6 +314,44 @@ func TestRunPrintsTheScanCapWarningFirst(t *testing.T) {
 			}
 			if status == "missing" && !strings.Contains(stderr.String(), "run.approval-missing") {
 				t.Fatalf("refusal lost: %q", stderr.String())
+			}
+		})
+	}
+}
+
+// signalledConsent delivers a host signal while the question is open and never
+// gets an answer, as a blocked read of the terminal does not.
+type signalledConsent struct {
+	porttest.Consent
+	signal func()
+	answer chan struct{}
+}
+
+func (c *signalledConsent) Review(approval.View) bool {
+	c.signal()
+	<-c.answer
+	return true
+}
+
+func TestRunSignalAtTheApprovalQuestionCancelsAndApprovesNothing(t *testing.T) {
+	for signal, want := range map[string]int{"SIGINT": 130, "SIGTERM": 143} {
+		t.Run(signal, func(t *testing.T) {
+			ctx, cancel := context.WithCancelCause(t.Context())
+			consent := &signalledConsent{
+				Consent: porttest.Consent{IsTerminal: true},
+				signal:  func() { cancel(session.Interrupt{Signal: signal}) },
+				answer:  make(chan struct{}),
+			}
+			t.Cleanup(func() { close(consent.answer) })
+			request, _, runner := consentRequest("missing", nil, false)
+			request.Consent, request.Context = consent, ctx
+			var stdout, stderr strings.Builder
+			code := request.Run(&cli.UI{Classify: command.Classify, Stdout: &stdout, Stderr: &stderr})
+			if code != want || !strings.Contains(stderr.String(), "run.cancelled "+signal) {
+				t.Fatalf("exit %d stderr %q", code, stderr.String())
+			}
+			if len(consent.Asked) != 0 || len(runner.Argv) != 0 {
+				t.Fatalf("asked %d argv %v", len(consent.Asked), runner.Argv)
 			}
 		})
 	}

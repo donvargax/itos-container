@@ -319,7 +319,7 @@ func (w *world) devcontainerCalledOnce() error {
 		return err
 	}
 	want := []string{"read-configuration", "--workspace-folder", root, "--config", filepath.Join(root, manifest),
-		"--include-merged-configuration", "--include-features-configuration", "--log-level", "error"}
+		"--include-merged-configuration", "--include-features-configuration"}
 	if !slices.Equal(calls[0].Argv, want) || calls[0].Dir != "/" {
 		return fmt.Errorf("the devcontainer CLI was called with %q in %q, want %q in /", calls[0].Argv, calls[0].Dir, want)
 	}

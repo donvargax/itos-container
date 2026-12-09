@@ -19,7 +19,11 @@ func Resolve(r readiness.Result, uid, gid string, codec port.Codec) (port.Candid
 	if Mismatch(r, uid) != "" {
 		return port.Candidate{}, "identity.mismatch"
 	}
-	return codec.Candidate(r, uid, gid), ""
+	c := codec.Candidate(r, uid, gid)
+	if len(c.Canonical) > port.MaxSettings {
+		return port.Candidate{}, port.TooLarge
+	}
+	return c, ""
 }
 
 // IdentityFailure validates effective host IDs without engine or filesystem access.

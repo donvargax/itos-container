@@ -20,6 +20,13 @@ func Problems(v View) []Problem {
 		}
 		return append(problems, readiness.StateDiagnostic(string(v.Failure.Rule()), v.Field))
 	}
+	if v.Failure == TooLarge {
+		var manifest string
+		if v.Inspection.Manifest != nil {
+			manifest = v.Inspection.Manifest.Path
+		}
+		return append(problems, readiness.Diagnostic(readiness.Issue{Kind: readiness.DevcontainerComplexity, Subject: manifest}))
+	}
 	rule := string(v.Failure)
 	if !strings.HasPrefix(rule, "approve.") {
 		rule = "approval." + rule

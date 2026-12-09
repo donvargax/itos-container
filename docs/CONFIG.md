@@ -388,21 +388,30 @@ retain `manifest.metadata` with image/label attribution. Oversized labels are re
 before copying their raw text into parser bytes. These are inspection limits, not
 worker resource quotas or host-support evidence.
 
+Ordinary doctor, approve and run need the devcontainer CLI (`@devcontainers/cli`, the
+version `mise.toml` pins) on `PATH`. They run `devcontainer read-configuration` from `/`
+with only `PATH`, `HOME` and `DOCKER_HOST`, so `${localEnv:NAME}` references stay
+unresolved, and give it ten seconds. A version manager's shim that picks its version from
+the working directory finds none there: put the CLI's own directory on `PATH`. Without a
+usable CLI they refuse with `devcontainer.unavailable` (exit 3). `--policy-only` and
+`--manifest-only` do not run it.
+
 `github.com/tailscale/hujson v0.0.0-20260727124030-b80ff77dac4f` parses JSON with
 line/block comments and trailing commas. Duplicate decoded keys fail at every depth,
 including unused editor settings. Syntax and duplicates precede semantic checks.
 `github.com/distribution/reference v0.6.0` with `go-digest v1.0.0` validates literal
-named image references carrying a lowercase 64-digit sha256 digest, without lookup
+named image references carrying a tag, a lowercase 64-digit sha256 digest, or both, without lookup
 or normalization. The dependencies' licenses are in THIRD_PARTY_NOTICES.md.
 
 | Field | Request and default |
 | --- | --- |
-| `image` | Required pinned string; no implicit image or approval comparison. The digest may be a locally built image's ID (`worker@sha256:<image ID>`): doctor looks it up by that ID only when the engine does not know the reference, and its RepoDigests are never read. |
+| `image` | Required string: a tag, a digest or both; a name with neither is refused. The approval binds the image ID the reference resolves to (shown on the review's `Image:` line) as well as the reference, so a moved tag needs a new approval. Name a locally built image by its tag. The engine lookup still accepts its ID written as a digest (`worker@sha256:<image ID>`), trying the ID only when the engine does not know the reference and never reading RepoDigests, but the devcontainer CLI cannot read that form: it tries to pull it, so doctor, approve and run refuse it as `devcontainer.unavailable`. |
 | `name` | Nonempty display string without ASCII controls; omitted means null. |
 | `workspaceFolder` | `/workspace`, or an existing real checkout subdirectory below it; default `/workspace`. |
 | `containerEnv` | Literal string values under valid, nonreserved names; default `{}`. |
 | `containerUser`, `remoteUser` | Independent positive decimal UID strings without leading zeros or group suffixes; each defaults to null. |
 | `customizations.vscode` | Optional editor extensions and opaque settings, explicitly unused. |
+| `features` | An object of any options, accepted by doctor and approve only: the pinned devcontainer CLI parses what each feature contributes and the approval binds the merged configuration, each feature's resolved digest or local folder digest, and the lock file. run refuses any `features` member, an empty object included, as `manifest.unsupported` until slice-98. |
 
 Effective strings containing `${` fail without expansion. Other shell-looking text
 stays literal. Reserved environment names and prefixes are matched with ASCII case

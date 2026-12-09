@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/donvargax/itos-container/internal/engine/approval/port"
+	"github.com/donvargax/itos-container/internal/engine/approval/port/porttest"
 )
 
 func TestProblemsDistinguishesUnavailableStateFromUncertainPublication(t *testing.T) {
@@ -111,5 +112,14 @@ func TestPathFailureKeepsItsRuleAndDetail(t *testing.T) {
 	}
 	if port.Failure("state.exposed").Rule() != "state.exposed" {
 		t.Fatal("a plain failure changed its rule")
+	}
+}
+
+func TestProblemsNamesTheManifestOfSettingsTooLargeToRecord(t *testing.T) {
+	inspection := porttest.Ready()
+	inspection.Manifest.Path = "worker.json"
+	problems := port.Problems(port.View{Inspection: inspection, Failure: port.TooLarge})
+	if len(problems) != 1 || problems[0].Rule != "devcontainer.complexity" || problems[0].Exit != 2 || problems[0].Field != "worker.json" {
+		t.Fatalf("%+v", problems)
 	}
 }

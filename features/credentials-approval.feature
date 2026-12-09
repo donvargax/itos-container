@@ -1264,9 +1264,9 @@ Feature: Review and remember credential grants without delivering them
     And the credential approval request is "none" on "offline"
     And the credential approval policy version is 1
     When itos-container runs with "run -- credential-fixture-never-executed"
-    Then run refuses approval "changed" with exit 1 and names "itos container approve"
+    Then run refuses approval "changed" with exit 77 and names "itos container approve"
     And the run change diagnostic lists exactly "/credentials /policy/version /profile"
-    And run makes no engine connection and publishes no approval snapshot or session
+    And run makes no engine mutation and publishes no approval snapshot or session
     And the active approval bytes and generation are unchanged
 
   @slice-30 @ID-CREDAPPROVAL-19

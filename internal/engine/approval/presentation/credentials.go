@@ -1,6 +1,7 @@
 package presentation
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -78,7 +79,7 @@ func (u UI) credentialDisclosure(effective any) {
 	}
 	s, _ := effective.(map[string]any)
 	p, _ := s["policy"].(map[string]any)
-	if p["version"] == float64(3) {
+	if p["version"] == json.Number("3") {
 		_, _ = fmt.Fprintln(u.Out, port.CredentialGate)
 	}
 }

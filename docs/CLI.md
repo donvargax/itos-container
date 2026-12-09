@@ -172,6 +172,9 @@ The product enters no approval fingerprint. Reporting it establishes no runtime 
 
 ## Implemented run
 
+Ordinary doctor, approve and run need the pinned devcontainer CLI on `PATH`; see
+[CONFIG.md](CONFIG.md) for how they call it and for the image forms it can read.
+
 `itos container run -- <command> [arguments...]` requires a nonempty executable after
 the first separator. Missing or empty commands and commands supplied without `--`
 exit 2 with invocation guidance on stderr and no stdout. Words after the separator
@@ -195,6 +198,19 @@ Ctrl-P Ctrl-Q detach sequence does too, because run pins one long escape
 sequence the daemon cannot refuse (ctrl-^,ctrl-_,ctrl-^,ctrl-_,ctrl-^,ctrl-_,
 ctrl-^,ctrl-_) and that exact sequence alone detaches. Both worker output
 streams share one raw stream on stdout; controller diagnostics stay on stderr.
+
+A missing or changed approval no longer ends run with exit 1. After its read-only
+inspection, which includes the devcontainer CLI's read of the merged configuration,
+run knows the complete candidate. With stdin and stdout both terminals, and not
+`--tty`, it shows bare approve's review, asks one y/N and, on a yes, publishes exactly
+that candidate as approve does (re-inspection, generation compare, durable write) and
+goes on as if the approval had matched; any other answer, end of input included, is
+`run.approval-declined` (exit 1) and starts nothing. Otherwise, and always under `--tty`,
+run prints the review without a prompt on standard output followed by `Approve it at a
+terminal: itos container approve`, writes the `run.approval-missing` or
+`run.approval-changed` line on standard error ending `needs approval (exit 77)`, records
+nothing and starts no workload. A workload can exit 77 itself; the standard error line
+tells the two apart. An invalid or unsafe record keeps its exit 1 refusal.
 
 Terminal state is restored on every return. Losing either terminal stops the owned
 workload through the existing bounded cleanup path. Terminal disconnect,
@@ -562,6 +578,7 @@ wrapper codes, which the pilot binds this project to:
 | 3 | Missing environment requirement. |
 | 70 | Unclassified internal error. |
 | 75 | Temporary failure that may succeed when repeated unchanged. |
+| 77 | `run` found its approval missing or changed with no review terminal; it printed the review and started nothing. |
 
 itos-cc's newer [Square-style codes](https://github.com/square/exit) use 80 for
 usage/configuration, 81 for unknown commands, 82 for missing requirements and 100 for

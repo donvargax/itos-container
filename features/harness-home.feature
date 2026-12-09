@@ -478,8 +478,9 @@ Feature: An approved persistent home for one checkout's harness
   #   before the single y/N prompt. Inspecting or approving allocates no volume and creates
   #   no worker.
   # - Adding or removing the harness changes the fingerprint and needs a fresh
-  #   approval. Run reports the local mismatch as egress.feature specifies,
-  #   naming /home/harnesses, exit 1, before any engine connection. Selection
+  #   approval. Run reports the mismatch as egress.feature specifies, naming
+  #   /home/harnesses, and since slice-97 stops with exit 77 and the review,
+  #   after read-only inspection (approval.feature, slice-97). Selection
   #   freezes the profile with the other settings, as ID-HOME-04 does for home.
   #
   # Runtime decisions (profile opencode-v1):
@@ -694,7 +695,7 @@ Feature: An approved persistent home for one checkout's harness
   Scenario: Adding and removing the OpenCode harness both require approval
     Given OpenCode harness approval mismatch checkouts with raw policies and independently encoded approval records for adding and removing the harness and matching controls
     When the itos-container binary runs each changed request and then each matching control through its production approval preflight
-    Then each mismatch reports changed approval at /home/harnesses with exit 1 and the Engine API fixture saw no connection and journalled no request
+    Then each mismatch stops for approval at /home/harnesses with exit 77 and the printed review, and its Engine API fixture journal holds only reads
     And each matching control reports no approval change and its Engine API fixture journal holds the readiness inspection of version, info and the approved image
 
   # Slice-54: the person selects the Codex defaults explicitly and sees them
@@ -832,11 +833,11 @@ Feature: An approved persistent home for one checkout's harness
   #   matching approval or an approval without the harness, run reports the
   #   gate, exit 2, and opens no engine connection.
   # - Removing: a request without the harness over an approval that carries it
-  #   passes the gate. Run then reports the existing local mismatch, exactly
+  #   passes the gate. Run then reports the mismatch, since slice-97 exactly
   #   "itos-container: run.approval-changed: run approval changed at
-  #   /home/harness; use itos container approve", exit 1, before any engine
-  #   connection. A request without the harness over no approval keeps the
-  #   existing missing-approval refusal.
+  #   /home/harness; use itos container approve; needs approval (exit 77)",
+  #   with the review on standard output, after read-only inspection. A request
+  #   without the harness over no approval stops the same way as missing.
   #
   # Architecture and libraries: the policy engine validates home.harness
   # (port.Home gains Harness, JSON "harness" omitted when empty). The manifest
@@ -941,7 +942,7 @@ Feature: An approved persistent home for one checkout's harness
     And plain doctor and the review before exactly one y/N prompt both show the six Codex harness disclosure lines in order after the home disclosure, and only the review shows the /home/harness difference line
     And terminal approval exits 0 and records the independently expected settings and new fingerprint at generation 2
     And no home volume or worker is created and checkout and host-home Codex sentinels are unchanged
-    And the removing checkout reports changed approval at /home/harness with exit 1, the adding and matching checkouts report the Codex harness run gate with exit 2, and none of the three Engine API fixtures saw a connection
+    And the removing checkout stops for approval at /home/harness with exit 77 and the printed review after engine reads only, the adding and matching checkouts report the Codex harness run gate with exit 2, and neither gated Engine API fixture saw a connection
     And the no-harness control reports no approval change and its Engine API fixture journal holds the readiness inspection of version, info and the approved image
 
   # Frozen-input and local lifetime. Red at each first Then: no home profile,

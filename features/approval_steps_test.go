@@ -236,13 +236,6 @@ func (w *world) approvalSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the terminal review escapes "([^"]*)" controls from the "([^"]*)" environment before consent$`, w.approvalUnicodeReview)
 	sc.Step(`^the plain approval status escapes "([^"]*)" controls and preserves the effective settings$`, w.approvalUnicodeStatus)
 	w.approvalContractSteps(sc)
-
-	sc.Step(`^run refuses approval "([^"]*)" with exit 1 and names "itos container approve"$`, func(reason string) error {
-		if err := w.exitsWith(1); err != nil {
-			return err
-		}
-		return w.approvalContains(reason, "itos container approve")
-	})
 }
 
 func (w *world) approvalTwoInspections(edit string) error {

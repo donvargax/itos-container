@@ -467,7 +467,6 @@ Feature: Inspect the restricted single-worker manifest
       | field               | value                                      |
       | build               | {"dockerfile":"Dockerfile"}                |
       | dockerFile          | "Dockerfile"                               |
-      | features            | {}                                         |
       | dockerComposeFile   | "compose.yaml"                             |
       | service             | "worker"                                   |
       | runServices         | []                                         |
@@ -520,7 +519,7 @@ Feature: Inspect the restricted single-worker manifest
       | remoteUser    | null                       | /remoteUser        |
 
   @slice-2 @ID-MANIFEST-09
-  Scenario Outline: Refuse an image that is not a valid digest-pinned reference
+  Scenario Outline: Refuse an image that is not a valid tagged or digest-pinned reference
     Given the manifest member "image" has JSON value <image>
     When itos-container runs with "doctor --manifest-only --json"
     Then its JSON output reports "manifest.image" at "/image" with exit 2
@@ -531,7 +530,6 @@ Feature: Inspect the restricted single-worker manifest
       | null                                                                                                      |
       | 42                                                                                                        |
       | ""                                                                                                        |
-      | "registry.example/worker:latest"                                                                          |
       | "registry.example/worker@sha256:1111"                                                                     |
       | "registry.example/worker"                                                                                 |
       | "registry.example/worker@sha256:gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg"             |

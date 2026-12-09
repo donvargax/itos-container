@@ -675,7 +675,7 @@ Feature: Review and record approval of exact settings
   # on its own PATH (the person's pinned @devcontainers/cli 0.86.0, mise.toml) exactly once as
   #   devcontainer read-configuration --workspace-folder <checkout root>
   #     --config <absolute policy-selected manifest path>
-  #     --include-merged-configuration --include-features-configuration --log-level error
+  #     --include-merged-configuration --include-features-configuration
   # with stdin from /dev/null and working directory "/" (every path it gets is absolute). Its
   # environment is built from nothing: PATH and HOME copied from the product's own environment
   # when set, and DOCKER_HOST set to unix:// plus the engine endpoint the product inspected. No
@@ -944,7 +944,7 @@ Feature: Review and record approval of exact settings
   # go test ./features -count=1 -timeout=20m -scenarios='^@ID-APPROVAL-88$'
   # ```
 
-  @wip @slice-97 @ID-APPROVAL-73 @local-engine-fixture
+  @slice-97 @ID-APPROVAL-73 @local-engine-fixture
   Scenario: Doctor reads the configuration through the devcontainer CLI with no credential in its environment
     Given an approval checkout and isolated host state
     And the caller's environment sets "CLAUDE_CODE_OAUTH_TOKEN" to "itos-marker-97"
@@ -959,7 +959,7 @@ Feature: Review and record approval of exact settings
     And the approval checkout and host state are unchanged
 
   # G1, attack 1: what a feature or the image metadata merges in is what the person approves.
-  @wip @slice-97 @ID-APPROVAL-74 @local-engine-fixture
+  @slice-97 @ID-APPROVAL-74 @local-engine-fixture
   Scenario Outline: A change the devcontainer CLI merges into the configuration needs a new approval
     Given an approval checkout and isolated host state
     And a seeded matching approval at generation "1"
@@ -975,7 +975,7 @@ Feature: Review and record approval of exact settings
       | merge a bind mount of the host home directory            | /devcontainer/configuration/mounts      |
       | merge securityOpt seccomp=unconfined                     | /devcontainer/configuration/securityOpt |
 
-  @wip @slice-97 @ID-APPROVAL-75 @local-engine-fixture
+  @slice-97 @ID-APPROVAL-75 @local-engine-fixture
   Scenario: Reordered and reformatted CLI output keeps one approval
     Given an approval checkout and isolated host state
     And the devcontainer CLI merges "hostRequirements" as {"cpus": 2, "memory": "4gb"}
@@ -985,7 +985,7 @@ Feature: Review and record approval of exact settings
     And the active approval bytes and generation are unchanged
 
   # G2, attack 2. slice-92 folds in: a tag is accepted and the approval binds the ID it resolves to.
-  @wip @slice-97 @ID-APPROVAL-76 @local-engine-fixture
+  @slice-97 @ID-APPROVAL-76 @local-engine-fixture
   Scenario: A moved image tag needs a new approval
     Given an approval checkout and isolated host state
     And the approval manifest names its image by the tag "registry.example/team/dev:1"
@@ -995,7 +995,7 @@ Feature: Review and record approval of exact settings
     And its approval differences are exactly "/image/id" with the prior and current values
     And the active approval bytes and generation are unchanged
 
-  @wip @slice-97 @ID-APPROVAL-77 @local-engine-fixture
+  @slice-97 @ID-APPROVAL-77 @local-engine-fixture
   Scenario: The review shows the image tag and the image ID it resolves to before a yes stores approval
     Given an approval checkout and isolated host state
     And the approval manifest names its image by the tag "registry.example/team/dev:1"
@@ -1006,7 +1006,7 @@ Feature: Review and record approval of exact settings
     And it exits with code 0
 
   # G3, attack 3: a moved feature tag or an edited lock file changes what installs.
-  @wip @slice-97 @ID-APPROVAL-78 @local-engine-fixture
+  @slice-97 @ID-APPROVAL-78 @local-engine-fixture
   Scenario Outline: A changed feature digest or lock file needs a new approval
     Given an approval checkout and isolated host state
     And the devcontainer CLI reports the feature sources:
@@ -1027,7 +1027,7 @@ Feature: Review and record approval of exact settings
       | remove the lock file                                  | /devcontainer/lock     |
 
   # How each source kind is bound, and repeated ids. The oracle computes the whole entry list.
-  @wip @slice-97 @ID-APPROVAL-79 @local-engine-fixture
+  @slice-97 @ID-APPROVAL-79 @local-engine-fixture
   Scenario Outline: Each feature source is bound by its kind
     Given an approval checkout and isolated host state
     And the devcontainer CLI reports the feature sources:
@@ -1046,7 +1046,7 @@ Feature: Review and record approval of exact settings
       | ghcr.io/devcontainers/features/go:1   | oci            | sha256:3333333333333333333333333333333333333333333333333333333333333333 | ghcr.io/devcontainers/features/go:1   | oci   | sha256:2222222222222222222222222222222222222222222222222222222222222222 | "sha256:2222222222222222222222222222222222222222222222222222222222222222" |
       | node                                  | local-cache    |                | owner/repo/tool@v1                    | github-repo |   | null |
 
-  @wip @slice-97 @ID-APPROVAL-80 @local-engine-fixture
+  @slice-97 @ID-APPROVAL-80 @local-engine-fixture
   Scenario: Plain doctor says which features are pinned and which are not
     Given an approval checkout and isolated host state
     And the devcontainer CLI reports the feature sources:
@@ -1060,7 +1060,7 @@ Feature: Review and record approval of exact settings
     And it exits with code 0
 
   # G4, attack 4: the folder's files are not in the merged configuration, so their digest is.
-  @wip @slice-97 @ID-APPROVAL-81 @local-engine-fixture
+  @slice-97 @ID-APPROVAL-81 @local-engine-fixture
   Scenario Outline: An edit to a local feature folder needs a new approval
     Given an approval checkout and isolated host state
     And the checkout holds the local feature folder ".devcontainer/local-tool"
@@ -1079,7 +1079,7 @@ Feature: Review and record approval of exact settings
       | rewrite the bytes of the checkout file the folder's link points to      |
       | replace the folder with a link to a copy holding an edited install.sh   |
 
-  @wip @slice-97 @ID-APPROVAL-82 @local-engine-fixture
+  @slice-97 @ID-APPROVAL-82 @local-engine-fixture
   Scenario Outline: A local feature folder that cannot be read completely is refused
     Given an approval checkout and isolated host state
     And the checkout holds the local feature folder ".devcontainer/local-tool"
@@ -1099,7 +1099,7 @@ Feature: Review and record approval of exact settings
       | holds 10001 entries                                                                | doctor  |
       | holds a named pipe                                                                 | approve |
 
-  @wip @slice-97 @ID-APPROVAL-83 @local-engine-fixture
+  @slice-97 @ID-APPROVAL-83 @local-engine-fixture
   Scenario Outline: A devcontainer CLI that fails or answers in an unknown shape is refused
     Given an approval checkout and isolated host state
     And the devcontainer CLI <fault>
@@ -1119,7 +1119,7 @@ Feature: Review and record approval of exact settings
       | reports an OCI digest with 63 hexadecimal digits      | doctor  |
       | exits with code 1                                     | approve |
 
-  @wip @slice-97 @ID-APPROVAL-84 @local-engine-fixture
+  @slice-97 @ID-APPROVAL-84 @local-engine-fixture
   Scenario Outline: An oversized configuration or an unreadable lock file is refused
     Given an approval checkout and isolated host state
     And the devcontainer inputs have the defect "<defect>"
@@ -1187,7 +1187,7 @@ Feature: Review and record approval of exact settings
   # for ID-APPROVAL-88 runs on a red commit built after T-124 is on main; it is this row's only
   # red evidence (STANDING.md:259). This is approval.feature's only @engine row; no other file
   # moves shards.
-  @wip @slice-97 @ID-APPROVAL-88 @engine @linux
+  @slice-97 @ID-APPROVAL-88 @engine @linux
   Scenario: The pinned devcontainer CLI's merged configuration and local feature folder reach the fingerprint
     Given an engine approval checkout on the native engine
     And its local feature folder ".devcontainer/itos-feature" declares "privileged" as true
@@ -1766,18 +1766,18 @@ Feature: Review and record approval of exact settings
     Given an approval checkout and isolated host state
     And approval state is "<state>"
     When itos-container runs with "run -- fixture-workload"
-    Then run refuses approval "<reason>" with exit 1 and names "itos container approve"
+    Then run refuses approval "<reason>" with exit <exit> and names "itos container approve"
     And it never prompts or records approval
     And no engine mutation or image acquisition was attempted
     And the approval checkout and host state are unchanged
 
     Examples:
-      | state                              | reason  |
-      | missing                            | missing |
-      | matching only in the checkout       | missing |
-      | changed                            | changed |
-      | historical A with active B          | changed |
-      | invalid                            | invalid |
+      | state                              | reason  | exit |
+      | missing                            | missing | 77   |
+      | matching only in the checkout       | missing | 77   |
+      | changed                            | changed | 77   |
+      | historical A with active B          | changed | 77   |
+      | invalid                            | invalid | 1    |
 
   @slice-4 @ID-APPROVAL-26 @local-engine-fixture
   Scenario: Matching approval reaches owned execution without asking again
@@ -1850,7 +1850,7 @@ Feature: Review and record approval of exact settings
   # Red first: today run refuses missing or changed approval with exit 1 and never prompts, so
   # ID-APPROVAL-85 fails at "it exits with code 77", ID-APPROVAL-86 at its first Then (no prompt
   # comes before the early exit) and ID-APPROVAL-87 at the same step.
-  @wip @slice-97 @ID-APPROVAL-85 @local-engine-fixture
+  @slice-97 @ID-APPROVAL-85 @local-engine-fixture
   Scenario Outline: Run without a review terminal exits 77 and prints the review
     Given an approval checkout and isolated host state
     And the devcontainer CLI merges "privileged" as true
@@ -1870,7 +1870,7 @@ Feature: Review and record approval of exact settings
       | missing | run.approval-missing  |
       | changed | run.approval-changed  |
 
-  @wip @slice-97 @ID-APPROVAL-86 @local-engine-fixture
+  @slice-97 @ID-APPROVAL-86 @local-engine-fixture
   Scenario: Run at a terminal records approval after a yes and then runs without asking again
     Given an approval checkout and isolated host state
     And a local owned foreground Engine API fixture
@@ -1882,7 +1882,7 @@ Feature: Review and record approval of exact settings
     And run then completes the inspected owned foreground worker with exit zero
     And the protected run snapshot is exactly the independently calculated approval at generation "1"
 
-  @wip @slice-97 @ID-APPROVAL-87 @local-engine-fixture
+  @slice-97 @ID-APPROVAL-87 @local-engine-fixture
   Scenario Outline: Run at a terminal that does not get a yes starts nothing
     Given an approval checkout and isolated host state
     And the devcontainer CLI merges "privileged" as true
@@ -1910,13 +1910,12 @@ Feature: Review and record approval of exact settings
     And the checkout then requests offline at policy version "1"
     And the run preflight files are snapshotted
     When itos-container runs with "run -- fixture-workload"
-    Then the Engine API journal is empty
-    And no endpoint connection was attempted
-    And run refuses approval "changed" with exit 1 and names "itos container approve"
+    Then the run Engine API journal contains inspection requests only
+    And no engine mutation or image acquisition was attempted
+    And run refuses approval "changed" with exit 77 and names "itos container approve"
     And its error output says "run.approval-changed"
     And its error output says "run approval changed at <pointers>;"
     And its error output does not say "api.example.com"
-    And its standard output is empty
     And it never prompts or records approval
     And run preflight has changed no checkout or host state
 
@@ -1931,8 +1930,8 @@ Feature: Review and record approval of exact settings
     And a seeded prior approval at generation "2" with a different application environment and workspace
     And the run preflight files are snapshotted
     When itos-container runs with "run -- fixture-workload"
-    Then the Engine API journal is empty
-    And run refuses approval "changed" with exit 1 and names "itos container approve"
+    Then the run Engine API journal contains inspection requests only
+    And run refuses approval "changed" with exit 77 and names "itos container approve"
     And its error output says "run approval changed at /manifest/containerEnv, /manifest/workspaceFolder;"
     And its error output does not say "/workspace/old"
     And its error output does not say "APP"
@@ -1950,7 +1949,7 @@ Feature: Review and record approval of exact settings
     When itos-container runs with "run -- fixture-workload"
     Then the run Engine API journal contains inspection requests only
     And no engine mutation or image acquisition was attempted
-    And run refuses approval "changed" with exit 1 and names "itos container approve"
+    And run refuses approval "changed" with exit 77 and names "itos container approve"
     And its error output says "run approval changed at /image/id;"
     And it never prompts or records approval
     And run preflight has changed no checkout or host state

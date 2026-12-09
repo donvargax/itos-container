@@ -48,7 +48,7 @@ jobs:
           mkdir -p "$SMOKE_ROOT/bin" "$XDG_STATE_HOME"
           CGO_ENABLED=0 go build -trimpath -o "$SMOKE_ROOT/bin/itos-container" ./cmd/itos-container
           printf '%s\n' "$SMOKE_ROOT/bin" >> "$GITHUB_PATH"
-      - name: Build and cache an image-ID-pinned Claude Code image
+      - name: Build and cache the Claude Code image
         if: ${{ steps.token.outputs.present == 'true' }}
         env:
           DOCKER_BUILDKIT: '0'
@@ -63,13 +63,11 @@ jobs:
           CMD []
           DOCKERFILE
           docker build --tag claude-e2e:smoke "$SMOKE_ROOT/image"
-          # A locally built image has no registry digest; doctor finds it by the image ID
-          # written after its name, and the approval pins that ID.
-          id=$(docker image inspect --format '{{.Id}}' claude-e2e:smoke)
-          [[ $id == sha256:* ]]
-          image="claude-e2e@$id"
-          printf 'CLAUDE_IMAGE=%s\n' "$image" >> "$GITHUB_ENV"
-          printf 'Claude Code version: 2.1.334; image: %s\n' "$image"
+          # The devcontainer CLI cannot read a locally built image written as name@sha256:<ID>,
+          # so the manifest names the tag; the approval pins the image ID it resolves to.
+          printf 'CLAUDE_IMAGE=claude-e2e:smoke\n' >> "$GITHUB_ENV"
+          printf 'Claude Code version: 2.1.334; image ID: %s\n' \
+            "$(docker image inspect --format '{{.Id}}' claude-e2e:smoke)"
       - name: Prepare a fresh checkout and credential source
         if: ${{ steps.token.outputs.present == 'true' }}
         env:
@@ -92,6 +90,16 @@ jobs:
             - kind: claude-token
               source: $SMOKE_ROOT/credentials/claude-token
           POLICY
+      - name: Install devcontainer CLI
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        if: ${{ steps.token.outputs.present == 'true' }}
+        timeout-minutes: 3
+        with:
+          version: 2026.12.3
+      # itos-container runs the CLI from "/", where a mise shim finds no pinned version.
+      - name: Put the devcontainer CLI itself on the PATH
+        if: ${{ steps.token.outputs.present == 'true' }}
+        run: dirname "$(mise which devcontainer)" >> "$GITHUB_PATH"
       - name: Doctor and terminal approval through itos
         if: ${{ steps.token.outputs.present == 'true' }}
         run: |
