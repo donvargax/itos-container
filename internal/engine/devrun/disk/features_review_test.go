@@ -118,3 +118,24 @@ func TestPlanPinsEachOCIFeatureToItsApprovedDigest(t *testing.T) {
 		t.Errorf("features %v, want %v", features, want)
 	}
 }
+
+func TestReadFileHoldsABoundAndFailsWhereAFileCannotBeRead(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "f")
+	if err := os.WriteFile(file, []byte("abc"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := readFile(file, 3); err != nil || string(data) != "abc" {
+		t.Errorf("at the bound: %q, %v", data, err)
+	}
+	if _, err := readFile(file, 2); err == nil {
+		t.Error("a file past the bound was read")
+	}
+	if _, err := readFile(filepath.Join(dir, "absent"), 3); err == nil {
+		t.Error("an absent file was read")
+	}
+	// A folder swapped in for the file opens and cannot be read.
+	if _, err := readFile(dir, 3); err == nil {
+		t.Error("a folder was read as a file")
+	}
+}

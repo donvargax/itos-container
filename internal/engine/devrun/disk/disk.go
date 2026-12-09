@@ -42,12 +42,8 @@ func (Files) Plan(settings string) (port.Plan, error) {
 			Configuration   json.RawMessage
 		}
 		Devcontainer struct {
-			Features []struct {
-				Type   string
-				Digest *string
-				Path   *string
-			}
-			Lock *string
+			Features []approvedFeature
+			Lock     *string
 		}
 	}
 	if err := json.Unmarshal([]byte(settings), &s); err != nil {
@@ -73,6 +69,7 @@ func (Files) Plan(settings string) (port.Plan, error) {
 	if err := decoder.Decode(&project); err != nil || len(project) == 0 {
 		return port.Plan{}, errors.New("approved settings lack the configuration")
 	}
+	pinFeatures(project, s.Devcontainer.Features)
 	config := filepath.Join(s.Checkout.Root, s.Policy.Manifest)
 	// The CLI accepts a local feature only below the .devcontainer folder of its workspace, so a
 	// configuration in that folder, at any depth, keeps its place in the copy and a feature may lie
@@ -93,6 +90,11 @@ func (Files) Plan(settings string) (port.Plan, error) {
 		relative, err := filepath.Rel(bound, *feature.Path)
 		if err != nil || relative == "." || outside(relative) {
 			return port.Plan{}, errors.New("approved settings hold a local feature outside the configuration's folder")
+		}
+		// The copy puts the configuration in its own folder, which would lie inside this feature's
+		// folder, so the approved digest of the folder could not hold.
+		if relative == configDir || strings.HasPrefix(configDir, relative+string(filepath.Separator)) {
+			return port.Plan{}, errors.New("approved settings hold a local feature that is or holds the configuration's folder")
 		}
 		locals = append(locals, port.Local{Relative: relative, Source: *feature.Path, Digest: *feature.Digest})
 	}
@@ -203,4 +205,32 @@ func (d *directory) file(name string, data []byte, mode os.FileMode) error {
 		err = closed
 	}
 	return err
+}
+
+// approvedFeature is a feature of the approved settings, as the run reads it.
+type approvedFeature struct {
+	ID     string
+	Type   string
+	Digest *string
+	Path   *string
+}
+
+// pinFeatures names each OCI feature of the configuration by the digest the approval holds, as
+// name@digest. A feature named by a tag is fetched again at up, and a registry could serve another
+// one then; named by its digest, up fetches exactly what was approved or fails. A feature that is not
+// OCI, or is named by a digest already, is left as it is.
+func pinFeatures(project map[string]any, approved []approvedFeature) {
+	features, _ := project["features"].(map[string]any)
+	for _, feature := range approved {
+		options, listed := features[feature.ID]
+		if feature.Type != "oci" || feature.Digest == nil || !listed || strings.Contains(feature.ID, "@") {
+			continue
+		}
+		name := feature.ID
+		if colon := strings.LastIndex(name, ":"); colon > strings.LastIndex(name, "/") {
+			name = name[:colon]
+		}
+		delete(features, feature.ID)
+		features[name+"@"+*feature.Digest] = options
+	}
 }

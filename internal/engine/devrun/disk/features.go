@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -174,16 +175,36 @@ func digestOf(data []byte) string {
 // approved one, apart from a failure to write the copy.
 func changed(err error) error { return fmt.Errorf("%w: %v", port.ErrChanged, err) }
 
+// copyEntries and copyBytes are the approval's own bounds for one local feature folder, in the
+// entries it holds and the bytes of its files. Passing one is a change from the approved folder, as
+// the approval refused to digest a folder that passed it.
+const (
+	copyEntries = 10000
+	copyBytes   = 64 << 20
+)
+
+// budget is what one folder's copy has used of the bounds.
+type budget struct {
+	entries int
+	bytes   int64
+}
+
 // copyTree copies a folder, keeping each entry's permission bits, the folders' last so a read-only
-// folder can still be filled. A link below it is made again as a link with the same text and never
-// followed, as the approval's digest keeps it, so what it points to is never read.
-func copyTree(from, to string, depth int) error {
+// folder can still be filled. Nothing is followed: the folder itself must not be a link, and a link
+// below it is made again as a link with the same text, as the approval's digest keeps it, so what a
+// link points to is never read. The bounds of the approval's walk apply.
+func copyTree(from, to string, depth int) error { return copyWalk(from, to, depth, &budget{}) }
+
+func copyWalk(from, to string, depth int, used *budget) error {
 	if depth > copyDepth {
 		return changed(errors.New("a feature folder nests too deep"))
 	}
-	info, err := os.Stat(from)
+	info, err := os.Lstat(from)
 	if err != nil {
 		return changed(err)
+	}
+	if !info.IsDir() {
+		return changed(fmt.Errorf("%s is not a folder", from))
 	}
 	if err := os.Mkdir(to, 0o700); err != nil {
 		return err
@@ -193,6 +214,9 @@ func copyTree(from, to string, depth int) error {
 		return changed(err)
 	}
 	for _, entry := range entries {
+		if used.entries++; used.entries > copyEntries {
+			return changed(errors.New("a feature folder holds too many entries"))
+		}
 		source, target := filepath.Join(from, entry.Name()), filepath.Join(to, entry.Name())
 		followed, err := os.Lstat(source)
 		if err != nil {
@@ -208,14 +232,15 @@ func copyTree(from, to string, depth int) error {
 				return err
 			}
 		case followed.IsDir():
-			if err := copyTree(source, target, depth+1); err != nil {
+			if err := copyWalk(source, target, depth+1, used); err != nil {
 				return err
 			}
 		case followed.Mode().IsRegular():
-			data, err := os.ReadFile(source) // #nosec G304 -- an approved feature folder's entry, read-only.
+			data, err := readFile(source, copyBytes-used.bytes)
 			if err != nil {
 				return changed(err)
 			}
+			used.bytes += int64(len(data))
 			if err := os.WriteFile(target, data, 0o600); err != nil { // #nosec G703 -- inside the private copy being built.
 				return err
 			}
@@ -227,4 +252,21 @@ func copyTree(from, to string, depth int) error {
 		}
 	}
 	return os.Chmod(to, info.Mode()&(fs.ModePerm|fs.ModeSetuid|fs.ModeSetgid|fs.ModeSticky))
+}
+
+// readFile reads a file of at most limit bytes and never more than that into memory.
+func readFile(path string, limit int64) ([]byte, error) {
+	file, err := os.Open(path) // #nosec G304 -- an approved feature folder's entry, read-only.
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	data, err := io.ReadAll(io.LimitReader(file, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, errors.New("a feature folder holds more bytes than its bound")
+	}
+	return data, nil
 }
