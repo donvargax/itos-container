@@ -130,8 +130,11 @@ func run() int {
 		}
 		return v.Code
 	}
-	if _, err := os.Stdout.WriteString(r.Stdout); err != nil {
-		return 70
+	// Only the configuration read answers with the report's output; up, the check and the command say nothing unless a verb is scripted.
+	if name == "read-configuration" {
+		if _, err := os.Stdout.WriteString(r.Stdout); err != nil {
+			return 70
+		}
 	}
 	return r.Code
 }

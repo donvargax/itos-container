@@ -121,6 +121,8 @@ func (w *world) slice98Approved() error {
 		return fmt.Errorf("tagging the fixture image: status %d, %v", status, err)
 	}
 	d.cleanup = append(d.cleanup, func() {
+		// Every container the row or the product started, labeled or not, goes before the images do.
+		w.slice98RemoveContainers(ref, d.imageID)
 		_, _ = w.slice98Call("DELETE", "/images/"+url.PathEscape(ref)+"?noprune=1")
 		after, err := w.slice98Images()
 		if err != nil {
@@ -182,6 +184,26 @@ func slice98Fingerprint(text string) string {
 		return ""
 	}
 	return find(value)
+}
+
+// slice98RemoveContainers force-removes every container made from one of the images, or from an
+// image built on them, and every one carrying the run label's key.
+func (w *world) slice98RemoveContainers(images ...string) {
+	for _, filter := range []map[string][]string{{"ancestor": images}, {"label": {"itos-container.run"}}} {
+		raw, err := json.Marshal(filter)
+		if err != nil {
+			continue
+		}
+		var list []struct {
+			ID string `json:"Id"`
+		}
+		if w.doctor.real.read("/containers/json?all=1&filters="+url.QueryEscape(string(raw)), &list, 200) != nil {
+			continue
+		}
+		for _, c := range list {
+			_, _ = w.slice98Call("DELETE", "/containers/"+c.ID+"?force=1")
+		}
+	}
 }
 
 // slice98Labeled is the engine's containers carrying the run label's key, running or not.

@@ -881,6 +881,7 @@ Feature: Run invocation refusals
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
     And a seeded matching approval at generation "1"
+    And the run preflight files are snapshotted
     And the policy inspection files are snapshotted
     When itos-container runs with "run -- git status"
     Then the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "git status", each with the project's file as --config and the generated file as --override-config
@@ -906,11 +907,10 @@ Feature: Run invocation refusals
     And the checkout is unchanged
 
     Examples:
-      | project keys                                                    | home          |
-      | "remoteUser": "vscode"                                          | /home/vscode  |
-      | "remoteUser": "root"                                            | /root         |
-      | "remoteUser": null, "containerUser": "dev", "runArgs": ["--label=a=b"] | /home/dev |
-      | "remoteUser": null, "containerUser": null, "privileged": true, "capAdd": ["SYS_ADMIN"], "mounts": ["source=/h,target=/h,type=bind"] | /root |
+      | project keys                                                                                  | home  |
+      | "remoteUser": "1000"                                                                          | /root |
+      | "remoteUser": null, "containerUser": "1000"                                                   | /root |
+      | "remoteUser": null, "containerUser": null, "containerEnv": {"A": "b"}, "workspaceFolder": "/workspace" | /root |
 
   @slice-98 @ID-RUN-23 @local-engine-fixture @linux @wip
   Scenario Outline: The run's exit code is the command's, and its output passes through
