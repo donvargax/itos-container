@@ -341,3 +341,56 @@ func TestEveryCallRunsAsTheApprovedUserAndGroup(t *testing.T) {
 		t.Errorf("%d calls with the generated configuration, users %v and %v", len(overrides), r.files.Written["containerUser"], r.files.Written["remoteUser"])
 	}
 }
+
+// onlyTheCommand answers the call that runs the command, and nothing else.
+func onlyTheCommand(answer func(context.Context, port.Call) port.Result) func(context.Context, port.Call) port.Result {
+	return func(ctx context.Context, call port.Call) port.Result {
+		if call.Args[0] == "exec" && call.Args[len(call.Args)-1] == "git" {
+			return answer(ctx, call)
+		}
+		return port.Result{}
+	}
+}
+
+func TestACommandThatCannotStartIsExecutionFailedAfterItWasStarted(t *testing.T) {
+	r := newRig()
+	r.cli.Do = onlyTheCommand(func(context.Context, port.Call) port.Result {
+		return port.Result{Code: -1, Err: port.ErrUnavailable}
+	})
+	got := r.run(context.Background(), session.Streams{}, "git")
+	if got.Outcome != session.ExecutionFailed || !got.Started || got.Exited || got.Cleanup != session.Complete {
+		t.Errorf("result %+v", got)
+	}
+}
+
+func TestAHostSignalDuringTheCommandIsReportedAndStillCleansUp(t *testing.T) {
+	r := newRig()
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	r.cli.Do = onlyTheCommand(func(context.Context, port.Call) port.Result {
+		cancel(session.Interrupt{Signal: "interrupt"})
+		return port.Result{Code: 130}
+	})
+	got := r.run(ctx, session.Streams{}, "git")
+	if got.Signal != "interrupt" || !got.Started || got.Exited || got.Outcome != "" || got.Cleanup != session.Complete || !r.files.Removed {
+		t.Errorf("result %+v, removed %v", got, r.files.Removed)
+	}
+}
+
+func TestOnlyTheLastOfTheCLIsStandardErrorIsShown(t *testing.T) {
+	r := newRig()
+	r.cli.Do = func(_ context.Context, call port.Call) port.Result {
+		if call.Args[0] != "up" {
+			return port.Result{}
+		}
+		_, _ = call.Err.Write(bytes.Repeat([]byte("a"), 40000))
+		_, _ = call.Err.Write(bytes.Repeat([]byte("b"), 40000))
+		return port.Result{Code: 1}
+	}
+	var errs bytes.Buffer
+	r.run(context.Background(), session.Streams{Err: &errs}, "git")
+	want := strings.Repeat("a", stderrBound-40000) + strings.Repeat("b", 40000)
+	if errs.String() != want {
+		t.Errorf("shown %d bytes, want the last %d", errs.Len(), len(want))
+	}
+}
