@@ -6,6 +6,11 @@ import approval "github.com/donvargax/itos-container/internal/engine/approval/po
 type Consent struct {
 	IsTerminal bool
 	Yes        bool
+	// Completed is the view Complete returns, and Completions counts the calls.
+	// OnComplete runs inside one.
+	Completed   approval.View
+	Completions int
+	OnComplete  func()
 	// Published is the view Approve returns; its Failure refuses the publication.
 	Published approval.View
 	// OnApprove runs when a publication is asked for, so a test can make the
@@ -14,7 +19,14 @@ type Consent struct {
 	Shown, Reviewed, Asked []approval.View
 }
 
-func (c *Consent) Terminal() bool       { return c.IsTerminal }
+func (c *Consent) Terminal() bool { return c.IsTerminal }
+func (c *Consent) Complete() approval.View {
+	c.Completions++
+	if c.OnComplete != nil {
+		c.OnComplete()
+	}
+	return c.Completed
+}
 func (c *Consent) Show(v approval.View) { c.Shown = append(c.Shown, v) }
 func (c *Consent) Review(v approval.View) bool {
 	c.Reviewed = append(c.Reviewed, v)

@@ -9,6 +9,9 @@ import approval "github.com/donvargax/itos-container/internal/engine/approval/po
 type Consent interface {
 	// Terminal is whether stdin and stdout are both terminals.
 	Terminal() bool
+	// Complete inspects as far as the engine and the devcontainer CLI, for a refusal
+	// that preflight decided on local facts alone and so has no candidate to review.
+	Complete() approval.View
 	// Show prints every effective setting, the restrictions and the differences,
 	// and asks nothing.
 	Show(approval.View)

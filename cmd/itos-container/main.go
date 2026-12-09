@@ -405,6 +405,10 @@ type runConsent struct {
 	service approvaldomain.Service
 }
 
+// Complete reads the engine and the devcontainer CLI for a refusal that local facts
+// alone decided, so the person can review the whole candidate.
+func (r runConsent) Complete() approvalport.View { return r.service.Inspect() }
+
 func (r runConsent) Approve(view approvalport.View) approvalport.View {
 	return r.service.Approve(view)
 }

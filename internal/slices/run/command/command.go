@@ -127,6 +127,7 @@ func (c CLI) Run(ui *cli.UI) int {
 
 func (c CLI) run(ctx, startup context.Context, ui *cli.UI, args []string, streams session.Streams) (session.RunResult, error) {
 	frozen, err := c.preflight(startup, ui)
+	err = c.complete(startup, err)
 	var refusal domain.ApprovalRefusal
 	if errors.As(err, &refusal) && refusal.View != nil && c.Consent != nil {
 		var end func()
@@ -444,6 +445,24 @@ func Classify(err error) (int, []cli.Problem) {
 	default:
 		return 0, nil
 	}
+}
+
+// complete gives a changed refusal that only local facts decided the candidate a
+// person reviews, by reading the engine and the CLI as approve does. An inspection
+// that yields no candidate leaves the refusal as it was: exit 1, the local paths.
+func (c CLI) complete(startup context.Context, err error) error {
+	var refusal domain.ApprovalRefusal
+	if c.Consent == nil || !errors.As(err, &refusal) || refusal.View != nil || refusal.Reason != "changed" {
+		return err
+	}
+	view, failed := budget.Call(startup, "preflight engine inspection", func(context.Context) approvalport.View { return c.Consent.Complete() })
+	if failed != nil {
+		return failed
+	}
+	if view.Failure == "" && view.Status == "changed" && view.Candidate.Canonical != "" {
+		refusal.View = &view
+	}
+	return refusal
 }
 
 // consent is slice-97's G5: a new or changed fingerprint runs only after a yes at a

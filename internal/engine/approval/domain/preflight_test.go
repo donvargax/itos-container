@@ -33,14 +33,13 @@ func TestPreflightOrdersLocalApprovalBeforeFreshObservations(t *testing.T) {
 				codec.Paths = []string{"/image/id"}
 				wantStatus = "changed"
 			case "locally changed":
-				// The review of a changed approval needs every changed path, so the
-				// inspection goes on past the local difference.
+				// A difference local facts show is refused before the engine is read.
 				old := c
 				old.Canonical = "old"
 				store.Records = map[string]port.Record{c.Project: {Candidate: old, Generation: "7"}}
 				codec.LocalPaths = []string{"/manifest"}
-				codec.Paths = []string{"/image/id", "/manifest"}
 				wantStatus = "changed"
+				engines = 0
 			case "engine failure":
 				local := ready.Result
 				ready.LocalResult = &local
@@ -87,8 +86,8 @@ func TestPreflightOrdersLocalApprovalBeforeFreshObservations(t *testing.T) {
 			if condition == "engine changed" && (len(v.ChangedPaths) != 1 || v.ChangedPaths[0] != "/image/id") {
 				t.Fatalf("lost observed change paths: %#v", v)
 			}
-			if condition == "locally changed" && (len(v.ChangedPaths) != 2 || v.Candidate != c) {
-				t.Fatalf("lost the complete candidate or its paths: %#v", v)
+			if condition == "locally changed" && (len(v.ChangedPaths) != 1 || v.ChangedPaths[0] != "/manifest" || v.Candidate != (port.Candidate{})) {
+				t.Fatalf("lost the local paths or made a candidate: %#v", v)
 			}
 			if condition == "matching" && (v.Candidate != c || v.Record.Generation != "7" || v.Socket != "socket") {
 				t.Fatalf("lost fresh candidate/selected generation: %#v", v)

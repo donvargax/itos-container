@@ -245,6 +245,44 @@ func TestRunStopsWhenThePublicationAfterAYesIsRefused(t *testing.T) {
 	}
 }
 
+func TestRunCompletesALocallyDecidedChangeBeforeItsReview(t *testing.T) {
+	complete := approval.View{Status: "changed", Candidate: approval.Candidate{Canonical: "completed"}}
+	failed, missing, empty := complete, complete, complete
+	failed.Failure, missing.Status, empty.Candidate = "identity.unavailable", "missing", approval.Candidate{}
+	for name, tc := range map[string]struct {
+		completed   approval.View
+		code, shown int
+	}{"candidate": {complete, 77, 1}, "failed": {failed, 1, 0}, "no longer changed": {missing, 1, 0}, "no candidate": {empty, 1, 0}} {
+		t.Run(name, func(t *testing.T) {
+			consent := &porttest.Consent{Completed: tc.completed}
+			request, a, runner := consentRequest("changed", consent, false)
+			a.View.Candidate, a.View.ChangedPaths = approval.Candidate{}, []string{"/credentials"}
+			var stdout, stderr strings.Builder
+			if code := request.Run(&cli.UI{Classify: command.Classify, Stdout: &stdout, Stderr: &stderr}); code != tc.code {
+				t.Fatalf("exit %d\n%s", code, stderr.String())
+			}
+			if consent.Completions != 1 || len(consent.Shown) != tc.shown || len(runner.Argv) != 0 || !strings.Contains(stderr.String(), "run.approval-changed") || !strings.Contains(stderr.String(), "/credentials") {
+				t.Fatalf("completions %d shown %d stderr %q", consent.Completions, len(consent.Shown), stderr.String())
+			}
+		})
+	}
+}
+
+func TestRunCancelledWhileCompletingItsReviewShowsNothing(t *testing.T) {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	consent := &porttest.Consent{IsTerminal: true, Yes: true}
+	consent.OnComplete = func() { cancel(session.Interrupt{Signal: "SIGINT"}) }
+	request, a, runner := consentRequest("changed", consent, false)
+	a.View.Candidate, request.Context = approval.Candidate{}, ctx
+	var stdout, stderr strings.Builder
+	if code := request.Run(&cli.UI{Classify: command.Classify, Stdout: &stdout, Stderr: &stderr}); code != 130 {
+		t.Fatalf("exit %d\n%s", code, stderr.String())
+	}
+	if len(consent.Shown)+len(consent.Reviewed)+len(consent.Asked) != 0 || len(runner.Argv) != 0 {
+		t.Fatalf("shown %d reviewed %d", len(consent.Shown), len(consent.Reviewed))
+	}
+}
+
 func TestRunKeepsItsOldRefusalForInvalidApprovalAndForNoConsentAssembly(t *testing.T) {
 	consent := &porttest.Consent{IsTerminal: true, Yes: true}
 	request, _, runner := consentRequest("invalid", consent, false)
