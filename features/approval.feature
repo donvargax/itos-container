@@ -434,7 +434,7 @@ Feature: Review and record approval of exact settings
   # Bare approve's review of an allowlist-v1 candidate prints these lines in this order, then the
   # unused fields, the differences and the y/N prompt as it does today:
   #   Effective settings: <canonical settings, escaped as today>
-  #   allowlist-v1: checkout-only host mount at /workspace; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; internal network with no route out; no ports, grants or hooks; ephemeral tmpfs; pids limit 4096
+  #   allowlist-v1: checkout mounted at /workspace; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; internal network with no route out; no credential grants; ephemeral tmpfs; pids limit 4096
   #   This profile grants network. The worker can reach only these host names, through an owned proxy, by CONNECT on port 443:
   #   network.allow: <name>, one line per name in list order
   #   No TLS interception: the proxy verifies the CONNECT name and the first ClientHello's SNI.
@@ -1346,7 +1346,7 @@ Feature: Review and record approval of exact settings
     And the review before its prompt says, in this order:
       | text |
       | Effective settings: |
-      | allowlist-v1: checkout-only host mount at /workspace; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; internal network with no route out; no ports, grants or hooks; ephemeral tmpfs; pids limit 4096 |
+      | allowlist-v1: checkout mounted at /workspace; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; internal network with no route out; no credential grants; ephemeral tmpfs; pids limit 4096 |
       | This profile grants network. The worker can reach only these host names, through an owned proxy, by CONNECT on port 443: |
       | network.allow: api.example.com |
       | network.allow: registry.example.org |
@@ -1473,7 +1473,7 @@ Feature: Review and record approval of exact settings
     And its standard output says, in this order:
       | text |
       | "profile":"allowlist-v1" |
-      | allowlist-v1: checkout-only host mount at /workspace; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; internal network with no route out; no ports, grants or hooks; ephemeral tmpfs; pids limit 4096 |
+      | allowlist-v1: checkout mounted at /workspace; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; internal network with no route out; no credential grants; ephemeral tmpfs; pids limit 4096 |
       | This profile grants network. The worker can reach only these host names, through an owned proxy, by CONNECT on port 443: |
       | network.allow: api.example.com |
       | network.allow: registry.example.org |
@@ -2339,7 +2339,7 @@ Feature: Review and record approval of exact settings
   # no-new-privileges, network none, tmpfs and the pids limit. It makes no claim of a
   # checkout-only host mount, of no ports or of no hooks, which an accepted file can contradict;
   # the configuration shown above it carries the specifics.
-  @slice-111 @ID-APPROVAL-97 @local-engine-fixture @wip
+  @slice-111 @ID-APPROVAL-97 @local-engine-fixture
   Scenario Outline: The review's restriction line claims only what the product's layer holds
     Given an approval checkout and isolated host state
     And the checkout's devcontainer.json also sets "<keys>"

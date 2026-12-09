@@ -126,9 +126,9 @@ Feature: Review and remember credential grants without delivering them
   #
   # The exact credential profile line is the base restriction line with its profile
   # name replaced and just these two clauses changed:
-  # "checkout-only host mount at /workspace" becomes
-  # "checkout-only host directory mount at /workspace plus read-only credential files under /run/itos-container/credentials";
-  # "no ports, grants or hooks" becomes "no ports or hooks".
+  # "checkout mounted at /workspace" becomes
+  # "checkout directory mounted at /workspace plus read-only credential files under /run/itos-container/credentials";
+  # "no credential grants" is dropped, and nothing replaces it.
   # Offline retains "network none"; allowlist retains "internal network with no
   # route out" and all slice-26 host-list/CONNECT/SNI/TLS/ECH/fronting/log-loss words.
   # For version 3 replace only the old temporary version-2 run warning with the

@@ -378,3 +378,24 @@ func TestTheReviewShowsTheInitializeCommandOfTheMergedConfigurationEscaped(t *te
 		t.Fatalf("the lock line is not last: %q", lines)
 	}
 }
+
+func TestTheRestrictionLineClaimsOnlyWhatTheLayerHolds(t *testing.T) {
+	const tail = "; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; "
+	for name, c := range map[string]struct{ settings, want string }{
+		"offline": {`{"profile":"offline-v1"}`, "offline-v1: checkout mounted at /workspace" + tail + "network none; no credential grants; ephemeral tmpfs; pids limit 4096"},
+		"allowlist": {`{"profile":"allowlist-v1","policy":{"network":{"allow":["a.example"]}}}`,
+			"allowlist-v1: checkout mounted at /workspace" + tail + "internal network with no route out; no credential grants; ephemeral tmpfs; pids limit 4096"},
+		"credentials": {`{"profile":"offline-v1","credentials":[{"kind":"claude","source":"/v/c","target":"/run/itos-container/credentials/claude"}]}`,
+			"offline-v1: checkout directory mounted at /workspace plus read-only credential files under /run/itos-container/credentials" + tail + "network none; ephemeral tmpfs; pids limit 4096"},
+	} {
+		got := restriction(object(c.settings))
+		if got != c.want {
+			t.Errorf("%s:\n got %q\nwant %q", name, got, c.want)
+		}
+		for _, claim := range []string{"checkout-only", "no ports", "hooks"} {
+			if strings.Contains(got, claim) {
+				t.Errorf("%s: says %q", name, claim)
+			}
+		}
+	}
+}

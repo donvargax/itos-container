@@ -60,17 +60,20 @@ func requested(v port.View) []port.CredentialGrant {
 func restriction(effective any) string {
 	s, _ := effective.(map[string]any)
 	profile, _ := s["profile"].(string)
-	mount := "checkout-only host mount at /workspace"
-	denied := "no ports, grants or hooks"
+	// Only what the layer holds whatever the file says: an accepted file may bind other host
+	// paths, publish ports or name hooks, so no claim is made of those; the configuration printed
+	// above this line carries the specifics.
+	mount := "checkout mounted at /workspace"
+	denied := "no credential grants; "
 	if len(grants(effective)) > 0 {
-		mount = "checkout-only host directory mount at /workspace plus read-only credential files under /run/itos-container/credentials"
-		denied = "no ports or hooks"
+		mount = "checkout directory mounted at /workspace plus read-only credential files under /run/itos-container/credentials"
+		denied = ""
 	}
 	network := "network none"
 	if allowlist(effective) != nil {
 		network = "internal network with no route out"
 	}
-	return profile + ": " + mount + "; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; " + network + "; " + denied + "; ephemeral tmpfs; pids limit 4096"
+	return profile + ": " + mount + "; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; " + network + "; " + denied + "ephemeral tmpfs; pids limit 4096"
 }
 
 func (u UI) credentialDisclosure(effective any) {
