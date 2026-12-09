@@ -12,8 +12,8 @@ import (
 )
 
 func TestPlanReadsTheCheckoutTheManifestAndTheEngine(t *testing.T) {
-	got, err := Files{}.Plan(`{"checkout":{"root":"/c"},"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"unix:///s"},"host":{"uid":"1001","gid":1002},"other":1}`)
-	want := port.Plan{Root: "/c", Config: "/c/.devcontainer/devcontainer.json", Endpoint: "unix:///s", UID: "1001", GID: "1002"}
+	got, err := Files{}.Plan(`{"checkout":{"root":"/c"},"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"unix:///s"},"host":{"uid":"1001","gid":1002},"manifest":{"workspaceFolder":"/workspace/sub"},"other":1}`)
+	want := port.Plan{Root: "/c", Config: "/c/.devcontainer/devcontainer.json", Endpoint: "unix:///s", UID: "1001", GID: "1002", Workspace: "/workspace/sub"}
 	if err != nil || got != want {
 		t.Errorf("plan = %+v, %v", got, err)
 	}
@@ -22,13 +22,18 @@ func TestPlanReadsTheCheckoutTheManifestAndTheEngine(t *testing.T) {
 func TestPlanRefusesSettingsThatLackAMember(t *testing.T) {
 	for _, settings := range []string{
 		`not json`,
-		`{"checkout":{"root":"relative"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"}}`,
-		`{"checkout":{"root":"/c"},"policy":{},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"}}`,
-		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{},"host":{"uid":"1","gid":"2"}}`,
-		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"}}`,
-		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1"}}`,
-		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":""}}`,
-		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"-2"}}`,
+		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"}}`,
+		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{}}`,
+		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"workspaceFolder":"/other"}}`,
+		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"workspaceFolder":"/workspaces/x"}}`,
+		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"workspaceFolder":"/workspacex"}}`,
+		`{"checkout":{"root":"relative"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"workspaceFolder":"/workspace/sub"}}`,
+		`{"checkout":{"root":"/c"},"policy":{},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"workspaceFolder":"/workspace/sub"}}`,
+		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{},"host":{"uid":"1","gid":"2"},"manifest":{"workspaceFolder":"/workspace/sub"}}`,
+		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"manifest":{"workspaceFolder":"/workspace/sub"}}`,
+		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1"},"manifest":{"workspaceFolder":"/workspace/sub"}}`,
+		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":""},"manifest":{"workspaceFolder":"/workspace/sub"}}`,
+		`{"checkout":{"root":"/c"},"policy":{"manifest":"m"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"-2"},"manifest":{"workspaceFolder":"/workspace/sub"}}`,
 	} {
 		if _, err := (Files{}).Plan(settings); err == nil {
 			t.Errorf("accepted %q", settings)

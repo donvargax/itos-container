@@ -817,7 +817,7 @@ Feature: Run invocation refusals
     And its runArgs ended with exactly "--cap-drop=ALL --security-opt=no-new-privileges --pids-limit=4096 --read-only --network=none --tmpfs=/tmp --tmpfs=/var/devcontainer --tmpfs=<home>:mode=1777"
     And its mounts ended with a bind of the run's empty environment file at "/etc/environment"
     And the generated configuration and that file were outside the checkout, in a private directory of the control state, and are gone after the run
-    And the generated configuration held no key beyond the project's, the approved user keys, "updateRemoteUserUID", "runArgs" and "mounts"
+    And the generated configuration held no key beyond the project's, the approved user keys, "updateRemoteUserUID", the workspace keys, "remoteEnv", "runArgs" and "mounts"
     And the checkout is unchanged
 
     Examples:
@@ -942,7 +942,7 @@ Feature: Run invocation refusals
   # The CLI mounts the checkout at /workspaces/<name> whatever workspaceFolder says, but the approval
   # validated /workspace, or /workspace/<sub>, as where the command works. So the generated file binds
   # the checkout at /workspace itself and gives workspaceFolder the approved value.
-  @wip @slice-98 @ID-RUN-31 @local-engine-fixture @linux
+  @slice-98 @ID-RUN-31 @local-engine-fixture @linux
   Scenario Outline: The generated configuration binds the checkout at /workspace and works in the approved folder
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -960,7 +960,7 @@ Feature: Run invocation refusals
 
   # A user with no passwd entry gets HOME "/", the read-only root. The command's HOME is the tmpfs home
   # the run mounts for it.
-  @wip @slice-98 @ID-RUN-32 @local-engine-fixture @linux
+  @slice-98 @ID-RUN-32 @local-engine-fixture @linux
   Scenario: The generated configuration gives the command the writable home the run mounts
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label

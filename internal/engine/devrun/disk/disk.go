@@ -33,6 +33,7 @@ func (Files) Plan(settings string) (port.Plan, error) {
 		Policy   struct{ Manifest string }
 		Engine   struct{ Endpoint string }
 		Host     struct{ UID, GID json.Number }
+		Manifest struct{ WorkspaceFolder string }
 	}
 	if err := json.Unmarshal([]byte(settings), &s); err != nil {
 		return port.Plan{}, err
@@ -43,7 +44,10 @@ func (Files) Plan(settings string) (port.Plan, error) {
 	if !numeric(s.Host.UID.String()) || !numeric(s.Host.GID.String()) {
 		return port.Plan{}, errors.New("approved settings lack the host user or group ID")
 	}
-	return port.Plan{Root: s.Checkout.Root, Config: filepath.Join(s.Checkout.Root, s.Policy.Manifest), Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String()}, nil
+	if folder := s.Manifest.WorkspaceFolder; folder != "/workspace" && !strings.HasPrefix(folder, "/workspace/") {
+		return port.Plan{}, errors.New("approved settings lack a workspace folder at or under /workspace")
+	}
+	return port.Plan{Root: s.Checkout.Root, Config: filepath.Join(s.Checkout.Root, s.Policy.Manifest), Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder}, nil
 }
 
 // numeric is a non-empty run of decimal digits.
