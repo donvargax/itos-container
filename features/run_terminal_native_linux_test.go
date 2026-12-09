@@ -267,6 +267,7 @@ func (n *terminalNative) run(action, lost string) {
 	for key, value := range w.doctor.env {
 		cmd.Env = setEnv(cmd.Env, key, value)
 	}
+	cmd.Env = w.devcontainerEnv(cmd.Env)
 	for key, value := range map[string]string{"COLUMNS": "7", "LINES": "9", "TERM": "slice-37-misleading"} {
 		cmd.Env = setEnv(cmd.Env, key, value)
 	}

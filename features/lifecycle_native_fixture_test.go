@@ -96,6 +96,7 @@ func (w *world) lifecycleStart() {
 	for key, value := range w.doctor.env {
 		p.cmd.Env = setEnv(p.cmd.Env, key, value)
 	}
+	p.cmd.Env = w.devcontainerEnv(p.cmd.Env)
 	p.cmd.Env = setEnv(p.cmd.Env, "ITOS_ROOT", w.doctor.checkout)
 	p.cmd.Env = setEnv(p.cmd.Env, "SLICE_11_SIGNAL_TRACE", l.signalTrace)
 	p.cmd.Stdout, p.cmd.Stderr = &p.out, &p.errout

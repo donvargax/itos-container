@@ -92,6 +92,19 @@ func (w *world) setUpDevcontainer() error {
 	return w.devcontainerWrite()
 }
 
+// ownDevcontainer gives a world a harness made without setUp its fake, so every
+// checkout fixture's product finds one.
+func (w *world) ownDevcontainer() error {
+	if w.devcontainerDir != "" {
+		return nil
+	}
+	if err := w.setUpDevcontainer(); err != nil {
+		return err
+	}
+	w.doctor.cleanup = append(w.doctor.cleanup, w.closeDevcontainer)
+	return nil
+}
+
 // devcontainerEnv puts the fake's folder first on the PATH, after every overlay
 // has set its own, so it is first whatever a fixture put there.
 func (w *world) devcontainerEnv(env []string) []string {

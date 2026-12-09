@@ -46,6 +46,9 @@ func (w *world) doctorCheckoutForHost(hostOS string, uid int) error {
 		}
 		d.env[key] = dir
 	}
+	if err := w.ownDevcontainer(); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(d.recorder, 0700); err != nil {
 		return err
 	}

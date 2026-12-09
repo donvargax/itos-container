@@ -145,6 +145,7 @@ func invokeEngineWarmup(w *world, limit time.Duration) (time.Time, error) {
 	for key, value := range w.doctor.env {
 		cmd.Env = setEnv(cmd.Env, key, value)
 	}
+	cmd.Env = w.devcontainerEnv(cmd.Env)
 	cmd.Env = setEnv(cmd.Env, "ITOS_ROOT", w.doctor.checkout)
 	cmd.Env = setEnv(cmd.Env, "ITOS_CC_TEST_COVERDIR", "")
 	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
