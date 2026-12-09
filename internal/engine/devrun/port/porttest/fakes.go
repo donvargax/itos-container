@@ -13,8 +13,7 @@ import (
 // Files is an in-memory port.Files.
 type Files struct {
 	PlanValue              port.Plan
-	ProjectValue           map[string]any
-	PlanErr, ProjectErr    error
+	PlanErr                error
 	CreateErr, WriteErr    error
 	SocketsErr             error
 	RemoveErr              error
@@ -30,8 +29,6 @@ func (f *Files) Plan(settings string) (port.Plan, error) {
 }
 
 func (f *Files) Sockets(port.Plan) error { return f.SocketsErr }
-
-func (f *Files) Project(port.Plan) (map[string]any, error) { return f.ProjectValue, f.ProjectErr }
 
 func (f *Files) Create(token string) (port.Dir, error) {
 	if f.CreateErr != nil {

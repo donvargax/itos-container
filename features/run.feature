@@ -1003,7 +1003,7 @@ Feature: Run invocation refusals
   # configuration, never from a later read of the checkout, where a workload that already runs can
   # change the file after the approval was selected. The pinned CLI 0.86.0 takes its configuration only
   # from the generated file when both are given: what the checkout's file holds is not merged.
-  @wip @slice-98 @ID-RUN-35 @local-engine-fixture @linux
+  @slice-98 @ID-RUN-35 @local-engine-fixture @linux
   Scenario: The generated configuration is the approved one, whatever the checkout's file holds by then
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label

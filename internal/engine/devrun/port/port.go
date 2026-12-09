@@ -22,7 +22,12 @@ var ErrSocket = errors.New("the checkout holds a Unix socket")
 // project's configuration file as an absolute path, the engine endpoint, and the
 // approved host user and group IDs the command runs as, and the approved workspace
 // folder, where the command works inside the checkout bound at /workspace.
-type Plan struct{ Root, Config, Endpoint, UID, GID, Workspace string }
+type Plan struct {
+	Root, Config, Endpoint, UID, GID, Workspace string
+	// Project is the approved configuration's keys: the one the approval covers, not the checkout's
+	// file as it is now.
+	Project map[string]any
+}
 
 // Dir is one run's private directory outside the checkout.
 type Dir interface {
@@ -38,8 +43,6 @@ type Dir interface {
 // run's directory.
 type Files interface {
 	Plan(settings string) (Plan, error)
-	// Project is the configuration file's keys exactly as written.
-	Project(Plan) (map[string]any, error)
 	Create(token string) (Dir, error)
 	// Sockets scans the whole checkout, .git included and symlinks not followed: ErrSocket
 	// for any Unix socket, live or stale, another error when the scan cannot finish.
