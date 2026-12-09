@@ -1,0 +1,124 @@
+// Package porttest holds in-memory fakes of the run's ports. They do no I/O.
+package porttest
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/donvargax/itos-container/internal/engine/devrun/port"
+)
+
+// Files is an in-memory port.Files.
+type Files struct {
+	PlanValue              port.Plan
+	PlanErr                error
+	CreateErr, WriteErr    error
+	SocketsErr             error
+	RemoveErr              error
+	Created                []string
+	Written                map[string]any
+	Removed                bool
+	SettingsSeen, DirToken string
+}
+
+func (f *Files) Plan(settings string) (port.Plan, error) {
+	f.SettingsSeen = settings
+	return f.PlanValue, f.PlanErr
+}
+
+func (f *Files) Sockets(port.Plan) error { return f.SocketsErr }
+
+func (f *Files) Create(token string) (port.Dir, error) {
+	if f.CreateErr != nil {
+		return nil, f.CreateErr
+	}
+	f.DirToken = token
+	f.Created = append(f.Created, token)
+	return &dir{files: f, path: "/state/runs/" + token}, nil
+}
+
+type dir struct {
+	files *Files
+	path  string
+}
+
+func (d *dir) Environment() string { return d.path + "/environment" }
+
+func (d *dir) Write(config map[string]any) (string, error) {
+	if d.files.WriteErr != nil {
+		return "", d.files.WriteErr
+	}
+	d.files.Written = config
+	return d.path + "/override.json", nil
+}
+
+func (d *dir) Remove() error {
+	d.files.Removed = true
+	return d.files.RemoveErr
+}
+
+// CLI is a scripted port.CLI: Do answers each call.
+type CLI struct {
+	mu    sync.Mutex
+	Calls []port.Call
+	Do    func(context.Context, port.Call) port.Result
+}
+
+func (c *CLI) Run(ctx context.Context, call port.Call) port.Result {
+	c.mu.Lock()
+	c.Calls = append(c.Calls, call)
+	do := c.Do
+	c.mu.Unlock()
+	if do == nil {
+		return port.Result{}
+	}
+	return do(ctx, call)
+}
+
+// Engine records what it was asked to list and to remove. Found is what a list returns; Delay
+// is how long each call takes, ending early when its context does.
+type Engine struct {
+	Err       error // fails every list
+	RemoveErr error // fails every removal
+	Found     []string
+	Delay     time.Duration
+	Endpoints []string
+	Labels    []string
+	LiveCtx   []bool          // whether each list's context was still live
+	Removed   []string        // the IDs removed
+	Left      []time.Duration // the time each call's context had left when it was made
+}
+
+func (e *Engine) wait(ctx context.Context) {
+	if deadline, ok := ctx.Deadline(); ok {
+		e.Left = append(e.Left, time.Until(deadline))
+	}
+	select {
+	case <-time.After(e.Delay):
+	case <-ctx.Done():
+	}
+}
+
+func (e *Engine) List(ctx context.Context, endpoint, label string) ([]string, error) {
+	e.Endpoints, e.Labels = append(e.Endpoints, endpoint), append(e.Labels, label)
+	e.LiveCtx = append(e.LiveCtx, ctx.Err() == nil)
+	e.wait(ctx)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return e.Found, e.Err
+}
+
+func (e *Engine) Remove(ctx context.Context, _, id string) error {
+	e.wait(ctx)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	e.Removed = append(e.Removed, id)
+	return e.RemoveErr
+}
+
+// ErrFailure is an error for a fake to return.
+var ErrFailure = errors.New("fixture failure")

@@ -783,33 +783,3 @@ Feature: Inspect and stop owned offline sessions
       | Git replacement  | create   |
       | root replacement | start    |
       | Git replacement  | start    |
-
-  # Native evidence supplements local fault mapping; DELETE failure happens only
-  # after a real observed primary exit and is cleared solely for the public retry.
-  @slice-11 @ID-RECOVERY-21 @engine
-  Scenario: Run's printed stop command removes the native worker left by failed cleanup
-    Given a CI recovery checkout with the cached image a marker workload and a removal-only transient fault
-    When the product runs the workload to exit 7 and a fresh product process executes its printed stop after the fault is cleared
-    Then the run reports exit 7 with a registered retry and the stop returns zero after native full-ID absence and durable completion
-    And status retains workload exit 7 while checkout edits approvals snapshots and unrelated native resources survive
-    And the product creates no replacement worker and harness cleanup is not counted as product completion
-
-  # This case proves discovery/action after loss. Slice-15's ID-LIFECYCLE-15
-  # separately proves the network/filesystem boundary still holds, reusing slice-14's
-  # probes; a heartbeat is not isolation evidence.
-  @slice-11 @ID-RECOVERY-22 @engine
-  Scenario: A fresh status finds a native worker whose foreground controller was killed
-    Given a CI recovery checkout with the cached image and a long-lived heartbeat workload
-    When the product starts the workload, the harness kills only its controller, then fresh product status and stop processes run
-    Then status identifies the registered running worker with controller absent unknown workload exit and a concrete stop retry
-    And the observer sees that worker's heartbeat after controller death and before stop
-    And stop removes that exact native worker with confirmed durable completion without claiming successful workload execution
-    And all checkout edits approvals snapshots and unrelated native resources remain intact
-
-  @slice-11 @ID-RECOVERY-23 @engine
-  Scenario: Native stop is confined to one of two equal-basename projects
-    Given two CI recovery checkouts with equal basenames the cached image and independent heartbeat workloads
-    When both product runs start and two independent stop processes target only the first project's session
-    Then both stops succeed after the first worker's native absence while the second worker continues emitting new heartbeats
-    And each project's status lists only its own session with its original fingerprint and cleanup outcome
-    And both projects retain their edits approvals and snapshots and no shared image network or volume is removed

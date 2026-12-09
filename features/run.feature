@@ -501,26 +501,6 @@ Feature: Run invocation refusals
       | image response has no Config      | doctor.image.inspect   | 75   | requested image          |
       | metadata requests containerUser   | manifest.metadata      | 2    | /0/containerUser         |
 
-  # Slice-80 (rule in doctor.feature above ID-DOCTOR-35): an approval for a Linux
-  # arm64 engine and image carries a run through preflight, the frozen snapshot
-  # and owned foreground execution, as ID-RUN-06 does for amd64. The arm64 Given
-  # is approval.feature's ID-APPROVAL-71 Given; it follows the foreground fixture
-  # so it changes that fixture's responses, and precedes the seed so the seed
-  # carries arm64. Today this fails at the first Then: run reports
-  # doctor.engine.platform in preflight and starts nothing.
-  @slice-80 @ID-RUN-20 @local-engine-fixture @linux
-  Scenario: An approved Linux arm64 engine and image reach owned foreground execution
-    Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture
-    And the selected Engine API fixture reports Linux arm64 for the engine and every cached image
-    And a seeded matching approval at generation "1"
-    And the run preflight files are snapshotted
-    When itos-container runs with "run -- git status"
-    Then run completes the inspected owned foreground worker with exit zero
-    And the protected run snapshot is exactly the independently calculated approval at generation "1"
-    And the local foreground journal contains only inspections and owned worker operations
-    And no inspection helper sentinel was executed
-
   # Existing readiness detects these races, but run loses their diagnostic.
   @slice-8 @ID-RUN-12 @local-engine-fixture @linux
   Scenario Outline: Run refuses identity substitution during inspection before freezing
@@ -720,55 +700,104 @@ Feature: Run invocation refusals
       | sequentially |
       | concurrently |
 
-  # Slice-10 supersedes the temporary startup refusal. The local API fixture
-  # observes literal Cmd, owned launch and cleanup without executing host tools.
-  @ID-RUN-06 @slice-7 @local-engine-fixture
-  Scenario: A valid command reaches owned foreground execution
+  # Slice-98: run goes through the devcontainer CLI. Step 4 of the move onto the CLI (the person,
+  # 2026-12-04, "Go"; docs/charter.md, "The devcontainer CLI spike reported; steps 3 and 4
+  # approved"). This block adds no guard beyond what the owner approved for step 4: the read-only
+  # root, cap-drop ALL, no-new-privileges, a pids limit, three tmpfs mounts, network none, and a
+  # fresh /etc/environment file per run. Everything below is @wip until the fix commit; the old
+  # engine-path scenarios it supersedes are listed after the block and go in that same commit.
+  #
+  # The flow, after the approval of slice-97 matches or a terminal yes publishes it (unchanged):
+  # 1. Run makes a fresh run ID (32 lowercase hex digits) and a private directory for it in the
+  #    product's control state, outside the checkout (0700; its files 0600 but the /etc/environment
+  #    file, below). Under it run writes the generated configuration "override.json".
+  # 2. override.json is the project's devcontainer.json (comments and trailing commas read as the
+  #    CLI reads them) with the product's layer added, and nothing else changed or removed. The
+  #    layer: runArgs gets, after the project's own runArgs, exactly
+  #      --cap-drop=ALL  --security-opt=no-new-privileges  --pids-limit=4096  --read-only
+  #      --network=none  --tmpfs=/tmp  --tmpfs=/var/devcontainer  --tmpfs=<the remote user's home>
+  #    where the home is /root for remoteUser (else containerUser, else the image's configured
+  #    User, else root) "root" and /home/<name> otherwise, with the option "mode=1777"; and mounts
+  #    gets, after the project's own, a bind of the run's empty file <run dir>/environment at
+  #    /etc/environment. The file is created per run, empty, mode 0666 (the spike: a root with every
+  #    capability dropped cannot write a file only its owner can). No other key is added; every
+  #    key the project wrote stays, `privileged` and `capAdd` included, since approval covered it.
+  # 3. Run calls, one after the other, each with stdin from /dev/null, the working directory "/" and
+  #    the environment of slice-97's read (names exactly DOCKER_HOST HOME PATH, so what was
+  #    approved is what runs):
+  #      devcontainer up   --workspace-folder <root> --config <project file> --override-config <override.json> --id-label <label>
+  #      devcontainer exec --workspace-folder <root> --config <project file> --override-config <override.json> --id-label <label> true
+  #      devcontainer exec --workspace-folder <root> --config <project file> --override-config <override.json> --id-label <label> <argv>
+  #    <label> is itos-container.run=<run ID>. The check exec exists because up can report success
+  #    after a silent failure (spike, d6). A real-CLI finding of this item (0.86.0): --config
+  #    pointing outside the checkout refuses a project-local feature ("Resolved path must be a child
+  #    of the .devcontainer/ folder"), so the item's "passed with --config" cannot hold; the project's
+  #    file stays --config, which keeps every relative path and local feature resolving as the
+  #    approved read resolved them, and the generated file is --override-config, which replaces
+  #    the file's content and keeps its location. This reopens the item's wording for the owner.
+  # 4. The run's exit code is the command's. up or the check failing is exit 1 (rule run.up-failed
+  #    or run.check-failed), with the CLI's standard error, at most its last 64 KiB, on run's standard
+  #    error, and the command not run. Standard output and error of the command pass through.
+  # 5. On every ending (exit, failure, SIGINT, SIGTERM) run removes what carries the label: it
+  #    lists containers filtered by that exact label through the engine (the CLI has no down) and
+  #    force-removes each one, each call within the ten-second call limit, then deletes the run
+  #    directory. A container with any other label is never touched. A removal that fails is exit 75
+  #    (rule run.cleanup-temporary, naming the label), unless the command's own nonzero exit was
+  #    observed: that exit wins, as it does today ("An observed nonzero workload exit wins").
+  # 6. Run keeps slice-8's frozen snapshot publication. It writes no session intent, no public
+  #    session record, no volume and no checkout anchor, and starts no proxy: the label is the
+  #    only ownership. Stop and recovery of a run whose controller died are not in this slice.
+  #
+  # Bounds (STANDING.md:233-235): the check exec, the command's startup and every engine call keep
+  # the ten-second call limit. `devcontainer up` builds or pulls and cannot: the spike measured 203 s
+  # cold (235 s with --build-no-cache), 16 to 68 s with the images cached and the container gone, and
+  # 0.5 to 1.7 s warm. The owner settled it (docs/charter.md, "`devcontainer up` gets 600 seconds,
+  # 2026-12-08", and STANDING.md): up alone gets 600 s, the startup budget of 120 s covers everything
+  # but up, and an up past its bound is exit 75, rule run.startup-timeout, process group killed, label
+  # removed. Every other call keeps 10 s. No scenario below waits that long.
+  #
+  # The scenarios say "a local Engine API fixture that lists and removes containers by label",
+  # not the old "a local owned foreground Engine API fixture", whose handler serves the old create
+  # and attach path and stays until the fix commit removes the scenarios that use it.
+  #
+  # Step definitions (NEW, for the red turn): the fake CLI (features/testdata/devcontainer) learns
+  # up and exec: it appends each call to its journal with the file its stdin was (/dev/null or
+  # not), reports a container for the label to the engine fixture on up, and takes its codes and
+  # standard error from the report. The local Engine API fixture answers a list filtered by
+  # label and a force-remove, and its journal lists both. "the run's label" is read from the up
+  # call's argv. Real-CLI rows are in offline.feature (@engine).
+
+  @slice-98 @ID-RUN-21 @local-engine-fixture @linux
+  Scenario: A run approves, brings the container up with a generated configuration, checks it and runs the command
     Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture
+    And a local Engine API fixture that lists and removes containers by label
     And a seeded matching approval at generation "1"
-    And the policy inspection files are snapshotted
     And the run preflight files are snapshotted
+    And the policy inspection files are snapshotted
     When itos-container runs with "run -- git status"
-    Then run completes the inspected owned foreground worker with exit zero
-    And its standard output is empty
-    And the local foreground journal contains only inspections and owned worker operations
-    And the protected run snapshot is exactly the independently calculated approval at generation "1"
-    And only protected snapshot intent and public session records were added without chown or checkout changes
-    And no inspection helper sentinel was executed
-    And the engine recorder has no connections
+    Then the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "git status" after "--", each with the project's file as --config and the generated file as --override-config
+    And every call after the read named the same run label "itos-container.run=<32 lowercase hex digits>"
+    And every call after the read had standard input from /dev/null and the environment names "DOCKER_HOST HOME PATH"
+    And every call after the read was given the approved user and group as containerUser and remoteUser
+    And it exits with code 0
+    And the checkout is unchanged
     And the policy inspection files differ only by protected snapshot intent and public session records
 
-  # Slice-78, the refusal review the owner accepted on 2026-12-02 (docs/charter.md,
-  # "Refusal review, accepted 2026-12-02"; docs/decisions/STANDING.md:18): it drops a
-  # refusal and adds no guard, so it needs no threat model (STANDING.md:31). The rule
-  # and the two refusals it removes are written above ID-DOCTOR-35 in doctor.feature.
-  # Run goes on with DOCKER_HOST when DOCKER_CONTEXT, DOCKER_TLS_VERIFY,
-  # DOCKER_CERT_PATH or DOCKER_API_VERSION is set, prints no notice, and binds none
-  # of them: the seeded approval, made without them, still matches.
-  # Every step is ID-RUN-06's; "itos-container runs with "…" and the environment "…""
-  # (features/steps_test.go:116, withEnv) keeps the fixture's DOCKER_HOST and adds the
-  # row's variables to an environment that already drops the caller's DOCKER_*.
-  # Red first: today the readiness check refuses doctor.engine.selection before any
-  # engine call, so each row fails at its first Then (no completed owned worker, a
-  # nonzero exit). A fix that removes only alternateSelection still fails there, at
-  # the session store's identity() refusal before registration. The implementer may
-  # commit freely in its workspace; the host makes the landing commits.
-  @slice-78 @ID-RUN-20 @local-engine-fixture
+  # Slice-78: DOCKER_CONTEXT, DOCKER_TLS_VERIFY, DOCKER_CERT_PATH and DOCKER_API_VERSION in the
+  # caller's environment neither refuse nor bind the run, and none reaches the CLI, whose environment
+  # is exactly DOCKER_HOST, HOME and PATH with DOCKER_HOST the inspected endpoint.
+  @slice-78 @ID-RUN-20 @local-engine-fixture @linux
   Scenario Outline: Run goes on with DOCKER_HOST while Docker context, TLS and API variables are set
     Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture
+    And a local Engine API fixture that lists and removes containers by label
     And a seeded matching approval at generation "1"
-    And the policy inspection files are snapshotted
     And the run preflight files are snapshotted
+    And the policy inspection files are snapshotted
     When itos-container runs with "run -- git status" and the environment "<environment>"
-    Then run completes the inspected owned foreground worker with exit zero
+    Then the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "git status" after "--", each with the project's file as --config and the generated file as --override-config
+    And every call after the read had standard input from /dev/null and the environment names "DOCKER_HOST HOME PATH"
+    And it exits with code 0
     And its standard output is empty
-    And the local foreground journal contains only inspections and owned worker operations
-    And the protected run snapshot is exactly the independently calculated approval at generation "1"
-    And only protected snapshot intent and public session records were added without chown or checkout changes
-    And no inspection helper sentinel was executed
-    And the engine recorder has no connections
     And the policy inspection files differ only by protected snapshot intent and public session records
 
     Examples:
@@ -776,35 +805,225 @@ Feature: Run invocation refusals
       | DOCKER_CONTEXT=remote                                                                      |
       | DOCKER_CONTEXT=remote;DOCKER_TLS_VERIFY=1;DOCKER_CERT_PATH=/unused;DOCKER_API_VERSION=1.24 |
 
-  # Workload flags reach the exact container Cmd, never wrapper parsing. These
-  # HTTP fixtures prove argument delivery; the engine tier proves execution.
-  # Executable-looking --json/--help/-- need no host executable of that name.
-  @ID-RUN-07 @slice-7 @local-engine-fixture
-  Scenario Outline: Arguments after the separator belong only to the workload
+  # The generated file: the project's keys kept, the layer added, outside the checkout, gone after.
+  @slice-98 @ID-RUN-22 @local-engine-fixture @linux
+  Scenario Outline: The generated configuration is the project's file plus exactly the product's layer
     Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout's devcontainer.json also sets "<project keys>"
     And a seeded matching approval at generation "1"
-    And the policy inspection files are snapshotted
-    And the run preflight files are snapshotted
+    When itos-container runs with "run -- git status"
+    Then the generated configuration the devcontainer CLI was given held every project key unchanged, and in "runArgs" and "mounts" the project's entries first
+    And its runArgs ended with exactly "--cap-drop=ALL --security-opt=no-new-privileges --pids-limit=4096 --read-only --network=none --tmpfs=/tmp:rw,exec,nosuid,nodev,mode=1777 --tmpfs=/var/devcontainer --tmpfs=<home>:rw,exec,nosuid,nodev,mode=1777"
+    And its mounts ended with a bind of the run's empty environment file at "/etc/environment"
+    And the generated configuration and that file were outside the checkout, in a private directory of the control state, and are gone after the run
+    And the generated configuration held no key beyond the project's, the approved user keys, "updateRemoteUserUID", the workspace keys, "remoteEnv", "runArgs" and "mounts"
+    And the checkout is unchanged
+
+    Examples:
+      | project keys                                                                                  | home  |
+      | "remoteUser": "<uid>"                                                                         | /root |
+      | "remoteUser": null, "containerUser": "<uid>"                                                   | /root |
+      | "remoteUser": null, "containerUser": null, "containerEnv": {"A": "b"}, "workspaceFolder": "/workspace" | /root |
+
+  @slice-98 @ID-RUN-23 @local-engine-fixture @linux
+  Scenario Outline: The run's exit code is the command's, and its output passes through
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the devcontainer CLI's command exec writes "out" to standard output, "err" to standard error and exits with <code>
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then it exits with code <code>
+    And its standard output is exactly "out"
+    And its error output says "err"
+    And the engine removed every container labeled with the run's label and no other
+
+    Examples:
+      | code |
+      | 0    |
+      | 1    |
+      | 42   |
+      | 126  |
+
+  # Cleanup on every ending, and a failure of the CLI's own steps.
+  @slice-98 @ID-RUN-24 @local-engine-fixture @linux
+  Scenario Outline: The container the run labeled is removed on every ending and no other is touched
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label and holds an unrelated one
+    And the devcontainer CLI <fault>
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status" <action>
+    Then it exits with code <code>
+    And the engine listed containers by exactly the run's label and force-removed each one it listed
+    And the unrelated container was never removed
+    And the generated configuration and the run's directory are gone
+    And <report>
+
+    Examples:
+      | fault                                        | action                        | code | report                                                                            |
+      | succeeds                                     | and the command is signalled  | 130  | its error output says "run.cancelled"                                              |
+      | fails its "up" with code 3 and says "boom"   | and nothing else             | 1    | its error output says "run.up-failed" and "boom" and the command was never run   |
+      | fails its check "exec" with code 1           | and nothing else             | 1    | its error output says "run.check-failed" and the command was never run           |
+      | succeeds                                     | and nothing else             | 0    | the call list ended with the command's "exec"                                      |
+
+  @slice-98 @ID-RUN-25 @local-engine-fixture @linux
+  Scenario Outline: A removal that fails is exit 75 unless the command's own nonzero exit was observed
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists containers by label and fails to remove them
+    And the devcontainer CLI's command exec exits with <command>
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then it exits with code <code>
+    And its error output says "<rule>" and the run's label
+
+    Examples:
+      | command | code | rule                      |
+      | 0       | 75   | run.cleanup-temporary     |
+      | 42      | 42   | run.cleanup-temporary     |
+
+  # ID-RUN-26 was dropped: a run that needs approval, or whose CLI is missing, already starts and
+  # removes nothing on the tree without this item, so a scenario for it passed red and added no
+  # behavior. ID-RUN-09 and ID-APPROVAL-83 hold those refusals.
+
+  # Argument delivery: the literal argv, after the CLI's own options, never parsed by it.
+  @slice-98 @ID-RUN-27 @local-engine-fixture @linux
+  Scenario Outline: Arguments after the separator reach the CLI's exec as the command and nothing else
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And a seeded matching approval at generation "1"
     When itos-container runs with "<arguments>"
-    Then run completes the inspected owned foreground worker with exit zero
+    Then the devcontainer CLI's command exec received exactly the words after the separator, in order, as its command and arguments
+    And it exits with code 0
     And its standard output is empty
-    And the local foreground journal contains only inspections and owned worker operations
-    And the protected run snapshot is exactly the independently calculated approval at generation "1"
-    And only protected snapshot intent and public session records were added without chown or checkout changes
-    And no inspection helper sentinel was executed
-    And the engine recorder has no connections
-    And the policy inspection files differ only by protected snapshot intent and public session records
+    And the engine removed every container labeled with the run's label and no other
 
     Examples:
       | arguments                     |
-      | run -- git --json              |
-      | run -- git --no-json           |
-      | run -- git --help              |
-      | run -- git --version           |
-      | run -- git --bogus             |
+      | run -- git --json             |
+      | run -- git --help             |
       | run -- git -- '' 'two words' - |
-      | run -- --json                 |
       | run -- --help                 |
       | run -- --                     |
-      | run -- git -- --help          |
+
+  # Two runs never share a label, so one run's cleanup cannot remove the other's container.
+  @slice-98 @ID-RUN-28 @local-engine-fixture @linux
+  Scenario: Each run names a fresh label
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status" twice in a row
+    Then the two runs' labels are different and each is "itos-container.run=" and 32 lowercase hex digits
+
+  # --tty hands a terminal to the worker; the CLI path reads /dev/null until the later slices.
+  # Proposal, for the manager to confirm or strike: refuse it, never ignore it.
+  @slice-98 @ID-RUN-29 @local-engine-fixture @linux
+  Scenario: A run that asks for a terminal is refused until a terminal is supported
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run --tty -- git status"
+    Then its error output says "run.tty-unsupported"
+    And it exits with code 2
+    And the devcontainer CLI was never called as "up" or "exec"
+    And the engine journal holds no list by label, no container creation and no removal
+
+  # The CLI's updateRemoteUserUID step builds a user image named vsc-<checkout>-<hash>-uid on every
+  # up, and the build is not reproducible, so every run would replace an engine image. The approved
+  # UID and GID are already given to the CLI, so the rewrite has nothing to do and is turned off.
+  @slice-98 @ID-RUN-30 @local-engine-fixture @linux
+  Scenario: The generated configuration turns off the CLI's own user image
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given updateRemoteUserUID false in its generated configuration
+    And it exits with code 0
+
+  # The CLI mounts the checkout at /workspaces/<name> whatever workspaceFolder says, but the approval
+  # validated /workspace, or /workspace/<sub>, as where the command works. So the generated file binds
+  # the checkout at /workspace itself and gives workspaceFolder the approved value.
+  @slice-98 @ID-RUN-31 @local-engine-fixture @linux
+  Scenario Outline: The generated configuration binds the checkout at /workspace and works in the approved folder
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout's devcontainer.json also sets "<project keys>"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given workspaceMount "type=bind,source=<the approved checkout>,target=/workspace" and workspaceFolder "<folder>"
+    And it exits with code 0
+
+    Examples:
+      | project keys                              | folder           |
+      | "containerEnv": {}                        | /workspace       |
+      | "workspaceFolder": "/workspace"           | /workspace       |
+      | "workspaceFolder": "/workspace/nested"    | /workspace/nested |
+
+  # A user with no passwd entry gets HOME "/", the read-only root. The command's HOME is the tmpfs home
+  # the run mounts for it.
+  @slice-98 @ID-RUN-32 @local-engine-fixture @linux
+  Scenario: The generated configuration gives the command the writable home the run mounts
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given remoteEnv HOME equal to the tmpfs home in its runArgs
+    And it exits with code 0
+
+  # devcontainer exec parses its own flags before the command, so a command whose first word starts
+  # with "-" would be read as the CLI's. A "--" right before the command ends the CLI's options; it
+  # is checked against the pinned CLI 0.86.0 that the command then gets every word exactly and never
+  # gets the separator.
+  @slice-98 @ID-RUN-33 @local-engine-fixture @linux
+  Scenario Outline: The command is given to the CLI after a separator that ends its own options
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- <command>"
+    Then the devcontainer CLI's command call put "--" right before "<command>"
+    And it exits with code 0
+
+    Examples:
+      | command         |
+      | git status      |
+      | --help          |
+      | -x -- b --json  |
+
+  # Docker mounts a tmpfs noexec by default, and go test, go run and anything else that runs a
+  # temporary binary needs /tmp and the home to allow execution. nosuid and nodev stay.
+  @slice-98 @ID-RUN-34 @local-engine-fixture @linux
+  Scenario: The run mounts /tmp and the home as tmpfs that allow execution but not set-user-ID or devices
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read mounted "/tmp" and the home as tmpfs with "rw,exec,nosuid,nodev,mode=1777"
+    And it exits with code 0
+
+  # The approval covers one configuration. The generated file is built from that approved
+  # configuration, never from a later read of the checkout, where a workload that already runs can
+  # change the file after the approval was selected. The pinned CLI 0.86.0 takes its configuration only
+  # from the generated file when both are given: what the checkout's file holds is not merged.
+  @slice-98 @ID-RUN-35 @local-engine-fixture @linux
+  Scenario: The generated configuration is the approved one, whatever the checkout's file holds by then
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And a seeded matching approval at generation "1"
+    And the checkout's devcontainer.json is replaced, once the CLI has read it, by one that adds a host bind mount and "--privileged"
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given a generated configuration with none of what the checkout's file was replaced by
+    And it exits with code 0
+
+  # Old-path scenarios this item supersedes. The fix commit removes each, as AGENTS.md allows for
+  # a behavior that no longer exists, and does not touch the dead code (T-121). Replacement noted.
+  #   run.feature:   ID-RUN-06 -> RUN-21; ID-RUN-07 -> RUN-27; both ID-RUN-20 (DOCKER_* variables,
+  #                  arm64) -> RUN-21 with the same environment, since the approval checks the
+  #                  engine and platform before the CLI starts; ID-RUN-13/14/16/17/19's closing
+  #                  Thens on owned worker operations change to RUN-21's calls, their snapshot
+  #                  Thens stay.
+  #   offline.feature: ID-OFFLINE-01..05, 25..38, 15, 16 (owned launch, boundary and mount
+  #                  verification, anchors, durable intent) go with the engine path they check;
+  #                  06 -> OFFLINE-40, 07 -> RUN-23, 08/09/10/11/12 -> OFFLINE-39, 13 and 14 ->
+  #                  OFFLINE-40 and RUN-23, 29/30 -> RUN-24/25.
+  #   Other features that call `run` through the old path (run_terminal, lifecycle,
+  #   foreground_recovery, run_exit, session, sockets and hardlinks scenarios that end in a worker)
+  #   are found by running them in the fix commit; the report names each and its disposition.

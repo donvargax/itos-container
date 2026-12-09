@@ -1,0 +1,82 @@
+// Package port is what a run through the devcontainer CLI needs from outside: the
+// project's file and the run's private directory, the CLI, and the engine that
+// removes what the run labeled. Fakes in porttest keep their state in memory.
+package port
+
+import (
+	"context"
+	"errors"
+)
+
+// LabelKey is the ownership label every container a run starts carries, with the
+// run's own token as its value. It is the only record of ownership.
+const LabelKey = "itos-container.run"
+
+// ErrUnavailable is a CLI that could not be started at all.
+var ErrUnavailable = errors.New("devcontainer CLI unavailable")
+
+// ErrSocket is a Unix socket found in the checkout.
+var ErrSocket = errors.New("the checkout holds a Unix socket")
+
+// Plan is what a run takes from its approved settings: the checkout root, the
+// project's configuration file as an absolute path, the engine endpoint, and the
+// approved host user and group IDs the command runs as, and the approved workspace
+// folder, where the command works inside the checkout bound at /workspace.
+type Plan struct {
+	Root, Config, Endpoint, UID, GID, Workspace string
+	// Project is the approved configuration's keys: the one the approval covers, not the checkout's
+	// file as it is now.
+	Project map[string]any
+}
+
+// Dir is one run's private directory outside the checkout.
+type Dir interface {
+	// Environment is the empty, writable file the container mounts at /etc/environment.
+	Environment() string
+	// Write publishes the generated configuration and returns its path.
+	Write(config map[string]any) (string, error)
+	// Remove deletes the directory and everything in it.
+	Remove() error
+}
+
+// Files reads the approved settings and the project's configuration, and makes the
+// run's directory.
+type Files interface {
+	Plan(settings string) (Plan, error)
+	Create(token string) (Dir, error)
+	// Sockets scans the whole checkout, .git included and symlinks not followed: ErrSocket
+	// for any Unix socket, live or stale, another error when the scan cannot finish.
+	Sockets(Plan) error
+}
+
+// Writer receives a process's output; nil discards it.
+type Writer interface{ Write([]byte) (int, error) }
+
+// Call is one run of the CLI: its arguments after the program name, the engine it
+// is pointed at, and where its output goes. Its standard input is empty.
+type Call struct {
+	Args     []string
+	Endpoint string
+	Out, Err Writer
+}
+
+// Result is how a call ended. Code is the exit code, or -1 when a signal ended
+// the process. A call that never started has Err set.
+type Result struct {
+	Code int
+	Err  error
+}
+
+// CLI runs the devcontainer CLI; when ctx ends it kills the CLI and what it started.
+type CLI interface {
+	Run(context.Context, Call) Result
+}
+
+// Engine finds and removes, by force, the containers carrying a run's label. Each method is
+// one engine call, so the caller bounds each on its own.
+type Engine interface {
+	// List is the ID of every container, running or not, whose labels hold the exact label.
+	List(ctx context.Context, endpoint, label string) ([]string, error)
+	// Remove force-removes one container.
+	Remove(ctx context.Context, endpoint, id string) error
+}

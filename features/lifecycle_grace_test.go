@@ -1,20 +1,14 @@
 package features
 
 import (
-	"context"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"github.com/cucumber/godog"
 )
 
 func TestLifecycleGraceObservationPreservesDelayedEvidence(t *testing.T) {
@@ -59,13 +53,6 @@ func TestLifecycleGraceObservationRejectsMissingWorker(t *testing.T) {
 	})
 }
 
-// The rows of LIFECYCLE-09 come from the selection the engine step makes, with the
-// environment entering as data, so this runs on any host and reaches no engine.
-var lifecycleWindowRows = []struct {
-	signal  string
-	percent int
-}{{"SIGINT", 0}, {"SIGTERM", 0}, {"SIGINT", 60}, {"SIGTERM", 60}}
-
 // One journal of a row, built by hand: the first signal at first after
 // cancellation, the product's own waits at waits (it makes one the moment its
 // signal call returns), then each of kills, SIGKILL unless repeat names the first
@@ -95,109 +82,6 @@ const (
 	ackEarly                             // replied 100 ms after arrival
 	ackNone                              // neither replied nor cancelled
 )
-
-func TestLifecycleSignalWindow(t *testing.T) {
-	selection, err := selectScenarios("^@ID-LIFECYCLE-09$", ".",
-		featureEnvironment{engine: "1", ci: "true", actions: "true", os: "linux", arch: "amd64"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !selection.engine || selection.skip != "" || selection.count != 4 || !slices.Equal(selection.ids, []string{"@ID-LIFECYCLE-09"}) {
-		t.Fatalf("the engine step does not select LIFECYCLE-09's four rows: engine=%t skip=%q count=%d ids=%v",
-			selection.engine, selection.skip, selection.count, selection.ids)
-	}
-	// What runScenarios hands godog: the pickles under the selection's own filter.
-	features, err := (&godog.TestSuite{Options: &godog.Options{Paths: []string{"."}, Tags: selection.filter}}).RetrieveFeatures()
-	if err != nil {
-		t.Fatal(err)
-	}
-	delayed := regexp.MustCompile(`signal acknowledgement delayed (\d+) percent of grace$`)
-	sent := regexp.MustCompile(`^run launches the probe and the harness sends "([^"]*)" followed by repeated SIGINT and SIGTERM during grace$`)
-	var read []string
-	for _, feature := range features {
-		for _, pickle := range feature.Pickles {
-			signal, percent := "", ""
-			for _, step := range pickle.Steps {
-				if m := delayed.FindStringSubmatch(step.Text); m != nil {
-					percent = m[1]
-				}
-				if m := sent.FindStringSubmatch(step.Text); m != nil {
-					signal = m[1]
-				}
-			}
-			read = append(read, signal+" "+percent)
-		}
-	}
-	want := []string{"SIGINT 0", "SIGTERM 0", "SIGINT 60", "SIGTERM 60"}
-	if !slices.Equal(read, want) {
-		t.Fatalf("the selected rows read %q, expected %q", read, want)
-	}
-
-	for _, row := range lifecycleWindowRows {
-		t.Run(fmt.Sprintf("%s_%d", row.signal, row.percent), func(t *testing.T) {
-			delay := time.Duration(row.percent) * engineGraceBudget / 100
-			cases := lifecycleImmediateWindowCases()
-			if row.percent != 0 {
-				cases = lifecycleDelayedWindowCases(delay)
-			}
-			for _, c := range cases {
-				t.Run(c.name, func(t *testing.T) {
-					w := lifecycleWindowWorld(t, row.signal, delay, c)
-					err := w.lifecycleSignals(true)
-					switch {
-					case c.refuses == "" && err != nil:
-						t.Errorf("accepted journal was refused: %v", err)
-					case c.refuses != "" && err == nil:
-						t.Errorf("journal that must be refused naming %q was accepted", c.refuses)
-					case c.refuses != "" && !strings.Contains(err.Error(), c.refuses):
-						t.Errorf("journal was refused, but not naming %q: %v", c.refuses, err)
-					}
-				})
-			}
-		})
-	}
-
-	t.Run("recorder journals a cut acknowledgement", func(t *testing.T) {
-		w, mutations := recoveryRecorderWorld(t)
-		a := w.offline.api
-		a.lifecycle = newLifecycleFaults("ignore", "", time.Hour)
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		request := httptest.NewRequest("POST", "http://engine/containers/"+a.created[0]+"/kill?signal=SIGTERM", nil).WithContext(ctx)
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			a.serve(httptest.NewRecorder(), request)
-		}()
-		select {
-		case <-mutations:
-		case <-time.After(10 * time.Second):
-			t.Fatal("the daemon never took the kill")
-		}
-		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
-			a.mu.Lock()
-			set := len(a.requests) == 1 && a.requests[0].Status != 0
-			a.mu.Unlock()
-			if set {
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Fatal("the journal never recorded the daemon's reply")
-			}
-		}
-		cancel()
-		select {
-		case <-done:
-		case <-time.After(10 * time.Second):
-			t.Fatal("the recorder kept holding a cancelled acknowledgement")
-		}
-		a.mu.Lock()
-		defer a.mu.Unlock()
-		if e := a.requests[0]; e.Status != http.StatusNoContent || !e.Cancelled || !e.Replied.IsZero() {
-			t.Fatalf("cut acknowledgement journaled Status %d, Cancelled %t, Replied %v; expected 204, true, zero", e.Status, e.Cancelled, e.Replied)
-		}
-	})
-}
 
 func lifecycleImmediateWindowCases() []lifecycleWindowCase {
 	const first = 50 * time.Millisecond

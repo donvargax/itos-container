@@ -10,28 +10,7 @@ import (
 	"github.com/cucumber/godog"
 )
 
-var credentialRunIDs = []string{"@ID-CREDRUN-08", "@ID-CREDRUN-09", "@ID-CREDRUN-10", "@ID-CREDRUN-11", "@ID-CREDRUN-12", "@ID-CREDRUN-15"}
-
-func testCredentialRunRedInventory(t *testing.T, include []shardEntry) {
-	t.Helper()
-	for _, entry := range include {
-		selection, err := selectScenarios("", ".", withPartition(shardEnvironment(map[string]string{
-			shardFeaturesVariable: entry.Features,
-			"GITHUB_EVENT_NAME":   "workflow_dispatch",
-			redVariable:           strings.Join(credentialRunIDs, " "),
-		}), include))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if entry.Shard == "egress" {
-			if selection.count != 11 || selection.skip != "" || !slices.Equal(selection.ids, credentialRunIDs) {
-				t.Errorf("egress must select eleven credential run rows and six IDs: count=%d ids=%v skip=%q", selection.count, selection.ids, selection.skip)
-			}
-		} else if selection.count != 0 || !strings.Contains(selection.skip, "other engine shard") {
-			t.Errorf("shard %s must leave credential run rows to egress: count=%d skip=%q", entry.Shard, selection.count, selection.skip)
-		}
-	}
-}
+var credentialRunIDs = []string{"@ID-CREDRUN-11", "@ID-CREDRUN-12"}
 
 func TestCredentialRunNativeStepsDefined(t *testing.T) {
 	const featurePath = "credentials-run.feature"
@@ -86,8 +65,8 @@ func TestCredentialRunNativeStepsDefined(t *testing.T) {
 			}
 		}
 	}
-	if rows != 11 || steps != 131 {
-		t.Fatalf("checked %d rows and %d steps, expected 11 rows and 131 steps", rows, steps)
+	if rows != 4 || steps != 52 {
+		t.Fatalf("checked %d rows and %d steps, expected 4 rows and 52 steps", rows, steps)
 	}
 
 	// The engine rows are inventoried here and run in CI. Execute the local

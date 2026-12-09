@@ -34,10 +34,10 @@ func testPendingNameInWrongShard(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ name, from, to, issue string }{
-		{"claude-home.feature in egress", "egress.feature", "egress.feature claude-home.feature", "only other may name it"},
+		{"claude-home.feature in egress", "doctor.feature", "doctor.feature claude-home.feature", "only other may name it"},
 		{"claude-home.feature in offline", "offline.feature", "offline.feature claude-home.feature", "only other may name it"},
-		{"credentials-run-native.feature in egress", "egress.feature", "egress.feature credentials-run-native.feature", "only offline may name it"},
-		{"credentials-run-native.feature in other", "doctor.feature", "doctor.feature credentials-run-native.feature", "only offline may name it"},
+		{"credentials-run-native.feature in egress", "doctor.feature", "doctor.feature credentials-run-native.feature", "only offline may name it"},
+		{"credentials-run-native.feature in other", "approval.feature", "approval.feature credentials-run-native.feature", "only offline may name it"},
 	} {
 		var workflow engineWorkflow
 		if err := yaml.Unmarshal(baseline, &workflow); err != nil {

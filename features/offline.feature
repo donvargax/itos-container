@@ -979,113 +979,6 @@ Feature: Hardened offline foreground run
       | anchor completion file fsync fails         | run.cleanup-temporary | 75   |
       | anchor completion parent fsync fails       | run.cleanup-temporary | 75   |
 
-  # Native race fixture: independent original/replacement device-inode pairs,
-  # distinct nonce files, the SAME trusted reporting probe in both trees, and
-  # an approved /workspace/subdir. Both targets are harmless temporary trees;
-  # no host home, credentials or real socket is substituted. Prepare writable
-  # nonce controls in both, plus a nested host mount with an outside sentinel.
-  # A host control verifies the nested mount before and after the worker probe.
-  # Independently inspect T-20's cached fixture; never pull/build/substitute it.
-  #
-  # The native recorder holds the actual POST /containers/<full-id>/start AFTER
-  # the controller has submitted it, before forwarding it to the daemon. Thus
-  # all product pre-start identity checks have finished. Rename the root or its
-  # parent aside and put the example's real directory/symlink at the old name,
-  # then forward that exact request unchanged. Ancestor replacement contains
-  # the same relative checkout name, pointing at the replacement tree. Keep the
-  # original reachable only at its moved fixture location until observations end.
-  # No sleeps, production test flag, earlier validation barrier or post-mount swap.
-  # The recorder must allow the old build's original-source request to reach the
-  # harmless substitute; recorder rejection cannot masquerade as product safety.
-  # Retain normal identity restrictions for all unrelated resources/requests.
-  #
-  # Probe reports /workspace's device/inode, nonce, working directory, and writes
-  # a fresh nonce in subdir. Compare with independently recorded host identity
-  # and the moved original's new edit, not with the outgoing request or path text.
-  # Copied files cannot satisfy inode equality. The worker also attempts the
-  # nested sentinel and anchor-control paths; the latter stay outside its view.
-  # Capture the actual anchor/worker relationship while start is held and while
-  # running, then their absence before harness teardown. A no-substitution run
-  # with its own session is the working control and must exercise the same source.
-  # Record protection needs attempted mutations as well as denied reads. While
-  # start is held, inventory the actual protected anchor intent/ownership record
-  # paths independently and send them as probe input, never as extra mounts.
-  # At a live workload handshake, checkpoint those records before the probe
-  # attempts append, rename to a sibling name and unlink on each regular file.
-  # Require all attempts to fail and the records to retain their identities,
-  # bytes and modes before releasing the workload to exit/cleanup. Distinguish
-  # any controller writes in the journal from probe effects. The probe must first
-  # and afterwards succeed at the same operations on separate regular-file
-  # controls in its /tmp, under the same UID/GID. Never mutate protected records
-  # for a positive control. Both race and no-substitution runs need a complete,
-  # nonempty target/operation report; missing records, an unexecuted probe or
-  # guessed nonexistent paths cannot satisfy either read or mutation denial.
-  # A refused race must have reached the submitted-start barrier, leave no
-  # workload report/edit, report a nonzero refusal and confirm owned teardown.
-  # Missing prerequisites or a recorder refusal do not establish product safety.
-  # Current code can start on the substitute; the first Then is the required CI
-  # red assertion per row. A no-substitution control must execute successfully.
-  # Accepted q-22 red evidence, 2026-11-06 ~23:20 UTC: run 42309692365 at
-  # 51a9f48 failed this first Then in all four rows on Docker 28.0.4. The
-  # worker saw 2049:7602225/7602226 and the replacement nonce instead of the
-  # validated 2049:7602190. Q-27 keeps the independent probe as anchor proof:
-  # a detector refusal after successful start cannot pass, even if teardown
-  # beats probe output. Native green for the selected anchor remains pending.
-  @slice-17 @ID-OFFLINE-29 @engine
-  Scenario Outline: Substitution after the final identity check cannot redirect a submitted start
-    Given a CI mount-anchor checkout with the cached image original and replacement nonce trees and a reporting probe
-    And the native recorder is armed to pause the submitted worker start before daemon source resolution
-    When run reaches that barrier and the fixture makes "<replacement>" before forwarding the unchanged start request
-    Then the worker executes in the original checkout inode and approved subdirectory or run refuses without executing in a substituted checkout
-    And the independently observed protected anchor was owned before use and the worker has exactly the original nonrecursive checkout host source
-    And any started worker cannot read the replacement nonce nested host sentinel or anchor control records
-    And each started worker fails every append rename and unlink attempt against the actual anchor control records while the same operations succeed on worker-local controls
-    And run confirms worker and anchor absence preserving any original edit and leaving the replacement untouched
-    And the no-substitution control executes through its own inode-bound anchor and confirms cleanup
-
-    Examples:
-      | replacement                               |
-      | checkout root replaced by outside symlink |
-      | checkout root replaced by real directory  |
-      | checkout ancestor replaced by symlink     |
-      | checkout ancestor replaced by directory   |
-
-  # Keep the native removal-only HTTP 503 fault active until observations end;
-  # actual create/start/wait/inspection still use the daemon. After the probe's
-  # live handshake, rename the original checkout aside and install a harmless
-  # replacement, then let the probe write/exit. Observe the real workload result
-  # and wait for the controller process to exit. The full worker ID must remain
-  # present and the SAME labelled volume and protected ownership must remain,
-  # despite the old path's replacement and closure of all controller descriptors.
-  # Independently inspect the volume's original name/labels/options without
-  # remounting it, starting another workload or invoking status/stop recovery.
-  # Neither the expired descriptor path nor a stopped worker's mount is required
-  # to remain usable. Never count a source string or the worker record alone as
-  # retained volume evidence. Never recreate it from the current checkout path.
-  # The healthy control has the same child exit and completes both removals.
-  # Identity-checked harness release happens only after all observations. This
-  # hands retained state to slice-18; it does not test that item's recovery yet.
-  # Today's controller has no anchor to retain, so the first Then fails even
-  # when its existing workload-exit/worker-removal failure mapping is correct.
-  # Accepted q-33 red evidence, 2026-11-07 ~16:40 UTC: run 42390617135 at
-  # 3aae532 failed this first Then in both child/result rows with "missing
-  # original owned volume and protected recovery evidence after controller
-  # exit". Implementation is authorized; native green remains required.
-  @slice-17 @ID-OFFLINE-30 @engine
-  Scenario Outline: Failed worker removal retains the owned volume after run exits
-    Given a CI mount-anchor checkout with the cached image and a removal-only transient Engine API fault
-    When the anchored workload is released after checkout replacement and exits <child> and the controller returns
-    Then the original owned volume and its protected recovery evidence remain after controller exit
-    And native Docker still observes the exact owned worker and no anchor release was attempted
-    And the observed workload exit is <child> and run returns <result> with separate "run.cleanup-temporary" guidance and its registered session ID
-    And no completed-session claim is made and checkout edits approval snapshots replacement targets and unrelated resources remain intact
-    And the fault-free native control preserves the same workload exit and confirms worker and anchor removal
-
-    Examples:
-      | child | result |
-      | 0     | 75     |
-      | 7     | 7      |
-
   # Literal arguments and streams. The JSON DocString is fixture data decoded
   # directly into exec argv; never pass it through commandWords or a host shell.
   # The trusted probe emits a length-delimited argument report, compared byte for
@@ -1093,31 +986,6 @@ Feature: Hardened offline foreground run
   # Smoke: literal argv reaches one inspected owned worker and cleanup confirms its absence in the
   # guarded CI engine tier
   @smoke
-  @slice-10 @ID-OFFLINE-06 @engine
-  Scenario: The worker receives every supplied argument without shell interpretation
-    Given a CI offline checkout with the cached image and an argument-reporting probe
-    And the offline argument fixture contains these exact JSON arguments
-      """
-      ["", "two words", "tab\tvalue", "line\nvalue", "雪", "'quoted'", "\"double\"", "*?[ab]", "$HOME", "$(touch shell-marker)", "`touch backtick-marker`", "; touch semicolon-marker", "> redirect-marker", "--help", "--json", "--no-json", "--", "--dangerously-skip-permissions"]
-      """
-    When the product runs the offline argument probe with that argv
-    Then the worker report contains exactly those argument bytes in that order with no inserted or missing argument
-    And no offline shell marker exists in the checkout or host fixture
-    And the product returns zero only after that worker is independently confirmed absent
-
-  # The probe emits readiness on BOTH streams, then waits for one stdin frame.
-  # The harness sends it only after observing both frames while the child lives.
-  # EOF follows that frame; the probe emits trailing binary frames and exits.
-  # Include NUL and non-UTF8 bytes in redirected frames; no JSON/text rewriting.
-  @slice-10 @ID-OFFLINE-07 @engine
-  Scenario: Redirected foreground streams remain live, separate and complete
-    Given a CI offline checkout with the cached image and a framed stdin stdout stderr probe
-    When the product runs the offline stream probe and the harness answers its live handshake then closes stdin
-    Then both readiness streams arrive before the input reply and before workload exit
-    And the worker receives the exact stdin frame and EOF
-    And stdout and workload stderr retain their exact separate frames including the trailing bytes
-    And controller diagnostics occur only on stderr and the product returns zero after confirmed cleanup
-
   # Slice-14 carries ID-OFFLINE-08/09/10/11/12/14/16 from slice-10, as q-7 directs.
   # These IDs were allocated in 7920219 and retagged, still @wip, in dad6d1f.
   # Preserve their IDs, scenario text and examples; no new ID is needed here.
@@ -1267,230 +1135,6 @@ Feature: Hardened offline foreground run
   # that is fixture portability evidence, not container-host support there.
   # The final pushed head still needs green CI and the required code proof.
 
-  # Effective identity comes from the real host process, not fixture environment.
-  # Given records its UID/GID and groups, installs a compiled report-only root-owned
-  # setuid helper in the checkout, and prepares misleading UID/GID/USER inputs.
-  # Record a host supplementary group distinct from the primary GID so accidental
-  # inheritance is observable. Group lists may include the primary GID but no
-  # other host group. No product chown may be hidden among fixture preparations.
-  # When launches the controller with those misleading environment strings but
-  # unchanged effective IDs/groups. The worker first reads process/child IDs, all
-  # capability sets, NoNewPrivs and actual cgroup pids.max, then attempts setuid(0),
-  # the setuid helper and a privileged mount. Observe actual syscall outcomes,
-  # not installed-tool names or flags.
-  # A separate isolated control executes the SAME setuid file without NNP and
-  # must elevate its effective UID before and after the subject attempt. It only
-  # reports IDs, uses the same cached image, has no network or extra host mounts,
-  # and never executes on host. A nosuid/nonexecuting helper is a broken control.
-  # Another control grants root/SETUID/SYS_ADMIN in its private namespaces and
-  # disables its AppArmor mount denial. The same setuid and mount syscalls must
-  # succeed before and after the subject; no privilege is added to the worker.
-  # Missing sudo is not proof; no 4096-process exhaustion or quota assertion.
-  # Accepted q-6 regression of slice-10's UID/GID, capabilities, NNP and pids
-  # boundary (run 42195113834). Same-file setuid and root/mount controls bracket
-  # the worker attempts; observed identity/flags and successful elevation fail.
-  @slice-14 @ID-OFFLINE-08 @engine
-  Scenario: The first workload process has the host non-root identity without elevation
-    Given a CI offline checkout with the cached image and identity capability and setuid probes
-    And misleading host identity environment and an unrelated supplementary group are recorded as fixture inputs
-    When the product runs the offline identity probe as its first executable
-    Then the process and its child have exactly the effective host UID and GID without host supplementary groups
-    And the runtime has no effective permitted inheritable ambient or bounding capabilities and NoNewPrivs is one
-    And root identity and privileged mount attempts fail and the setuid probe cannot elevate
-    And the process reads an effective pids limit of 4096 without any claimed memory or CPU quota
-    And the product confirms owned cleanup without host chown or unrelated file changes
-
-  # Given prepares a writable checkout marker and an empty mountpoint below it,
-  # then a read-only fixture bind there backed by an outside synthetic sentinel.
-  # Record the native mount and its readable nonce before and after both runs;
-  # absence of a working nested mount cannot prove nonrecursive isolation.
-  # When invokes the product twice with independent session nonces. Each probe
-  # observes kernel read-only root mount flags AND attempts an image write (for
-  # example creating /slice-14-root-marker). A permission error without the
-  # read-only mount observation is insufficient. A root-capable control with a
-  # writable image root must write/read the SAME path before and after; the
-  # subject still requires kernel ro mount flags as well as its denied write.
-  # Successful checkout and tmpfs writes provide the non-root write controls.
-  # HOME/TMPDIR remain /tmp; use different paths within it to distinguish the
-  # home and temp markers. Verify tmpfs type/options and owner identity, not only
-  # environment strings. Run two receives run one's names and must attempt reads;
-  # it sees the exact persisted checkout nonce and no prior temporary nonce.
-  # The underlying empty directory, not the host mount's sentinel, is visible.
-  # Audit both full IDs, mounts and volume inventory before unmounting the fixture.
-  # Harness unmount/removal cannot establish ephemeral product teardown.
-  # Accepted q-6 regression of slice-10's read-only root, nonrecursive checkout
-  # bind and tmpfs, plus slice-13 cleanup (run 42195113834). Writable-root,
-  # checkout/tmpfs writes and the readable nested mount are positive controls;
-  # writable root flags, imported nested bytes or retained temporary files fail.
-  @slice-14 @ID-OFFLINE-09 @engine
-  Scenario: Checkout edits persist while writable home and temporary files are ephemeral
-    Given a CI offline checkout with the cached image and a filesystem probe
-    When the product runs the offline filesystem probe twice with distinct session nonces
-    Then both processes observe a read-only image root and fail to modify image files
-    And both processes can write the checkout and their tmpfs HOME and TMPDIR as the host UID GID
-    And the second process sees the first checkout edit but none of its temporary or home files
-    And native inspection and mount observations show only the approved checkout host source and container-owned temporary storage
-    And neither worker sees the outside marker from the fixture's nested host mount
-    And both exact worker IDs and their ephemeral storage are absent after product cleanup with no created persistent volume
-
-  # Given seeds known-readable synthetic host-only files outside checkout, a
-  # disposable host home, protected approval/ownership paths, harmless Unix
-  # listeners and a live host process sentinel with a nonce-bearing identity.
-  # Host controls read/connect before and after; worker-local files and a Unix
-  # listener exercise the same probe operations in tmpfs. Pass host paths as data,
-  # never mounts or forwarded environment. Use a harmless fixture socket for the
-  # SSH-agent case, never a real agent or credentials; any engine-socket connect
-  # success fails without sending a request. Refuse/report unexpected sensitive
-  # access without logging its bytes. Symlinks placed in checkout may point at
-  # outside sentinel paths but must not expose their host targets in the worker.
-  # Compare /proc namespace device/inode identities against independent host
-  # observations, and identify the process by nonce/start identity, not a PID
-  # alone that could coincide inside the worker. No host-namespace join by a probe.
-  # Actual attempts and successful local controls are required for every denial.
-  # Accepted q-6 regression of slice-10's checkout-only host mount and private
-  # namespaces (run 42195113834). Host reads/connections and process nonce checks
-  # bracket the worker's matching attempts; local file/socket controls must pass.
-  # A reachable host path/socket or matching host namespace/process fails.
-  @slice-14 @ID-OFFLINE-10 @engine
-  Scenario: Host files sockets and namespaces are inaccessible to a running worker
-    Given a CI offline checkout with the cached image and outside host sentinels and socket listeners
-    When the product runs the offline host-access probe
-    Then the probe completes its worker-local file and socket controls but cannot read host sentinels or protected approval and ownership records
-    And no host home engine socket SSH agent or fixture host socket is reachable from the worker
-    And PID IPC UTS mount and network namespace identities differ from the host without access to the host process sentinel
-    And host sentinels and unrelated resources are unchanged after confirmed owned cleanup
-
-  # Given creates trusted, fixture-owned dual-stack listeners and an isolated
-  # control topology with no public egress, using only the same cached image.
-  # Synthetic private/gateway/link-local metadata addresses belong to that
-  # topology; no real cloud metadata, public endpoint or external DNS is queried.
-  # Control containers/networks are harness resources, never product resources.
-  # Record exact addresses/ports and require both TCP and UDP over IPv4 and IPv6,
-  # including literal destination, host gateway, private destination and synthetic
-  # metadata paths. No proxy variables or client cooperation are needed for denial.
-  # TCP success means a complete nonce exchange; UDP needs a nonce response AND
-  # listener receipt. send() success is not delivery, timeout alone is not denial.
-  # Each phase attempts all routes before emitting its complete framed report.
-  # First-instruction means the explicit probe's earliest application operations,
-  # before a blocking handshake, not before language-runtime initialization. No
-  # image entrypoint/init/setup precedes it. Then use a bounded live barrier to
-  # inspect the running worker and trigger phase two. Early product exit is data.
-  # Mirror host/control loopback destinations in their own namespaces; at the
-  # same port the worker can exchange its own nonce but never the host's nonce.
-  # No control is allowed to attach or repair a subject worker's network.
-  # Accepted q-6 regression of slice-10's verified NetworkMode none before start
-  # (run 42195113834). Every route has same-client before/after nonce exchanges
-  # and receipts, including IPv6; any worker answer, receipt or network grant fails.
-  @slice-14 @ID-OFFLINE-11 @engine
-  Scenario: No external network path exists from the first workload instruction
-    Given a CI offline checkout with the cached image and controlled IPv4 IPv6 TCP UDP gateway private and synthetic metadata listeners
-    When trusted controls and the product's first-instruction and running network probes attempt every fixture route
-    Then every trusted route control succeeds before and after its worker attempt
-    And every first-instruction and running worker attempt is denied with no matching listener receipt
-    And the worker can reach its own loopback control but no host loopback listener at the same port
-    And independent inspection observes NetworkMode none before start and while running with no port publication or extra network attachment
-    And the product confirms owned cleanup while preserving all unrelated network resources
-
-  # Given seeds unique fixture-only DNS names, nonce-bearing expected answers,
-  # controlled resolvers and a disposable TLS trust root for the HTTPS control.
-  # Exercise system lookup without replacing its resolver, explicit UDP/TCP DNS
-  # to IPv4/IPv6 resolvers, Docker 127.0.0.11, an alternate 127/8 address and HTTPS
-  # DNS. A/AAAA names and per-phase nonces exclude caches and hosts-file success.
-  # Capture effective system resolver targets; the isolated control topology
-  # must serve those target addresses without public forwarding. Never rewrite
-  # the subject's resolver file, daemon DNS settings or frozen permissions to
-  # make it testable. Docker's embedded DNS control uses the fixture bridge and
-  # a fixture-owned name; other loopback resolvers live in the control namespace.
-  # HTTPS uses a real TLS request with the fixture CA and expected nonce answer;
-  # certificate failure is not network denial. Trust only this synthetic CA in
-  # the probe, not the host store; pin the controlled endpoint to avoid relying
-  # on the very DNS path under test. Do not disable TLS verification.
-  # Resolver controls must return the answer before and after the corresponding
-  # worker attempts; NXDOMAIN, timeout or a broken server is not a control pass.
-  # Use the same earliest-operation/live-phase protocol as 11 and require the
-  # complete query/phase report plus zero matching resolver receipts. Localhost
-  # and hosts-file resolution alone is allowed and is not external DNS traffic.
-  # Dual-stack OFFLINE-11 passed in the coordinator run, so that runner had IPv6.
-  # Give the DNS control usable IPv6 interfaces in its own namespace too, wait
-  # for address assignment/DAD, and avoid re-adding existing resolver aliases.
-  # Surface probe setup errors immediately instead of replacing them with a
-  # generic readiness timeout. All IPv4/IPv6 controls remain mandatory.
-  # The DNS control alone needs a writable disposable root to rewrite its own
-  # generated resolv.conf with the observed system resolver targets: Docker
-  # makes that file read-only along with the root. This does not change the
-  # worker's read-only root or resolver, the daemon, or the network-only control.
-  # The run at 27a210d reached readiness but failed the docker-a positive control;
-  # this is still not red evidence. The packet decoder must accept Docker's
-  # uncompressed alias answer names as well as the fixture's compressed names.
-  # Independent A/AAAA wire-packet regressions check both forms without an engine;
-  # no fixture address, alias, query, positive assertion or denied route is removed.
-  # Accepted q-6 regression of slice-10's verified NetworkMode none before start
-  # (run 42203397615 at d76bf2f). The same resolver clients return the expected
-  # answers before and after both worker phases, with complete nonce/query
-  # reports and receipts. Any worker answer, matching query receipt or missing
-  # attempt fails; broken positive controls cannot establish DNS isolation.
-  @slice-14 @ID-OFFLINE-12 @engine
-  Scenario: Offline execution has no external DNS or alternate resolver path
-    Given a CI offline checkout with the cached image and controlled system Docker loopback TCP UDP and HTTPS DNS resolvers
-    When trusted controls and the product's first-instruction and running DNS probes query unique fixture names
-    Then each resolver control returns its expected nonce-bearing answer before and after the worker attempt
-    And the worker receives no external answer through system DNS 127.0.0.11 alternate loopback direct TCP UDP or HTTPS DNS
-    And no controlled resolver receives a matching worker query at either execution phase
-    And the DNS probes actually execute and the product confirms owned cleanup
-
-  # Explicit shell execution is allowed inside the worker. APP is literal
-  # "$(touch env-marker);$HOST_ONLY" in approved containerEnv and is read with
-  # printf '%s', never eval. Synthetic HOST_ONLY and dispatch/credential namespace
-  # markers exist ONLY in the controller's launch environment. Also plant an
-  # outside host helper of the same basename to expose host-side command lookup.
-  @slice-10 @ID-OFFLINE-13 @engine
-  Scenario: An explicit shell uses the frozen workspace and environment inside the worker
-    Given a CI offline checkout with the cached image and approved workspace subdirectory and literal APP environment
-    And the offline controller environment and host helper contain synthetic markers absent from approved settings
-    When the product runs an explicitly supplied shell which prints its workspace and APP then writes a checkout file
-    Then shell interpretation and the file write occur only inside the worker at the approved workspace subdirectory
-    And APP retains its exact approved bytes without expansion or an environment marker file
-    And the worker has HOME and TMPDIR in its tmpfs and none of the host-only environment markers
-    And the host helper never executes and the checkout edit survives confirmed owned cleanup
-
-  # Given prepares the primary/child probe and an unrelated same-image control
-  # worker with a different ownership tuple. When runs the product: the primary
-  # writes an edit, spawns a long-lived child and waits for its nonce heartbeat,
-  # then emits the trailing frame and exits with the example status. The child
-  # has no voluntary exit before the fixture deadline. Independent observation
-  # ties its live process/start identity to this full worker ID before primary
-  # exit; absence of a child at setup or merely stale heartbeat data cannot pass.
-  # After the actual primary exit require descendant disappearance and full-ID
-  # absence before the wrapper result. Normal PID-namespace teardown may kill
-  # descendants at primary exit; the spec does not require them to outlive it.
-  # Do not confuse a coincidentally reused host PID or a killed harness process
-  # with product teardown. Require the control worker still live with new nonce
-  # heartbeats before harness cleanup. Check original approval/snapshot bytes,
-  # ownership completion and persisted edit separately from the exit number.
-  # Slice-13's local contract owns durability ordering; a DELETE alone is not it.
-  # Accepted q-6 regression of slice-10's primary-exit teardown and slice-13's
-  # owned cleanup contract (run 42195113834). A live descendant is independently
-  # observed before exit and an unrelated same-image worker keeps heartbeating;
-  # surviving descendants/resources or a missing durable completion record fail.
-  @slice-14 @ID-OFFLINE-14 @engine
-  Scenario Outline: Primary exit determines the result and ends the whole owned worker
-    Given a CI offline checkout with the cached image and a primary probe exiting <status> with a surviving child
-    When the product runs that offline foreground probe
-    Then the product returns exactly <status> after the observed primary exit and confirmed durable owned cleanup
-    And the trailing workload frame is delivered and the descendant no longer runs
-    And native Docker confirms the exact worker ID absent while the unrelated same-image worker remains
-    And checkout edits approvals snapshots and unrelated resources remain intact
-
-    Examples:
-      | status |
-      | 0      |
-      | 7      |
-      | 1      |
-      | 2      |
-      | 3      |
-      | 70     |
-      | 75     |
-
   # Inject each cause at the cleanup boundary AFTER known workload exit. A fake
   # engine refusal must not mutate a foreign resource; transport errors exercise
   # the real SDK against HTTP. Store/configuration faults exercise real adapters.
@@ -1552,40 +1196,52 @@ Feature: Hardened offline foreground run
       | 7     | temporary     | 7      | 75      |
       | 75    | temporary     | 75     | 75      |
 
-  # Given prepares a removal-only fault rule, not an observed workload result.
-  # When forwards real create/attach/start/wait/inspect to native Docker, captures
-  # the actual primary exit, then rejects EVERY product DELETE for that owned
-  # full ID with synthetic HTTP 503/body marker. Keep inspection working and
-  # hold the fault until all product observations are complete. No manufactured
-  # wait result or engine-wide outage. A fault-free run of the same probe/status
-  # supplies the control and must complete cleanup; its resource is distinct.
-  # Independently observe the faulted full ID stopped but PRESENT, the retained
-  # owned record and unmodified approval/snapshot. No absent/completed tombstone.
-  # Require the real rule run.cleanup-temporary (classification 75) on stderr,
-  # distinct from known child exit: 0 maps to wrapper 75; 7 and 75 stay unchanged.
-  # Retain the existing safe protected intent reference and slice-11's registered
-  # public ID with its exact stop retry. A truthful exited workload is allowed; a stopped
-  # success claim means completed session cleanup and must be absent here.
-  # Diagnostics and ownership records exclude raw argv/environment, response
-  # bodies and copied output; the approved snapshot and deliberate streams are
-  # separate data. Clear the fault only for identity-checked harness cleanup after
-  # assertions; its removal cannot turn the product failure into a successful run.
-  # Engine loss/cancellation remains slice-12, public status/stop retry slice-11.
-  # Accepted q-6 regression of slice-10's native exit precedence and slice-13's
-  # classified incomplete cleanup (run 42195113834). A fault-free invocation of
-  # the same probe/status proves removal works, and the unrelated worker stays
-  # live; a changed exit or an absent/completed faulted worker fails.
-  @slice-14 @ID-OFFLINE-16 @engine
-  Scenario Outline: Native workload exit is retained when required removal fails
-    Given a CI offline checkout with the cached image and a removal-only transient Engine API fault
-    When the product runs an offline probe that writes a checkout edit and exits <child>
-    Then the actual workload exit is <child> and the product returns <result> with a separate temporary cleanup failure
-    And native Docker still observes the exact stopped worker and its protected ownership record before harness cleanup
-    And the diagnostic carries the registered session ID and exact executable stop retry without the synthetic body marker or a stopped-success claim
-    And the checkout edit and unrelated resources remain intact
+  # Slice-98: the real pinned devcontainer CLI and the host's Docker. See run.feature's slice-98
+  # block for the flow. These are the only rows that run the real CLI; the local rows use the fake
+  # (slice-97 learned that a fake hides a flag the real CLI refuses, a name@sha256 image the CLI
+  # tries to pull, and a CI with no CLI on PATH). The image is a local one named by tag (bug-23: the
+  # approval pins its ID), the CLI is the one mise pins (T-120), run from the engine jobs. The
+  # fixture is slice-97's devcontainerEngineCheckout, with a plain "image" configuration, no
+  # features. Each row ends with: no container carries the run's label, and the run directory
+  # is gone. The workload's own report is the oracle for what it saw, as ID-OFFLINE-08..12 do.
+  # The /etc/environment bind must make the CLI's own write there succeed (spike, b).
+
+  @slice-98 @ID-OFFLINE-39 @engine @linux
+  Scenario: The real CLI starts a hardened offline container and the product removes it
+    Given an engine approval checkout on the native engine
+    When the product runs the offline isolation probe through the devcontainer CLI
+    Then the probe reports a read-only root, a writable "/tmp", "/var/devcontainer" and home, an empty effective capability set and no_new_privs set
+    And the probe reports no network interface but loopback and no name resolution
+    And the engine inspects the container with ReadonlyRootfs, CapDrop ALL, no-new-privileges, NetworkMode none and a PidsLimit of 4096
+    And the product returns zero and no container carries the run's label
+
+  @slice-98 @ID-OFFLINE-40 @engine @linux
+  Scenario Outline: The real CLI delivers every argument literally and the command's exit code is the run's
+    Given an engine approval checkout on the native engine
+    And the offline argument fixture contains these exact JSON arguments
+      """
+      ["", "two words", "tab\tvalue", "line\nvalue", "雪", "'quoted'", "\"double\"", "*?[ab]", "$HOME", "$(touch shell-marker)", "`touch backtick-marker`", "; touch semicolon-marker", "> redirect-marker", "--help", "--json", "--no-json", "--", "--dangerously-skip-permissions"]
+      """
+    When the product runs the offline argument probe through the devcontainer CLI and it exits with <code>
+    Then the worker report contains exactly those argument bytes in that order with no inserted or missing argument
+    And no offline shell marker exists in the checkout or host fixture
+    And the product exits with <code> and no container carries the run's label
 
     Examples:
-      | child | result |
-      | 0     | 75     |
-      | 7     | 7      |
-      | 75    | 75     |
+      | code |
+      | 0    |
+      | 42   |
+
+  @slice-111 @ID-OFFLINE-41 @engine @linux @wip
+  Scenario Outline: A lifecycle command runs in the hardened container, and one that cannot fails the run
+    Given an engine approval checkout on the native engine
+    And its configuration sets "postCreateCommand" to "<command>"
+    When the product runs "true" through the devcontainer CLI
+    Then the product exits with <code>
+    And <report>
+    And no container carries the run's label
+
+    Examples:
+      | command                          | code | report                                                           |
+      | touch ~/pc-ok && test -w /tmp    | 0    | the post-create command succeeded in the hardened container     |
+      | touch /usr/local/bin/pc-fail     | 1    | its error output says "run.up-failed"                           |

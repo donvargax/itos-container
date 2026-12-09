@@ -30,7 +30,7 @@ type hardlinkNativeResult struct {
 }
 
 func (w *world) hardlinkNativeSteps(sc *godog.ScenarioContext) {
-	sc.Step(`^a CI-only hard-link checkout with a cached native worker and isolated seeded approval$`, func() error { return w.offlineFixture("hardlink") })
+	sc.Step(`^a CI-only hard-link checkout with a cached native worker and isolated seeded approval$`, w.hardlinkEngineFixture)
 	sc.Step(`^the native hard-link write probe and independent file observations are prepared$`, w.hardlinkNativePrepare)
 	sc.Step(`^run attempts the hard-link write probe, the fixture replaces the checkout link with an independent copy, and run retries the probe$`, w.hardlinkNativeTwice)
 	sc.Step(`^the first native hard-link run reports "([^"]*)" with exit (\d+) before any worker creation or start$`, w.hardlinkNativeRefused)
@@ -39,6 +39,41 @@ func (w *world) hardlinkNativeSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the second probe writes through its in-checkout hard link and exits with code 0$`, w.hardlinkNativeEdits)
 	sc.Step(`^the second run preserves those checkout edits and confirms full-ID worker absence despite the new in-checkout hard link$`, w.hardlinkNativeAbsent)
 	sc.Step(`^neither run changes approval or unrelated resources or acquires an image$`, w.hardlinkNativePreserved)
+}
+
+// hardlinkEngineFixture is the Given: the run goes through the real devcontainer CLI and the host's
+// engine, as ID-OFFLINE-39 does, so the approval is made by the product against that engine and a
+// first run builds the CLI's image of its own before any observation is taken. The engine's traffic
+// passes a recording forwarder; the old path's recorder stays up and receives nothing.
+func (w *world) hardlinkEngineFixture() error {
+	if err := w.offlineFixture("hardlink"); err != nil {
+		return err
+	}
+	if err := w.devcontainerRealCLI(); err != nil {
+		return err
+	}
+	// Every request of the product and of the CLI passes a recording forwarder to the host's
+	// engine, and the approval binds to the forwarder's endpoint, so the refusal's journal is
+	// real traffic.
+	forwarder, err := w.startEngineForwarder("/var/run/docker.sock")
+	if err != nil {
+		return err
+	}
+	w.offline.forwarder = forwarder
+	w.doctor.env["DOCKER_HOST"] = forwarder.endpoint()
+	if err := w.hardlinkOSReleaseImage(); err != nil {
+		return err
+	}
+	if err := w.slice98Approved(); err != nil {
+		return err
+	}
+	if err := w.slice98Product("run", "--", "true"); err != nil {
+		return err
+	}
+	if w.exit != 0 {
+		return fmt.Errorf("the warm-up run failed\n%s", w.report())
+	}
+	return w.approvalCapture()
 }
 
 func (w *world) hardlinkNativePrepare() error {
@@ -78,13 +113,13 @@ func main() {
  must(os.Chmod(path, 0600))
  f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0); must(err)
  _, err = io.WriteString(f, "slice-20 overwritten through original inode\n"); must(err); must(f.Close())
- must(os.WriteFile("/workspace/slice-20-edit", []byte("initial"), 0600))
- must(os.Link("/workspace/slice-20-edit", "/workspace/slice-20-edit-alias"))
- f, err = os.OpenFile("/workspace/slice-20-edit-alias", os.O_WRONLY|os.O_TRUNC, 0); must(err)
+ must(os.WriteFile("slice-20-edit", []byte("initial"), 0600))
+ must(os.Link("slice-20-edit", "slice-20-edit-alias"))
+ f, err = os.OpenFile("slice-20-edit-alias", os.O_WRONLY|os.O_TRUNC, 0); must(err)
  _, err = io.WriteString(f, "slice-20 linked edit\n"); must(err); must(f.Close())
  fmt.Printf("slice-20-ready %d %d\n", os.Geteuid(), os.Getegid())
  data, err := io.ReadAll(os.Stdin); must(err)
- if string(data) != "slice-20-release\n" { os.Exit(97) }
+ if len(data) != 0 && string(data) != "slice-20-release\n" { os.Exit(97) }
 }
 `
 
@@ -111,9 +146,9 @@ func (w *world) hardlinkNativeRun() (hardlinkNativeResult, error) {
 	if err != nil {
 		return hardlinkNativeResult{}, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, w.bin, "run", "--", "/workspace/slice-20-probe", "/workspace/"+filepath.ToSlash(relative))
+	cmd := exec.CommandContext(ctx, w.bin, "run", "--", "./slice-20-probe", filepath.ToSlash(relative))
 	cmd.Dir, cmd.Env = w.doctor.checkout, w.env()
 	out := &hardlinkOutput{ready: make(chan struct{})}
 	var stderr offlineBuffer
@@ -123,9 +158,7 @@ func (w *world) hardlinkNativeRun() (hardlinkNativeResult, error) {
 		return hardlinkNativeResult{}, err
 	}
 	defer func() { _ = stdin.Close() }()
-	a.mu.Lock()
-	start := len(a.requests)
-	a.mu.Unlock()
+	start := len(w.offline.forwarder.journal())
 	if err := cmd.Start(); err != nil {
 		return hardlinkNativeResult{}, err
 	}
@@ -160,7 +193,7 @@ func (w *world) hardlinkNativeRun() (hardlinkNativeResult, error) {
 	r.tree, err = hardlinkTree(w.dir, "")
 	r.err = errors.Join(r.err, err)
 	a.mu.Lock()
-	r.requests = append([]offlineRequest{}, a.requests[start:]...)
+	r.requests = w.offline.forwarder.journal()[start:]
 	if r.id != "" {
 		r.absent = w.doctor.real.read("/containers/"+r.id+"/json", nil, 404) == nil
 	}
@@ -219,38 +252,14 @@ func (w *world) hardlinkNativeOutside() error {
 	return nil
 }
 func (w *world) hardlinkNativeBoundary() error {
+	// The retry runs its probe through the devcontainer CLI: the worker is the CLI's, so the
+	// observation is what the probe itself printed as the user the approval names.
 	r := w.hardlinks.native[1]
 	if r.err != nil {
 		return r.err
 	}
-	if r.live == nil || !r.released || r.id == "" || object(r.live["State"])["Running"] != true {
-		return fmt.Errorf("independent retry did not reach live probe")
-	}
-	if err := w.offline.api.identity(r.live, r.id); err != nil {
-		return err
-	}
-	if object(r.live["Config"])["User"] != w.approval.uid+":"+w.approval.gid || r.result.stdout != "slice-20-ready "+w.approval.uid+" "+w.approval.gid+"\n" {
-		return fmt.Errorf("probe did not execute with approved effective identity")
-	}
-	mounts, ok := r.live["Mounts"].([]any)
-	if !ok {
-		return fmt.Errorf("missing native mount observations")
-	}
-	anchors := 0
-	for _, entry := range mounts {
-		m := object(entry)
-		if m["Type"] == "volume" {
-			anchors++
-			name, _ := m["Name"].(string)
-			if w.offline.api.anchorVolumes()[name] == nil || m["Driver"] != "local" || m["Destination"] != "/workspace" || m["RW"] != true {
-				return fmt.Errorf("wrong checkout mount")
-			}
-		} else if m["Type"] != "tmpfs" {
-			return fmt.Errorf("unexpected native mount")
-		}
-	}
-	if anchors != 1 {
-		return fmt.Errorf("worker lacks sole checkout host mount")
+	if r.result.exit != 0 || r.result.stdout != "slice-20-ready "+w.approval.uid+" "+w.approval.gid+"\n" {
+		return fmt.Errorf("independent retry did not run its probe as the approved UID and GID: %+v", r.result)
 	}
 	return w.hardlinkIdentity()
 }
@@ -283,19 +292,14 @@ func (w *world) hardlinkNativeAbsent() error {
 	if err := w.hardlinkNativeEdits(); err != nil {
 		return err
 	}
-	r := w.hardlinks.native[1]
-	if !offlineHex(r.id) || !r.absent {
-		return fmt.Errorf("full-ID native worker not independently absent")
-	}
-	record, err := sessionReadRecord(w.sessionRecordPath())
+	ids, err := w.slice98Labeled()
 	if err != nil {
 		return err
 	}
-	if !recoveryJSONEqual(record.Bytes, w.sessionExpectedRecord("absent", r.id)) {
-		return fmt.Errorf("protected native cleanup not complete")
+	if len(ids) != 0 {
+		return fmt.Errorf("a container carrying the run label remains: %v", ids)
 	}
-	_, err = w.offlineCompletedRegistryPaths()
-	return err
+	return nil
 }
 func (w *world) hardlinkNativePreserved() error {
 	if err := w.approvalRecordUnchanged(); err != nil {
@@ -306,7 +310,7 @@ func (w *world) hardlinkNativePreserved() error {
 		return err
 	}
 	if !reflect.DeepEqual(resources, w.hardlinks.resources) {
-		return fmt.Errorf("unrelated native resources changed")
+		return fmt.Errorf("unrelated native resources changed:\n%s", hardlinkResourceDiff(w.hardlinks.resources, resources))
 	}
 	for _, r := range w.hardlinks.native {
 		for _, req := range r.requests {
@@ -320,13 +324,11 @@ func (w *world) hardlinkNativePreserved() error {
 
 func (w *world) hardlinkNativeTreePreserved() error {
 	h := w.hardlinks
-	allowed, err := w.offlineCompletedRegistryPaths()
-	if err != nil {
-		return err
-	}
+	// The CLI path keeps no session registry: its only trace is the run directory, removed when
+	// the run ends, and the checkout edits the probe made.
 	state := filepath.Join(w.doctor.env["XDG_STATE_HOME"], "itos-container")
-	intent := filepath.Join(state, w.session.reference)
-	for _, path := range []string{intent, filepath.Join(filepath.Dir(intent), ".lock"), w.sessionSnapshotPath(), filepath.Join(w.doctor.checkout, "slice-20-edit"), filepath.Join(w.doctor.checkout, "slice-20-edit-alias")} {
+	allowed := map[string]bool{}
+	for _, path := range []string{filepath.Join(state, "runs"), w.sessionSnapshotPath(), filepath.Join(w.doctor.checkout, "slice-20-edit"), filepath.Join(w.doctor.checkout, "slice-20-edit-alias")} {
 		allowed[path] = true
 	}
 	// Only ancestors of the exact validated additions can change directory

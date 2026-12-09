@@ -70,6 +70,8 @@ type world struct {
 	devcontainerDir     string // the fake devcontainer CLI's folder, outside dir (slice-97)
 	featureCopyDir      string // a scenario's copy of a local feature folder, outside dir
 	devcontainer        *devcontainerWorld
+	lastArgs            string        // the command line the last plain "runs with" step took
+	slice98World        *slice98World // the devcontainer CLI run path (slice-98)
 }
 
 func (w *world) fixtureSocketRoot() string {
@@ -154,6 +156,7 @@ func initializeScenario(sc *godog.ScenarioContext, root, bin string) *world {
 	// stays one argument. Quotes also preserve empty words for completion
 	// requests.
 	sc.Step(`^itos-container runs with "([^"]*)"$`, func(args string) error {
+		w.lastArgs = args
 		return w.runWith(w.env(), args)
 	})
 	sc.Step(`^itos-container runs with "([^"]*)" and the environment "([^"]*)"$`, func(args, vars string) error {
@@ -258,6 +261,7 @@ func initializeScenario(sc *godog.ScenarioContext, root, bin string) *world {
 	w.runExitSteps(sc)
 	w.egressSteps(sc)
 	w.credentialRunSteps(sc)
+	w.slice98Steps(sc)
 	return w
 }
 
