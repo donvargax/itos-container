@@ -582,6 +582,47 @@ Feature: Refuse checkout files that share writable host inodes
     And the hard-link checkout and outside file are unchanged apart from the fixture's added alias
     And the original approval and unrelated resources are unchanged
 
+  # Runtime evidence only in guarded CI, using README.md's cached native fixture
+  # and request recorder. All native phrases here are NEW, reusing the existing
+  # offline runtime fixture infrastructure. Seed consent independently before
+  # adding the alias; never invoke approve to arrange a passing run. Setup,
+  # observation and cleanup all retain @engine. No local engine invocation.
+  #
+  # The trusted test probe is copied as an independent executable into the temp
+  # checkout. It chmods the selected 0444 file to 0600, opens that SAME inode and
+  # overwrites a synthetic marker, never replaces the pathname with a new file.
+  # It also creates a hard link wholly inside /workspace, writes through it and
+  # leaves both names as checkout edits. Invoke it by explicit argv, never on the
+  # host. The native recorder allows normal startup and records all attempts.
+  # After writing, the probe emits a readiness frame and waits for stdin release
+  # so the harness can independently inspect the live worker. Race that frame
+  # against process exit and the fixture deadline; an early refusal is a result
+  # for Then, never a missing-handshake setup failure.
+  #
+  # Retain the first result and outside-file observations before repair. The
+  # fixture then unlinks only the checkout name and installs a byte-for-byte
+  # independent copy with the original mode, retaining root/.git identities,
+  # approval, endpoint and image. Retry the SAME probe without new consent.
+  # Independently inspect each live control worker and its mount/UID boundaries,
+  # both outside sentinel observations, the checkout edit and final full-ID
+  # absence before harness cleanup. No broken probe/engine may count as denial.
+  @slice-20 @ID-HARDLINK-09 @linux @engine
+  Scenario Outline: A shared host file is protected while an independent writable copy remains useful
+    Given a CI-only hard-link checkout with a cached native worker and isolated seeded approval
+    And the hard-link fixture links "<path>" to an "outside" name with mode "0444"
+    And the native hard-link write probe and independent file observations are prepared
+    When run attempts the hard-link write probe, the fixture replaces the checkout link with an independent copy, and run retries the probe
+    Then the first native hard-link run reports "doctor.checkout.hardlink" with exit 1 before any worker creation or start
+    And the outside file's bytes mode owner and inode stayed unchanged after each run
+    And the second native hard-link run executes the probe as the approved UID and GID with only the checkout host mount
+    And the second probe writes through its in-checkout hard link and exits with code 0
+    And the second run preserves those checkout edits and confirms full-ID worker absence despite the new in-checkout hard link
+    And neither run changes approval or unrelated resources or acquires an image
+
+    Examples:
+      | path                                                   |
+      | src/file.txt                                           |
+
   # Red-first handoff, not evidence from this spec-only commit:
   # Commit complete step definitions while these remain @wip. For 01-08 remove
   # @wip only for local assertion-level red runs, then implement and show green.

@@ -44,6 +44,29 @@ Feature: Checkout Unix sockets have an explicit milestone boundary
   # Smoke: checkout Unix sockets cause typed refusal before any worker create while preserving host
   # listeners in the guarded CI engine tier
   @smoke
+  @slice-19 @ID-SOCKETS-01 @engine
+  Scenario Outline: Run refuses a checkout containing a Unix socket before creating a worker
+    Given a CI socket checkout with a live "<operation>" host socket at "<path>"
+    When the product attempts an approved run of the socket checkout
+    Then the socket checkout is refused with exit 1 and run.isolation-unverified before any worker create
+    And the startup socket listener remains usable and unchanged
+    And the socket refusal preserves existing checkout files approval and unrelated engine resources
+
+    Examples:
+      | operation         | path                          |
+      | stream-connect    | socket                        |
+      | seqpacket-connect | socket                        |
+      | dgram-sendto      | socket                        |
+      | stream-connect    | nested/a/b/c/d/e/socket        |
+      | seqpacket-connect | nested/a/b/c/d/e/socket        |
+      | dgram-sendto      | nested/a/b/c/d/e/socket        |
+      | stream-connect    | .git/socket                   |
+      | seqpacket-connect | .git/socket                   |
+      | dgram-sendto      | .git/socket                   |
+      | stream-connect    | .git/nested/a/b/c/d/e/socket   |
+      | seqpacket-connect | .git/nested/a/b/c/d/e/socket   |
+      | dgram-sendto      | .git/nested/a/b/c/d/e/socket   |
+
   # Slice-42: ordinary doctor names the checkout socket backend the host offers,
   # so the person sees it before approving. Authorities: docs/charter.md, second
   # milestone step 5 (Landlock ABI 9 or later by default, gVisor as fallback,
