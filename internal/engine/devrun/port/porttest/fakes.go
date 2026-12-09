@@ -15,6 +15,7 @@ type Files struct {
 	ProjectValue           map[string]any
 	PlanErr, ProjectErr    error
 	CreateErr, WriteErr    error
+	SocketsErr             error
 	RemoveErr              error
 	Created                []string
 	Written                map[string]any
@@ -26,6 +27,8 @@ func (f *Files) Plan(settings string) (port.Plan, error) {
 	f.SettingsSeen = settings
 	return f.PlanValue, f.PlanErr
 }
+
+func (f *Files) Sockets(port.Plan) error { return f.SocketsErr }
 
 func (f *Files) Project(port.Plan) (map[string]any, error) { return f.ProjectValue, f.ProjectErr }
 

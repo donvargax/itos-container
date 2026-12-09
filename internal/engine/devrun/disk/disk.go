@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -63,6 +64,33 @@ func (Files) Project(plan port.Plan) (map[string]any, error) {
 		return nil, err
 	}
 	return project, nil
+}
+
+// Sockets walks the whole checkout without following symlinks, .git and ignored
+// directories included, and refuses the first Unix socket it meets. os.Root confines
+// the walk if an entry changes during it. This is only a startup observation: a socket
+// created or swapped in afterward stays reachable through the writable checkout.
+func (Files) Sockets(plan port.Plan) error {
+	root, err := os.OpenRoot(plan.Root)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	err = fs.WalkDir(root.FS(), ".", func(_ string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		// The type can be zero when the listing supplies none: ask for the metadata.
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if info.Mode()&fs.ModeSocket != 0 {
+			return port.ErrSocket
+		}
+		return nil
+	})
+	return err
 }
 
 // Create makes the run's directory and, in it, the empty /etc/environment file. The

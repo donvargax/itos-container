@@ -6,6 +6,7 @@ package domain
 import (
 	"bytes"
 	"context"
+	"errors"
 	"time"
 
 	approval "github.com/donvargax/itos-container/internal/engine/approval/port"
@@ -38,6 +39,12 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 	plan, err := r.Files.Plan(durable.Frozen.Settings)
 	if err != nil {
 		return refuse(session.Invalid)
+	}
+	// Milestone one refuses any Unix socket in the checkout at startup, before anything is created.
+	if err := r.Files.Sockets(plan); errors.Is(err, port.ErrSocket) {
+		return refuse(session.IsolationUnverified)
+	} else if err != nil {
+		return refuse(session.IsolationInspection)
 	}
 	project, err := r.Files.Project(plan)
 	if err != nil {
