@@ -79,8 +79,7 @@ func unshardedEngineFiles(inventory engineInventory, placed func(string) bool) [
 // this tree keeps outside offline, lifecycle and egress.
 var shardOtherFiles = []string{
 	"anchors.feature", "approval.feature", "checkout-overlap.feature", "claude-home.feature", "doctor.feature",
-	"hardlinks.feature", "recovery.feature", "run_terminal.feature", "session.feature",
-	"sockets.feature",
+	"hardlinks.feature", "recovery.feature", "session.feature", "sockets.feature",
 }
 
 // egressShardFiles is the egress shard's complete pinned set: credentials-run.feature
@@ -90,7 +89,7 @@ var shardOtherFiles = []string{
 // file is exempt (T-117): the set holds it exactly when got, the files the egress entry names,
 // does. The list is sorted, as shardFileIssue compares it. The pin is this explicit
 // allowlist, never the inventory's leftover: a new engine file is not allowed to hide
-// in egress (slice-37's run_terminal.feature belongs in other, never here) and fails
+// in egress (a file that belongs in other, never here) and fails
 // visibly until a shard's set or a new shard takes it.
 func egressShardFiles(engine engineInventory, got []string) []string {
 	files := []string{"credentials-run.feature", "egress.feature"}
