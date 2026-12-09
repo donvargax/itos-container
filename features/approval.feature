@@ -2353,6 +2353,29 @@ Feature: Review and record approval of exact settings
       | "postCreateCommand": "npm ci"                     |
       | "mounts": ["type=bind,source=/etc,target=/host"]  |
       | "appPort": [3000], "forwardPorts": [3000]         |
+
+  # Measured on a real host (privileged, capAdd and runArgs --cap-add and --privileged each run
+  # with Privileged or CapAdd set in the container's HostConfig beside CapDrop ALL, and privileged
+  # also with label=disable). "dropped capabilities" is claimed only when the approved
+  # configuration adds none: no privileged true, no capAdd entry, no --privileged or --cap-add in
+  # runArgs. Otherwise the line says what the file adds, and the configuration above carries the
+  # specifics. No refusal and no change to what runs.
+  @slice-111 @ID-APPROVAL-98 @local-engine-fixture @wip
+  Scenario Outline: The restriction line does not claim dropped capabilities the file adds back
+    Given an approval checkout and isolated host state
+    And the checkout's devcontainer.json also sets "<keys>"
+    When bare approve runs at a terminal and receives "y" after the review
+    Then the review printed the whole line "offline-v1: checkout mounted at /workspace; UID:GID override; no supplementary groups; read-only root; capabilities added by the file (<adds>); no-new-privileges; network none; no credential grants; ephemeral tmpfs; pids limit 4096" before "Approve these settings? y/N: "
+    And the review before its question does not say "dropped capabilities"
+    And it exits with code 0
+
+    Examples:
+      | keys                                         | adds       |
+      | "privileged": true                           | privileged |
+      | "capAdd": ["SYS_ADMIN"]                      | capAdd     |
+      | "runArgs": ["--privileged"]                  | runArgs    |
+      | "runArgs": ["--cap-add=ALL"]                 | runArgs    |
+      | "privileged": true, "capAdd": ["NET_ADMIN"]  | privileged, capAdd |
   # Also superseded by the image-label change: the "hidden image label requests a user" rows of
   # ID-APPROVAL-27, ID-APPROVAL-55, ID-RUN-09's preflight table and the ID-MANIFEST rows whose label
   # holds a key other than name and customizations; the existing label scenarios keep an unreadable label refused, and ID-APPROVAL-94 covers what is accepted.
