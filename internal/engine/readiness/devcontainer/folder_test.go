@@ -1,0 +1,117 @@
+//go:build unix
+
+package devcontainer
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+)
+
+func writeFile(t *testing.T, path, text string) os.FileInfo {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return mustStat(t, path)
+}
+
+func TestFileBytesAreBoundedByWhatTheFolderHasLeft(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "f")
+	// Exactly what is left is covered.
+	w := &walker{bytes: maxBytes - 4}
+	if _, err := w.file(path, writeFile(t, path, "four")); err != nil || w.bytes != maxBytes {
+		t.Fatalf("the last bytes left were refused: %v, %d", err, w.bytes)
+	}
+	// One byte more is refused by its size, before any of it is read.
+	w = &walker{bytes: maxBytes - 4}
+	if _, err := w.file(path, writeFile(t, path, "fives")); err == nil || w.bytes != maxBytes-4 {
+		t.Fatalf("a file over the bound was read: %v, %d", err, w.bytes)
+	}
+	// A file that grows after its size was checked is read one byte past what is
+	// left, so it is refused and never digested cut short.
+	info := writeFile(t, path, "ab")
+	writeFile(t, path, "abcdefghij")
+	w = &walker{bytes: maxBytes - 4}
+	if sum, err := w.file(path, info); err == nil || sum != "" || w.bytes != maxBytes+1 {
+		t.Fatalf("a grown file was digested: %q %v, %d", sum, err, w.bytes)
+	}
+}
+
+func TestFileRefusesWhatItCannotOpenOrRead(t *testing.T) {
+	dir := t.TempDir()
+	info := writeFile(t, filepath.Join(dir, "a"), "a")
+	if _, err := (&walker{}).file(filepath.Join(dir, "gone"), info); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a file removed before its open: %v", err)
+	}
+	other := filepath.Join(dir, "b")
+	writeFile(t, other, "b")
+	if _, err := (&walker{}).file(other, info); err == nil || !strings.Contains(err.Error(), "changed while it was read") {
+		t.Fatalf("another file at the same path: %v", err)
+	}
+	// A regular file whose first read fails.
+	const unreadable = "/proc/self/mem"
+	mem, err := os.Stat(unreadable)
+	if err != nil {
+		t.Skip("no " + unreadable)
+	}
+	if sum, err := (&walker{}).file(unreadable, mem); !errors.Is(err, syscall.EIO) || sum != "" {
+		t.Fatalf("a failed read: %q %v", sum, err)
+	}
+}
+
+func TestDirectoryRefusesWhatChangedOrCannotBeListed(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	if err := (&walker{}).directory(filepath.Join(first, "gone"), "", mustStat(t, first), nil); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a folder removed before its open: %v", err)
+	}
+	if err := (&walker{}).directory(second, "", mustStat(t, first), nil); err == nil || !strings.Contains(err.Error(), "changed while it was read") {
+		t.Fatalf("another folder at the same path: %v", err)
+	}
+	path := filepath.Join(first, "f")
+	info := writeFile(t, path, "")
+	if err := (&walker{}).directory(path, "", info, nil); !errors.Is(err, syscall.ENOTDIR) {
+		t.Fatalf("a file listed as a folder: %v", err)
+	}
+}
+
+func TestFolderBoundsAreInclusive(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, strings.Repeat("d/", maxDepth)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := folder(root); !ok {
+		t.Fatal("a folder at the depth bound was refused")
+	}
+	one := t.TempDir()
+	writeFile(t, filepath.Join(one, "f"), "")
+	last := &walker{entries: make([]entry, maxEntries-1)}
+	if err := last.directory(one, "", mustStat(t, one), nil); err != nil || len(last.entries) != maxEntries {
+		t.Fatalf("the last entry allowed was refused: %v", err)
+	}
+	full := &walker{entries: make([]entry, maxEntries)}
+	if err := full.directory(one, "", mustStat(t, one), nil); err == nil {
+		t.Fatal("an entry past the bound was covered")
+	}
+}
+
+func TestModeKeepsSetgidAndSticky(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "f")
+	writeFile(t, file, "")
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		path string
+		set  os.FileMode
+		want string
+	}{{file, os.ModeSetgid | 0o755, "2755"}, {dir, os.ModeSticky | 0o755, "1755"}} {
+		if err := os.Chmod(tc.path, tc.set); err != nil {
+			t.Fatal(err)
+		}
+		if got := mode(mustStat(t, tc.path)); got != tc.want {
+			t.Fatalf("mode %s, want %s", got, tc.want)
+		}
+	}
+}
