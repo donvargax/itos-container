@@ -64,3 +64,23 @@ func TestAFolderInsideAnotherIsStillCheckedWhenTheOuterOneIsApproved(t *testing.
 		}
 	}
 }
+
+// A folder whose name only starts like another's is not inside it and is copied on its own.
+func TestFolderNamesThatOnlyStartAlikeAreNotNested(t *testing.T) {
+	files, plan := overlapRig(t)
+	sibling := filepath.Join(plan.Root, ".devcontainer", "foobar")
+	if err := os.MkdirAll(sibling, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sibling, "install.sh"), []byte("sibling"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	plan.Locals = append(plan.Locals[:1], port.Local{Relative: "foobar", Source: sibling, Digest: "sibling"})
+	got, err := files.Prepare(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, digest, _ := content(filepath.Join(got.Workspace, ".devcontainer", "foobar")); digest != "sibling" {
+		t.Errorf("foobar holds %q", digest)
+	}
+}

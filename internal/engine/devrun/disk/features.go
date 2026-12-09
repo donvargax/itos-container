@@ -10,7 +10,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/donvargax/itos-container/internal/engine/devrun/port"
 )
@@ -123,13 +125,20 @@ func (f Files) build(dir string, plan port.Plan, config []byte) error {
 			return err
 		}
 	}
-	for _, local := range plan.Locals {
+	// A folder that lies inside another approved one is copied with it, once, and still checked
+	// against its own digest. The folders are taken in path order, so an outer one comes first.
+	locals := slices.SortedFunc(slices.Values(plan.Locals), func(a, b port.Local) int { return strings.Compare(a.Relative, b.Relative) })
+	var roots []string
+	for _, local := range locals {
 		target := filepath.Join(dir, ".devcontainer", local.Relative)
-		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-			return err
-		}
-		if err := copyTree(local.Source, target, 0); err != nil {
-			return err
+		if !slices.ContainsFunc(roots, func(root string) bool { return strings.HasPrefix(local.Relative, root+string(filepath.Separator)) }) {
+			if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+				return err
+			}
+			if err := copyTree(local.Source, target, 0); err != nil {
+				return err
+			}
+			roots = append(roots, local.Relative)
 		}
 		if _, digest, ok := f.Digest(target); !ok || digest != local.Digest {
 			return port.ErrChanged
