@@ -18,6 +18,7 @@ import (
 type offlineRuntime struct {
 	isolation              *isolationWorld
 	api                    *offlineAPI
+	forwarder              *engineForwarder
 	mode                   string
 	arguments, argv        []string
 	before, after          map[string]string

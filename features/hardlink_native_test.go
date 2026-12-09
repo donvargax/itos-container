@@ -43,8 +43,8 @@ func (w *world) hardlinkNativeSteps(sc *godog.ScenarioContext) {
 
 // hardlinkEngineFixture is the Given: the run goes through the real devcontainer CLI and the host's
 // engine, as ID-OFFLINE-39 does, so the approval is made by the product against that engine and a
-// first run builds the CLI's image of its own before any observation is taken. The recorder the
-// old path's worker went through stays up and receives nothing.
+// first run builds the CLI's image of its own before any observation is taken. The engine's traffic
+// passes a recording forwarder; the old path's recorder stays up and receives nothing.
 func (w *world) hardlinkEngineFixture() error {
 	if err := w.offlineFixture("hardlink"); err != nil {
 		return err
@@ -52,6 +52,15 @@ func (w *world) hardlinkEngineFixture() error {
 	if err := w.devcontainerRealCLI(); err != nil {
 		return err
 	}
+	// Every request of the product and of the CLI passes a recording forwarder to the host's
+	// engine, and the approval binds to the forwarder's endpoint, so the refusal's journal is
+	// real traffic.
+	forwarder, err := w.startEngineForwarder("/var/run/docker.sock")
+	if err != nil {
+		return err
+	}
+	w.offline.forwarder = forwarder
+	w.doctor.env["DOCKER_HOST"] = forwarder.endpoint()
 	if err := w.slice98Approved(); err != nil {
 		return err
 	}
@@ -146,9 +155,7 @@ func (w *world) hardlinkNativeRun() (hardlinkNativeResult, error) {
 		return hardlinkNativeResult{}, err
 	}
 	defer func() { _ = stdin.Close() }()
-	a.mu.Lock()
-	start := len(a.requests)
-	a.mu.Unlock()
+	start := len(w.offline.forwarder.journal())
 	if err := cmd.Start(); err != nil {
 		return hardlinkNativeResult{}, err
 	}
@@ -183,7 +190,7 @@ func (w *world) hardlinkNativeRun() (hardlinkNativeResult, error) {
 	r.tree, err = hardlinkTree(w.dir, "")
 	r.err = errors.Join(r.err, err)
 	a.mu.Lock()
-	r.requests = append([]offlineRequest{}, a.requests[start:]...)
+	r.requests = w.offline.forwarder.journal()[start:]
 	if r.id != "" {
 		r.absent = w.doctor.real.read("/containers/"+r.id+"/json", nil, 404) == nil
 	}
