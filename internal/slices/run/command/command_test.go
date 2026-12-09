@@ -7,10 +7,13 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/donvargax/itos-container/internal/cli"
 	approval "github.com/donvargax/itos-container/internal/engine/approval/port"
 	af "github.com/donvargax/itos-container/internal/engine/approval/port/porttest"
+	budget "github.com/donvargax/itos-container/internal/engine/budget/domain"
 	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 	session "github.com/donvargax/itos-container/internal/engine/session/port"
 	"github.com/donvargax/itos-container/internal/slices/run/command"
@@ -281,6 +284,45 @@ func TestRunCancelledWhileCompletingItsReviewShowsNothing(t *testing.T) {
 	if len(consent.Shown)+len(consent.Reviewed)+len(consent.Asked) != 0 || len(runner.Argv) != 0 {
 		t.Fatalf("shown %d reviewed %d", len(consent.Shown), len(consent.Reviewed))
 	}
+}
+
+func TestRunCancellationReleasesABlockedInspectionAfterAYes(t *testing.T) {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	blocked := make(chan struct{})
+	defer close(blocked)
+	consent := &porttest.Consent{IsTerminal: true, Yes: true}
+	consent.OnApprove = func() {
+		cancel(session.Interrupt{Signal: "SIGINT"})
+		<-blocked
+	}
+	request, a, runner := consentRequest("missing", consent, false)
+	request.Context = ctx
+	var stdout, stderr strings.Builder
+	code := make(chan int, 1)
+	go func() { code <- request.Run(&cli.UI{Classify: command.Classify, Stdout: &stdout, Stderr: &stderr}) }()
+	select {
+	case got := <-code:
+		if got != 130 || len(runner.Argv) != 0 || a.Inspections != 1 {
+			t.Fatalf("exit %d argv %v inspections %d\n%s", got, runner.Argv, a.Inspections, stderr.String())
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the cancellation did not release the inspection after the yes")
+	}
+}
+
+func TestRunStartupDeadlineEndsABlockedInspectionAfterAYes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		blocked := make(chan struct{})
+		defer close(blocked)
+		consent := &porttest.Consent{IsTerminal: true, Yes: true, OnApprove: func() { <-blocked }}
+		request, a, runner := consentRequest("missing", consent, false)
+		var stdout, stderr strings.Builder
+		began := time.Now()
+		code := request.Run(&cli.UI{Classify: command.Classify, Stdout: &stdout, Stderr: &stderr})
+		if code == 0 || time.Since(began) != budget.StartupDuration || !strings.Contains(stderr.String(), "run.startup-timeout") || len(runner.Argv) != 0 || a.Inspections != 1 {
+			t.Fatalf("exit %d after %s\n%s", code, time.Since(began), stderr.String())
+		}
+	})
 }
 
 func TestRunKeepsItsOldRefusalForInvalidApprovalAndForNoConsentAssembly(t *testing.T) {
