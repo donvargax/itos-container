@@ -4,6 +4,9 @@ phases:
 queue:
   - T-122
   - slice-111
+  - slice-112
+  - slice-114
+  - slice-115
   - slice-105
   - slice-106
   - slice-107
@@ -4099,6 +4102,12 @@ items:
       files the script reads indirectly are not bound. Red-first scenarios: a script rewritten after
       approval asks for approval again; the warning is printed; an unchanged script runs without
       asking. It lands right after slice-111 and before slice-99.
+
+      It also makes a relative initializeCommand (./scripts/setup.sh) work beside a local feature.
+      From slice-111 on, such a run gives the CLI the kept copy as its workspace folder, and the CLI
+      runs initializeCommand there, where the checkout's script is absent, so up fails. The command
+      runs from the checkout again, while the CLI keeps the approved copy. Red-first scenario: a run
+      with a local feature and a relative initializeCommand runs the checkout's script.
     refs: [features/approval.feature, features/run.feature, docs/charter.md]
   - id: slice-113
     title: A local feature folder that is itself a link runs only under an approval that covers its target
@@ -4127,3 +4136,49 @@ items:
       whose contents change asks again. A first attempt that used only the fake CLI is on the
       slice-111 work branch at 1404045.
     refs: [features/approval.feature, features/run.feature, docs/charter.md]
+  - id: slice-114
+    title: A run shares the host's Go caches only for an approved provider; a risky provider gets its project's own caches
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-112]
+    kind: slice
+    why: >
+      The owner approved on 2026-12-09 how Go caches work in sandboxes (docs/charter.md, 'Go build
+      caches by provider, approved 2026-12-09'). itos-container's configuration lists the approved
+      providers (Claude, Codex, OpenCode and any the owner adds); any other provider is risky. An
+      approved provider's run mounts the host's GOCACHE and GOMODCACHE read-write, so it is as warm
+      as a host build. A risky run never mounts the host caches: it gets a GOCACHE volume of its
+      project's own, used only by that project's risky runs and kept between them, and a writable
+      GOMODCACHE fed read-only through a file:// GOPROXY that holds only the modules its go.sum
+      names, with go.sum and the checksum database verifying each. The mounts and the GOCACHE,
+      GOMODCACHE and GOPROXY variables go in the product's layer on the devcontainer CLI path, after
+      the project's settings; the approval shows the provider's class. Red-first scenarios: an
+      approved run's build lands in the host cache; a risky run of the same project neither sees nor
+      fills the host cache, and its second run finds its first run's build; a risky run of another
+      project does not see it; a risky run can fetch a module its go.sum names and no other module
+      of the host's download cache.
+    refs: [docs/charter.md, docs/decisions/STANDING.md, features/run.feature]
+  - id: slice-115
+    title: An approved direct-tarball or github-repo feature runs from the bytes the owner approved
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-111]
+    kind: slice
+    why: >
+      The owner decided on 2026-12-09 (docs/charter.md, 'Slice-111 approval review, approved
+      2026-12-09') that direct-tarball and github-repo devcontainer features stay approvable
+      unpinned for now, shown with the existing 'not pinned' line, and that a follow-up binds their
+      bytes. Today the approval records only the reference, and at up the devcontainer CLI fetches
+      the feature again, so whoever controls the URL or repository can serve benign metadata at
+      approval and privileged, capAdd or host-mount metadata at up: settings the owner never saw.
+      The attacker is the feature's publisher or whoever controls its URL or repository; the guard
+      stops that swap. At approval the product fetches each such feature once, hashes its bytes, and
+      the hash joins the approval fingerprint and is shown in place of 'not pinned'. At up the kept
+      copy serves the approved bytes to the CLI, as local features are served, and never fetches the
+      reference again; bytes that no longer match the hash at approval time ask again. Red-first
+      scenarios: a tarball whose served bytes change between approval and up runs the approved bytes
+      (or asks again on re-approval), the approval shows the hash, and a github-repo feature behaves
+      the same.
+    refs: [docs/charter.md, features/approval.feature, features/run.feature]

@@ -88,9 +88,13 @@ coordinator made. A change to a line is the person's, and it replaces the line.
   2026-12-07. `tasks/work-items.yaml:3785`
 - Workspace copy mode is the default for agent runs, right after slice-65: a git bundle in,
   new commits back as a bundle imported into a review ref, GitHub on the host. The live mount
-  stays for interactive use. Host GOMODCACHE is mounted read-only and each project gets its own
-  GOCACHE volume; runs on untrusted or free providers get no cache mounts. 2026-12-01.
-  `docs/charter.md`, "Workspace copy mode threat model, approved 2026-12-01".
+  stays for interactive use. 2026-12-01. `docs/charter.md`, "Workspace copy mode threat model,
+  approved 2026-12-01".
+- Go build caches by provider: approved providers, listed in itos-container's configuration,
+  share the host's GOCACHE and GOMODCACHE read-write; any other provider is risky and gets a
+  per-project GOCACHE volume of its own and a go.sum-limited module cache, never the host's.
+  It replaces copy mode's 2026-12-01 cache rules. 2026-12-09. `docs/charter.md`, "Go build
+  caches by provider, approved 2026-12-09".
 - Local sandboxes share the host's own harness login files, refreshed in place. Separate
   logins, API keys and credential brokering are for remote sandboxes only; invent no threat
   model for the local case. 2026-11-20. `docs/charter.md:143`
