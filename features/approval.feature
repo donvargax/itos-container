@@ -935,7 +935,7 @@ Feature: Review and record approval of exact settings
     Then doctor reports the independently calculated fingerprint and complete effective settings
     And doctor reports devcontainer member "/devcontainer/configuration/privileged" as true
     And the devcontainer CLI was called once with the read-configuration arguments for the checkout
-    And the devcontainer CLI saw exactly the environment names "DOCKER_HOST HOME PATH"
+    And the devcontainer CLI saw exactly the environment names "BUILDX_NO_DEFAULT_ATTESTATIONS DOCKER_HOST HOME PATH"
     And its standard output does not say "itos-marker-97"
     And it exits with code 0
     And the approval checkout and host state are unchanged

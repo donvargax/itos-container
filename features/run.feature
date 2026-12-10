@@ -722,7 +722,8 @@ Feature: Run invocation refusals
   #    key the project wrote stays, `privileged` and `capAdd` included, since approval covered it.
   # 3. Run calls, one after the other, each with stdin from /dev/null, the working directory "/" and
   #    the environment of slice-97's read (names exactly DOCKER_HOST HOME PATH, so what was
-  #    approved is what runs, and from slice-111 BUILDX_NO_DEFAULT_ATTESTATIONS=1 beside them, so a
+  #    approved is what runs, and from slice-111 BUILDX_NO_DEFAULT_ATTESTATIONS=1 beside them, in the
+  #    read as well, so a ${localEnv:...} resolves alike in both and a
   #    containerd image store gives the features image one ID for every run of an approval):
   #      devcontainer up   --workspace-folder <root> --config <project file> --override-config <override.json> --id-label <label>
   #      devcontainer exec --workspace-folder <root> --config <project file> --override-config <override.json> --id-label <label> true
