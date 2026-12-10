@@ -4158,3 +4158,26 @@ items:
       project does not see it; a risky run can fetch a module its go.sum names and no other module
       of the host's download cache.
     refs: [docs/charter.md, docs/decisions/STANDING.md, features/run.feature]
+  - id: slice-115
+    title: An approved direct-tarball or github-repo feature runs from the bytes the owner approved
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-111]
+    kind: slice
+    why: >
+      The owner decided on 2026-12-09 (docs/charter.md, 'Slice-111 approval review, approved
+      2026-12-09') that direct-tarball and github-repo devcontainer features stay approvable
+      unpinned for now, shown with the existing 'not pinned' line, and that a follow-up binds their
+      bytes. Today the approval records only the reference, and at up the devcontainer CLI fetches
+      the feature again, so whoever controls the URL or repository can serve benign metadata at
+      approval and privileged, capAdd or host-mount metadata at up: settings the owner never saw.
+      The attacker is the feature's publisher or whoever controls its URL or repository; the guard
+      stops that swap. At approval the product fetches each such feature once, hashes its bytes, and
+      the hash joins the approval fingerprint and is shown in place of 'not pinned'. At up the kept
+      copy serves the approved bytes to the CLI, as local features are served, and never fetches the
+      reference again; bytes that no longer match the hash at approval time ask again. Red-first
+      scenarios: a tarball whose served bytes change between approval and up runs the approved bytes
+      (or asks again on re-approval), the approval shows the hash, and a github-repo feature behaves
+      the same.
+    refs: [docs/charter.md, features/approval.feature, features/run.feature]
