@@ -1242,12 +1242,12 @@ Feature: Review and record approval of exact settings
     And it exits with code 0
 
   @slice-4 @ID-APPROVAL-11 @local-engine-fixture
-  Scenario Outline: Bare approve without a review terminal refuses and names the optional route
+  Scenario Outline: Bare approve without a review terminal refuses and names the terminal
     Given an approval checkout and isolated host state
     And approval state is "<state>"
     When bare approve runs with "<streams>" and input "y"
     Then it reports approval problem "approve.confirmation-required" with exit 1
-    And its guidance names "--fingerprint <value>" and "itos container doctor"
+    And its guidance names "itos container approve" and "terminal"
     And it never prompts or records approval
     And the approval checkout and host state are unchanged
 
@@ -1258,31 +1258,22 @@ Feature: Review and record approval of exact settings
       | missing  | terminal stdin, redirected stdout|
       | missing  | redirected stdin, terminal stdout|
 
-  @slice-4 @ID-APPROVAL-12 @local-engine-fixture
-  Scenario Outline: The optional exact fingerprint approves only the inspected candidate
-    Given an approval checkout and isolated host state
-    When approve runs without a terminal with the independently calculated exact fingerprint and "<mode>"
-    Then it reports matching approval for that fingerprint without a prompt and exits with code 0
-    And the sole active approval is the exact candidate at generation "1" in protected host state
-    And its approval output follows the requested plain or JSON mode
-    And no engine mutation or image acquisition was attempted
+  # ID-APPROVAL-12 (the exact fingerprint approves the inspected candidate in plain and JSON
+  # modes) is retired: every approval holds a devcontainer configuration, so no fingerprint approves
+  # one without a terminal (the person, 2026-12-09). ID-APPROVAL-104 expects the same four modes to
+  # refuse with approve.terminal-required, and ID-APPROVAL-07 covers a terminal yes storing exactly
+  # the inspected candidate.
 
-    Examples:
-      | mode                       |
-      | plain                      |
-      | --json                     |
-      | inherited ITOS_JSON=1      |
-      | ITOS_JSON=1 with --no-json  |
-
-  # Slice-80: the exact fingerprint of a Linux arm64 candidate approves it, and the
-  # record stored is the oracle's arm64 settings. The Given is ID-APPROVAL-71's.
+  # Slice-80: a terminal yes approves a Linux arm64 candidate, and the record stored is the oracle's
+  # arm64 settings. The Given is ID-APPROVAL-71's. It was approved by the exact fingerprint until
+  # 2026-12-09, when every approval began to need a terminal.
   # Today this fails at the first Then: approve reports doctor.engine.platform.
   @slice-80 @ID-APPROVAL-72 @local-engine-fixture
-  Scenario: The exact fingerprint approves a Linux arm64 candidate
+  Scenario: A terminal yes approves a Linux arm64 candidate
     Given an approval checkout and isolated host state
     And the selected Engine API fixture reports Linux arm64 for the engine and every cached image
-    When approve runs without a terminal with the independently calculated exact fingerprint and "--json"
-    Then it reports matching approval for that fingerprint without a prompt and exits with code 0
+    When bare approve runs at a terminal and receives "y" after the review
+    Then it exits with code 0
     And the sole active approval is the exact candidate at generation "1" in protected host state
     And no engine mutation or image acquisition was attempted
 
@@ -1295,12 +1286,12 @@ Feature: Review and record approval of exact settings
 
     Examples:
       | value                                      | rule                       | exit |
-      | a valid SHA-256 fingerprint for old settings | approve.fingerprint        | 1    |
-      | a SHA-256 fingerprint for another checkout   | approve.fingerprint        | 1    |
-      | uppercase hexadecimal                       | approve.fingerprint-format | 2    |
-      | a bare hexadecimal digest without sha256:   | approve.fingerprint-format | 2    |
-      | an empty flag value                         | approve.fingerprint-format | 2    |
-      | a short digest                              | approve.fingerprint-format | 2    |
+      | a valid SHA-256 fingerprint for old settings | approve.terminal-required | 1    |
+      | a SHA-256 fingerprint for another checkout   | approve.terminal-required | 1    |
+      | uppercase hexadecimal                       | approve.terminal-required | 1    |
+      | a bare hexadecimal digest without sha256:   | approve.terminal-required | 1    |
+      | an empty flag value                         | approve.terminal-required | 1    |
+      | a short digest                              | approve.terminal-required | 1    |
 
   @slice-4 @ID-APPROVAL-14 @local-engine-fixture
   Scenario Outline: Consent cannot approve settings changed while the review was visible
@@ -1655,7 +1646,7 @@ Feature: Review and record approval of exact settings
   Scenario Outline: Store approval under the selected host state root with private permissions
     Given an approval checkout and isolated host state
     And the child state location is "<location>" with umask "0000"
-    When approve runs without a terminal with the independently calculated exact fingerprint and "--json"
+    When bare approve runs at a terminal and receives "y" after the review
     Then approval storage outcome is "<outcome>" at "<path>" with exit <exit>
     And all created managed directories are owned by the effective UID with mode 0700
     And all created records and locks are owned by the effective UID with mode 0600
@@ -1675,8 +1666,8 @@ Feature: Review and record approval of exact settings
   @slice-4 @ID-APPROVAL-32 @local-engine-fixture
   Scenario Outline: First approval works without fchmodat2 regardless of umask
     Given an approval checkout and isolated host state
-    When approve runs with the exact fingerprint without fchmodat2 and with umask "<umask>"
-    Then it reports matching approval for that fingerprint without a prompt and exits with code 0
+    When approve runs at a terminal and receives "y" without fchmodat2 and with umask "<umask>"
+    Then it exits with code 0
     And the sole active approval is the exact candidate at generation "1" in protected host state
     And all created managed directories are owned by the effective UID with mode 0700
     And all created records and locks are owned by the effective UID with mode 0600
@@ -1972,7 +1963,7 @@ Feature: Review and record approval of exact settings
   Scenario: Successful approval executes no checkout helpers and exposes no host control mount
     Given an approval checkout and isolated host state
     And executable marker fixtures for Git hooks, fsmonitor, credential helpers, builds and PATH tools
-    When approve runs without a terminal with the independently calculated exact fingerprint and "--json"
+    When bare approve runs at a terminal and receives "y" after the review
     Then the sole active approval is the exact candidate at generation "1" in protected host state
     And no executable marker was created
     And the checkout is unchanged and only approval state was written
@@ -2025,7 +2016,7 @@ Feature: Review and record approval of exact settings
       | plain                   | y after review      | escaped review before consent          | 0    |
       | --json                  | no fingerprint      | confirmation-required JSON, no prompt   | 1    |
       | inherited ITOS_JSON=1    | no fingerprint      | confirmation-required JSON, no prompt   | 1    |
-      | --json                  | exact fingerprint   | one matching JSON object, no prompt     | 0    |
+      | --json                  | exact fingerprint   | terminal-required JSON, no prompt       | 1    |
 
   @slice-4 @ID-APPROVAL-33 @local-engine-fixture
   Scenario Outline: Terminal approval escapes Unicode controls in current settings and prior differences
@@ -2070,7 +2061,8 @@ Feature: Review and record approval of exact settings
   Scenario Outline: Plain approval status escapes Unicode controls without changing approved settings
     Given an approval checkout and isolated host state
     And approval review contains "<controls>" controls in the "current" environment
-    When approve runs without a terminal with the independently calculated exact fingerprint and ""
+    And a seeded matching approval at generation "1"
+    When bare approve runs at a terminal with no answer available
     Then the plain approval status escapes "<controls>" controls and preserves the effective settings
     And it exits with code 0
     And the sole active approval is the exact candidate at generation "1" in protected host state
@@ -2236,7 +2228,7 @@ Feature: Review and record approval of exact settings
   Scenario Outline: A named user in the configuration is not a mismatch with the effective UID
     Given an approval checkout and isolated host state
     And the checkout's devcontainer.json also sets "<keys>"
-    When approve runs without a terminal with the independently calculated exact fingerprint and "--json"
+    When bare approve runs at a terminal and receives "y" after the review
     Then the sole active approval is the exact candidate at generation "1" in protected host state
     And the approved record's manifest containerUser and remoteUser are the effective UID
     And it exits with code 0

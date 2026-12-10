@@ -540,14 +540,14 @@ Feature: Review and remember credential grants without delivering them
     And credential observations read no source data and leak no synthetic marker
 
   @slice-30 @ID-CREDAPPROVAL-26 @local-engine-fixture
-  Scenario: Removing the last grant restores the offline fingerprint route for the current request
+  Scenario: Removing the last grant is approved by a terminal yes for the current request
     Given a credential approval checkout with private synthetic sources
     And the credential approval request is "both" on "offline"
     And a seeded matching approval at generation "3"
     And the credential approval request is "none" on "offline"
     And the credential approval policy version is 1
-    When approve runs without a terminal with the independently calculated exact fingerprint and "--json"
-    Then it reports matching approval for that fingerprint without a prompt and exits with code 0
+    When bare approve runs at a terminal and receives "y" after the review
+    Then it exits with code 0
     And the no-grant profile is "offline-v1" with no credentials member
     And the sole active approval is the exact candidate at generation "4" in protected host state
     And credential consent writes only approval state and reads no source data

@@ -60,6 +60,7 @@ type world struct {
 	anchorLocalRecovery *anchorRecoveryLocal
 	recovery            *recoveryNative
 	recoveryLocal       *recoveryLocal
+	recoveryPerson      bool // the next recovery process is an approval at a terminal
 	lifecycle           *lifecycleNative
 	loss                *lifecycleLoss
 	overlap             *overlapFixture

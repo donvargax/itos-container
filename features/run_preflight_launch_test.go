@@ -70,9 +70,23 @@ func (w *world) startRun(env []string, args ...string) (*runProcess, error) {
 	p.cmd.Stdout = &p.out
 	p.cmd.Stderr = &p.err
 	p.cmd.WaitDelay = time.Second
+	var release func() <-chan struct{}
+	if len(originalArgs) == 1 && originalArgs[0] == "approve" {
+		// Bare approve is the person's: it runs at a terminal that answers yes, because no
+		// fingerprint approves a devcontainer configuration.
+		var err error
+		if release, err = attachPerson(p.cmd, &p.out); err != nil {
+			cancel()
+			return nil, err
+		}
+	}
 	if err := w.startLocalCommand(p.cmd); err != nil {
 		cancel()
 		return nil, err
+	}
+	var drained <-chan struct{}
+	if release != nil {
+		drained = release()
 	}
 	if a := w.doctor.engine.offline; a != nil {
 		for i, arg := range originalArgs {
@@ -86,6 +100,9 @@ func (w *world) startRun(env []string, args ...string) (*runProcess, error) {
 	}
 	go func() {
 		_ = p.cmd.Wait()
+		if drained != nil {
+			<-drained
+		}
 		unlock := w.lockLocalAPI()
 		defer unlock()
 		close(p.done)

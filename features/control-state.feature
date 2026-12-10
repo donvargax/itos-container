@@ -683,7 +683,7 @@ Feature: Doctor and approve keep control state outside another worker's checkout
     And both commands preserve all state defects targets and prior records without repair or engine mutation
     When P invokes plain doctor, plain exact-fingerprint approve and run against the same defect
     Then each reports approval.state.path with exit 1 naming the "<changed>" and the "<repair>" without repair or engine mutation
-    When the fixture moves the "<repair>" aside and fresh P doctor and exact-fingerprint approve inspect again as JSON
+    When the fixture moves the "<repair>" aside and fresh P doctor as JSON and terminal approve inspect again
     Then both report matching approval with exit 0 and P approval keeps its generation and bytes
     And neither command changed the "<changed>" or the moved "<repair>"
 
@@ -702,7 +702,7 @@ Feature: Doctor and approve keep control state outside another worker's checkout
   @slice-21 @ID-CONTROL-10 @local-engine-fixture
   Scenario: First approval bootstraps private coordination before publishing its default-tree catalog
     Given a first-approval control-state fixture with HOME equal to the account home and XDG_STATE_HOME unset and no state directories
-    When P consents with its independently calculated exact fingerprint in a fresh process
+    When P consents at a terminal in a fresh process
     Then P validates private bootstrap entries before taking private coordination exclusion through approval publication and completes durable self-binding before any ordinary state write
     And P reports matching approval with exit 0 and exactly generation 1 beneath the default tree bound in its own catalog
     And only the fixed bootstrap chain self-binding and P approval were created with private ownership and no engine mutation or checkout execution
@@ -724,10 +724,10 @@ Feature: Doctor and approve keep control state outside another worker's checkout
   Scenario Outline: Failed default-tree bootstrap retains evidence for a safe fresh retry
     Given a first-approval control-state fixture with HOME equal to the account home and XDG_STATE_HOME unset and no state directories
     And default-tree bootstrap has fault "<fault>" while ordinary approval writes remain healthy
-    When P consents with its independently calculated exact fingerprint in a fresh process
+    When P consents at a terminal in a fresh process
     Then P reports approval.state.write with exit 75 and no approval directory record or temp file was created
     And only safe bootstrap entries may remain with no engine mutation or checkout change
-    When the failed process has exited and the fixture clears only the fault before fresh P doctor and exact-fingerprint approval
+    When the failed process has exited and the fixture clears only the fault before fresh P doctor and terminal approval
     Then doctor reports missing approval with exit 0 and writes nothing before approval completes durable bootstrap and publishes generation 1
     And the retry preserves surviving bootstrap identities and completed binding bytes while redoing required fsyncs before any ordinary state write
 
@@ -819,7 +819,7 @@ Feature: Doctor and approve keep control state outside another worker's checkout
   @slice-21 @ID-CONTROL-23 @local-engine-fixture
   Scenario Outline: Renumbered filesystem devices do not invalidate enrolled control state
     Given a control-state fixture whose "<bindings>" record device numbers the live filesystem no longer uses
-    When fresh P doctor and exact-fingerprint approve inspect the renumbered catalog as JSON
+    When fresh P doctor as JSON and terminal approve inspect the renumbered catalog
     Then both commands report matching approval with exit 0 and no prompt
     And the renumbered bindings keep their bytes and the prior approval is unchanged without engine mutation
 

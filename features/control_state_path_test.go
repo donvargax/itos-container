@@ -110,7 +110,7 @@ func (w *world) controlPathSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the fixture moves the "([^"]*)" aside and fresh P doctor and exact-fingerprint approve inspect again as JSON$`, func(repair string) {
+	sc.Step(`^the fixture moves the "([^"]*)" aside and fresh P doctor as JSON and terminal approve inspect again$`, func(repair string) {
 		f := w.control
 		f.results = nil
 		repairPath := f.pathNamed(repair)
@@ -123,8 +123,11 @@ func (w *world) controlPathSteps(sc *godog.ScenarioContext) {
 		var err error
 		f.moved.after, err = f.inventory()
 		f.err = errors.Join(f.err, err)
-		for _, args := range [][]string{{"doctor", "--json"}, {"approve", "--json", "--fingerprint", f.p.approval.fingerprint}} {
-			p := f.traceCommand(args...)
+		for _, person := range []bool{false, true} {
+			p := f.traceCommand("doctor", "--json")
+			if person {
+				p = f.traceApproval()
+			}
 			p.wait()
 			f.err = errors.Join(f.err, p.err)
 			f.results = append(f.results, doctorResult{exit: p.exit, stdout: string(p.out.bytes()), stderr: string(p.errout.bytes())})

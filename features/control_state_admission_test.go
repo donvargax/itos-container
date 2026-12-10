@@ -16,7 +16,7 @@ func (w *world) controlAdmissionSteps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^P approval succeeds and W reports "([^"]*)" with exit 1 before registration or engine mutation$`, func(rule string) error {
 		f := w.control
-		if err := errors.Join(f.err, f.workers.err, f.p.approvalSuccess(), f.locationDurable(f.p, []*recoveryProcess{f.publisher})); err != nil {
+		if err := errors.Join(f.err, f.workers.err, f.p.approvalConsented(), f.locationDurable(f.p, []*recoveryProcess{f.publisher})); err != nil {
 			return err
 		}
 		a := f.p.approval
@@ -92,7 +92,7 @@ func (f *controlFixture) publicationBeforeAdmission(schedule string) {
 		f.startAdmissionContender()
 		f.err = errors.Join(f.err, controlAwaitFile(worker.doctor.env["SLICE_21_READY"]))
 	}
-	f.publisher = f.traceCommand("approve", "--json", "--fingerprint", f.p.approval.fingerprint)
+	f.publisher = f.traceApproval()
 	f.publisher.wait()
 	f.err = errors.Join(f.err, f.publisher.err)
 	f.p.exit, f.p.stdout, f.p.stderr = f.publisher.exit, string(f.publisher.out.bytes()), string(f.publisher.errout.bytes())

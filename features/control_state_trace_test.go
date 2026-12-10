@@ -66,6 +66,17 @@ func controlTraceSource() string {
 }
 
 func (f *controlFixture) traceCommand(args ...string) *recoveryProcess {
+	return f.traceStart(false, args...)
+}
+
+// traceApproval is traceCommand for an approval the person gives at a terminal: no fingerprint
+// approves a devcontainer configuration. The arguments are the product's own, without a
+// fingerprint and without JSON, and the review is answered yes.
+func (f *controlFixture) traceApproval() *recoveryProcess {
+	return f.traceStart(true, "approve")
+}
+
+func (f *controlFixture) traceStart(person bool, args ...string) *recoveryProcess {
 	index := filepath.Base(f.p.dir) + "-" + strconv.Itoa(len(f.p.recovery.processes))
 	p := &recoveryProcess{exit: -1, done: make(chan struct{}), journal: filepath.Join(f.parent, "slice-21-trace-"+index), pid: filepath.Join(f.parent, "slice-21-pid-"+index)}
 	f.p.recovery.processes = append(f.p.recovery.processes, p)
@@ -82,16 +93,33 @@ func (f *controlFixture) traceCommand(args ...string) *recoveryProcess {
 	p.cmd = exec.CommandContext(ctx, trace, append([]string{p.journal, p.pid, f.parent, f.p.bin}, args...)...)
 	p.cmd.Dir, p.cmd.Env = f.p.doctor.cwd, f.p.env()
 	p.cmd.Stdout, p.cmd.Stderr = &p.out, &p.errout
+	var drained <-chan struct{}
+	var release func() <-chan struct{}
+	if person {
+		var err error
+		if release, err = attachPerson(p.cmd, &p.out); err != nil {
+			p.err = err
+			cancel()
+			close(p.done)
+			return p
+		}
+	}
 	if err := p.cmd.Start(); err != nil {
 		p.err = err
 		cancel()
 		close(p.done)
 		return p
 	}
+	if release != nil {
+		drained = release()
+	}
 	go func() {
 		defer close(p.done)
 		defer cancel()
 		err := p.cmd.Wait()
+		if drained != nil {
+			<-drained
+		}
 		p.exit = 0
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {

@@ -44,8 +44,8 @@ func (w *world) controlCollectionSteps(sc *godog.ScenarioContext) {
 		for _, collection := range []string{"sessions-more", "admission-more"} {
 			f.p.doctor.env["XDG_STATE_HOME"] = filepath.Join(root, collection)
 			f.err = errors.Join(f.err, f.p.approvalOracle())
-			f.inspect("approve", "JSON")
-			f.err = errors.Join(f.err, f.p.approvalSuccess(), f.p.approvalStored("1"))
+			f.approveAsPerson()
+			f.err = errors.Join(f.err, f.p.approvalConsented(), f.p.approvalStored("1"))
 			f.inspect("doctor", "JSON")
 			f.err = errors.Join(f.err, f.p.exitsWith(0), f.p.approvalStatus("matching"), f.unchanged())
 		}

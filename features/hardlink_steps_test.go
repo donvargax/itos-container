@@ -65,7 +65,8 @@ func (w *world) hardlinkInvoke(command string) error {
 	switch command {
 	case "doctor":
 	case "approve":
-		args = append(args, "--fingerprint", w.approval.fingerprint)
+		// The person approves at a terminal: no fingerprint approves a devcontainer configuration.
+		args = []string{"approve"}
 	case "run":
 		args = []string{"run", "--", "/bin/true"}
 	default:

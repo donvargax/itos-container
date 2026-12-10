@@ -1,12 +1,16 @@
 package features
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/creack/pty"
 )
 
 const approvalKernelHelper = "slice-4-without-fchmodat2"
@@ -31,7 +35,7 @@ func (w *world) approvalLegacyKernel(umask string) (result error) {
 		}
 	})
 	w.deadline = 8 * time.Second
-	w.approval.mode = "--json"
+	w.approval.mode = "plain"
 	env := w.env()
 	coverdir := w.coverageDir()
 	var collected string
@@ -47,11 +51,21 @@ func (w *world) approvalLegacyKernel(umask string) (result error) {
 		}()
 		env = setEnv(env, "GOCOVERDIR", collected)
 	}
-	if err := w.runEnv(w.doctor.cwd, env, helper,
-		"-test.run=^TestApprovalKernelHelper$", "--", approvalKernelHelper, umask,
-		w.bin, "approve", "--json", "--fingerprint", w.approval.fingerprint); err != nil {
+	// The person answers the review at a terminal: no fingerprint approves a devcontainer
+	// configuration. The helper starts the product with the filter and the umask.
+	master, slave, err := pty.Open()
+	if err != nil {
 		return err
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), w.deadline)
+	cmd := exec.CommandContext(ctx, helper, "-test.run=^TestApprovalKernelHelper$", "--", approvalKernelHelper, umask, w.bin, "approve")
+	cmd.Dir, cmd.Env = w.doctor.cwd, env
+	p, err := w.startTerminalCommand(ctx, cancel, master, slave, cmd, env, "")
+	if err != nil {
+		return err
+	}
+	p.answer("y")
+	w.finishApproval(p)
 	if collected != "" {
 		return exportApprovalKernelCoverage(collected, coverdir)
 	}

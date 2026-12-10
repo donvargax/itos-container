@@ -938,7 +938,7 @@ Feature: An approved persistent home for one checkout's harness
     When JSON doctor and plain doctor inspect the requested Codex harness, approve runs without a terminal as JSON with the seeded approval's fingerprint, and then bare approve runs at a terminal and receives "y" after the review
     And the itos-container binary runs each Codex harness run checkout through its production approval preflight
     Then JSON doctor reports the independently expected home object with the Codex harness, the single /home/harness difference from null to it and the independently calculated new fingerprint
-    And the stale fingerprint is refused with approve.fingerprint and exit 1 without a prompt and the seeded approval record is unchanged
+    And the stale fingerprint is refused with approve.terminal-required and exit 1 without a prompt and the seeded approval record is unchanged
     And plain doctor and the review before exactly one y/N prompt both show the six Codex harness disclosure lines in order after the home disclosure, and only the review shows the /home/harness difference line
     And terminal approval exits 0 and records the independently expected settings and new fingerprint at generation 2
     And no home volume or worker is created and checkout and host-home Codex sentinels are unchanged
