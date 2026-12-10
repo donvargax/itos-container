@@ -2453,3 +2453,45 @@ Feature: Review and record approval of exact settings
   # the checkout's feature folders at all. The control state is outside the checkout and is not
   # mounted, so the workload cannot reach the copy. The copy is kept after the run; removing it is a
   # later item.
+
+  # The person, 2026-12-09: an approval that holds a devcontainer configuration is approved by the
+  # person at a terminal, as one with a network allowlist or credentials is. The configuration can
+  # hold initializeCommand, privileged, capAdd or host mounts, so no --fingerprint option consents
+  # to it, whatever its value; the refusal precedes the format and mismatch checks. A caller with no
+  # terminal gets the needs-approval exit from run, and the person approves at a terminal.
+  @wip @slice-111 @ID-APPROVAL-104 @local-engine-fixture
+  Scenario Outline: The optional exact fingerprint refuses an approval that holds a devcontainer configuration without a terminal
+    Given an approval checkout and isolated host state
+    And approval state is "<state>"
+    When approve runs without a terminal with the independently calculated exact fingerprint and "<mode>"
+    Then it reports approval problem "approve.terminal-required" with exit 1
+    And its guidance names "itos container approve" and "terminal"
+    And it never prompts or records approval
+    And the approval checkout and host state are unchanged
+    And no engine mutation or image acquisition was attempted
+
+    Examples:
+      | state    | mode                       |
+      | missing  | plain                      |
+      | missing  | --json                     |
+      | missing  | inherited ITOS_JSON=1      |
+      | missing  | ITOS_JSON=1 with --no-json |
+      | matching | --json                     |
+
+  @wip @slice-111 @ID-APPROVAL-105 @local-engine-fixture
+  Scenario Outline: No fingerprint option can consent to an approval that holds a devcontainer configuration
+    Given an approval checkout and isolated host state
+    And the devcontainer CLI merges "privileged" as true
+    When approve runs without a terminal with fingerprint "<fingerprint>" as JSON
+    Then it reports approval problem "approve.terminal-required" with exit 1
+    And its guidance names "itos container approve" and "terminal"
+    And no approval record or frozen input is produced
+    And the approval checkout and host state are unchanged
+
+    Examples:
+      | fingerprint                                |
+      | a SHA-256 fingerprint for another checkout |
+      | uppercase hexadecimal                      |
+      | a bare hexadecimal digest without sha256:  |
+      | an empty flag value                        |
+      | a short digest                             |
