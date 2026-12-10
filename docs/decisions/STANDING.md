@@ -206,6 +206,9 @@ coordinator made. A change to a line is the person's, and it replaces the line.
   refuses with `approve.confirmation-required`. A terminal is not authentication. 2026-11-09.
   `docs/decisions/0025-credentials-passed-in.md:360`,
   `docs/decisions/0029-credential-approval.md:25`
+- Every approval holds a devcontainer configuration, so every approval is approved only at a real
+  terminal: every `--fingerprint` refuses with `approve.terminal-required`, and the flag stays.
+  2026-12-09. `docs/charter.md` ("Slice-111 approval review")
 - Doctor, approve and run accept the same version-1 and version-2 settings; version 3 stays
   gated until credential delivery lands. 2026-11-15.
   `docs/decisions/0028-egress-run-wiring.md:8`
