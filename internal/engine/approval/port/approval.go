@@ -118,11 +118,14 @@ type Presentation interface {
 	Print(View, bool) int
 }
 
-// RequiresTerminal identifies grants whose consent cannot use the fingerprint route.
-// The policy has already passed readiness validation when consent is considered.
+// RequiresTerminal identifies approvals whose consent cannot use the fingerprint route: a network
+// allowlist, credentials, or a devcontainer configuration, which can hold initializeCommand,
+// privileged, capAdd or host mounts (the person, 2026-12-09). The policy has already passed
+// readiness validation when consent is considered.
 func (v View) RequiresTerminal() bool {
-	return v.Inspection.Policy != nil && v.Inspection.Policy.Policy != nil &&
-		(v.Inspection.Policy.Policy.Network.Mode == "allowlist" || len(v.Inspection.Policy.Policy.Credentials) > 0)
+	return v.Inspection.Devcontainer != nil ||
+		(v.Inspection.Policy != nil && v.Inspection.Policy.Policy != nil &&
+			(v.Inspection.Policy.Policy.Network.Mode == "allowlist" || len(v.Inspection.Policy.Policy.Credentials) > 0))
 }
 
 // CredentialGrant records only the approved kind and literal paths, never data.

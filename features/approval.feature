@@ -2459,7 +2459,7 @@ Feature: Review and record approval of exact settings
   # hold initializeCommand, privileged, capAdd or host mounts, so no --fingerprint option consents
   # to it, whatever its value; the refusal precedes the format and mismatch checks. A caller with no
   # terminal gets the needs-approval exit from run, and the person approves at a terminal.
-  @wip @slice-111 @ID-APPROVAL-104 @local-engine-fixture
+  @slice-111 @ID-APPROVAL-104 @local-engine-fixture
   Scenario Outline: The optional exact fingerprint refuses an approval that holds a devcontainer configuration without a terminal
     Given an approval checkout and isolated host state
     And approval state is "<state>"
@@ -2478,7 +2478,7 @@ Feature: Review and record approval of exact settings
       | missing  | ITOS_JSON=1 with --no-json |
       | matching | --json                     |
 
-  @wip @slice-111 @ID-APPROVAL-105 @local-engine-fixture
+  @slice-111 @ID-APPROVAL-105 @local-engine-fixture
   Scenario Outline: No fingerprint option can consent to an approval that holds a devcontainer configuration
     Given an approval checkout and isolated host state
     And the devcontainer CLI merges "privileged" as true

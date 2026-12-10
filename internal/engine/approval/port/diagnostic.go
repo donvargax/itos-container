@@ -46,7 +46,7 @@ func Problems(v View) []Problem {
 			p.Fix = "run itos container approve at a terminal with plain output to review and consent"
 		}
 	case "approve.terminal-required":
-		p.Message = "Network or credential grants require the person at a terminal"
+		p.Message = "Network grants, credentials and a devcontainer configuration require the person at a terminal"
 		p.Fix = "run itos container approve at a terminal with plain output to review and consent"
 	case "approve.declined":
 		p.Message = "Approval declined"
