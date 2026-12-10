@@ -285,6 +285,20 @@ Credentials and sandboxes:
   that slice-36, slice-89, slice-91, slice-93, slice-94, slice-95, bug-20 and bug-21 are dropped,
   slice-92 folds into step 3, and slice-70 (copy mode, now through the CLI's workspace mount) and
   slice-88 are re-scoped into step 4. Local Docker comes first; remote targets wait until needed.
+- **Slice-111 approval review, approved 2026-12-09.** The person approved two calls as a threat
+  model. (A) `approve --fingerprint` refuses with `approve.terminal-required` whenever the approval
+  holds a devcontainer configuration, as it already does for a network allowlist or credentials.
+  Protected: the host and the person's accounts. The attacker is a hostile workload that edits
+  `.devcontainer` between runs. The way in is automation approving whatever fingerprint `doctor`
+  reports with `--fingerprint`. The gain is `initializeCommand` on the host, `privileged`, `capAdd`
+  or host mounts. The guard is the refusal: with no terminal, automation gets the needs-approval
+  exit, and the person approves each new or changed configuration at a terminal. (B) A
+  `direct-tarball` or `github-repo` feature stays approvable unpinned, with the existing "not
+  pinned" line in the review. The attacker is the feature's publisher, or whoever controls its URL
+  or repository. The gain is settings the person never saw, not `initializeCommand`. Accepted for
+  now; slice-115 binds the bytes of these features: fetch at approval, hash, and serve the approved
+  copy at `up`. Out of scope here: a relative `initializeCommand` beside a local feature
+  (slice-112) and any other approval key.
 - **A clone is approved through the project its caller names, 2026-12-08.** The person: "ok
   agreed on all 4". A caller that runs each command in a fresh clone of a project names the
   project: `run`, `approve` and `doctor` take `--project <main clone>`, and the approval record
