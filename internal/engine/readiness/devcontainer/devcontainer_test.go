@@ -462,7 +462,19 @@ func TestSortFeaturesOrdersByIDTypeDigestThenPath(t *testing.T) {
 
 func TestEnvironmentOmitsEmptyVariables(t *testing.T) {
 	got := environment(func(string) string { return "" }, "unix:///e")
-	if len(got) != 1 || got[0] != "DOCKER_HOST=unix:///e" {
+	if len(got) != 2 || got[0] != "BUILDX_NO_DEFAULT_ATTESTATIONS=1" || got[1] != "DOCKER_HOST=unix:///e" {
+		t.Fatalf("%v", got)
+	}
+}
+
+// The run's calls resolve a ${localEnv:NAME} from an environment that holds
+// BUILDX_NO_DEFAULT_ATTESTATIONS=1, so the read the approval fingerprints holds it
+// too: a name the read resolved to nothing must not resolve to a value at run time.
+func TestEnvironmentHoldsWhatTheRunCallsHold(t *testing.T) {
+	got := environment(func(n string) string {
+		return map[string]string{"PATH": "/bin", "HOME": "/h"}[n]
+	}, "unix:///s")
+	if strings.Join(got, " ") != "BUILDX_NO_DEFAULT_ATTESTATIONS=1 PATH=/bin HOME=/h DOCKER_HOST=unix:///s" {
 		t.Fatalf("%v", got)
 	}
 }
