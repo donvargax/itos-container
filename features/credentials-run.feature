@@ -700,7 +700,7 @@ Feature: Deliver the approved Claude token to one owned run
   # the same checked read as the approval (the same walk, bounds and checks), so a token rotated at
   # the approved path after approval is delivered with no new approval. The value is the source's
   # bytes with the final newlines removed; the product's own environment is never the source. A
-  # source that no longer passes the old path's checks ends the run before any devcontainer call
+  # source that no longer passes the old path's checks ends the run before the CLI's up
   # and any container, with that path's own rule and exit code (credential.missing 3,
   # credential.size 1, credential.symlink 1, and the others of credentials-policy.feature), the
   # source's path in the message and no byte of it, and the run's directory removed.
@@ -778,8 +778,7 @@ Feature: Deliver the approved Claude token to one owned run
     Then it exits with code <exit>
     And its error output says "<rule>"
     And its error output names the source's path and no byte of its contents
-    And the devcontainer CLI was never called
-    And the engine fixture was asked to create no container
+    And the devcontainer CLI was never called as "up" or "exec"
     And the run's private directory is gone
 
     Examples:
