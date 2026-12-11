@@ -1312,3 +1312,39 @@ Feature: Run invocation refusals
     And its remoteEnv held no "HTTPS_PROXY" or "https_proxy" the project did not write
     And the engine fixture was asked to create no network and no container
     And it exits with code 0
+
+  # Slice-100: the generated configuration of a run with a claude-token grant. The delivery rows
+  # are credentials-run.feature's (ID-CREDRUN-19 to 25); these say what the configuration holds.
+  # The acceptance run uses network.mode open (slice-106) instead of the allowlist
+  # api.anthropic.com the item names: the allowlist on the CLI path is slice-99's, deferred to
+  # lock-down. With a claude-token grant, remoteEnv gains CLAUDE_CODE_OAUTH_TOKEN set to exactly
+  # "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}", replacing any value the project wrote for that name,
+  # since the product's setting is the only one the approval covers. No other key changes.
+
+  @wip @slice-100 @ID-RUN-56 @local-engine-fixture @linux
+  Scenario Outline: A run with a claude-token grant sets only the token reference, replacing the project's own value
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "claude" on "offline"
+    And the checkout's devcontainer.json also sets "<project keys>"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then the generated configuration the devcontainer CLI was given set remoteEnv "CLAUDE_CODE_OAUTH_TOKEN" to exactly "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}"
+    And its remoteEnv held every other name the project wrote, and "HOME", and no other name
+    And its runArgs were the layer's, unchanged by the grant
+    And it exits with code 0
+
+    Examples:
+      | project keys                                                         |
+      |                                                                      |
+      | "remoteEnv": {"CLAUDE_CODE_OAUTH_TOKEN": "a-project-value", "X": "1"} |
+
+  @wip @slice-100 @ID-RUN-57 @local-engine-fixture @linux
+  Scenario: An open run with a claude-token grant joins the run's network and keeps the token from the proxy
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "claude" on "open"
+    And a local Engine API fixture that creates and removes networks and containers by label, and lists containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then the generated configuration the devcontainer CLI was given had the run's network, its proxy address and the token reference in remoteEnv
+    And no request the engine fixture received held a byte of the token
+    And it exits with code 0
