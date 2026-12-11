@@ -5,6 +5,7 @@ package features
 // fixture of slice106_fixture_test.go. The real-engine rows' steps are in slice106_engine_test.go.
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"reflect"
@@ -458,7 +459,8 @@ func (w *world) slice106TwoRuns(args string) error {
 		time.Sleep(50 * time.Millisecond)
 	}
 	for _, p := range runs {
-		if err := p.cmd.Process.Signal(syscall.SIGINT); err != nil && !os.IsNotExist(err) {
+		// A run that has already ended is a fact the rows below read, not an error here.
+		if err := p.cmd.Process.Signal(syscall.SIGINT); err != nil && !os.IsNotExist(err) && !errors.Is(err, os.ErrProcessDone) {
 			return err
 		}
 	}
@@ -469,6 +471,31 @@ func (w *world) slice106TwoRuns(args string) error {
 		if err != nil {
 			return err
 		}
+	}
+	return w.slice106Overlapped()
+}
+
+// slice106Overlapped is the engine's own order saying the two runs were alive together: both proxy
+// containers were created before either was removed, whenever the runs were signalled or ended.
+func (w *world) slice106Overlapped() error {
+	e := w.slice106().engine
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	creates, firstRemove := 0, -1
+	for i, event := range e.events {
+		switch event.Kind {
+		case "container-create":
+			if firstRemove < 0 {
+				creates++
+			}
+		case "container-remove":
+			if firstRemove < 0 {
+				firstRemove = i
+			}
+		}
+	}
+	if creates != 2 {
+		return fmt.Errorf("%d proxy containers were created before the first was removed, want both runs alive together: %v", creates, e.events)
 	}
 	return nil
 }
