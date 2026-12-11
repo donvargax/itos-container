@@ -763,6 +763,18 @@ Feature: Deliver the approved Claude token to one owned run
     And the run's calls held the source's token and not the decoy
     And it exits with code 0
 
+  # The review on the devcontainer CLI path says how the token arrives: as the
+  # CLAUDE_CODE_OAUTH_TOKEN environment variable of the up and exec calls, never as a file. Its
+  # profile line and its delivery line are each matched whole.
+  @wip @slice-100 @ID-CREDRUN-28 @local-engine-fixture @linux
+  Scenario: The approval's review says the token is delivered as an environment variable
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "claude" on "offline"
+    When itos-container approves at a terminal and answers yes
+    Then the approve output has the whole line "offline-credentials-v1: checkout directory mounted at /workspace plus each approved credential as an environment variable of the devcontainer up and exec calls; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; network none; ephemeral tmpfs; pids limit 4096"
+    And the approve output has the whole line "Run delivers an approved claude-token as the CLAUDE_CODE_OAUTH_TOKEN environment variable of the devcontainer up and exec calls, never as a file; it refuses github-token, because GitHub credentials stay on the host."
+    And the approve output has no line that says "read-only credential files" or "as a read-only file"
+
   @slice-100 @ID-CREDRUN-24 @local-engine-fixture @linux
   Scenario Outline: A source that cannot give a token ends the run with the old path's rule before any call
     Given a credential approval checkout with private synthetic sources

@@ -322,6 +322,22 @@ func (w *world) slice100Steps(sc *godog.ScenarioContext) {
 		}
 		return slice100Scan(w.slice98StateRoot(), token, w.slice100().decoy)
 	})
+	sc.Step(`^the approve output has the whole line "([^"]*)"$`, func(want string) error {
+		for _, line := range strings.Split(strings.ReplaceAll(w.slice100().approved, "\r", ""), "\n") {
+			if line == want {
+				return nil
+			}
+		}
+		return fmt.Errorf("the approve output has no line equal to %q\n%s", want, w.slice100().approved)
+	})
+	sc.Step(`^the approve output has no line that says "([^"]*)" or "([^"]*)"$`, func(first, second string) error {
+		for _, line := range strings.Split(strings.ReplaceAll(w.slice100().approved, "\r", ""), "\n") {
+			if strings.Contains(line, first) || strings.Contains(line, second) {
+				return fmt.Errorf("the approve output says %q: %q", first+" / "+second, line)
+			}
+		}
+		return nil
+	})
 	sc.Step(`^the approve output held no byte of the token or the decoy$`, func() error {
 		token, err := w.slice100Token()
 		if err != nil {
