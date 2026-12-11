@@ -45,7 +45,7 @@ func (w *world) slice100EngineSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the product runs the probe that prints the SHA-256 of "([^"]*)" through the devcontainer CLI$`, func(name string) error {
 		return w.slice100Run(`while [ ! -e go ]; do sleep 0.1; done` + "\n" + `echo "token:$(printf %s "$` + name + `" | sha256sum | cut -d' ' -f1)"`)
 	})
-	sc.Step(`^the product runs "claude --version" through the devcontainer CLI$`, func() error {
+	sc.Step(`^the product runs the Claude Code version check through the devcontainer CLI$`, func() error {
 		return w.slice100Run(`while [ ! -e go ]; do sleep 0.1; done` + "\n" + `exec claude --version`)
 	})
 	sc.Step(`^the probe printed the SHA-256 of the source's token without its final newlines$`, func() error {

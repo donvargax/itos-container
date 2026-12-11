@@ -1492,6 +1492,6 @@ Feature: An approved persistent home for one checkout's harness
   @wip @slice-100 @ID-HOME-39 @engine @linux
   Scenario: With the real CLI and engine a claude-token run finds claude on its PATH
     Given an engine approval checkout on a Node image requesting open at policy version "3" with a claude-token grant
-    When the product runs "claude --version" through the devcontainer CLI
+    When the product runs the Claude Code version check through the devcontainer CLI
     Then the command printed a version of Claude Code
     And the product returns zero and no container, no network carries the run's label
