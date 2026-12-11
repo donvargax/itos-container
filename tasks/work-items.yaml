@@ -4178,3 +4178,29 @@ items:
       after the devcontainer CLI path's credentials slice (slice-100) and after the zero-percent
       packages are explained.
     refs: [https://github.com/donvargax/itos-cc/issues/115]
+  - id: T-131
+    title: Every domain rule scenario-only coverage doesn't reach gets a scenario, the egress proxy and itos-container-init write coverage counters, and each floor ratchets up from its measured figure
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-100]
+    kind: task
+    why: >
+      Coverage floors count end-to-end scenario coverage only (itos-cc v0.63.0), domain and port
+      packages included, with a target of 80 percent; each floor starts at its measured figure and
+      only rises. itos-cc v0.64.0 fails with coverage.no-scenario-counters where it used to report 0
+      percent. The first measurement in https://github.com/donvargax/itos-cc/issues/115 came from a
+      run whose scenarios failed. Re-measured on the full non-engine suite, 5 of 16 domain packages
+      are below 80: internal/engine/checkoutsockets/domain 73.7, internal/engine/session/domain
+      76.4, internal/slices/approve/domain 72.7, internal/engine/egress/domain 0 and
+      internal/slices/workerinit/domain 0. The two zeros are measurement gaps. The egress proxy runs
+      as /itos-container __egress-proxy inside a container
+      (internal/engine/session/docker/proxy.go:37) with no GOCOVERDIR: in the engine tier, when
+      GOCOVERDIR is set, the proxy container gets the coverage-built binary, a bind-mounted
+      GOCOVERDIR its UID:GID can write, and a clean exit on stop, since Go writes counters only at a
+      normal exit. itos-container-init runs in no scenario yet (slice-46) and replaces itself with
+      execve, so it calls runtime/coverage.WriteCountersDir before the execve. The floors for those
+      packages run where the engine tier runs (the CI engine shards). For each package below the
+      target: every real rule gets a black-box scenario, code that no scenario can reach and no rule
+      needs is deleted, and the floor rises to the new measured figure.
+    refs: [https://github.com/donvargax/itos-cc/issues/115]
