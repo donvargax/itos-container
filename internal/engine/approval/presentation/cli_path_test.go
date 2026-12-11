@@ -51,3 +51,43 @@ func contains(lines []string, want string) bool {
 	}
 	return false
 }
+
+func TestTheCLIPathsCredentialLinesDescribeTheEnvironmentDelivery(t *testing.T) {
+	var out bytes.Buffer
+	UI{Out: &out}.credentialDisclosure(object(cliSettings))
+	lines := strings.Split(out.String(), "\n")
+	for _, want := range []string{
+		`credentials: claude-token source="/s" env="CLAUDE_CODE_OAUTH_TOKEN"`,
+		port.CredentialExposureEnvironment, port.CredentialStagingEnvironment, port.CredentialOutput,
+	} {
+		if !contains(lines, want) {
+			t.Errorf("no line %q in\n%s", want, out.String())
+		}
+	}
+	for _, line := range lines {
+		if strings.Contains(line, "/run/itos-container/credentials/") || line == port.CredentialExposure || line == port.CredentialStaging {
+			t.Errorf("the file wording survives on the CLI path: %q", line)
+		}
+	}
+}
+
+func TestTheEnginePathsCredentialLinesKeepTheFileWording(t *testing.T) {
+	var out bytes.Buffer
+	UI{Out: &out}.credentialDisclosure(object(strings.Replace(cliSettings, `,"devcontainer":{"configuration":{}}`, "", 1)))
+	lines := strings.Split(out.String(), "\n")
+	for _, want := range []string{
+		`credentials: claude-token source="/s" target="/run/itos-container/credentials/claude-token"`,
+		port.CredentialExposure, port.CredentialStaging,
+	} {
+		if !contains(lines, want) {
+			t.Errorf("no line %q in\n%s", want, out.String())
+		}
+	}
+}
+
+func TestAGithubGrantKeepsItsFileTargetOnTheCLIPath(t *testing.T) {
+	got := environmentGrantLines([]port.CredentialGrant{{Kind: "github-token", Source: "/g", Target: "/run/itos-container/credentials/github-token"}})
+	if len(got) != 1 || !strings.Contains(got[0], `target="/run/itos-container/credentials/github-token"`) {
+		t.Errorf("lines = %q", got)
+	}
+}

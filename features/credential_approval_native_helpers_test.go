@@ -55,11 +55,22 @@ func (w *world) credentialApprovalRestriction() string {
 // credentialApprovalOnCLIPath is whether the approval's settings carry what the devcontainer CLI
 // read, which is when the review says the token arrives as an environment variable.
 func (w *world) credentialApprovalOnCLIPath() bool {
-	_, ok := w.approval.settings["devcontainer"]
+	settings := w.approval.settings
+	if w.approval.showsRecorded {
+		settings = w.approval.recorded
+	}
+	_, ok := settings["devcontainer"]
 	return ok
 }
 
 func (w *world) credentialApprovalLines(text string) error {
+	return w.credentialApprovalLinesOn(text, w.credentialApprovalOnCLIPath())
+}
+
+// credentialApprovalLinesOn checks the credentials lines against the settings' grants; cli is
+// whether the lines are those of a review on the devcontainer CLI path, which a requested-grants
+// listing made before the inspection is ready is not.
+func (w *world) credentialApprovalLinesOn(text string, cli bool) error {
 	var actual []string
 	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
 		if strings.HasPrefix(line, "credentials:") {
@@ -70,7 +81,11 @@ func (w *world) credentialApprovalLines(text string) error {
 	var grants []credentialGrant
 	_ = json.Unmarshal(approvalJSON(w.approval.settings["credentials"]), &grants)
 	for _, g := range grants {
-		want = append(want, "credentials: "+g.Kind+" source="+credentialApprovalEscape(string(approvalJSON(g.Source)))+" target="+string(approvalJSON(g.Target)))
+		place := " target=" + string(approvalJSON(g.Target))
+		if cli && g.Kind == "claude-token" {
+			place = " env=" + string(approvalJSON("CLAUDE_CODE_OAUTH_TOKEN"))
+		}
+		want = append(want, "credentials: "+g.Kind+" source="+credentialApprovalEscape(string(approvalJSON(g.Source)))+place)
 	}
 	if !slices.Equal(actual, want) {
 		return fmt.Errorf("credential display lines differ from exact sorted grants")
@@ -87,6 +102,9 @@ func (w *world) credentialApprovalDisclosure(text, network string, warning bool)
 		}
 	}
 	want := slices.Clone(credentialDisclosure[:3])
+	if w.credentialApprovalOnCLIPath() {
+		want[0], want[1] = credentialDisclosureExposureEnvironment, credentialDisclosureStagingEnvironment
+	}
 	if network == "allowlist" {
 		want = append(want, credentialDisclosure[3:5]...)
 	}
@@ -127,6 +145,7 @@ func (w *world) credentialApprovalDescribe(text string, warning bool) error {
 
 func (w *world) credentialApprovalSeedSettings(settings map[string]any, generation string) error {
 	a := w.approval
+	a.recorded = settings
 	record := map[string]any{"schema": 1, "project": a.project, "generation": generation, "fingerprint": "sha256:" + approvalHash(settings), "settings": settings}
 	if err := writeManifestFixture(a.record, approvalJSON(record), 0600); err != nil {
 		return err
@@ -385,7 +404,7 @@ func (w *world) credentialApprovalProblem(rule, path string, exit int) error {
 
 func (w *world) credentialApprovalRequested() error {
 	if !json.Valid([]byte(w.stdout)) {
-		return w.credentialApprovalLines(w.stdout)
+		return w.credentialApprovalLinesOn(w.stdout, false)
 	}
 	obj, err := w.json()
 	if err != nil {

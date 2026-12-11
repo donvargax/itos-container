@@ -778,7 +778,7 @@ Feature: Deliver the approved Claude token to one owned run
   # The same review's exposure, staging and credentials lines say what the CLI path does: the token's
   # value is readable by the workload as the environment variable, read from the source when the run
   # starts, and the credentials line gives the variable's name where the engine path gives a file target.
-  @wip @slice-100 @ID-CREDRUN-29 @local-engine-fixture @linux
+  @slice-100 @ID-CREDRUN-29 @local-engine-fixture @linux
   Scenario: The approval's review describes the environment delivery in its exposure, staging and credentials lines
     Given a credential approval checkout with private synthetic sources
     And the credential approval request is "claude" on "offline"

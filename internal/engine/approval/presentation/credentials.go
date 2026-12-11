@@ -12,11 +12,21 @@ import (
 // CredentialLines projects validated frozen grants for approval or status. Only
 // display is escaped; canonical bytes and structured JSON retain literal paths.
 func CredentialLines(grants []port.CredentialGrant, network bool) []string {
+	return credentialLines(grants, network, false)
+}
+
+// credentialLines is CredentialLines, and on the devcontainer CLI path (cli) the lines say the
+// token is an environment variable the run reads when it starts, with the variable's name where the
+// engine path gives a file target.
+func credentialLines(grants []port.CredentialGrant, network, cli bool) []string {
 	if len(grants) == 0 {
 		return nil
 	}
-	lines := grantLines(grants)
-	lines = append(lines, port.CredentialExposure, port.CredentialStaging, port.CredentialOutput)
+	lines, exposure, staging := grantLines(grants), port.CredentialExposure, port.CredentialStaging
+	if cli {
+		lines, exposure, staging = environmentGrantLines(grants), port.CredentialExposureEnvironment, port.CredentialStagingEnvironment
+	}
+	lines = append(lines, exposure, staging, port.CredentialOutput)
 	if network {
 		lines = append(lines, port.CredentialNetwork, port.CredentialLogs)
 	}
@@ -27,6 +37,18 @@ func grantLines(grants []port.CredentialGrant) []string {
 	lines := make([]string, 0, len(grants))
 	for _, g := range grants {
 		lines = append(lines, fmt.Sprintf("credentials: %s source=%s target=%s", g.Kind, jsonText(g.Source), jsonText(g.Target)))
+	}
+	return lines
+}
+
+// environmentGrantLines are grantLines with env="NAME" in place of target= for a claude-token, the
+// only kind a run delivers, whose value is the environment variable named TokenVariable.
+func environmentGrantLines(grants []port.CredentialGrant) []string {
+	lines := grantLines(grants)
+	for i, g := range grants {
+		if g.Kind == "claude-token" {
+			lines[i] = fmt.Sprintf("credentials: %s source=%s env=%s", g.Kind, jsonText(g.Source), jsonText("CLAUDE_CODE_OAUTH_TOKEN"))
+		}
 	}
 	return lines
 }
@@ -95,7 +117,7 @@ func cliPath(effective any) bool {
 }
 
 func (u UI) credentialDisclosure(effective any) {
-	for _, line := range CredentialLines(grants(effective), allowlist(effective) != nil) {
+	for _, line := range credentialLines(grants(effective), allowlist(effective) != nil, cliPath(effective)) {
 		_, _ = fmt.Fprintln(u.Out, line)
 	}
 	s, _ := effective.(map[string]any)

@@ -72,6 +72,8 @@ func (w *world) credentialApprovalHistorySteps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^plain credential status shows the frozen disclosure without claiming new delivery is available$`, func() error {
 		text := w.approval.results[0].stdout
+		w.approval.showsRecorded = true
+		defer func() { w.approval.showsRecorded = false }()
 		if err := w.credentialApprovalDescribe(text, false); err != nil {
 			return err
 		}
