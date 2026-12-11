@@ -40,6 +40,15 @@ func (w *world) approvalNetworkSteps(sc *godog.ScenarioContext) {
 		w.approval.policyVersion, w.approval.allow, w.approval.open = n, nil, true
 		return w.approvalNetworkRequested(n, nil)
 	})
+	sc.Step(`^the checkout requests open at policy version "([^"]*)" with a volume home$`, func(v string) error {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return err
+		}
+		w.approval.policyVersion, w.approval.allow, w.approval.open = n, nil, true
+		w.approval.home = map[string]any{"storage": "volume", "target": "/home/itos", "lifetime": "project", "mode": "0700"}
+		return w.approvalNetworkRequested(n, nil)
+	})
 	sc.Step(`^the checkout (?:then )?requests an allowlist of (\d+) generated host names$`, func(count int) error {
 		names := make([]string, count)
 		for i := range names {
@@ -129,6 +138,9 @@ func (w *world) approvalNetworkFile(names []string) error {
 	data := fmt.Sprintf("version: %d\nmanifest: .devcontainer/devcontainer.json\n", w.approval.policyVersion)
 	if w.approval.open {
 		data += "network:\n  mode: open\n"
+		if w.approval.home != nil {
+			data += "home: {storage: volume}\n"
+		}
 	}
 	if names != nil {
 		data += "network:\n  mode: allowlist\n  allow:\n"

@@ -1368,6 +1368,23 @@ Feature: Review and record approval of exact settings
     And the review before its prompt does not say "Effective offline settings"
     And it exits with code 0
 
+  # The review reads the approved network mode, not one profile name: an open run that also keeps a
+  # home is the profile open-home-v1, and its review still says the run has a route out.
+  @wip @slice-106 @ID-APPROVAL-108 @local-engine-fixture
+  Scenario: Review of an open run with a home says it has a route out through the owned proxy
+    Given an approval checkout and isolated host state
+    And an egress-capable local Engine API fixture
+    And the checkout requests open at policy version "3" with a volume home
+    When bare approve runs at a terminal and receives "y" after the review
+    Then the transcript shows all effective settings and the worker's restrictions before exactly one y/N prompt
+    And the review before its prompt says, in this order:
+      | text |
+      | Effective settings: |
+      | open-home-v1: checkout mounted at /workspace; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; internal network whose only route out is an owned proxy to any host on port 443; no credential grants; ephemeral tmpfs; pids limit 4096 |
+    And the review before its prompt does not say "network none"
+    And the review before its prompt does not say "Effective offline settings"
+    And it exits with code 0
+
   # The profile words and the names come from the request, whatever the record says: the first two
   # rows change the list, where a build that read the record would name the old hosts under "only
   # these host names", and the last widens an offline approval, the one place such a build would

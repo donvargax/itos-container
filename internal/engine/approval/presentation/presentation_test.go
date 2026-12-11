@@ -387,6 +387,10 @@ func TestTheRestrictionLineClaimsOnlyWhatTheLayerHolds(t *testing.T) {
 			"allowlist-v1: checkout mounted at /workspace" + tail + "internal network with no route out; no credential grants; ephemeral tmpfs; pids limit 4096"},
 		"open": {`{"profile":"open-v1","policy":{"network":{"mode":"open"}}}`,
 			"open-v1: checkout mounted at /workspace" + tail + "internal network whose only route out is an owned proxy to any host on port 443; no credential grants; ephemeral tmpfs; pids limit 4096"},
+		"open with a home": {`{"profile":"open-home-v1","policy":{"network":{"mode":"open"}}}`,
+			"open-home-v1: checkout mounted at /workspace" + tail + "internal network whose only route out is an owned proxy to any host on port 443; no credential grants; ephemeral tmpfs; pids limit 4096"},
+		"open with credentials": {`{"profile":"open-credentials-v1","policy":{"network":{"mode":"open"}},"credentials":[{"kind":"claude-token","source":"/v/c","target":"/run/itos-container/credentials/claude-token"}]}`,
+			"open-credentials-v1: checkout directory mounted at /workspace plus read-only credential files under /run/itos-container/credentials" + tail + "internal network whose only route out is an owned proxy to any host on port 443; ephemeral tmpfs; pids limit 4096"},
 		"credentials": {`{"profile":"offline-v1","credentials":[{"kind":"claude","source":"/v/c","target":"/run/itos-container/credentials/claude"}]}`,
 			"offline-v1: checkout directory mounted at /workspace plus read-only credential files under /run/itos-container/credentials" + tail + "network none; ephemeral tmpfs; pids limit 4096"},
 	} {
@@ -451,5 +455,17 @@ func TestShowTitlesAnOpenReviewAsEffectiveSettingsAndNeverNamesNetworkNone(t *te
 	text := out.String()
 	if !strings.HasPrefix(text, "Effective settings:") || strings.Contains(text, "Effective offline settings") || strings.Contains(text, "network none") {
 		t.Errorf("review = %q", text)
+	}
+}
+
+func TestShowReadsAnOpenRunFromTheApprovedModeWhateverItsProfileName(t *testing.T) {
+	for _, profile := range []string{"open-v1", "open-home-v1", "open-credentials-v1", "open-credentials-home-v1"} {
+		view := port.View{Candidate: port.Candidate{Canonical: `{"profile":"` + profile + `","policy":{"network":{"mode":"open"}}}`}}
+		var out bytes.Buffer
+		UI{In: strings.NewReader(""), Out: &out, Err: io.Discard}.Show(view)
+		text := out.String()
+		if !strings.HasPrefix(text, "Effective settings:") || strings.Contains(text, "Effective offline settings") || strings.Contains(text, "network none") || !strings.Contains(text, "only route out is an owned proxy") {
+			t.Errorf("%s: review = %q", profile, text)
+		}
 	}
 }
