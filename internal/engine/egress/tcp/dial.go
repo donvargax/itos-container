@@ -100,7 +100,8 @@ func (p *Proxy) connectOpen(ctx context.Context, host string) (*net.TCPConn, por
 	dialer := &net.Dialer{Timeout: p.s.dialWait, Resolver: p.s.resolver}
 	address := net.JoinHostPort(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]"), "443")
 	if !strings.HasPrefix(host, "[") && net.ParseIP(host) == nil {
-		address = host + ".:443" // a name is taken as absolute, so no search domain is tried
+		// a name is taken as absolute, so no search domain is tried; one already absolute is left as it is
+		address = strings.TrimSuffix(host, ".") + ".:443"
 	}
 	conn, err := p.s.dial(ctx, dialer, address)
 	var dnsErr *net.DNSError
