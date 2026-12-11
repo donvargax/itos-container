@@ -1343,6 +1343,17 @@ Feature: Review and remember credential grants without delivering them
       | offline   |
       | allowlist |
 
+  # Status of a session whose approval was made on the devcontainer CLI path says what that run did
+  # with the token: an environment variable read when the run started, never a file.
+  @wip @slice-100 @ID-CREDAPPROVAL-41 @local-engine-fixture
+  Scenario: Status of a CLI-path approval describes the environment delivery
+    Given an independently seeded stopped credential session on "offline" with a claude-token frozen on the devcontainer CLI path
+    When credential session status is invoked in plain and JSON modes
+    Then plain credential status has the credentials line of the claude-token with its source and the env name "CLAUDE_CODE_OAUTH_TOKEN"
+    And plain credential status has the whole line "This profile grants credentials. The token's value will be readable by the workload as the CLAUDE_CODE_OAUTH_TOKEN environment variable; approval does not limit the token's provider permissions."
+    And plain credential status has the whole line "Each run reads the current source bytes when it starts and gives them only to the environment of the devcontainer exec calls,, so lifecycle hooks that run during up see no token; the original source is never written."
+    And plain credential status has no line that names "/run/itos-container/credentials/" or "memory-backed staging"
+
   # First prove a valid credential snapshot is readable. An always-invalid decoder
   # must not pass the refusal half before this work exists.
   # Rebuild the protected fingerprint references after the semantic edit, so an

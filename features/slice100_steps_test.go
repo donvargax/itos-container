@@ -158,6 +158,7 @@ func (w *world) slice100Named(c slice98Call, key string) error {
 }
 
 func (w *world) slice100Steps(sc *godog.ScenarioContext) {
+	w.slice100ReviewSteps(sc)
 	w.slice100EngineSteps(sc)
 	sc.Step(`^the approved source's token ends with two newlines$`, func() error {
 		path := w.credentials.paths["claude-a"]
@@ -368,47 +369,6 @@ func (w *world) slice100Steps(sc *godog.ScenarioContext) {
 			return err
 		}
 		return slice100Scan(w.slice98StateRoot(), token, w.slice100().decoy)
-	})
-	sc.Step(`^the approve output has the whole line "([^"]*)"$`, func(want string) error {
-		for _, line := range strings.Split(strings.ReplaceAll(w.slice100().approved, "\r", ""), "\n") {
-			if line == want {
-				return nil
-			}
-		}
-		return fmt.Errorf("the approve output has no line equal to %q\n%s", want, w.slice100().approved)
-	})
-	sc.Step(`^the approve output has the credentials line of the claude-token grant with its source and the env name "([^"]*)" in place of a file target$`, func(name string) error {
-		var grants []credentialGrant
-		_ = json.Unmarshal(approvalJSON(w.approval.settings["credentials"]), &grants)
-		for _, g := range grants {
-			if g.Kind != "claude-token" {
-				continue
-			}
-			want := "credentials: claude-token source=" + credentialApprovalEscape(string(approvalJSON(g.Source))) + " env=" + string(approvalJSON(name))
-			for _, line := range strings.Split(strings.ReplaceAll(w.slice100().approved, "\r", ""), "\n") {
-				if line == want {
-					return nil
-				}
-			}
-			return fmt.Errorf("the approve output has no line equal to %q\n%s", want, w.slice100().approved)
-		}
-		return fmt.Errorf("the request has no claude-token grant")
-	})
-	sc.Step(`^the approve output has no credentials line that names "([^"]*)"$`, func(text string) error {
-		for _, line := range strings.Split(strings.ReplaceAll(w.slice100().approved, "\r", ""), "\n") {
-			if strings.HasPrefix(line, "credentials:") && strings.Contains(line, text) {
-				return fmt.Errorf("a credentials line names %q: %q", text, line)
-			}
-		}
-		return nil
-	})
-	sc.Step(`^the approve output has no line that says "([^"]*)" or "([^"]*)"$`, func(first, second string) error {
-		for _, line := range strings.Split(strings.ReplaceAll(w.slice100().approved, "\r", ""), "\n") {
-			if strings.Contains(line, first) || strings.Contains(line, second) {
-				return fmt.Errorf("the approve output says %q: %q", first+" / "+second, line)
-			}
-		}
-		return nil
 	})
 	sc.Step(`^the approve output held no byte of the token or the decoy$`, func() error {
 		token, err := w.slice100Token()

@@ -808,6 +808,21 @@ Feature: Deliver the approved Claude token to one owned run
     And both "exec" calls had "CLAUDE_CODE_OAUTH_TOKEN" holding the source's bytes without the final newlines
     And it exits with code 0
 
+  # A grant the CLI path refuses is shown as refused, with no file target and no delivery. Run
+  # refuses github-token (policy.credential_kind), so an approval holding one cannot start a run and
+  # the review says so in its profile line and in the line that would describe the exposure.
+  @wip @slice-100 @ID-CREDRUN-31 @local-engine-fixture @linux
+  Scenario: The approval's review shows a grant the run refuses as refused and delivers nothing
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "both" on "offline"
+    When itos-container approves at a terminal and answers yes
+    Then the approve output has the whole line "offline-credentials-v1: checkout directory mounted at /workspace, with no credential delivered because run refuses github-token; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; network none; ephemeral tmpfs; pids limit 4096"
+    And the approve output has the credentials line of the "github-token" grant shown as refused by run
+    And the approve output has the credentials line of the claude-token grant with its source and the env name "CLAUDE_CODE_OAUTH_TOKEN" in place of a file target
+    And the approve output has the whole line "This profile grants credentials that run refuses (github-token): a run with this approval does not start, so no credential value reaches a worker."
+    And the approve output has no credentials line that names "/run/itos-container/credentials/"
+    And the approve output has no line that says "will be readable by the workload" or "memory-backed staging"
+
   @slice-100 @ID-CREDRUN-24 @local-engine-fixture @linux
   Scenario Outline: A source that cannot give a token ends the run with the old path's rule before any call
     Given a credential approval checkout with private synthetic sources
