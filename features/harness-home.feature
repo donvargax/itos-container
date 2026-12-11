@@ -1467,6 +1467,7 @@ Feature: An approved persistent home for one checkout's harness
     And the credential approval request is "claude" on "offline"
     And the checkout's devcontainer.json does not list the claude-code feature
     When itos-container approves at a terminal and answers yes
+    And a local Engine API fixture that lists and removes containers by label
     And itos-container runs with "run -- git status"
     Then the read-configuration call and the "up" and both "exec" calls were each given --additional-features naming "ghcr.io/anthropics/devcontainer-features/claude-code:1" before approval and the approved digest after it
     And the approval record lists that feature with its digest
@@ -1478,6 +1479,7 @@ Feature: An approved persistent home for one checkout's harness
     And the credential approval request is "claude" on "offline"
     And the checkout's devcontainer.json lists the feature "<key>"
     When itos-container approves at a terminal and answers yes
+    And a local Engine API fixture that lists and removes containers by label
     And itos-container runs with "run -- git status"
     Then no devcontainer call was given --additional-features
     And the approval record lists the project's own entry for that feature and no other claude-code entry
@@ -1492,6 +1494,7 @@ Feature: An approved persistent home for one checkout's harness
   @wip @slice-100 @ID-HOME-37 @local-engine-fixture @linux
   Scenario: A run with no claude-token grant installs nothing
     Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
     And a seeded matching approval at generation "1"
     When itos-container runs with "run -- git status"
     Then no devcontainer call was given --additional-features
@@ -1500,12 +1503,14 @@ Feature: An approved persistent home for one checkout's harness
   @wip @slice-100 @ID-HOME-38 @local-engine-fixture @linux
   Scenario: A changed digest of the added feature asks for approval again
     Given a credential approval checkout with private synthetic sources
+    And a local Engine API fixture that lists and removes containers by label
     And the credential approval request is "claude" on "offline"
     And the checkout's devcontainer.json does not list the claude-code feature
     And a seeded matching approval at generation "1"
     And the registry answers another digest for the claude-code feature once the approval was made
     When itos-container runs with "run -- git status"
-    Then run refuses approval "changed" with exit 77 and names "itos container approve"
+    Then the read-configuration call was given --additional-features
+    And run refuses approval "changed" with exit 77 and names "itos container approve"
     And its error output says "run approval changed at /devcontainer/features;"
     And the devcontainer CLI was never called as "up" or "exec"
 

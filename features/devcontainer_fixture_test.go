@@ -182,7 +182,7 @@ func (w *world) devcontainerWrite() error {
 		}
 		return nil
 	}
-	data, _ := json.Marshal(map[string]any{"stdout": w.devcontainerStdout(), "code": dc.code, "verbs": dc.verbs, "rewrite_after_read": dc.rewriteAfterRead, "rewrite_files": dc.rewriteFiles})
+	data, _ := json.Marshal(map[string]any{"stdout": w.devcontainerStdout(), "code": dc.code, "verbs": dc.verbs, "rewrite_after_read": dc.rewriteAfterRead, "rewrite_files": dc.rewriteFiles, "added_sets": w.slice100AddedSets()})
 	if err := os.WriteFile(filepath.Join(w.devcontainerDir, "report.json"), data, 0o600); err != nil {
 		return err
 	}
@@ -311,6 +311,9 @@ func (w *world) devcontainerMember() (map[string]any, error) {
 			entry["digest"], entry["path"], entry["resolved"] = digest, set.path, resolved
 		}
 		entries = append(entries, entry)
+	}
+	if w.slice100Adds() {
+		entries = append(entries, map[string]any{"id": slice100FeatureID, "type": "oci", "digest": slice100Digest, "path": nil, "resolved": nil})
 	}
 	devcontainerSorted(entries)
 	var lock any

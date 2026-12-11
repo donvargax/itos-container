@@ -75,6 +75,7 @@ type world struct {
 	slice98World        *slice98World  // the devcontainer CLI run path (slice-98)
 	slice111World       *slice111World // the whole approved configuration (slice-111)
 	slice106World       *slice106World // open network on the CLI path (slice-106)
+	slice100World       *slice100World // the Claude token and harness feature (slice-100)
 }
 
 func (w *world) fixtureSocketRoot() string {
@@ -267,6 +268,7 @@ func initializeScenario(sc *godog.ScenarioContext, root, bin string) *world {
 	w.slice98Steps(sc)
 	w.slice111Steps(sc)
 	w.slice106Steps(sc)
+	w.slice100Steps(sc)
 	return w
 }
 
