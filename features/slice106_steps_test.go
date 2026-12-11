@@ -89,7 +89,7 @@ func (w *world) slice106Steps(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		for _, c := range e.containers {
+		for _, c := range e.madeCtrs {
 			if !slices106Has(c.Nets, internal.ID) || !slices106Has(c.Nets, outside.ID) {
 				return fmt.Errorf("the proxy container %q is attached to %d networks, not to both", c.Name, len(c.Nets))
 			}
@@ -114,7 +114,7 @@ func (w *world) slice106Steps(sc *godog.ScenarioContext) {
 				return fmt.Errorf("the container's own runArgs name the outside network: %s", text)
 			}
 		}
-		for _, c := range e.containers {
+		for _, c := range e.madeCtrs {
 			if slices106Has(c.Nets, outside.ID) && len(c.Nets) != 2 {
 				return fmt.Errorf("the container %q is on the outside network and %d others", c.Name, len(c.Nets)-1)
 			}
@@ -157,7 +157,7 @@ func slices106Has(list []string, id string) bool {
 
 // pair is the internal and the outside network the run created, the first of each; the caller holds e.mu.
 func (e *slice106Engine) pair() (internal, outside *slice106Net, err error) {
-	for _, n := range e.networks {
+	for _, n := range e.madeNets {
 		switch {
 		case n.Internal && internal == nil:
 			internal = n
@@ -166,7 +166,7 @@ func (e *slice106Engine) pair() (internal, outside *slice106Net, err error) {
 		}
 	}
 	if internal == nil || outside == nil {
-		return nil, nil, fmt.Errorf("the engine holds %d networks, not an internal and an outside one", len(e.networks))
+		return nil, nil, fmt.Errorf("the engine holds %d networks, not an internal and an outside one", len(e.madeNets))
 	}
 	return internal, outside, nil
 }
@@ -312,13 +312,13 @@ func (w *world) slice106Labels() error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	checked := 0
-	for _, n := range e.networks {
+	for _, n := range e.madeNets {
 		if n.Labels[slice106Key] != want {
 			return fmt.Errorf("the network %q carries %q, not the run's %q", n.Name, n.Labels[slice106Key], want)
 		}
 		checked++
 	}
-	for _, c := range e.containers {
+	for _, c := range e.madeCtrs {
 		if c.Labels[slice106Key] != want {
 			return fmt.Errorf("the container %q carries %q, not the run's %q", c.Name, c.Labels[slice106Key], want)
 		}
@@ -367,6 +367,23 @@ func (w *world) slice106Removed() error {
 // slice106Gone is no network and no container of the engine carrying the run's label key.
 func (w *world) slice106Gone(_ []string) error {
 	e := w.slice106().engine
+	if err := e.stillLabeled(); err != nil {
+		return err
+	}
+	calls, _ := w.slice98Calls()
+	for _, c := range calls {
+		if c.Verb != "up" {
+			continue
+		}
+		if _, still := w.slice98().api.containers()[slice98ID(c.label())]; still {
+			return fmt.Errorf("the workload's container %s still carries the run's label", c.label())
+		}
+	}
+	return nil
+}
+
+// stillLabeled names a network or container of the engine that carries the run's label key.
+func (e *slice106Engine) stillLabeled() error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for _, n := range e.networks {
@@ -377,15 +394,6 @@ func (w *world) slice106Gone(_ []string) error {
 	for _, c := range e.containers {
 		if _, ok := c.Labels[slice106Key]; ok {
 			return fmt.Errorf("the container %q still carries the run's label", c.Name)
-		}
-	}
-	calls, _ := w.slice98Calls()
-	for _, c := range calls {
-		if c.Verb != "up" {
-			continue
-		}
-		if _, still := w.slice98().api.containers()[slice98ID(c.label())]; still {
-			return fmt.Errorf("the workload's container %s still carries the run's label", c.label())
 		}
 	}
 	return nil

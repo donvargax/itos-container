@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -51,6 +52,10 @@ type slice106Engine struct {
 	networks   map[string]*slice106Net
 	containers map[string]*slice106Ctr
 	events     []slice106Event
+	// madeNets and madeCtrs keep every object the run created, removed or not, for the rows that look at
+	// what the run made after it has cleaned up.
+	madeNets map[string]*slice106Net
+	madeCtrs map[string]*slice106Ctr
 }
 
 func slice106ID(kind, name string) string {
@@ -173,6 +178,7 @@ func (e *slice106Engine) serve(out http.ResponseWriter, r *http.Request, path st
 		}
 		n := &slice106Net{ID: slice106ID("network", body.Name), Name: body.Name, Internal: body.Internal, Labels: body.Labels, Subnet: len(e.networks) + 1}
 		e.networks[n.ID] = n
+		e.madeNets[n.ID] = n
 		e.note("network-create", n.ID, n.Name, n.Internal)
 		slice106Reply(out, http.StatusCreated, map[string]string{"Id": n.ID, "Warning": ""})
 		return true
@@ -193,7 +199,7 @@ func (e *slice106Engine) serve(out http.ResponseWriter, r *http.Request, path st
 		}
 		c := &slice106Ctr{ID: slice106ID("container", name), Name: name, Labels: body.Labels}
 		attach := func(ref string) {
-			if n := e.network(ref); n != nil {
+			if n := e.network(ref); n != nil && !slices.Contains(c.Nets, n.ID) {
 				c.Nets = append(c.Nets, n.ID)
 			}
 		}
@@ -202,6 +208,7 @@ func (e *slice106Engine) serve(out http.ResponseWriter, r *http.Request, path st
 			attach(ref)
 		}
 		e.containers[c.ID] = c
+		e.madeCtrs[c.ID] = c
 		e.note("container-create", c.ID, c.Name, false)
 		slice106Reply(out, http.StatusCreated, map[string]any{"Id": c.ID, "Warnings": []string{}})
 		return true
@@ -250,6 +257,15 @@ func (e *slice106Engine) serve(out http.ResponseWriter, r *http.Request, path st
 			attached[n.Name] = map[string]any{"NetworkID": n.ID, "IPAddress": fmt.Sprintf("172.30.%d.2", n.Subnet), "Gateway": fmt.Sprintf("172.30.%d.1", n.Subnet)}
 		}
 		slice106Reply(out, http.StatusOK, map[string]any{"Id": c.ID, "Name": "/" + c.Name, "Config": map[string]any{"Labels": c.Labels}, "State": map[string]any{"Status": "running", "Running": c.Started}, "NetworkSettings": map[string]any{"Networks": attached}})
+		return true
+	case r.Method == http.MethodGet && strings.HasPrefix(path, "/containers/") && strings.HasSuffix(path, "/logs"):
+		if e.container(strings.TrimSuffix(strings.TrimPrefix(path, "/containers/"), "/logs")) == nil {
+			return false
+		}
+		// the proxy's standard output, in the engine's stream framing: its ready record
+		line := `{"schema":1,"seq":1,"time":"2026-01-01T00:00:00Z","event":"ready"}` + "\n"
+		frame := []byte{1, 0, 0, 0, byte(len(line) >> 24), byte(len(line) >> 16), byte(len(line) >> 8), byte(len(line))}
+		_, _ = out.Write(append(frame, line...))
 		return true
 	case r.Method == http.MethodGet && path == "/networks":
 		filters := slice98Filters(r.URL.Query().Get("filters"))
@@ -316,7 +332,7 @@ func (w *world) slice106Fixture() error {
 	if err := w.slice98Fixture(false, false); err != nil {
 		return err
 	}
-	e := &slice106Engine{w: w, networks: map[string]*slice106Net{}, containers: map[string]*slice106Ctr{}}
+	e := &slice106Engine{w: w, networks: map[string]*slice106Net{}, containers: map[string]*slice106Ctr{}, madeNets: map[string]*slice106Net{}, madeCtrs: map[string]*slice106Ctr{}}
 	w.slice98().api.open = e
 	w.slice106().engine = e
 	return nil
