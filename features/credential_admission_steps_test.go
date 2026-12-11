@@ -217,7 +217,10 @@ func (w *world) credentialAdmissionControls(count int) error {
 			if !strings.Contains(f.command, "--json") {
 				for _, raw := range f.wants[i]["credentials"].([]any) {
 					g := object(raw)
-					line := fmt.Sprintf("%s source: %s target: %s", g["kind"], g["source"], g["target"])
+					line := fmt.Sprintf("%s source: %s env: CLAUDE_CODE_OAUTH_TOKEN", g["kind"], g["source"])
+					if g["kind"] != "claude-token" {
+						line = fmt.Sprintf("%s source: %s refused by run, not delivered", g["kind"], g["source"])
+					}
 					if !strings.Contains(r["Stdout"].(string), line) {
 						return fmt.Errorf("plain source control grants differ")
 					}

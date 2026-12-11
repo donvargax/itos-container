@@ -18,7 +18,7 @@ func (w *world) credentialApprovalHelpSteps(sc *godog.ScenarioContext) {
 		return nil
 	})
 	sc.Step(`^approval help gives every specified credential disclosure and the version 3 delivery warning$`, func() error {
-		return w.credentialApprovalHelpContains(credentialDisclosure...)
+		return w.credentialApprovalHelpContains(credentialHelpDisclosure...)
 	})
 	sc.Step(`^approval help says credential and network grants require terminal review and refuse every fingerprint option$`, func() error {
 		return w.credentialApprovalHelpContains(
@@ -48,6 +48,17 @@ const (
 	credentialDisclosureExposureEnvironment = "This profile grants credentials. The token's value will be readable by the workload as the CLAUDE_CODE_OAUTH_TOKEN environment variable; approval does not limit the token's provider permissions."
 	credentialDisclosureStagingEnvironment  = "Each run reads the current source bytes when it starts and gives them only to the environment of the devcontainer exec calls, so lifecycle hooks that run during up see no token; the original source is never written."
 )
+
+// credentialHelpDisclosure is what approve's help says: every run delivers through the devcontainer
+// CLI path, so the exposure, staging and delivery lines are the environment wording.
+var credentialHelpDisclosure = []string{
+	credentialDisclosureExposureEnvironment,
+	credentialDisclosureStagingEnvironment,
+	"Workload output and traffic are not redacted.",
+	"The worker can send credential bytes to any allowed host.",
+	"A refused hostname can contain credential bytes and is kept in proxy and host refusal logs; credential absence from those logs is not established.",
+	credentialDisclosureEnvironment,
+}
 
 var credentialDisclosure = []string{
 	"This profile grants credentials. Each listed file will be readable by the worker; approval does not limit the token's provider permissions.",

@@ -17,7 +17,8 @@ const CredentialGateEnvironment = "Run delivers an approved claude-token as the 
 const CredentialExposureEnvironment = "This profile grants credentials. The token's value will be readable by the workload as the CLAUDE_CODE_OAUTH_TOKEN environment variable; approval does not limit the token's provider permissions."
 const CredentialStagingEnvironment = "Each run reads the current source bytes when it starts and gives them only to the environment of the devcontainer exec calls, so lifecycle hooks that run during up see no token; the original source is never written." //nolint:gosec // G101: a disclosure sentence shown to the person, not a credential
 
-// CredentialHelp previews the prospective delivery and exposure limits.
+// CredentialHelp previews the prospective delivery and exposure limits of a run, which always
+// delivers a token through the devcontainer CLI path.
 func CredentialHelp() string {
-	return "\nProspective credential delivery limits:\n" + CredentialExposure + "\n" + CredentialStaging + "\n" + CredentialOutput + "\n\nAllowlist credential profiles additionally have these limits:\n" + CredentialNetwork + "\n" + CredentialLogs + "\n\n" + CredentialGate + "\n"
+	return "\nProspective credential delivery limits:\n" + CredentialExposureEnvironment + "\n" + CredentialStagingEnvironment + "\n" + CredentialOutput + "\n\nAllowlist credential profiles additionally have these limits:\n" + CredentialNetwork + "\n" + CredentialLogs + "\n\n" + CredentialGateEnvironment + "\n"
 }

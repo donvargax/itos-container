@@ -65,7 +65,7 @@ func presentCredentials(ui *cli.UI, requests []policy.Credential, result readine
 	} else {
 		_, _ = fmt.Fprintln(ui.Stdout, "Credentials only")
 		for _, g := range grants {
-			_, _ = fmt.Fprintf(ui.Stdout, "%s source: %s target: %s\n", g.Kind, printable(g.Source), g.Target)
+			_, _ = fmt.Fprintf(ui.Stdout, "%s source: %s%s\n", g.Kind, printable(g.Source), delivery(g.Kind))
 		}
 		_, _ = fmt.Fprintln(ui.Stdout, "Credential contents, manifest, engine and approval were not checked")
 	}
@@ -78,6 +78,16 @@ func presentCredentials(ui *cli.UI, requests []policy.Credential, result readine
 	}
 	printCredentialWarnings(ui, result.Warnings)
 	return code
+}
+
+// delivery is what a run does with a grant of the kind: the claude-token is the environment variable
+// of the exec calls on the devcontainer CLI path, which every run takes, and any other kind is refused.
+// The JSON listing keeps the grant's canonical target, which the approval binds.
+func delivery(kind string) string {
+	if kind == "claude-token" {
+		return " env: CLAUDE_CODE_OAUTH_TOKEN"
+	}
+	return " refused by run, not delivered"
 }
 
 func credentialProblem(issue readiness.CredentialIssue) readiness.Problem {

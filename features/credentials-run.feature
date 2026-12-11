@@ -606,7 +606,7 @@ Feature: Deliver the approved Claude token to one owned run
   Scenario: Approval help states what run delivers and refuses
     When itos-container runs with "approve --help"
     Then it exits with code 0
-    And approval help states "Run delivers an approved claude-token as a read-only file at /run/itos-container/credentials/claude-token; it refuses github-token, because GitHub credentials stay on the host."
+    And approval help states "Run delivers an approved claude-token as the CLAUDE_CODE_OAUTH_TOKEN environment variable of the devcontainer exec calls, never as a file; it refuses github-token, because GitHub credentials stay on the host."
     And approval help does not state "run still refuses version 3"
 
   # T-96: a lost start acknowledgement after mount acquisition (decision 0025,
@@ -826,7 +826,7 @@ Feature: Deliver the approved Claude token to one owned run
   # Every run goes through the devcontainer CLI path, so the help and doctor say how the token is
   # delivered there: as the CLAUDE_CODE_OAUTH_TOKEN environment variable of the exec calls, never as
   # a file. ID-CREDRUN-18's file wording is replaced by this row.
-  @wip @slice-100 @ID-CREDRUN-32 @linux
+  @slice-100 @ID-CREDRUN-32 @linux
   Scenario: Approval help states that a run delivers the token as an environment variable
     When itos-container runs with "approve --help"
     Then it exits with code 0
@@ -836,7 +836,7 @@ Feature: Deliver the approved Claude token to one owned run
     And approval help does not state "as a read-only file"
     And approval help does not state "memory-backed staging"
 
-  @wip @slice-100 @ID-CREDRUN-33 @local-engine-fixture @linux
+  @slice-100 @ID-CREDRUN-33 @local-engine-fixture @linux
   Scenario: Doctor's credentials-only listing shows the environment variable and a refused grant
     Given a credential approval checkout with private synthetic sources
     And the credential approval request is "both" on "offline"

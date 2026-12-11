@@ -185,3 +185,14 @@ func TestCredentialsOnlyCombinesWithNoOtherScope(t *testing.T) {
 		}
 	}
 }
+
+func TestDeliveryNamesTheVariableOfAClaudeTokenAndRefusesEveryOtherKind(t *testing.T) {
+	if got := delivery("claude-token"); got != " env: CLAUDE_CODE_OAUTH_TOKEN" {
+		t.Errorf("claude-token: %q", got)
+	}
+	for _, kind := range []string{"github-token", "git", ""} {
+		if got := delivery(kind); got != " refused by run, not delivered" {
+			t.Errorf("%q: %q", kind, got)
+		}
+	}
+}
