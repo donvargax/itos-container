@@ -307,13 +307,13 @@ Feature: Review and remember credential grants without delivering them
 
     Examples:
       | prior  | current           | pointers              |
-      | none   | claude            | /credentials /profile |
+      | none   | claude            | /credentials /devcontainer/features /profile |
       | claude | both              | /credentials          |
-      | both   | github            | /credentials          |
+      | both   | github            | /credentials /devcontainer/features |
       | claude | repointed claude  | /credentials          |
-      | claude | github            | /credentials          |
+      | claude | github            | /credentials /devcontainer/features |
       | both   | swapped sources   | /credentials          |
-      | both   | none              | /credentials /profile |
+      | both   | none              | /credentials /devcontainer/features /profile |
 
   @slice-30 @ID-CREDAPPROVAL-04 @local-engine-fixture
   Scenario Outline: Moving a no-grant policy to version 3 changes only the declared version

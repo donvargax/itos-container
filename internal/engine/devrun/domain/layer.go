@@ -75,8 +75,10 @@ func replaced(args []any, home string) []any {
 // workspaceFolder says. HOME is the tmpfs home the run mounts, as a user with no passwd entry
 // would have the read-only root. route is nil for an offline run, which has no network; an open
 // run's container joins route.Network in place of none, and its remoteEnv names the proxy in both
-// spellings, replacing any the project wrote, since the proxy is the run's only way out.
-func Compose(project map[string]any, environment, user, checkout, workspace string, route *port.Route) map[string]any {
+// spellings, replacing any the project wrote, since the proxy is the run's only way out. A run with a
+// token sets remoteEnv's CLAUDE_CODE_OAUTH_TOKEN to the reference ${localEnv:CLAUDE_CODE_OAUTH_TOKEN},
+// replacing the project's own value: the value itself is in the environment of the calls that need it.
+func Compose(project map[string]any, environment, user, checkout, workspace string, route *port.Route, token bool) map[string]any {
 	out := make(map[string]any, len(project)+8)
 	for key, value := range project {
 		out[key] = value
@@ -101,6 +103,9 @@ func Compose(project map[string]any, environment, user, checkout, workspace stri
 	if route != nil {
 		network = route.Network
 		remoteEnv["HTTPS_PROXY"], remoteEnv["https_proxy"] = route.Proxy, route.Proxy
+	}
+	if token {
+		remoteEnv[port.TokenVariable] = port.Reference
 	}
 	out["remoteEnv"] = remoteEnv
 	out["runArgs"] = append(replaced(existing("runArgs"), home(project)), layer(home(project), environment, network)...)

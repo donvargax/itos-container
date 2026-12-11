@@ -1,11 +1,31 @@
 package port
 
+import "strings"
+
 // DevcontainerRequest names what the devcontainer CLI is asked about: the checkout
 // root it gets as its workspace folder, the policy-selected manifest (relative to
 // that root) it gets as its configuration, and the engine endpoint the product
-// inspected, which is the only engine the CLI is pointed at.
+// inspected, which is the only engine the CLI is pointed at. Additional is the one feature the
+// product adds with the CLI's --additional-features, "" when it adds none.
 type DevcontainerRequest struct {
-	Root, Manifest, Endpoint string
+	Root, Manifest, Endpoint, Additional string
+}
+
+// ClaudeCodeFeature is Anthropic's devcontainer feature that installs Claude Code, without a tag or
+// digest. The product adds ClaudeCodeKey to a run with a claude-token grant whose project lists no
+// feature of this name.
+const (
+	ClaudeCodeFeature = "ghcr.io/anthropics/devcontainer-features/claude-code"
+	ClaudeCodeKey     = ClaudeCodeFeature + ":1"
+)
+
+// NamesClaudeCode is whether a feature key names ClaudeCodeFeature, with any tag or digest.
+func NamesClaudeCode(key string) bool {
+	name, _, _ := strings.Cut(key, "@")
+	if colon := strings.LastIndex(name, ":"); colon > strings.LastIndex(name, "/") {
+		name = name[:colon]
+	}
+	return name == ClaudeCodeFeature
 }
 
 // Feature is one feature set the CLI resolved. Digest is the content the entry

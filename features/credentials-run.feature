@@ -703,7 +703,8 @@ Feature: Deliver the approved Claude token to one owned run
   # source that no longer passes the old path's checks ends the run before the CLI's up
   # and any container, with that path's own rule and exit code (credential.missing 3,
   # credential.size 1, credential.symlink 1, and the others of credentials-policy.feature), the
-  # source's path in the message and no byte of it, and the run's directory removed.
+  # policy path of the source (itos-container.yaml/credentials/0/source) in the message and no byte
+  # of it, and the run's directory removed.
   #
   # Rule 3, no grant. A run without a claude-token grant adds nothing: the calls' environments hold
   # no CLAUDE_CODE_OAUTH_TOKEN, even when the product's own environment has one, and the
@@ -712,7 +713,7 @@ Feature: Deliver the approved Claude token to one owned run
   # Out of scope here: github-token (still refused, ID-CREDRUN-16), Codex and OpenCode delivery
   # (slice-109), the allowlist (slice-99), any broker.
 
-  @wip @slice-100 @ID-CREDRUN-19 @local-engine-fixture @linux
+  @slice-100 @ID-CREDRUN-19 @local-engine-fixture @linux
   Scenario: A run with an approved claude-token grant gives the token to up and every exec as an environment variable
     Given a credential approval checkout with private synthetic sources
     And a local Engine API fixture that lists and removes containers by label
@@ -725,7 +726,7 @@ Feature: Deliver the approved Claude token to one owned run
     And each of those calls had exactly the environment names "BUILDX_NO_DEFAULT_ATTESTATIONS CLAUDE_CODE_OAUTH_TOKEN DOCKER_HOST HOME PATH"
     And it exits with code 0
 
-  @wip @slice-100 @ID-CREDRUN-20 @local-engine-fixture @linux
+  @slice-100 @ID-CREDRUN-20 @local-engine-fixture @linux
   Scenario: The token appears in no argument, file, output or record of the run
     Given a credential approval checkout with private synthetic sources
     And a local Engine API fixture that lists and removes containers by label
@@ -737,7 +738,7 @@ Feature: Deliver the approved Claude token to one owned run
     And the run's standard output and error, the control state and the checkout held no byte of the token, in raw form or base64
     And it exits with code 0
 
-  @wip @slice-100 @ID-CREDRUN-21 @local-engine-fixture @linux
+  @slice-100 @ID-CREDRUN-21 @local-engine-fixture @linux
   Scenario: A token rotated at the approved path after approval is delivered without a new approval
     Given a credential approval checkout with private synthetic sources
     And a local Engine API fixture that lists and removes containers by label
@@ -748,7 +749,7 @@ Feature: Deliver the approved Claude token to one owned run
     Then the "up" call and both "exec" calls had "CLAUDE_CODE_OAUTH_TOKEN" holding the new token and none held the old one
     And it exits with code 0
 
-  @wip @slice-100 @ID-CREDRUN-22 @local-engine-fixture @linux
+  @slice-100 @ID-CREDRUN-22 @local-engine-fixture @linux
   Scenario: The approval's read never sees the variable and records no value of it
     Given a credential approval checkout with private synthetic sources
     And the credential approval request is "claude" on "offline"
@@ -762,7 +763,7 @@ Feature: Deliver the approved Claude token to one owned run
     And the run's calls held the source's token and not the decoy
     And it exits with code 0
 
-  @wip @slice-100 @ID-CREDRUN-24 @local-engine-fixture @linux
+  @slice-100 @ID-CREDRUN-24 @local-engine-fixture @linux
   Scenario Outline: A source that cannot give a token ends the run with the old path's rule before any call
     Given a credential approval checkout with private synthetic sources
     And a local Engine API fixture that lists and removes containers by label
@@ -772,7 +773,7 @@ Feature: Deliver the approved Claude token to one owned run
     When itos-container runs with "run -- git status"
     Then it exits with code <exit>
     And its error output says "<rule>"
-    And its error output names the source's path and no byte of its contents
+    And its error output names "itos-container.yaml/credentials/0/source" and no byte of its contents
     And the devcontainer CLI was never called as "up" or "exec"
     And the run's private directory is gone
 
@@ -790,7 +791,7 @@ Feature: Deliver the approved Claude token to one owned run
   # "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}", replacing any value the project wrote for that name,
   # since the product's setting is the only one the approval covers. No other key changes.
 
-  @wip @slice-100 @ID-CREDRUN-26 @local-engine-fixture @linux
+  @slice-100 @ID-CREDRUN-26 @local-engine-fixture @linux
   Scenario Outline: A run with a claude-token grant sets only the token reference, replacing the project's own value
     Given a credential approval checkout with private synthetic sources
     And a local Engine API fixture that lists and removes containers by label
@@ -808,7 +809,7 @@ Feature: Deliver the approved Claude token to one owned run
       |                                                                      |
       | "remoteEnv": {"CLAUDE_CODE_OAUTH_TOKEN": "a-project-value", "X": "1"} |
 
-  @wip @slice-100 @ID-CREDRUN-27 @local-engine-fixture @linux
+  @slice-100 @ID-CREDRUN-27 @local-engine-fixture @linux
   Scenario: An open run with a claude-token grant joins the run's network and keeps the token from the proxy
     Given a credential approval checkout with private synthetic sources
     And the credential approval request is "claude" on "open"
@@ -825,7 +826,7 @@ Feature: Deliver the approved Claude token to one owned run
   # compares it with the SHA-256 of the source it made, then scans the images the CLI built, the
   # container's inspect, its labels and the approval's output for the token (raw and base64 at all
   # three offsets).
-  @wip @slice-100 @ID-CREDRUN-25 @engine @linux
+  @slice-100 @ID-CREDRUN-25 @engine @linux
   Scenario: With the real CLI and engine the token reaches the command and nothing the CLI builds
     Given an engine approval checkout on a Node image requesting open at policy version "3" with a claude-token grant
     When the product runs the probe that prints the SHA-256 of "CLAUDE_CODE_OAUTH_TOKEN" through the devcontainer CLI

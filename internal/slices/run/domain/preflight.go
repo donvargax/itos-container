@@ -117,5 +117,5 @@ func unresolvedByApproval(f approval.Failure) bool {
 
 func hasIssues(v approval.View) bool {
 	r := v.Inspection
-	return len(r.Issues) > 0 || (r.Policy != nil && len(r.Policy.Issues) > 0) || (r.Manifest != nil && len(r.Manifest.Issues) > 0)
+	return len(r.Issues) > 0 || (r.Policy != nil && len(r.Policy.Issues) > 0) || (r.Manifest != nil && len(r.Manifest.Issues) > 0) || (r.Credentials != nil && len(r.Credentials.Issues) > 0)
 }

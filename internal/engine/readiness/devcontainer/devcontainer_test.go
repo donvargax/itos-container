@@ -478,3 +478,17 @@ func TestEnvironmentHoldsWhatTheRunCallsHold(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+func TestReadAddsTheOneFeatureItIsAskedToAdd(t *testing.T) {
+	req := request(t)
+	req.Additional = "ghcr.io/x/f:1"
+	out := filepath.Join(t.TempDir(), "seen")
+	c, _ := cli(t, `echo "$*" > `+out+"\n"+print(`{"mergedConfiguration":{}}`))
+	if _, issue := c.Read(req); issue.Kind != port.None {
+		t.Fatalf("%+v", issue)
+	}
+	data, _ := os.ReadFile(out)
+	if !strings.HasSuffix(strings.TrimSpace(string(data)), `--additional-features {"ghcr.io/x/f:1":{}}`) {
+		t.Errorf("call: %s", data)
+	}
+}

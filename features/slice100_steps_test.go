@@ -7,7 +7,6 @@ package features
 // are in slice100_engine_test.go.
 
 import (
-	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -32,12 +31,9 @@ const (
 )
 
 type slice100World struct {
-	old, decoy, approved string // the token before a rotation, the decoy in the product's environment, the approve output
-	otherDigest          bool   // the registry now answers another digest for the feature
-	// on makes the oracle expect the added feature. It is on for slice-100's own scenarios until the
-	// product adds the feature: every older row with a claude-token grant keeps the approval it has.
-	on     bool
-	engine *slice100Engine // a real-engine row's state
+	old, decoy, approved string          // the token before a rotation, the decoy in the product's environment, the approve output
+	otherDigest          bool            // the registry now answers another digest for the feature
+	engine               *slice100Engine // a real-engine row's state
 }
 
 func (w *world) slice100() *slice100World {
@@ -50,9 +46,6 @@ func (w *world) slice100() *slice100World {
 // slice100Adds is a run the product adds the feature for: a claude-token grant, and a project that
 // does not list the feature under any tag or digest.
 func (w *world) slice100Adds() bool {
-	if w.slice100World == nil || !w.slice100World.on {
-		return false
-	}
 	if w.credentialApproval == nil || w.doctor == nil || !slices.ContainsFunc(w.credentialApproval.grants, func(g credentialGrant) bool { return g.Kind == "claude-token" }) {
 		return false
 	}
@@ -166,14 +159,6 @@ func (w *world) slice100Named(c slice98Call, key string) error {
 
 func (w *world) slice100Steps(sc *godog.ScenarioContext) {
 	w.slice100EngineSteps(sc)
-	sc.Before(func(ctx context.Context, scenario *godog.Scenario) (context.Context, error) {
-		for _, tag := range scenario.Tags {
-			if tag.Name == "@slice-100" {
-				w.slice100().on = true
-			}
-		}
-		return ctx, nil
-	})
 	sc.Step(`^the approved source's token ends with two newlines$`, func() error {
 		path := w.credentials.paths["claude-a"]
 		token, err := w.slice100Token()
@@ -357,10 +342,9 @@ func (w *world) slice100Steps(sc *godog.ScenarioContext) {
 		}
 		return w.slice100Delivered(token, w.slice100().decoy)
 	})
-	sc.Step(`^its error output names the source's path and no byte of its contents$`, func() error {
-		path := w.credentials.paths["claude-a"]
-		if !strings.Contains(w.stderr, path) {
-			return fmt.Errorf("the error output does not name %s\n%s", path, w.report())
+	sc.Step(`^its error output names "([^"]*)" and no byte of its contents$`, func(pointer string) error {
+		if !strings.Contains(w.stderr, pointer) {
+			return fmt.Errorf("the error output does not name %s\n%s", pointer, w.report())
 		}
 		if slice100Holds(w.stderr+w.stdout, w.credentials.markers...) != "" {
 			return fmt.Errorf("the output held a source's contents")
@@ -435,7 +419,7 @@ func (w *world) slice100Steps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the read-configuration call and the "up" and both "exec" calls were each given --additional-features naming "([^"]*)" before approval and the approved digest after it$`, func(id string) error {
+	sc.Step(`^the read-configuration call and the "up" call were each given --additional-features naming "([^"]*)" before approval and the approved digest after it$`, func(id string) error {
 		calls, err := w.slice98Calls()
 		if err != nil {
 			return err
@@ -456,9 +440,13 @@ func (w *world) slice100Steps(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		for _, c := range after {
-			if err := w.slice100Named(c, slice100Name+"@"+slice100Digest); err != nil {
-				return err
+		if err := w.slice100Named(after[0], slice100Name+"@"+slice100Digest); err != nil {
+			return err
+		}
+		// The CLI's exec takes no --additional-features: it works in the container up built.
+		for _, c := range after[1:] {
+			if value, ok := w.slice100Additional(c); ok {
+				return fmt.Errorf("the %s call was given --additional-features %s", c.Verb, value)
 			}
 		}
 		return nil

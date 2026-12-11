@@ -23,6 +23,9 @@ var ErrUnavailable = errors.New("devcontainer CLI unavailable")
 // ErrChanged is a local feature folder whose content is not the approved one.
 var ErrChanged = errors.New("a local feature folder differs from the approved one")
 
+// ErrToken is a token source that cannot give a token now.
+var ErrToken = errors.New("the claude-token source cannot give a token")
+
 // ErrSocket is a Unix socket found in the checkout.
 var ErrSocket = errors.New("the checkout holds a Unix socket")
 
@@ -49,7 +52,21 @@ type Plan struct {
 	// Pins are the approved OCI features that are named by a tag, with the digest each was approved
 	// at. A feature that only another feature names is among them and is in no key of Project.
 	Pins []Pin
+	// Token is the source of the approved claude-token grant, "" when the approval holds none. Its
+	// bytes are read for each run, never kept in the plan.
+	Token string
+	// Additional is the --additional-features value of a run that adds the claude-code feature, named
+	// by its approved digest; "" when the project installs Claude Code or the approval holds no grant.
+	Additional string
 }
+
+// TokenVariable is the environment variable Claude Code reads its setup-token from: set to Reference
+// in the generated configuration's remoteEnv, and to the token's value in the environment of each
+// devcontainer call that needs it.
+const (
+	TokenVariable = "CLAUDE_CODE_OAUTH_TOKEN" // #nosec G101 -- the name of a variable, never a credential value.
+	Reference     = "${localEnv:" + TokenVariable + "}"
+)
 
 // Pin is one approved OCI feature: the name the CLI looks it up by in a lock file, the reference
 // at its approved digest, and that digest.
@@ -89,6 +106,9 @@ type Files interface {
 	// Sockets scans the whole checkout, .git included and symlinks not followed: ErrSocket
 	// for any Unix socket, live or stale, another error when the scan cannot finish.
 	Sockets(Plan) error
+	// Token is the value of the approved claude-token source, read now through the checks the
+	// approval used, without its final newlines. ErrToken when it cannot be read.
+	Token(Plan) (string, error)
 }
 
 // Writer receives a process's output; nil discards it.
@@ -99,6 +119,8 @@ type Writer interface{ Write([]byte) (int, error) }
 type Call struct {
 	Args     []string
 	Endpoint string
+	// Env is NAME=value entries added to the CLI's environment: the one place a token's value goes.
+	Env      []string
 	Out, Err Writer
 }
 

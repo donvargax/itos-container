@@ -1461,7 +1461,7 @@ Feature: An approved persistent home for one checkout's harness
   # Dockerfile is not detected: it gets the feature too, which is harmless. A harness with no
   # official feature (Codex, OpenCode, the product's own local feature) is out of scope here: slice-109.
 
-  @wip @slice-100 @ID-HOME-35 @local-engine-fixture @linux
+  @slice-100 @ID-HOME-35 @local-engine-fixture @linux
   Scenario: A claude-token run adds Anthropic's Claude Code feature, pinned and approved
     Given a credential approval checkout with private synthetic sources
     And the credential approval request is "claude" on "offline"
@@ -1469,11 +1469,11 @@ Feature: An approved persistent home for one checkout's harness
     When itos-container approves at a terminal and answers yes
     And a local Engine API fixture that lists and removes containers by label
     And itos-container runs with "run -- git status"
-    Then the read-configuration call and the "up" and both "exec" calls were each given --additional-features naming "ghcr.io/anthropics/devcontainer-features/claude-code:1" before approval and the approved digest after it
+    Then the read-configuration call and the "up" call were each given --additional-features naming "ghcr.io/anthropics/devcontainer-features/claude-code:1" before approval and the approved digest after it
     And the approval record lists that feature with its digest
     And it exits with code 0
 
-  @wip @slice-100 @ID-HOME-38 @local-engine-fixture @linux
+  @slice-100 @ID-HOME-38 @local-engine-fixture @linux
   Scenario: A changed digest of the added feature asks for approval again
     Given a credential approval checkout with private synthetic sources
     And a local Engine API fixture that lists and removes containers by label
@@ -1489,7 +1489,7 @@ Feature: An approved persistent home for one checkout's harness
 
   # The real CLI and engine: a project whose image has Node and no Claude Code ends with it
   # installed. The e2e-claude.yml workflow is the proof with the real token.
-  @wip @slice-100 @ID-HOME-39 @engine @linux
+  @slice-100 @ID-HOME-39 @engine @linux
   Scenario: With the real CLI and engine a claude-token run finds claude on its PATH
     Given an engine approval checkout on a Node image requesting open at policy version "3" with a claude-token grant
     When the product runs the Claude Code version check through the devcontainer CLI
