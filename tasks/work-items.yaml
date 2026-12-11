@@ -4172,8 +4172,8 @@ items:
   - id: T-129
     title: golang.org/x/net and the Go toolchain are raised to the releases that fix GO-2026-7052
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: []
     kind: task
     why: >
