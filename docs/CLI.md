@@ -15,7 +15,7 @@ requiring passing runtime evidence before any support claim. A policy can reques
 exact host-name egress allowlist and named credential grants. Doctor and approve inspect
 their prerequisites; run uses the matching approved list through an owned CONNECT proxy
 on port 443. Named credential requests, metadata inspection and approval are implemented;
-run delivers an approved `claude-token` as a read-only file and refuses `github-token`. GitHub token
+run delivers an approved `claude-token` as the `CLAUDE_CODE_OAUTH_TOKEN` environment variable of the devcontainer `exec` calls, never as a file, and refuses `github-token`. GitHub token
 delivery, network Git, LAN ingress, Compose and other
 platforms are deferred. Describing later pilot commands here does not authorize their
 implementation or settle an open security decision. Real-engine scenarios run only in CI;
@@ -460,11 +460,12 @@ terminal. An unchanged terminal approval shows its grants and disclosures withou
 prompt or record rewrite. An unsandboxed host agent can fake a terminal: approval records
 what was approved, not who.
 
-Review lists sorted kinds, JSON-escaped literal source paths and fixed targets. It explains
-that the worker will be able to read each listed file, that approval does not limit token
-provider permissions, and that delivery will copy the current source bytes into
-memory-backed staging retained for that worker until teardown. The original source is
-never written. Workload output and traffic are not redacted. With an allowlist, credential
+Review lists sorted kinds and JSON-escaped literal source paths, with the variable name for a
+`claude-token` and a refusal for any other kind. It explains that the workload will be able to
+read the token's value as that environment variable, that approval does not limit token
+provider permissions, and that each run reads the current source bytes when it starts and gives
+them only to the environment of the devcontainer `exec` calls, so lifecycle hooks that run
+during `up` see no token. The original source is never written. Workload output and traffic are not redacted. With an allowlist, credential
 bytes can reach any allowed host; even a refused hostname can contain credential bytes
 and is kept in proxy and host refusal logs. Credential absence from those logs is not
 established. Help previews these prospective limits.
