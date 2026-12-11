@@ -4159,3 +4159,21 @@ items:
     status: done
     depends_on: []
     kind: task
+  - id: T-130
+    title: Every domain rule that scenario-only coverage doesn't reach gets a scenario, dead code goes, and each coverage floor ratchets up from its measured figure
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-100]
+    kind: task
+    why: >
+      Coverage floors now count end-to-end scenario coverage only (itos-cc v0.63.0), domain and port
+      packages included, with a target of 80 percent; each floor starts at its measured figure and
+      only rises. The measurement in https://github.com/donvargax/itos-cc/issues/115 put 14 of this
+      project's 16 domain packages below 80 percent scenario-only, and four at 0 percent (egress,
+      devrun, count, workerinit), which is likely a measurement gap to settle first. For each
+      package below the target: every real rule gets a black-box scenario, code no scenario can
+      reach and no rule needs is deleted, and the floor is raised to the new measured figure. Starts
+      after the devcontainer CLI path's credentials slice (slice-100) and after the zero-percent
+      packages are explained.
+    refs: [https://github.com/donvargax/itos-cc/issues/115]
