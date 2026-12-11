@@ -12,6 +12,11 @@ import (
 // run's own token as its value. It is the only record of ownership.
 const LabelKey = "itos-container.run"
 
+// ProxyLabelKey is the label of an open run's proxy container, with the same token as its value. The
+// proxy has its own key because the devcontainer CLI is given LabelKey as its id label and takes any
+// container carrying it for the workload.
+const ProxyLabelKey = "itos-container.run-proxy"
+
 // ErrUnavailable is a CLI that could not be started at all.
 var ErrUnavailable = errors.New("devcontainer CLI unavailable")
 

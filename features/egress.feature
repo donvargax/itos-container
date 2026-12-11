@@ -567,9 +567,12 @@ Feature: Run through the approved egress proxy
   # 1. Run creates one network, --internal, labelled itos-container.run=<run ID> as the container
   #    will be, and starts one proxy container on it and on a second, outside network (the
   #    engine's default bridge is not used for the proxy: the second network is created for the
-  #    run and labelled the same). Run waits for the proxy to accept a connection, within the
+  #    run and labelled the same). The proxy container carries itos-container.run-proxy=<run ID>
+  #    instead: the devcontainer CLI is given itos-container.run=<run ID> as its id label and
+  #    takes any container with that label for the workload, so the proxy must not have it
+  #    (measured on the real CLI, 2026-12-11: it ran its os-release probe in the proxy). Run waits for the proxy to accept a connection, within the
   #    ten-second call limit, then calls `devcontainer up` as slice-98 does.
-  # 2. Every ending (exit, failure, SIGINT, SIGTERM) removes, by that one label: the labelled
+  # 2. Every ending (exit, failure, SIGINT, SIGTERM) removes, by those two labels: the labelled
   #    containers (the workload's and the proxy), then both networks. A removal that fails is
   #    exit 75, run.cleanup-temporary, as slice-98's, and an observed nonzero workload exit wins.
   # 3. A failure to create either network or to start the proxy is exit 1, run.up-failed, before
@@ -594,7 +597,8 @@ Feature: Run through the approved egress proxy
     And a seeded matching approval at generation "1"
     When itos-container runs with "run -- git status"
     Then the engine fixture was asked, in this order, to create an internal network, create an outside network, create and start the proxy container, and then the devcontainer CLI was called with "up"
-    And both networks and the proxy container carried the label "itos-container.run=<32 lowercase hex digits>" of the run
+    And both networks carried the label "itos-container.run=<32 lowercase hex digits>" of the run
+    And the proxy container carried the label "itos-container.run-proxy=<32 lowercase hex digits>" of the run and not the label "itos-container.run"
     And the proxy container was attached to the internal network and to the outside network
     And only the proxy container was attached to the outside network
     And it exits with code 0
@@ -704,7 +708,7 @@ Feature: Run through the approved egress proxy
   # it for the workload. The proxy container therefore carries its own label, and the two networks
   # keep the run's (measured on the real CLI, 2026-12-11: with the run's label on the proxy it ran its
   # os-release probe there and never created the workload).
-  @wip @slice-106 @ID-EGRESS-32 @local-engine-fixture @linux
+  @slice-106 @ID-EGRESS-32 @local-engine-fixture @linux
   Scenario: An open run's proxy container carries its own label and not the one the devcontainer CLI looks for
     Given an approval checkout and isolated host state
     And the checkout requests open at policy version "3"
@@ -716,7 +720,7 @@ Feature: Run through the approved egress proxy
     And no network and no container carries the run's label
     And it exits with code 0
 
-  @wip @slice-106 @ID-EGRESS-33 @engine @linux
+  @slice-106 @ID-EGRESS-33 @engine @linux
   Scenario: The container the real CLI starts is the workload, not the proxy
     Given an engine approval checkout on the native engine requesting open at policy version "3"
     When the product runs the open isolation probe through the devcontainer CLI

@@ -1353,7 +1353,7 @@ Feature: Review and record approval of exact settings
 
   # An open run grants a route out, so its review says so, whole line by whole line: a fragment
   # would also pass a review that still read "network none" under another title.
-  @wip @slice-106 @ID-APPROVAL-107 @local-engine-fixture
+  @slice-106 @ID-APPROVAL-107 @local-engine-fixture
   Scenario: Review of an open run says it has a route out through the owned proxy
     Given an approval checkout and isolated host state
     And an egress-capable local Engine API fixture

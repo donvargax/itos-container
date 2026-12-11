@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	approval "github.com/donvargax/itos-container/internal/engine/approval/port"
@@ -208,11 +209,19 @@ func (r Runner) cleanup(ctx context.Context, plan port.Plan, label string, dir p
 	}
 	outcome := session.Complete
 	var ids []string
-	if bounded(func(call context.Context) (err error) {
-		ids, err = r.Engine.List(call, plan.Endpoint, label)
-		return err
-	}) != nil {
-		outcome = session.Incomplete
+	// An open run's proxy container carries its own label, so it is listed by that one too.
+	labels := []string{label}
+	if plan.Open {
+		labels = append(labels, port.ProxyLabelKey+"="+strings.TrimPrefix(label, port.LabelKey+"="))
+	}
+	for _, each := range labels {
+		if bounded(func(call context.Context) (err error) {
+			found, err := r.Engine.List(call, plan.Endpoint, each)
+			ids = append(ids, found...)
+			return err
+		}) != nil {
+			outcome = session.Incomplete
+		}
 	}
 	for _, id := range ids {
 		if bounded(func(call context.Context) error { return r.Engine.Remove(call, plan.Endpoint, id) }) != nil {

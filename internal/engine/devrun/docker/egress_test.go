@@ -127,8 +127,8 @@ func TestStartMakesTwoLabeledNetworksAndAHardenedProxyAndNamesItsAddress(t *test
 	if len(endpoints) != 2 || endpoints["itos-container-tok-internal"] == nil || endpoints["itos-container-tok-outside"] == nil {
 		t.Errorf("the proxy joins %v, want both networks", endpoints)
 	}
-	if labels := c["Labels"].(map[string]any); labels[port.LabelKey] != "tok" {
-		t.Errorf("proxy labels = %v", labels)
+	if labels := c["Labels"].(map[string]any); labels[port.ProxyLabelKey] != "tok" || len(labels) != 1 {
+		t.Errorf("proxy labels = %v, want only the proxy label, which the devcontainer CLI does not take for the workload", labels)
 	}
 }
 

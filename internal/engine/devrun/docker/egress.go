@@ -28,8 +28,10 @@ type Egress struct{ Executable string }
 var _ port.Egress = Egress{}
 
 // Start creates the internal network, the outside network and the proxy container on both, starts
-// the proxy and waits until it writes its ready record. All three objects carry the run's token
-// under port.LabelKey, which is what Remove and the container cleanup find them by.
+// the proxy and waits until it writes its ready record. Both networks carry the run's token under
+// port.LabelKey, which Remove finds them by. The proxy container carries it under port.ProxyLabelKey
+// instead, which the container cleanup finds it by: the devcontainer CLI takes any container with
+// the run's own label for the workload.
 func (e Egress) Start(ctx context.Context, endpoint string, open port.Open) (port.Route, error) {
 	api, err := client.New(client.WithHost(endpoint))
 	if err != nil {
@@ -48,7 +50,7 @@ func (e Egress) Start(ctx context.Context, endpoint string, open port.Open) (por
 		return port.Route{}, fmt.Errorf("creating the run's outside network: %w", err)
 	}
 	pids, init := int64(4096), false
-	config := &container.Config{Image: open.ProxyImageID, User: open.UID + ":" + open.GID, Entrypoint: []string{}, Cmd: []string{"/itos-container", "__egress-proxy", "--", "open"}, WorkingDir: "/", Healthcheck: &container.HealthConfig{Test: []string{"NONE"}}, Labels: labels}
+	config := &container.Config{Image: open.ProxyImageID, User: open.UID + ":" + open.GID, Entrypoint: []string{}, Cmd: []string{"/itos-container", "__egress-proxy", "--", "open"}, WorkingDir: "/", Healthcheck: &container.HealthConfig{Test: []string{"NONE"}}, Labels: map[string]string{port.ProxyLabelKey: open.Token}}
 	host := &container.HostConfig{NetworkMode: container.NetworkMode(outside), ReadonlyRootfs: true, CapDrop: []string{"ALL"}, SecurityOpt: []string{"no-new-privileges"}, Resources: container.Resources{PidsLimit: &pids}, RestartPolicy: container.RestartPolicy{Name: "no"}, IpcMode: "private", CgroupnsMode: "private", Init: &init, Sysctls: map[string]string{"net.ipv4.ip_forward": "0"}, LogConfig: container.LogConfig{Type: "json-file", Config: map[string]string{"max-size": "64m", "max-file": "1", "mode": "blocking"}}, Mounts: []mount.Mount{{Type: mount.TypeBind, Source: e.Executable, Target: "/itos-container", ReadOnly: true}}}
 	networking := &network.NetworkingConfig{EndpointsConfig: map[string]*network.EndpointSettings{internal: {NetworkID: internalID.ID}, outside: {NetworkID: outsideID.ID}}}
 	created, err := api.ContainerCreate(ctx, client.ContainerCreateOptions{Name: name, Config: config, HostConfig: host, NetworkingConfig: networking})

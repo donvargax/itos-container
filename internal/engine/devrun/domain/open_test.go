@@ -20,7 +20,7 @@ func openRig() (*rig, *porttest.Egress, *[]string) {
 	r.files.PlanValue.Open = true
 	log := &[]string{}
 	egress := &porttest.Egress{Route: port.Route{Network: "run-net", Proxy: "http://172.30.1.2:3128"}, Log: log}
-	r.engine.Log, r.engine.Found = log, []string{"workload", "proxy"}
+	r.engine.Log, r.engine.Found = log, []string{"found"}
 	r.runner.Egress = egress
 	return r, egress, log
 }
@@ -56,8 +56,13 @@ func TestAnOpenRunStartsItsEgressBeforeUpAndJoinsTheContainerToIt(t *testing.T) 
 func TestAnOpenRunRemovesItsContainersBeforeItsNetworks(t *testing.T) {
 	r, egress, log := openRig()
 	r.runner.Run(context.Background(), approval.Durable{}, []string{"git"}, session.Streams{})
+	// the workload by the run's label and the proxy container by its own, then the networks
 	if want := []string{"start", "remove-container", "remove-container", "remove-networks"}; !reflect.DeepEqual(*log, want) {
 		t.Errorf("order = %v, want %v", *log, want)
+	}
+	token := strings.TrimPrefix(wantLabel, port.LabelKey+"=")
+	if want := []string{wantLabel, port.ProxyLabelKey + "=" + token}; !reflect.DeepEqual(r.engine.Labels, want) {
+		t.Errorf("containers were listed by %v, want the run's label and the proxy's", r.engine.Labels)
 	}
 	if !reflect.DeepEqual(egress.Labels, []string{wantLabel}) {
 		t.Errorf("networks were removed by the labels %v, want the run's %q", egress.Labels, wantLabel)

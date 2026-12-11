@@ -80,7 +80,6 @@ func (w *world) slice106Steps(sc *godog.ScenarioContext) {
 	})
 
 	sc.Step(`^the engine fixture was asked, in this order, to create an internal network, create an outside network, create and start the proxy container, and then the devcontainer CLI was called with "up"$`, w.slice106Order)
-	sc.Step(`^both networks and the proxy container carried the label "itos-container\.run=<32 lowercase hex digits>" of the run$`, w.slice106LabelsOld)
 	sc.Step(`^both networks carried the label "itos-container\.run=<32 lowercase hex digits>" of the run$`, w.slice106Labels)
 	sc.Step(`^the proxy container carried the label "itos-container\.run-proxy=<32 lowercase hex digits>" of the run and not the label "itos-container\.run"$`, w.slice106ProxyLabel)
 	sc.Step(`^the proxy container was attached to the internal network and to the outside network$`, func() error {
@@ -535,32 +534,6 @@ func (w *world) slice106NotShared() error {
 	for label := range e.byLabel() {
 		if !labels[label] {
 			return fmt.Errorf("the engine's label %q is not the label of any run's up call %v", label, labels)
-		}
-	}
-	return nil
-}
-
-// slice106LabelsOld is the first wording of the label rows, kept until the scenario text moves to the
-// proxy's own label: the proxy container carried the run's label then.
-func (w *world) slice106LabelsOld() error {
-	want, err := w.slice106RunToken()
-	if err != nil {
-		return err
-	}
-	e := w.slice106().engine
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if len(e.madeNets) != 2 || len(e.madeCtrs) != 1 {
-		return fmt.Errorf("the run made %d networks and %d containers, want two networks and the proxy container", len(e.madeNets), len(e.madeCtrs))
-	}
-	for _, n := range e.madeNets {
-		if n.Labels[slice106Key] != want {
-			return fmt.Errorf("the network %q carries %q, not the run's %q", n.Name, n.Labels[slice106Key], want)
-		}
-	}
-	for _, c := range e.madeCtrs {
-		if c.Labels[slice106Key] != want && c.Labels[slice106ProxyKey] != want {
-			return fmt.Errorf("the container %q carries neither label of the run %q", c.Name, want)
 		}
 	}
 	return nil
