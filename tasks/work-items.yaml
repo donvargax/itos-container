@@ -3,7 +3,6 @@ phases:
   1: null
 queue:
   - T-122
-  - slice-111
   - slice-112
   - slice-114
   - slice-115
