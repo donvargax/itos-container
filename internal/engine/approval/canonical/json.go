@@ -303,6 +303,8 @@ func validProfile(s settings) bool {
 			profile = "offline-v1"
 		case "allowlist-credentials-v1":
 			profile = "allowlist-v1"
+		case "open-credentials-v1":
+			profile = "open-v1"
 		default:
 			return false
 		}
