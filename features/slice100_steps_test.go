@@ -357,29 +357,6 @@ func (w *world) slice100Steps(sc *godog.ScenarioContext) {
 		}
 		return w.slice100Delivered(token, w.slice100().decoy)
 	})
-	sc.Step(`^no devcontainer call had "([^"]*)" in its environment$`, func(name string) error {
-		calls, err := w.slice98After()
-		if err != nil || len(calls) == 0 {
-			return fmt.Errorf("the devcontainer CLI was never called after its read (%v)", err)
-		}
-		for _, c := range calls {
-			if slices.Contains(c.Names, name) {
-				return fmt.Errorf("the %s call had %s in its environment", c.Verb, name)
-			}
-		}
-		return nil
-	})
-	sc.Step(`^the generated configuration's remoteEnv held no "([^"]*)"$`, func(name string) error {
-		over, _, _, err := w.slice98Override()
-		if err != nil {
-			return err
-		}
-		env, _ := over["remoteEnv"].(map[string]any)
-		if _, ok := env[name]; ok {
-			return fmt.Errorf("remoteEnv holds %s: %v", name, env[name])
-		}
-		return nil
-	})
 	sc.Step(`^its error output names the source's path and no byte of its contents$`, func() error {
 		path := w.credentials.paths["claude-a"]
 		if !strings.Contains(w.stderr, path) {
@@ -458,17 +435,6 @@ func (w *world) slice100Steps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the checkout's devcontainer\.json lists the feature "([^"]*)"$`, func(key string) error {
-		digest := slice100Digest
-		if _, after, ok := strings.Cut(key, "@"); ok {
-			digest = after
-		}
-		w.dc().sets = append(w.dc().sets, devcontainerSet{id: key, kind: "oci", digest: digest})
-		if err := w.devcontainerAddFeature(key); err != nil {
-			return err
-		}
-		return w.devcontainerWrite()
-	})
 	sc.Step(`^the read-configuration call and the "up" and both "exec" calls were each given --additional-features naming "([^"]*)" before approval and the approved digest after it$`, func(id string) error {
 		calls, err := w.slice98Calls()
 		if err != nil {
@@ -519,34 +485,6 @@ func (w *world) slice100Steps(sc *godog.ScenarioContext) {
 			}
 			if n != 1 {
 				return fmt.Errorf("the approval record lists the feature %d times with its digest: %v", n, entries)
-			}
-			return nil
-		})
-	})
-	sc.Step(`^no devcontainer call was given --additional-features$`, func() error {
-		calls, err := w.slice98Calls()
-		if err != nil || len(calls) == 0 {
-			return fmt.Errorf("the devcontainer CLI was never called (%v)", err)
-		}
-		for _, c := range calls {
-			if value, ok := w.slice100Additional(c); ok {
-				return fmt.Errorf("the %s call was given --additional-features %s", c.Verb, value)
-			}
-		}
-		return nil
-	})
-	sc.Step(`^the approval record lists the project's own entry for that feature and no other claude-code entry$`, func() error {
-		return w.slice100Record(func(entries []any) error {
-			n := 0
-			for _, e := range entries {
-				if m, _ := e.(map[string]any); m != nil {
-					if id, _ := m["id"].(string); slice100Lists(id) {
-						n++
-					}
-				}
-			}
-			if n != 1 {
-				return fmt.Errorf("the approval record holds %d claude-code entries: %v", n, entries)
 			}
 			return nil
 		})

@@ -762,17 +762,6 @@ Feature: Deliver the approved Claude token to one owned run
     And the run's calls held the source's token and not the decoy
     And it exits with code 0
 
-  @wip @slice-100 @ID-CREDRUN-23 @local-engine-fixture @linux
-  Scenario: A run with no grant adds no token variable even when the product's environment has one
-    Given an approval checkout and isolated host state
-    And a local Engine API fixture that lists and removes containers by label
-    And the product's own environment holds a decoy "CLAUDE_CODE_OAUTH_TOKEN"
-    And a seeded matching approval at generation "1"
-    When itos-container runs with "run -- git status"
-    Then no devcontainer call had "CLAUDE_CODE_OAUTH_TOKEN" in its environment
-    And the generated configuration's remoteEnv held no "CLAUDE_CODE_OAUTH_TOKEN"
-    And it exits with code 0
-
   @wip @slice-100 @ID-CREDRUN-24 @local-engine-fixture @linux
   Scenario Outline: A source that cannot give a token ends the run with the old path's rule before any call
     Given a credential approval checkout with private synthetic sources

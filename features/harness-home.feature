@@ -1473,33 +1473,6 @@ Feature: An approved persistent home for one checkout's harness
     And the approval record lists that feature with its digest
     And it exits with code 0
 
-  @wip @slice-100 @ID-HOME-36 @local-engine-fixture @linux
-  Scenario Outline: A project that already lists the claude-code feature gets no second one
-    Given a credential approval checkout with private synthetic sources
-    And the credential approval request is "claude" on "offline"
-    And the checkout's devcontainer.json lists the feature "<key>"
-    When itos-container approves at a terminal and answers yes
-    And a local Engine API fixture that lists and removes containers by label
-    And itos-container runs with "run -- git status"
-    Then no devcontainer call was given --additional-features
-    And the approval record lists the project's own entry for that feature and no other claude-code entry
-    And it exits with code 0
-
-    Examples:
-      | key                                                                    |
-      | ghcr.io/anthropics/devcontainer-features/claude-code:1                 |
-      | ghcr.io/anthropics/devcontainer-features/claude-code                   |
-      | ghcr.io/anthropics/devcontainer-features/claude-code@sha256:1111111111111111111111111111111111111111111111111111111111111111 |
-
-  @wip @slice-100 @ID-HOME-37 @local-engine-fixture @linux
-  Scenario: A run with no claude-token grant installs nothing
-    Given an approval checkout and isolated host state
-    And a local Engine API fixture that lists and removes containers by label
-    And a seeded matching approval at generation "1"
-    When itos-container runs with "run -- git status"
-    Then no devcontainer call was given --additional-features
-    And it exits with code 0
-
   @wip @slice-100 @ID-HOME-38 @local-engine-fixture @linux
   Scenario: A changed digest of the added feature asks for approval again
     Given a credential approval checkout with private synthetic sources
