@@ -301,7 +301,7 @@ line per name in that order, and JSON gives `network.allow` as a sorted array.
 | `policy.host_name` | `/network/allow/<index>` | Entry is not a full DNS host name |
 | `policy.host_duplicate` | `/network/allow/<index>` | Entry's canonical name repeats an earlier entry's |
 | `policy.allow_empty` | `/network/allow` | Empty list in allowlist mode |
-| `policy.allow_offline` | `/network/allow` | List present in offline mode |
+| `policy.allow_offline` | `/network/allow` | List present in offline mode (version 3: or open mode) |
 
 All exit 2. A refused entry has no canonical name to repeat, so it is never a duplicate,
 and a diagnostic never echoes the rejected value. Independent problems are collected as
@@ -534,6 +534,24 @@ an approved absolute source as `~/` to the same file keeps the approval. JSON Sc
 character limit cannot express the UTF-8 byte limit. Network defaults and allowlist
 validation retain version 2's meaning. Effective output sorts requests by kind while
 problem indices retain their written order. Parsing never stats or opens sources.
+
+### Open mode (version 3)
+
+`network.mode: open` is a version 3 value. Versions 1 and 2 keep their written meaning and
+refuse it as `policy.network_mode`, with their fix texts unchanged ("use offline mode" for
+version 1, "use offline or allowlist mode" for version 2). Version 3's fix says "use offline,
+allowlist or open mode". A list beside `open` is `policy.allow_offline` at `/network/allow`,
+as in offline mode, so a forgotten mode cannot look like a granted list; `open` needs no
+credential request. The mode asks for outbound HTTPS to any host on port 443 and nothing else.
+It is for runs on the owner's existing providers; it lists no host and grants no credential.
+A run in this mode gets its own internal Docker network and its own egress proxy, both removed
+with the container on every ending. The container joins only the internal network
+(`--network=<its name>` in the generated `runArgs`, in place of offline's `--network=none`,
+and replacing any `--network` the project's own `runArgs` carry, since docker refuses a
+second one) and `HTTPS_PROXY` and `https_proxy` in `remoteEnv` name the proxy. The proxy
+forwards a CONNECT to any host on port 443, private addresses included, and refuses every
+other port. A direct connection that skips the proxy has no route. The mode is part of the
+approval fingerprint: changing it asks again. Allowlist mode is not run on this path yet.
 
 New exit-2 policy rules are `policy.credentials_empty` at `/credentials`,
 `policy.credential_kind` and `policy.credential_duplicate` at the entry's `/kind`, and

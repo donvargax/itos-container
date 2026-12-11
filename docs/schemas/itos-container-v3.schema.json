@@ -30,7 +30,8 @@
           "type": "string",
           "enum": [
             "offline",
-            "allowlist"
+            "allowlist",
+            "open"
           ],
           "default": "offline"
         },
@@ -68,6 +69,22 @@
             "mode": {
               "const": "allowlist"
             }
+          }
+        },
+        {
+          "description": "Open: mode is written as open and there is no allow, not even an empty one.",
+          "required": [
+            "mode"
+          ],
+          "properties": {
+            "mode": {
+              "const": "open"
+            }
+          },
+          "not": {
+            "required": [
+              "allow"
+            ]
           }
         }
       ]
