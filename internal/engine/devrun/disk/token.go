@@ -2,6 +2,7 @@ package disk
 
 import (
 	"io"
+	"io/fs"
 	"strings"
 
 	"github.com/donvargax/itos-container/internal/engine/devrun/port"
@@ -21,11 +22,16 @@ func (Files) Token(plan port.Plan) (string, error) {
 		return "", port.ErrToken
 	}
 	defer func() { _ = file.Close() }()
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || info.Size() < 1 || info.Size() > tokenBound {
+	if !tokenSource(file.Stat()) {
 		return "", port.ErrToken
 	}
 	return readToken(file)
+}
+
+// tokenSource is whether what was opened can be a token source: a regular file the group and
+// others cannot touch, of 1 to tokenBound bytes, that could be examined at all.
+func tokenSource(info fs.FileInfo, err error) bool {
+	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o077 == 0 && info.Size() >= 1 && info.Size() <= tokenBound
 }
 
 // readToken reads the source's bytes within the bound and refuses what is not one token.

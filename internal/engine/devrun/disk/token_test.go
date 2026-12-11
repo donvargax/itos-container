@@ -2,10 +2,12 @@ package disk
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/donvargax/itos-container/internal/engine/devrun/port"
 )
@@ -129,5 +131,58 @@ func TestReadTokenRefusesASourceThatCannotBeReadOrGrewPastTheBound(t *testing.T)
 	}
 	if got, err := readToken(strings.NewReader("tok\n")); err != nil || got != "tok" {
 		t.Errorf("a token: %q, %v", got, err)
+	}
+}
+
+type info struct {
+	mode fs.FileMode
+	size int64
+}
+
+func (info) Name() string        { return "claude-token" }
+func (i info) Size() int64       { return i.size }
+func (i info) Mode() fs.FileMode { return i.mode }
+func (info) ModTime() time.Time  { return time.Time{} }
+func (i info) IsDir() bool       { return i.mode.IsDir() }
+func (info) Sys() any            { return nil }
+
+func TestTokenSourceAcceptsOnlyAPrivateRegularFileWithinTheBound(t *testing.T) {
+	good := info{0o600, 10}
+	if !tokenSource(good, nil) {
+		t.Fatal("a private regular file of ten bytes was refused")
+	}
+	for _, ok := range []info{{0o400, 1}, {0o600, tokenBound}} {
+		if !tokenSource(ok, nil) {
+			t.Errorf("%+v was refused", ok)
+		}
+	}
+	// Each case has exactly one fault, so each refusal is that check's alone.
+	faults := map[string]struct {
+		info info
+		err  error
+	}{
+		"not examinable":   {good, errors.New("stat failed")},
+		"a directory":      {info{fs.ModeDir | 0o600, 10}, nil},
+		"a named pipe":     {info{fs.ModeNamedPipe | 0o600, 10}, nil},
+		"a device":         {info{fs.ModeDevice | 0o600, 10}, nil},
+		"group readable":   {info{0o640, 10}, nil},
+		"group writable":   {info{0o620, 10}, nil},
+		"group executable": {info{0o610, 10}, nil},
+		"other readable":   {info{0o604, 10}, nil},
+		"other writable":   {info{0o602, 10}, nil},
+		"other executable": {info{0o601, 10}, nil},
+		"empty":            {info{0o600, 0}, nil},
+		"past the bound":   {info{0o600, tokenBound + 1}, nil},
+	}
+	for name, fault := range faults {
+		if tokenSource(fault.info, fault.err) {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}
+
+func TestTokenSourceNeverLooksAtTheInfoWhenTheStatFailed(t *testing.T) {
+	if tokenSource(nil, errors.New("stat failed")) {
+		t.Error("a failed stat was accepted")
 	}
 }
