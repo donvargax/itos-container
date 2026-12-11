@@ -4173,11 +4173,6 @@ items:
     title: golang.org/x/net and the Go toolchain are raised to the releases that fix GO-2026-7052
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: task
-    why: >
-      govulncheck, a commit and CI gate, reports GO-2026-7052 (ReverseProxy trailers) in
-      golang.org/x/net v0.60.0 (fixed in v0.64.0) and in the go1.27.4 standard library (fixed in
-      go1.27.5), so every code or test commit is refused. Raising go.mod's x/net requirement and its
-      toolchain line clears the gate without weakening it.
