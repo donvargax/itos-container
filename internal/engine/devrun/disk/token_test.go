@@ -115,3 +115,19 @@ func TestPinsLeaveOutTheFeatureTheProductAdds(t *testing.T) {
 		t.Errorf("pins = %+v, want the project's own listing of the feature kept", got)
 	}
 }
+
+type failingReader struct{}
+
+func (failingReader) Read([]byte) (int, error) { return 0, errors.New("read failed") }
+
+func TestReadTokenRefusesASourceThatCannotBeReadOrGrewPastTheBound(t *testing.T) {
+	if got, err := readToken(failingReader{}); !errors.Is(err, port.ErrToken) || got != "" {
+		t.Errorf("a reader that fails: %q, %v; want ErrToken", got, err)
+	}
+	if got, err := readToken(strings.NewReader(strings.Repeat("x", 65537))); !errors.Is(err, port.ErrToken) || got != "" {
+		t.Errorf("a source that grew past the bound: %d bytes, %v; want ErrToken", len(got), err)
+	}
+	if got, err := readToken(strings.NewReader("tok\n")); err != nil || got != "tok" {
+		t.Errorf("a token: %q, %v", got, err)
+	}
+}

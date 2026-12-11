@@ -25,6 +25,11 @@ func (Files) Token(plan port.Plan) (string, error) {
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || info.Size() < 1 || info.Size() > tokenBound {
 		return "", port.ErrToken
 	}
+	return readToken(file)
+}
+
+// readToken reads the source's bytes within the bound and refuses what is not one token.
+func readToken(file io.Reader) (string, error) {
 	data, err := io.ReadAll(io.LimitReader(file, tokenBound+1))
 	if err != nil || len(data) > tokenBound {
 		return "", port.ErrToken
