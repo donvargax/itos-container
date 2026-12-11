@@ -3,8 +3,9 @@ package features
 // slice-98's real-engine rows (offline.feature, ID-OFFLINE-39 to 41): the real pinned devcontainer
 // CLI and the host's Docker, in the CI engine tier. The CLI would pull the fixture image if it were
 // named by repository@digest, so a row tags the cached image and names the tag (bug-23); the approval
-// pins the image ID. A row approves through the product itself (doctor, then approve
-// --fingerprint), so no oracle stands between the real engine and the run.
+// pins the image ID. A row approves through the product itself, at a terminal that answers yes (no
+// fingerprint approves a devcontainer configuration), so no oracle stands between the real engine
+// and the run.
 
 import (
 	"bytes"
@@ -122,9 +123,8 @@ func (w *world) slice98Approved() error {
 	}
 	tag := fmt.Sprintf("%d", time.Now().UnixNano())
 	ref := slice98Repo + ":" + tag
-	status, err := w.slice98Call("POST", "/images/"+url.PathEscape(d.imageID)+"/tag?repo="+slice98Repo+"&tag="+tag)
-	if err != nil || status != http.StatusCreated {
-		return fmt.Errorf("tagging the fixture image: status %d, %v", status, err)
+	if err := w.slice111Tag(slice98Repo, tag); err != nil {
+		return err
 	}
 	d.cleanup = append(d.cleanup, func() {
 		// Every container the row or the product started, labeled or not, goes before the images do.
@@ -146,50 +146,37 @@ func (w *world) slice98Approved() error {
 	if err := w.approvalManifest(); err != nil {
 		return err
 	}
-	if err := w.slice98Product("doctor", "--json"); err != nil {
-		return err
-	}
-	fingerprint := slice98Fingerprint(w.stdout)
-	if fingerprint == "" {
-		return fmt.Errorf("doctor reported no fingerprint\n%s", w.report())
-	}
-	if err := w.slice98Product("approve", "--fingerprint", fingerprint); err != nil {
+	if err := w.slice98Person(); err != nil {
 		return err
 	}
 	if w.exit != 0 {
-		return fmt.Errorf("approve --fingerprint failed\n%s", w.report())
+		return fmt.Errorf("approve at a terminal failed\n%s", w.report())
 	}
 	return nil
 }
 
-// slice98Fingerprint finds the first "fingerprint" string anywhere in doctor's JSON.
-func slice98Fingerprint(text string) string {
-	var value any
-	if json.Unmarshal([]byte(text), &value) != nil {
-		return ""
+// slice98Person approves as the person does, at a terminal that answers yes: no fingerprint
+// approves a devcontainer configuration.
+func (w *world) slice98Person() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, w.bin, "approve")
+	cmd.Env, cmd.Dir = w.env(), w.doctor.cwd
+	cmd.WaitDelay = time.Second
+	var out, errs bytes.Buffer
+	cmd.Stderr = &errs
+	release, err := attachPerson(cmd, &out)
+	if err != nil {
+		return err
 	}
-	var find func(any) string
-	find = func(v any) string {
-		switch v := v.(type) {
-		case map[string]any:
-			if s, ok := v["fingerprint"].(string); ok {
-				return s
-			}
-			for _, inner := range v {
-				if s := find(inner); s != "" {
-					return s
-				}
-			}
-		case []any:
-			for _, inner := range v {
-				if s := find(inner); s != "" {
-					return s
-				}
-			}
-		}
-		return ""
+	if err := w.startLocalCommand(cmd); err != nil {
+		return err
 	}
-	return find(value)
+	drained := release()
+	_ = cmd.Wait()
+	<-drained
+	w.stdout, w.stderr, w.exit = out.String(), errs.String(), cmd.ProcessState.ExitCode()
+	return nil
 }
 
 // slice98RemoveContainers force-removes every container made from one of the images, or from an
@@ -242,7 +229,7 @@ func (w *world) slice98Steps2(sc *godog.ScenarioContext) {
 		if err := w.slice98Approved(); err != nil {
 			return err
 		}
-		p, err := w.slice98Start("run", "--", "sh", "-c", slice98Script)
+		p, err := w.slice98Start("run", "--", "sh", "-c", slice98Script+w.slice111State().probe)
 		if err != nil {
 			return err
 		}
@@ -262,6 +249,10 @@ func (w *world) slice98Steps2(sc *godog.ScenarioContext) {
 			}
 			if len(ids) == 1 {
 				if err := w.doctor.real.read("/containers/"+ids[0]+"/json", &inspected, 200); err != nil {
+					p.cancel()
+					return err
+				}
+				if err := w.doctor.real.read("/containers/"+ids[0]+"/json", &w.slice111State().host, 200); err != nil {
 					p.cancel()
 					return err
 				}
@@ -348,6 +339,10 @@ func (w *world) slice98Steps2(sc *godog.ScenarioContext) {
 
 	sc.Step(`^its configuration sets "([^"]*)" to "([^"]*)"$`, func(key, value string) error {
 		w.doctor.manifest[key] = value
+		if key == "remoteUser" {
+			// ID-OFFLINE-44 reads the user and group the probe ran as.
+			w.slice111Probe(`echo "ids:$(id -u):$(id -g)"`)
+		}
 		return w.approvalManifest()
 	})
 	sc.Step(`^the product runs "([^"]*)" through the devcontainer CLI$`, func(command string) error {

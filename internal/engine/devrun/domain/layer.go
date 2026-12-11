@@ -8,18 +8,60 @@ import "strings"
 const scratch = "rw,exec,nosuid,nodev,mode=1777"
 
 // layer is what the product adds to the project's runArgs: every capability
-// dropped, no new privileges, a pids limit, a read-only root, no network, and
-// tmpfs mounts for the places the CLI and its lifecycle commands write.
-func layer(home string) []any {
+// dropped, no new privileges, a pids limit, a read-only root, no network, tmpfs
+// mounts for the places the CLI and its lifecycle commands write, and the run's empty
+// environment file bound at /etc/environment. The file is bound here and not in "mounts"
+// because the CLI records a configuration's mounts in the devcontainer.metadata label of
+// the features image it builds, whose tag is stable: a per-run path there made every run
+// build a new image. runArgs are not recorded.
+func layer(home, environment string) []any {
 	return []any{
 		"--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=4096", "--read-only", "--network=none",
 		"--tmpfs=/tmp:" + scratch, "--tmpfs=/var/devcontainer", "--tmpfs=" + home + ":" + scratch,
+		"--mount=type=bind,source=" + environment + ",target=/etc/environment",
 	}
 }
 
+// replaced drops the project's runArgs the layer sets itself, so the layer's setting is the
+// one docker gets: docker refuses a second --network when the first is host, and a second
+// tmpfs at the same path. A flag whose value is a separate argument is dropped with it.
+func replaced(args []any, home string) []any {
+	own := map[string]bool{"/tmp": true, "/var/devcontainer": true, home: true}
+	out := make([]any, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		text, ok := args[i].(string)
+		name, value, joined := strings.Cut(text, "=")
+		next, _ := args[min(i+1, len(args)-1)].(string)
+		switch {
+		case !ok:
+			out = append(out, args[i])
+		case name == "--read-only":
+			// a boolean flag: it never takes the next argument
+		case name == "--network" || name == "--net" || name == "--pids-limit":
+			if !joined {
+				i++
+			}
+		case name == "--tmpfs":
+			if !joined {
+				value = next
+			}
+			if path, _, _ := strings.Cut(value, ":"); !own[path] {
+				out = append(out, args[i])
+				continue
+			}
+			if !joined {
+				i++
+			}
+		default:
+			out = append(out, args[i])
+		}
+	}
+	return out
+}
+
 // Compose is the project's configuration with the product's layer added to runArgs
-// and mounts and nothing else changed: every key the project wrote stays, since the
-// approval covered it. environment is the empty file mounted at /etc/environment,
+// and nothing else changed but what the layer replaces: every key the project wrote stays, since
+// the approval covered it. environment is the empty file mounted at /etc/environment,
 // which the CLI appends the merged containerEnv to and cannot write to a read-only root.
 // user is the approved host user and group as "uid:gid", which the container and every
 // command run as: a bare numeric user has no passwd entry, so docker would give it group 0.
@@ -49,21 +91,69 @@ func Compose(project map[string]any, environment, user, checkout, workspace stri
 	}
 	remoteEnv["HOME"] = home(project)
 	out["remoteEnv"] = remoteEnv
-	out["runArgs"] = append(existing("runArgs"), layer(home(project))...)
-	out["mounts"] = append(existing("mounts"), "type=bind,source="+environment+",target=/etc/environment")
+	out["runArgs"] = append(replaced(existing("runArgs"), home(project)), layer(home(project), environment)...)
 	return out
 }
 
-// home is the remote user's home: the user the project names (remoteUser, else
-// containerUser) has /home/<name>; no name, root, or a number, which names no home, has /root.
+// home is the remote user's home: the user the project names (remoteUser, else containerUser)
+// has /home/<name> when the name is a portable user name; no name, root, a number or anything
+// else has /root. The name is built into a --tmpfs argument, so it must not hold a '/', ',' or
+// ':' or be a dot name.
 func home(project map[string]any) string {
 	for _, key := range []string{"remoteUser", "containerUser"} {
 		if name, ok := project[key].(string); ok && name != "" {
-			if name == "root" || strings.Trim(name, "0123456789") == "" {
-				return "/root"
+			if name != "root" && portableName(name) {
+				return "/home/" + name
 			}
-			return "/home/" + name
+			return "/root"
 		}
 	}
 	return "/root"
+}
+
+// portableName is [a-z_][a-z0-9_-]{0,31}.
+func portableName(name string) bool {
+	if len(name) > 32 {
+		return false
+	}
+	for i, c := range name {
+		switch {
+		case c >= 'a' && c <= 'z', c == '_':
+		case i > 0 && (c >= '0' && c <= '9' || c == '-'):
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// Substitute is the project with ${localWorkspaceFolder} and ${localWorkspaceFolderBasename}, in
+// every string it holds, replaced by the checkout's root and its last element.
+func Substitute(project map[string]any, root string) map[string]any {
+	base := root
+	if i := strings.LastIndex(strings.TrimRight(root, "/"), "/"); i >= 0 {
+		base = strings.TrimRight(root, "/")[i+1:]
+	}
+	replacer := strings.NewReplacer("${localWorkspaceFolderBasename}", base, "${localWorkspaceFolder}", root)
+	var walk func(any) any
+	walk = func(value any) any {
+		switch v := value.(type) {
+		case string:
+			return replacer.Replace(v)
+		case []any:
+			out := make([]any, len(v))
+			for i, item := range v {
+				out[i] = walk(item)
+			}
+			return out
+		case map[string]any:
+			out := make(map[string]any, len(v))
+			for key, item := range v {
+				out[key] = walk(item)
+			}
+			return out
+		}
+		return value
+	}
+	return walk(project).(map[string]any)
 }

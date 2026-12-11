@@ -260,17 +260,16 @@ Bare `itos container approve` requires terminal stdin and stdout and plain outpu
 It shows all settings, the profile restrictions and changes since the last approval,
 then asks y/N. Only a complete y/yes line consents; other input or EOF declines.
 Matching settings need no further prompt. Without both terminals, bare approve
-refuses. For offline grants without credentials it names `--fingerprint <value>`;
-`doctor` provides that optional exact value. Network grants name only terminal approval.
-A person using the terminal flow never types a hash.
+refuses and names terminal approval only. A person using the terminal flow never types a hash.
 
 `approve --json` or `ITOS_JSON=1` never prompts. `--no-json` overrides inherited JSON.
 JSON approval emits one schema-1 object with `ok`, complete `problems` and `approval`.
-For offline grants without credentials, an exact `--fingerprint` works without a
-terminal; malformed values exit 2 and stale values exit 1. An egress allowlist requires
-the person at a real terminal: any `--fingerprint` refuses with
-`approve.terminal-required` (exit 1), regardless of its value or an existing approval.
-Bare nonterminal or JSON grant requests use `approve.confirmation-required` and name
+Every approval holds a devcontainer configuration, which can hold `initializeCommand`,
+`privileged`, `capAdd` or host mounts, so approval needs the person at a real terminal: any
+`--fingerprint` refuses with `approve.terminal-required` (exit 1), regardless of its value
+(malformed and stale values included) or an existing approval. The flag is kept; it approves
+nothing. An egress allowlist or credential grant needs the terminal for the same reason.
+Bare nonterminal or JSON requests use `approve.confirmation-required` and name
 `itos container approve` at a terminal. Prerequisite failures take precedence.
 Changes during review and concurrent replacement refuse a fresh
 publication. Identity/state refusals exit 1, unavailable observations exit 3, and
@@ -318,12 +317,12 @@ lists `/home/harness` and `approval.fingerprint` is the new digest. Plain `docto
 seed and its target, that each run sets `CODEX_HOME` and rewrites only `config.toml`, what the seed
 turns off, that other files under the target are hostile worker data kept for the next run, that
 `CODEX_HOME` is reserved and that no login, network or credential grant is delivered. Only the
-review adds `/home/harness: null -> {...}`. The matching `--fingerprint` shows no review. Until a run
+review adds `/home/harness: null -> {...}`. Until a run
 can seed the home, `run` refuses the selection as `policy.home_harness` (exit 2) before any engine
 connection; see [CONFIG](CONFIG.md#codex-harness-defaults).
 
-An unsandboxed agent on the host can fake a terminal; the offline fingerprint route
-also permits automation. Approval records what was approved, not who. See
+An unsandboxed agent on the host can fake a terminal, which `--fingerprint` no longer
+permits. Approval records what was approved, not who. See
 [security.md](security.md).
 
 ## Implemented manifest inspection

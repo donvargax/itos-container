@@ -50,16 +50,16 @@ func (w *world) controlNamespaceSteps(sc *godog.ScenarioContext) {
 		for _, state := range []string{filepath.Dir(f.fixedRoot()), f.coordination() + "-more"} {
 			f.p.doctor.env["XDG_STATE_HOME"] = state
 			f.err = errors.Join(f.err, f.p.approvalOracle())
-			f.inspect("approve", "JSON")
-			f.err = errors.Join(f.err, f.p.approvalSuccess(), f.p.approvalStored("1"))
+			f.approveAsPerson()
+			f.err = errors.Join(f.err, f.p.approvalConsented(), f.p.approvalStored("1"))
 			f.inspect("doctor", "JSON")
 			f.err = errors.Join(f.err, f.p.exitsWith(0), f.p.approvalStatus("matching"), f.unchanged())
 		}
 		other := f.workers.worlds["W"]
-		for _, args := range [][]string{{"doctor", "--json"}, {"approve", "--json", "--fingerprint", other.approval.fingerprint}} {
-			f.err = errors.Join(f.err, other.runDoctor(other.env(), args...))
-			f.err = errors.Join(f.err, other.exitsWith(0), other.approvalStatus("matching"), other.approvalRecordUnchanged())
-		}
+		f.err = errors.Join(f.err, other.runDoctor(other.env(), "doctor", "--json"))
+		f.err = errors.Join(f.err, other.exitsWith(0), other.approvalStatus("matching"), other.approvalRecordUnchanged())
+		f.err = errors.Join(f.err, other.approveAsPerson())
+		f.err = errors.Join(f.err, other.exitsWith(0), other.approvalStatus("matching"), other.approvalRecordUnchanged())
 	})
 	sc.Step(`^all safe selections remain usable without engine mutation or checkout execution$`, func() error {
 		return errors.Join(w.control.err, w.control.inspectionOnly())

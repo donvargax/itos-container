@@ -16,6 +16,9 @@ type Files struct {
 	PlanErr                error
 	CreateErr, WriteErr    error
 	SocketsErr             error
+	PrepareErr             error
+	Prepared               []port.Plan
+	FoldersValue           port.Folders
 	RemoveErr              error
 	Created                []string
 	Written                map[string]any
@@ -29,6 +32,18 @@ func (f *Files) Plan(settings string) (port.Plan, error) {
 }
 
 func (f *Files) Sockets(port.Plan) error { return f.SocketsErr }
+
+// Prepare answers FoldersValue, or the checkout and its file when none is set.
+func (f *Files) Prepare(plan port.Plan) (port.Folders, error) {
+	f.Prepared = append(f.Prepared, plan)
+	if f.PrepareErr != nil {
+		return port.Folders{}, f.PrepareErr
+	}
+	if f.FoldersValue != (port.Folders{}) {
+		return f.FoldersValue, nil
+	}
+	return port.Folders{Workspace: plan.Root, Config: plan.Config}, nil
+}
 
 func (f *Files) Create(token string) (port.Dir, error) {
 	if f.CreateErr != nil {

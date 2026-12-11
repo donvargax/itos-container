@@ -37,11 +37,25 @@ func (w *world) credentialApprovalNativeSteps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^the legacy approval bytes and generation are unchanged$`, w.approvalRecordUnchanged)
 	sc.Step(`^the no-grant profile is "([^"]*)" with no credentials member$`, func(profile string) error {
-		v, err := w.approvalView()
-		if err != nil {
-			return err
+		var s map[string]any
+		if strings.HasPrefix(strings.TrimSpace(w.stdout), "{") {
+			v, err := w.approvalView()
+			if err != nil {
+				return err
+			}
+			s = object(v["effective"])
+		} else {
+			// The person's terminal approval prints a review; what it stored is the record's settings.
+			data, err := os.ReadFile(w.approval.record)
+			if err != nil {
+				return err
+			}
+			var record map[string]any
+			if err := json.Unmarshal(data, &record); err != nil {
+				return err
+			}
+			s = object(record["settings"])
 		}
-		s := object(v["effective"])
 		_, present := s["credentials"]
 		if s["profile"] != profile || present {
 			return fmt.Errorf("unexpected no-grant settings")

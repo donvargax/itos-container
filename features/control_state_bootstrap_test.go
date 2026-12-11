@@ -18,11 +18,11 @@ func (w *world) controlBootstrapSteps(sc *godog.ScenarioContext) {
 		return w.controlSetup("absent", "first approval", "shared daemon")
 	})
 	sc.Step(`^default-tree bootstrap has fault "([^"]*)" while ordinary approval writes remain healthy$`, func(fault string) { w.control.p.doctor.env["SLICE_21_FAULT"] = fault })
-	sc.Step(`^P consents with its independently calculated exact fingerprint in a fresh process$`, func() { w.control.tracedApproval() })
+	sc.Step(`^P consents at a terminal in a fresh process$`, func() { w.control.tracedApproval() })
 	sc.Step(`^P validates private bootstrap entries before taking private coordination exclusion through approval publication and completes durable self-binding before any ordinary state write$`, func() error { return w.control.bootstrapOrdering() })
 	sc.Step(`^P reports matching approval with exit 0 and exactly generation 1 beneath the default tree bound in its own catalog$`, func() error {
 		f := w.control
-		return errors.Join(f.err, f.p.approvalSuccess(), f.p.approvalStored("1"), f.selfBinding())
+		return errors.Join(f.err, f.p.approvalConsented(), f.p.approvalStored("1"), f.selfBinding())
 	})
 	sc.Step(`^only the fixed bootstrap chain self-binding and P approval were created with private ownership and no engine mutation or checkout execution$`, func() error { return w.control.bootstrapFootprint(true) })
 	sc.Step(`^the approval process has exited and fresh P doctor and matching approve use the same default layout$`, func() { w.control.bootstrapReuse() })
@@ -33,7 +33,15 @@ func (w *world) controlBootstrapSteps(sc *godog.ScenarioContext) {
 		}
 		for _, r := range f.results {
 			var report map[string]any
-			if r.exit != 0 || json.Unmarshal([]byte(r.stdout), &report) != nil || object(report["approval"])["status"] != "matching" {
+			if r.exit != 0 {
+				return errors.New("fresh default-tree command did not report matching approval")
+			}
+			// Doctor reports JSON; the person's approve prints its plain status.
+			if json.Unmarshal([]byte(r.stdout), &report) != nil {
+				if !strings.Contains(r.stdout, "matching") || strings.Contains(r.stdout, "y/N") {
+					return errors.New("fresh default-tree approve did not report matching approval without a prompt")
+				}
+			} else if object(report["approval"])["status"] != "matching" {
 				return errors.New("fresh default-tree command did not report matching approval")
 			}
 		}
@@ -66,7 +74,7 @@ func (w *world) controlBootstrapSteps(sc *godog.ScenarioContext) {
 		}
 		return f.captureBootstrap()
 	})
-	sc.Step(`^the failed process has exited and the fixture clears only the fault before fresh P doctor and exact-fingerprint approval$`, func() {
+	sc.Step(`^the failed process has exited and the fixture clears only the fault before fresh P doctor and terminal approval$`, func() {
 		f := w.control
 		delete(f.p.doctor.env, "SLICE_21_FAULT")
 		f.inspect("doctor", "JSON")
@@ -75,7 +83,7 @@ func (w *world) controlBootstrapSteps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^doctor reports missing approval with exit 0 and writes nothing before approval completes durable bootstrap and publishes generation 1$`, func() error {
 		f := w.control
-		return errors.Join(f.err, f.p.approvalSuccess(), f.p.approvalStored("1"), f.selfBinding(), f.bootstrapOrdering())
+		return errors.Join(f.err, f.p.approvalConsented(), f.p.approvalStored("1"), f.selfBinding(), f.bootstrapOrdering())
 	})
 	sc.Step(`^the retry preserves surviving bootstrap identities and completed binding bytes while redoing required fsyncs before any ordinary state write$`, func() error {
 		return errors.Join(w.control.retainedBootstrap(), w.control.bootstrapOrdering())
@@ -93,7 +101,7 @@ func (f *controlFixture) tracedApproval() {
 		f.bootstrapBefore, err = f.inventory()
 		f.err = errors.Join(f.err, err)
 	}
-	p := f.traceCommand("approve", "--json", "--fingerprint", f.p.approval.fingerprint)
+	p := f.traceApproval()
 	f.traces = append(f.traces, p)
 	p.wait()
 	f.err = errors.Join(f.err, p.err)

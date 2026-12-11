@@ -39,9 +39,6 @@ func Problems(v View) []Problem {
 	case "identity.unavailable":
 		p.Exit = 3
 		p.Message = "Effective host identity is unavailable"
-	case "identity.mismatch":
-		p.Message = "Manifest user differs from the effective host UID"
-		p.Fix = "omit the manifest user or set it to the effective host UID"
 	case "approve.confirmation-required":
 		p.Message = "Approval requires terminal review"
 		p.Fix = "use itos container doctor, then optionally --fingerprint <value> to approve exactly those settings"
@@ -49,7 +46,7 @@ func Problems(v View) []Problem {
 			p.Fix = "run itos container approve at a terminal with plain output to review and consent"
 		}
 	case "approve.terminal-required":
-		p.Message = "Network or credential grants require the person at a terminal"
+		p.Message = "Network grants, credentials and a devcontainer configuration require the person at a terminal"
 		p.Fix = "run itos container approve at a terminal with plain output to review and consent"
 	case "approve.declined":
 		p.Message = "Approval declined"

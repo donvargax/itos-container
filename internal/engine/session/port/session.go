@@ -23,6 +23,9 @@ const (
 	IdentityFailed  Outcome = "intent-identity-failed"
 	Uncertain       Outcome = "create-uncertain"
 	Incomplete      Outcome = "cleanup-incomplete"
+	// ApprovalChanged is a local feature folder that no longer holds what was approved, found
+	// as the run began: nothing was started.
+	ApprovalChanged Outcome = "approval-changed"
 )
 
 // A failed result never carries an ID usable as a startup handoff. Cleanup is

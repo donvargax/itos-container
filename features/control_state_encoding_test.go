@@ -63,14 +63,14 @@ func (w *world) controlEncodingSteps(sc *godog.ScenarioContext) {
 		f.p.doctor.env["HOME"] = f.home
 		f.p.doctor.env["XDG_STATE_HOME"] = filepath.Dir(f.fixedRoot())
 		f.err = errors.Join(f.err, f.p.approvalOracle())
-		f.inspect("approve", "JSON")
-		f.err = errors.Join(f.err, f.p.approvalSuccess(), f.p.approvalStored("1"))
+		f.approveAsPerson()
+		f.err = errors.Join(f.err, f.p.approvalConsented(), f.p.approvalStored("1"))
 		f.inspect("doctor", "JSON")
 		f.err = errors.Join(f.err, f.p.exitsWith(0), f.p.approvalStatus("matching"), f.unchanged())
 		other := f.workers.worlds["W"]
-		for _, args := range [][]string{{"doctor", "--json"}, {"approve", "--json", "--fingerprint", other.approval.fingerprint}} {
-			f.err = errors.Join(f.err, other.runDoctor(other.env(), args...))
-			f.err = errors.Join(f.err, other.exitsWith(0), other.approvalStatus("matching"), other.approvalRecordUnchanged())
-		}
+		f.err = errors.Join(f.err, other.runDoctor(other.env(), "doctor", "--json"))
+		f.err = errors.Join(f.err, other.exitsWith(0), other.approvalStatus("matching"), other.approvalRecordUnchanged())
+		f.err = errors.Join(f.err, other.approveAsPerson())
+		f.err = errors.Join(f.err, other.exitsWith(0), other.approvalStatus("matching"), other.approvalRecordUnchanged())
 	})
 }

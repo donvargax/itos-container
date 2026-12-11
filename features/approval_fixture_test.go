@@ -98,7 +98,7 @@ func (w *world) approvalOracle() error {
 	a.settings = map[string]any{"schema": 1, "profile": "offline-v1", "host": map[string]any{"uid": a.uid, "gid": a.gid}, "checkout": checkout,
 		"engine":   map[string]any{"endpoint": endpoint, "id": id, "os": "linux", "architecture": engineArchitecture},
 		"policy":   map[string]any{"version": 1, "manifest": path, "network": map[string]any{"mode": "offline"}},
-		"manifest": map[string]any{"name": name, "image": d.manifest["image"], "workspaceFolder": workspace, "containerEnv": env, "containerUser": a.uid, "remoteUser": a.uid},
+		"manifest": map[string]any{"name": name, "image": d.manifest["image"], "workspaceFolder": workspace, "containerEnv": env, "containerUser": a.uid, "remoteUser": a.uid, "configuration": approvalClone(d.manifest)},
 		"image":    map[string]any{"reference": d.manifest["image"], "id": imageID, "os": "linux", "architecture": imageArchitecture}}
 	// The merged devcontainer configuration, its feature digests and its lock file
 	// (slice-97), calculated from the fake CLI's report and the fixture's files.
@@ -180,7 +180,11 @@ func (w *world) approvalCapture() error {
 	return nil
 }
 func (w *world) approvalManifest() error {
-	return os.WriteFile(filepath.Join(w.doctor.checkout, ".devcontainer/devcontainer.json"), approvalJSON(w.doctor.manifest), 0600)
+	path, err := w.devcontainerManifestPath()
+	if err != nil {
+		path = ".devcontainer/devcontainer.json"
+	}
+	return writeManifestFixture(filepath.Join(w.doctor.checkout, path), approvalJSON(w.doctor.manifest), 0600)
 }
 func (w *world) approvalState(state string) error {
 	switch state {

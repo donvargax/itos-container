@@ -130,6 +130,13 @@ func (w *world) recoveryProtectedWithWalk(walk doctorTreeWalk) (map[string]strin
 	return all, nil
 }
 
+// recoveryStartPerson starts approve as the person does, at a terminal that answers yes.
+func (w *world) recoveryStartPerson() *recoveryProcess {
+	w.recoveryPerson = true
+	defer func() { w.recoveryPerson = false }()
+	return w.recoveryStart("approve")
+}
+
 func (w *world) recoveryStart(args ...string) *recoveryProcess {
 	return w.recoveryStartWithin(120*time.Second, args...)
 }
@@ -193,6 +200,16 @@ func (w *world) recoveryStartConfigured(timeout time.Duration, executable string
 		p.cmd.Env = setEnv(p.cmd.Env, "SLICE_17_LOCAL_MOUNT_ROOT", w.doctor.checkout)
 	}
 	p.cmd.Stdout, p.cmd.Stderr = &p.out, &p.errout
+	var release func() <-chan struct{}
+	if w.recoveryPerson {
+		// An approval the person gives at a terminal: no fingerprint approves a devcontainer configuration.
+		if release, err = attachPerson(p.cmd, &p.out); err != nil {
+			p.err = err
+			cancel()
+			close(p.done)
+			return p
+		}
+	}
 	p.started = time.Now()
 	if err := w.startLocalCommand(p.cmd); err != nil {
 		p.err = err
@@ -200,10 +217,17 @@ func (w *world) recoveryStartConfigured(timeout time.Duration, executable string
 		close(p.done)
 		return p
 	}
+	var drained <-chan struct{}
+	if release != nil {
+		drained = release()
+	}
 	go func() {
 		defer close(p.done)
 		defer cancel()
 		err := p.cmd.Wait()
+		if drained != nil {
+			<-drained
+		}
 		unlock := w.lockLocalAPI()
 		defer unlock()
 		p.finished = time.Now()

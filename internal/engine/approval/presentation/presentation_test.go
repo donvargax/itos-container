@@ -336,3 +336,108 @@ func TestDevcontainerLinesEscapeControls(t *testing.T) {
 		}
 	}
 }
+
+func TestHostCommandsAreShownWholeOnALineOfTheirOwn(t *testing.T) {
+	for name, c := range map[string]struct {
+		value any
+		want  []string
+	}{
+		"none":                   {nil, nil},
+		"a string":               {"make setup", []string{"make setup"}},
+		"a list of words":        {[]any{"echo", "a b"}, []string{"echo a b"}},
+		"an empty list":          {[]any{}, nil},
+		"a list of commands":     {[]any{"one", []any{"two", "x"}}, []string{"one", "two x"}},
+		"an object by key":       {map[string]any{"b": "second", "a": []any{"first", "1"}}, []string{"first 1", "second"}},
+		"a number is no command": {json.Number("7"), nil},
+		"nested objects":         {map[string]any{"a": map[string]any{"z": "deep"}}, []string{"deep"}},
+	} {
+		if got := hostCommands(c.value); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestTheReviewShowsTheInitializeCommandOfTheMergedConfigurationEscaped(t *testing.T) {
+	view := devcontainerView(`[]`, "null")
+	var candidate map[string]any
+	_ = json.Unmarshal([]byte(view.Candidate.Canonical), &candidate)
+	member := candidate["devcontainer"].(map[string]any)
+	member["configuration"] = map[string]any{"initializeCommand": []any{"curl", "x\u001b[31m"}}
+	data, _ := json.Marshal(candidate)
+	lines := devcontainerLines(object(string(data)))
+	var found []string
+	for _, line := range lines {
+		if strings.Contains(line, "initializeCommand") {
+			found = append(found, line)
+		}
+	}
+	if len(found) != 1 || !strings.HasPrefix(found[0], "runs on the host before the container starts: initializeCommand curl x") || strings.ContainsRune(found[0], 0x1b) {
+		t.Fatalf("%q", lines)
+	}
+	if lines[len(lines)-1] != "Lock file: none" {
+		t.Fatalf("the lock line is not last: %q", lines)
+	}
+}
+
+func TestTheRestrictionLineClaimsOnlyWhatTheLayerHolds(t *testing.T) {
+	const tail = "; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; "
+	for name, c := range map[string]struct{ settings, want string }{
+		"offline": {`{"profile":"offline-v1"}`, "offline-v1: checkout mounted at /workspace" + tail + "network none; no credential grants; ephemeral tmpfs; pids limit 4096"},
+		"allowlist": {`{"profile":"allowlist-v1","policy":{"network":{"allow":["a.example"]}}}`,
+			"allowlist-v1: checkout mounted at /workspace" + tail + "internal network with no route out; no credential grants; ephemeral tmpfs; pids limit 4096"},
+		"credentials": {`{"profile":"offline-v1","credentials":[{"kind":"claude","source":"/v/c","target":"/run/itos-container/credentials/claude"}]}`,
+			"offline-v1: checkout directory mounted at /workspace plus read-only credential files under /run/itos-container/credentials" + tail + "network none; ephemeral tmpfs; pids limit 4096"},
+	} {
+		got := restriction(object(c.settings))
+		if got != c.want {
+			t.Errorf("%s:\n got %q\nwant %q", name, got, c.want)
+		}
+		for _, claim := range []string{"checkout-only", "no ports", "hooks"} {
+			if strings.Contains(got, claim) {
+				t.Errorf("%s: says %q", name, claim)
+			}
+		}
+	}
+}
+
+func TestTheRestrictionLineNamesTheCapabilitiesTheFileAdds(t *testing.T) {
+	for name, c := range map[string]struct{ configuration, want string }{
+		"none":                 {`{"image":"i"}`, "dropped capabilities"},
+		"privileged false":     {`{"privileged":false}`, "dropped capabilities"},
+		"an empty capAdd":      {`{"capAdd":[]}`, "dropped capabilities"},
+		"runArgs without any":  {`{"runArgs":["--init","--cap-drop=ALL",7]}`, "dropped capabilities"},
+		"privileged":           {`{"privileged":true}`, "capabilities added by the file (privileged)"},
+		"capAdd":               {`{"capAdd":["SYS_ADMIN"]}`, "capabilities added by the file (capAdd)"},
+		"runArgs privileged":   {`{"runArgs":["--init","--privileged"]}`, "capabilities added by the file (runArgs)"},
+		"runArgs privileged=":  {`{"runArgs":["--privileged=true"]}`, "capabilities added by the file (runArgs)"},
+		"runArgs cap-add=":     {`{"runArgs":["--cap-add=ALL","--privileged"]}`, "capabilities added by the file (runArgs)"},
+		"runArgs cap-add word": {`{"runArgs":["--cap-add","ALL"]}`, "capabilities added by the file (runArgs)"},
+		"all three":            {`{"privileged":true,"capAdd":["A"],"runArgs":["--privileged"]}`, "capabilities added by the file (privileged, capAdd, runArgs)"},
+	} {
+		got := restriction(object(`{"profile":"offline-v1","manifest":{"configuration":` + c.configuration + `}}`))
+		if want := "read-only root; " + c.want + "; no-new-privileges; "; !strings.Contains(got, want) {
+			t.Errorf("%s: %q lacks %q", name, got, want)
+		}
+	}
+	if got := restriction(object(`{"profile":"offline-v1"}`)); !strings.Contains(got, "read-only root; dropped capabilities; no-new-privileges; ") {
+		t.Errorf("no manifest: %q", got)
+	}
+}
+
+// An image label or a feature adds its keys to the merged configuration, not to the file's own.
+func TestTheRestrictionLineReadsTheMergedConfigurationToo(t *testing.T) {
+	for name, c := range map[string]struct{ file, merged, want string }{
+		"nothing in either":     {`{"image":"i"}`, `{"image":"i"}`, "dropped capabilities"},
+		"merged privileged":     {`{}`, `{"privileged":true}`, "capabilities added by the file (privileged)"},
+		"merged capAdd":         {`{}`, `{"capAdd":["NET_ADMIN"]}`, "capabilities added by the file (capAdd)"},
+		"merged runArgs":        {`{}`, `{"runArgs":["--cap-add=ALL"]}`, "capabilities added by the file (runArgs)"},
+		"the file and a merge":  {`{"capAdd":["A"]}`, `{"privileged":true}`, "capabilities added by the file (privileged, capAdd)"},
+		"the same key in both":  {`{"privileged":true}`, `{"privileged":true,"capAdd":["B"]}`, "capabilities added by the file (privileged, capAdd)"},
+		"merged privileged off": {`{}`, `{"privileged":false,"capAdd":[]}`, "dropped capabilities"},
+	} {
+		got := restriction(object(`{"profile":"offline-v1","manifest":{"configuration":` + c.file + `},"devcontainer":{"configuration":` + c.merged + `}}`))
+		if want := "read-only root; " + c.want + "; no-new-privileges; "; !strings.Contains(got, want) {
+			t.Errorf("%s: %q lacks %q", name, got, want)
+		}
+	}
+}

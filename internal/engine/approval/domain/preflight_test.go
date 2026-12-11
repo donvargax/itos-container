@@ -8,7 +8,7 @@ import (
 )
 
 func TestPreflightOrdersLocalApprovalBeforeFreshObservations(t *testing.T) {
-	for _, condition := range []string{"matching", "missing", "invalid", "engine changed", "locally changed", "engine failure", "host unavailable", "root", "manifest mismatch", "socket unavailable", "local failure", "identity changes during inspection"} {
+	for _, condition := range []string{"matching", "missing", "invalid", "engine changed", "locally changed", "engine failure", "host unavailable", "root", "socket unavailable", "local failure"} {
 		t.Run(condition, func(t *testing.T) {
 			service, ready, host, store := serviceFixture()
 			codec := service.Codec.(*porttest.Codec)
@@ -56,19 +56,6 @@ func TestPreflightOrdersLocalApprovalBeforeFreshObservations(t *testing.T) {
 				wantStatus = "missing"
 				wantFailure = "identity.root"
 				engines = 0
-			case "manifest mismatch":
-				other := "3000"
-				ready.Result.Manifest.Effective.ContainerUser = &other
-				wantStatus = "missing"
-				wantFailure = "identity.mismatch"
-				engines = 0
-			case "identity changes during inspection":
-				local := porttest.Ready()
-				ready.LocalResult = &local
-				other := "3000"
-				ready.Result.Manifest.Effective.RemoteUser = &other
-				wantFailure = "identity.mismatch"
-				wantStatus = "changed"
 			case "socket unavailable":
 				host.Stamp = ""
 				wantFailure = "identity.unavailable"
@@ -91,9 +78,6 @@ func TestPreflightOrdersLocalApprovalBeforeFreshObservations(t *testing.T) {
 			}
 			if condition == "matching" && (v.Candidate != c || v.Record.Generation != "7" || v.Socket != "socket") {
 				t.Fatalf("lost fresh candidate/selected generation: %#v", v)
-			}
-			if condition == "manifest mismatch" && v.Field != "containerUser" {
-				t.Fatal(v)
 			}
 			if condition == "engine failure" && (v.Inspection.Ready || v.Inspection.Issues[0].Kind != readiness.ImageMissing) {
 				t.Fatal(v)

@@ -18,7 +18,7 @@ func (w *world) controlBootstrapRaceSteps(sc *godog.ScenarioContext) {
 		ready, release := filepath.Join(f.parent, "slice-21-bootstrap-ready"), filepath.Join(f.parent, "slice-21-bootstrap-release")
 		f.p.doctor.env["SLICE_21_BOUNDARY"] = "after bootstrap inspection"
 		f.p.doctor.env["SLICE_21_READY"], f.p.doctor.env["SLICE_21_RELEASE"] = ready, release
-		f.publisher = f.traceCommand("approve", "--json", "--fingerprint", f.p.approval.fingerprint)
+		f.publisher = f.traceApproval()
 		if err := controlAwaitFile(ready); err != nil {
 			return err
 		}
@@ -72,6 +72,6 @@ func (w *world) controlBootstrapRaceSteps(sc *godog.ScenarioContext) {
 		if err != nil || !os.SameFile(lockInfo, after) {
 			return fmt.Errorf("writer replaced the peer lock: %v", err)
 		}
-		return errors.Join(f.err, f.publisher.err, f.p.approvalSuccess(), f.p.approvalStored("1"), f.selfBinding(), f.inspectionOnly())
+		return errors.Join(f.err, f.publisher.err, f.p.approvalConsented(), f.p.approvalStored("1"), f.selfBinding(), f.inspectionOnly())
 	})
 }

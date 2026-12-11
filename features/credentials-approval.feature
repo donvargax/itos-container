@@ -126,9 +126,9 @@ Feature: Review and remember credential grants without delivering them
   #
   # The exact credential profile line is the base restriction line with its profile
   # name replaced and just these two clauses changed:
-  # "checkout-only host mount at /workspace" becomes
-  # "checkout-only host directory mount at /workspace plus read-only credential files under /run/itos-container/credentials";
-  # "no ports, grants or hooks" becomes "no ports or hooks".
+  # "checkout mounted at /workspace" becomes
+  # "checkout directory mounted at /workspace plus read-only credential files under /run/itos-container/credentials";
+  # "no credential grants" is dropped, and nothing replaces it.
   # Offline retains "network none"; allowlist retains "internal network with no
   # route out" and all slice-26 host-list/CONNECT/SNI/TLS/ECH/fronting/log-loss words.
   # For version 3 replace only the old temporary version-2 run warning with the
@@ -540,14 +540,14 @@ Feature: Review and remember credential grants without delivering them
     And credential observations read no source data and leak no synthetic marker
 
   @slice-30 @ID-CREDAPPROVAL-26 @local-engine-fixture
-  Scenario: Removing the last grant restores the offline fingerprint route for the current request
+  Scenario: Removing the last grant is approved by a terminal yes for the current request
     Given a credential approval checkout with private synthetic sources
     And the credential approval request is "both" on "offline"
     And a seeded matching approval at generation "3"
     And the credential approval request is "none" on "offline"
     And the credential approval policy version is 1
-    When approve runs without a terminal with the independently calculated exact fingerprint and "--json"
-    Then it reports matching approval for that fingerprint without a prompt and exits with code 0
+    When bare approve runs at a terminal and receives "y" after the review
+    Then it exits with code 0
     And the no-grant profile is "offline-v1" with no credentials member
     And the sole active approval is the exact candidate at generation "4" in protected host state
     And credential consent writes only approval state and reads no source data

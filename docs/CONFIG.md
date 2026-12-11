@@ -71,10 +71,9 @@ Host-user approval is explicit, held in host-owned state outside the writable ch
 and covers the reviewed effective policy and supported manifest settings. Include
 effective defaults and applicable differences from prior approval in that review.
 Bare terminal approve reviews settings and changes, asks y/N, and remembers approval
-until settings change. The optional `--fingerprint <value>` approves only the exact
-offline settings printed by doctor, without credential grants. An allowlist needs
-the person at a real terminal; any `--fingerprint` refuses with guidance to use bare
-`itos container approve`. An unchanged matching terminal approval needs no new prompt.
+until settings change. Every approval holds a devcontainer configuration, so approval needs
+the person at a real terminal: any `--fingerprint` refuses with `approve.terminal-required`
+and guidance to use bare `itos container approve`. The flag is kept and approves nothing. An unchanged matching terminal approval needs no new prompt.
 State uses canonical JSON SHA-256 under absolute
 `$XDG_STATE_HOME/itos-container`, falling back to `$HOME/.local/state/itos-container`
 when XDG_STATE_HOME is absent or empty. A relative nonempty XDG_STATE_HOME refuses, and so
@@ -643,8 +642,8 @@ the fingerprint unchanged; metadata is still revalidated.
 
 Adding, removing or repointing a grant changes approval. Differences treat the whole
 array as `/credentials`, with absence represented by null; first/last grant changes
-also affect `/profile`. Removing the last grant restores the current request's offline
-fingerprint route when its other settings permit it. No grants omits the member entirely,
+also affect `/profile`. Removing the last grant is approved by a terminal yes like any
+other change. No grants omits the member entirely,
 retaining `offline-v1`/`allowlist-v1` and existing version-1/2 bytes. A no-grant version-3
 policy uses those profiles but retains declared version 3, so a version-only edit changes
 exactly `/policy/version`.

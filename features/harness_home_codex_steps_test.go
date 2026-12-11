@@ -422,13 +422,13 @@ func (w *world) homeCodexSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the stale fingerprint is refused with approve.fingerprint and exit 1 without a prompt and the seeded approval record is unchanged$`, func() error {
+	sc.Step(`^the stale fingerprint is refused with approve.terminal-required and exit 1 without a prompt and the seeded approval record is unchanged$`, func() error {
 		var report map[string]any
 		if json.Unmarshal([]byte(stale.stdout), &report) != nil {
 			return fmt.Errorf("the stale approval did not return JSON: exit %d, %s %s", stale.exit, stale.stdout, stale.stderr)
 		}
 		problems, _ := report["problems"].([]any)
-		if stale.exit != 1 || report["ok"] != false || len(problems) != 1 || object(problems[0])["rule"] != "approve.fingerprint" || strings.Contains(stale.stdout+stale.stderr, "y/N") {
+		if stale.exit != 1 || report["ok"] != false || len(problems) != 1 || object(problems[0])["rule"] != "approve.terminal-required" || strings.Contains(stale.stdout+stale.stderr, "y/N") {
 			return fmt.Errorf("the stale fingerprint is not refused with approve.fingerprint: exit %d, %s %s", stale.exit, stale.stdout, stale.stderr)
 		}
 		if !bytes.Equal(staleRecord, w.approval.recordBefore) {

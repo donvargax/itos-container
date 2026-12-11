@@ -65,15 +65,15 @@ func TestFileRefusesWhatItCannotOpenOrRead(t *testing.T) {
 
 func TestDirectoryRefusesWhatChangedOrCannotBeListed(t *testing.T) {
 	first, second := t.TempDir(), t.TempDir()
-	if err := (&walker{}).directory(filepath.Join(first, "gone"), "", mustStat(t, first), nil); !errors.Is(err, os.ErrNotExist) {
+	if err := (&walker{}).directory(filepath.Join(first, "gone"), "", mustStat(t, first)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("a folder removed before its open: %v", err)
 	}
-	if err := (&walker{}).directory(second, "", mustStat(t, first), nil); err == nil || !strings.Contains(err.Error(), "changed while it was read") {
+	if err := (&walker{}).directory(second, "", mustStat(t, first)); err == nil || !strings.Contains(err.Error(), "changed while it was read") {
 		t.Fatalf("another folder at the same path: %v", err)
 	}
 	path := filepath.Join(first, "f")
 	info := writeFile(t, path, "")
-	if err := (&walker{}).directory(path, "", info, nil); !errors.Is(err, syscall.ENOTDIR) {
+	if err := (&walker{}).directory(path, "", info); !errors.Is(err, syscall.ENOTDIR) {
 		t.Fatalf("a file listed as a folder: %v", err)
 	}
 }
@@ -89,11 +89,11 @@ func TestFolderBoundsAreInclusive(t *testing.T) {
 	one := t.TempDir()
 	writeFile(t, filepath.Join(one, "f"), "")
 	last := &walker{entries: make([]entry, maxEntries-1)}
-	if err := last.directory(one, "", mustStat(t, one), nil); err != nil || len(last.entries) != maxEntries {
+	if err := last.directory(one, "", mustStat(t, one)); err != nil || len(last.entries) != maxEntries {
 		t.Fatalf("the last entry allowed was refused: %v", err)
 	}
 	full := &walker{entries: make([]entry, maxEntries)}
-	if err := full.directory(one, "", mustStat(t, one), nil); err == nil {
+	if err := full.directory(one, "", mustStat(t, one)); err == nil {
 		t.Fatal("an entry past the bound was covered")
 	}
 }
@@ -112,6 +112,60 @@ func TestModeKeepsSetgidAndSticky(t *testing.T) {
 		}
 		if got := mode(mustStat(t, tc.path)); got != tc.want {
 			t.Fatalf("mode %s, want %s", got, tc.want)
+		}
+	}
+}
+
+func TestFolderDigestIsTheDigestTheApprovalHolds(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "install.sh"), "one")
+	resolved, digest, ok := FolderDigest(dir)
+	wantResolved, wantDigest, wantOK := folder(dir)
+	if !ok || !wantOK || resolved != wantResolved || digest != wantDigest || !strings.HasPrefix(digest, "sha256:") {
+		t.Fatalf("%q %q %v, want %q %q %v", resolved, digest, ok, wantResolved, wantDigest, wantOK)
+	}
+	writeFile(t, filepath.Join(dir, "install.sh"), "two")
+	if _, changed, _ := FolderDigest(dir); changed == digest {
+		t.Error("a changed file kept its digest")
+	}
+	if _, _, ok := FolderDigest(filepath.Join(dir, "absent")); ok {
+		t.Error("an absent folder digested")
+	}
+}
+
+// Names and link targets are bytes, and two that differ only in bytes that are not UTF-8 must not
+// share a digest: the approval would cover an install the person never saw.
+func TestFolderDigestTellsApartNamesAndTargetsThatDifferOnlyInInvalidBytes(t *testing.T) {
+	digest := func(t *testing.T, set func(dir string)) string {
+		t.Helper()
+		dir := t.TempDir()
+		set(dir)
+		_, sum, ok := folder(dir)
+		if !ok {
+			t.Fatal("the folder was refused")
+		}
+		return sum
+	}
+	link := func(target string) func(string) {
+		return func(dir string) {
+			if err := os.Symlink(target, filepath.Join(dir, "l")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	name := func(file string) func(string) {
+		return func(dir string) { writeFile(t, filepath.Join(dir, file), "x") }
+	}
+	for _, row := range []struct {
+		what string
+		a, b func(string)
+	}{
+		{"link targets", link("install\xff.sh"), link("install\xfe.sh")},
+		{"a link target and the replacement character", link("install\xff.sh"), link("install�.sh")},
+		{"file names", name("a\xff"), name("a\xfe")},
+	} {
+		if one, other := digest(t, row.a), digest(t, row.b); one == other {
+			t.Errorf("%s that differ only in invalid bytes share the digest %s", row.what, one)
 		}
 	}
 }

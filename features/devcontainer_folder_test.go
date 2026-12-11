@@ -14,8 +14,9 @@ import (
 )
 
 // devcontainerFolderDigest is the folder digest the approval binds, calculated
-// here again from the files: every entry below the folder, links followed as a
-// copy would, as the canonical JSON array of {path,type,mode,sha256}.
+// here again from the files: every entry below the folder, each link an entry of
+// its own with its target's text, as the canonical JSON array of
+// {path,type,mode,sha256} and, for a link, target, with each path and target as hex of its bytes.
 func devcontainerFolderDigest(root string) (string, error) {
 	var entries []map[string]any
 	var walk func(dir, prefix string, path []os.FileInfo) error
@@ -26,11 +27,21 @@ func devcontainerFolderDigest(root string) (string, error) {
 		}
 		for _, name := range names {
 			full := filepath.Join(dir, name.Name())
+			rel := prefix + name.Name()
+			if linked, err := os.Lstat(full); err == nil && linked.Mode()&fs.ModeSymlink != 0 {
+				// Slice-111, after review: a link is an entry of its own with its target's text, and
+				// what it points to is never read.
+				target, err := os.Readlink(full)
+				if err != nil {
+					return err
+				}
+				entries = append(entries, map[string]any{"path": rel, "type": "link", "mode": "0777", "sha256": nil, "target": target})
+				continue
+			}
 			info, err := os.Stat(full)
 			if err != nil {
 				return err
 			}
-			rel := prefix + name.Name()
 			mode := fmt.Sprintf("%04o", devcontainerMode(info.Mode()))
 			switch {
 			case info.IsDir():
@@ -66,6 +77,13 @@ func devcontainerFolderDigest(root string) (string, error) {
 	sort.Slice(entries, func(i, j int) bool { return entries[i]["path"].(string) < entries[j]["path"].(string) })
 	if entries == nil {
 		entries = []map[string]any{}
+	}
+	// A path and a link's target are bytes, held as hex of those bytes so none is lost to JSON.
+	for _, entry := range entries {
+		entry["path"] = hex.EncodeToString([]byte(entry["path"].(string)))
+		if target, ok := entry["target"].(string); ok {
+			entry["target"] = hex.EncodeToString([]byte(target))
+		}
 	}
 	sum := sha256.Sum256(approvalJSON(entries))
 	return "sha256:" + hex.EncodeToString(sum[:]), nil

@@ -108,11 +108,13 @@ func lookPath(name, path string) (string, error) {
 	return "", exec.ErrNotFound
 }
 
-// environment is built from nothing: PATH and HOME as the product has them, and the
-// engine endpoint the product inspected. No credential reaches the CLI, so a
-// ${localEnv:NAME} reference sees no value.
+// environment is built from nothing: PATH and HOME as the product has them, the engine
+// endpoint the product inspected, and BUILDX_NO_DEFAULT_ATTESTATIONS=1. The run's calls hold
+// the same four, so a ${localEnv:NAME} reference resolves in the read the approval
+// fingerprints to the value it resolves to when the run starts. No credential reaches the
+// CLI.
 func environment(getenv func(string) string, endpoint string) []string {
-	var env []string
+	env := []string{"BUILDX_NO_DEFAULT_ATTESTATIONS=1"}
 	for _, name := range []string{"PATH", "HOME"} {
 		if value := getenv(name); value != "" {
 			env = append(env, name+"="+value)

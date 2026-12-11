@@ -4,8 +4,11 @@
 package disk
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -14,12 +17,20 @@ import (
 	"github.com/donvargax/itos-container/internal/engine/devrun/port"
 )
 
-// Files keeps run directories under Root/runs, each 0700.
-type Files struct{ Root string }
+// Files keeps run directories under Root/runs, each 0700, and the copies of an approval's local
+// features under Root/features, one folder for each approval.
+type Files struct {
+	Root string
+	// Digest is the digest the approval holds for a local feature folder: it resolves the
+	// folder as the CLI named it, follows every link and digests every entry. The same function
+	// the approval used, so a copy that digests equal is the approved folder.
+	Digest func(path string) (resolved, digest string, ok bool)
+}
 
 var _ port.Files = Files{}
 
-// Plan reads the three members of the approved settings a run needs.
+// Plan reads what the approved settings give a run: the checkout, the engine, the host user, the
+// whole approved configuration and the approved local feature folders.
 func (Files) Plan(settings string) (port.Plan, error) {
 	var s struct {
 		Checkout struct{ Root string }
@@ -27,12 +38,13 @@ func (Files) Plan(settings string) (port.Plan, error) {
 		Engine   struct{ Endpoint string }
 		Host     struct{ UID, GID json.Number }
 		Manifest struct {
-			Name            *string
 			Image           string
 			WorkspaceFolder string
-			ContainerEnv    map[string]any
-			ContainerUser   *string
-			RemoteUser      *string
+			Configuration   json.RawMessage
+		}
+		Devcontainer struct {
+			Features []approvedFeature
+			Lock     *string
 		}
 	}
 	if err := json.Unmarshal([]byte(settings), &s); err != nil {
@@ -52,20 +64,64 @@ func (Files) Plan(settings string) (port.Plan, error) {
 	}
 	// What the approval covers is the whole configuration, so the generated file is built from it
 	// and the checkout's file is never read again: a workload on the same checkout can change it.
-	project := map[string]any{"image": s.Manifest.Image}
-	if s.Manifest.Name != nil && *s.Manifest.Name != "" {
-		project["name"] = *s.Manifest.Name
+	decoder := json.NewDecoder(strings.NewReader(string(s.Manifest.Configuration)))
+	decoder.UseNumber()
+	var project map[string]any
+	if err := decoder.Decode(&project); err != nil || len(project) == 0 {
+		return port.Plan{}, errors.New("approved settings lack the configuration")
 	}
-	if len(s.Manifest.ContainerEnv) != 0 {
-		project["containerEnv"] = s.Manifest.ContainerEnv
+	if err := pinFeatures(project, s.Devcontainer.Features); err != nil {
+		return port.Plan{}, err
 	}
-	if s.Manifest.ContainerUser != nil && *s.Manifest.ContainerUser != "" {
-		project["containerUser"] = *s.Manifest.ContainerUser
+	config := filepath.Join(s.Checkout.Root, s.Policy.Manifest)
+	// The CLI accepts a local feature only below the .devcontainer folder of its workspace, so a
+	// configuration in that folder, at any depth, keeps its place in the copy and a feature may lie
+	// anywhere in the folder. A configuration elsewhere is copied to the folder's top.
+	bound, configDir := filepath.Dir(config), "."
+	devcontainer := filepath.Join(s.Checkout.Root, ".devcontainer")
+	if inside, err := filepath.Rel(devcontainer, config); err == nil && !outside(inside) {
+		bound, configDir = devcontainer, filepath.Dir(inside)
 	}
-	if s.Manifest.RemoteUser != nil && *s.Manifest.RemoteUser != "" {
-		project["remoteUser"] = *s.Manifest.RemoteUser
+	var locals []port.Local
+	for _, feature := range s.Devcontainer.Features {
+		if feature.Type != "file-path" {
+			continue
+		}
+		if feature.Path == nil || feature.Digest == nil {
+			return port.Plan{}, errors.New("approved settings hold a local feature with no folder or digest")
+		}
+		relative, err := filepath.Rel(bound, *feature.Path)
+		if err != nil || relative == "." || outside(relative) {
+			return port.Plan{}, errors.New("approved settings hold a local feature outside the configuration's folder")
+		}
+		// The copy puts the configuration in its own folder, which would lie inside this feature's
+		// folder, so the approved digest of the folder could not hold.
+		if relative == configDir || strings.HasPrefix(configDir, relative+string(filepath.Separator)) {
+			return port.Plan{}, errors.New("approved settings hold a local feature that is or holds the configuration's folder")
+		}
+		locals = append(locals, port.Local{Relative: relative, Source: *feature.Path, Digest: *feature.Digest})
 	}
-	return port.Plan{Project: project, Root: s.Checkout.Root, Config: filepath.Join(s.Checkout.Root, s.Policy.Manifest), Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder}, nil
+	var lock port.Lock
+	if s.Devcontainer.Lock != nil {
+		lock = port.Lock{Source: lockPath(config), Digest: *s.Devcontainer.Lock}
+	}
+	sum := sha256.Sum256([]byte(settings))
+	return port.Plan{Project: project, Root: s.Checkout.Root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Locals: locals, ConfigDir: configDir, Lock: lock, Pins: pinsOf(s.Devcontainer.Features)}, nil
+}
+
+// outside is a relative path that leaves its base.
+func outside(relative string) bool {
+	return relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator))
+}
+
+// lockPath is where the CLI names a configuration's lock file: beside it, with a leading dot when
+// the configuration's own name starts with one.
+func lockPath(config string) string {
+	name := "devcontainer-lock.json"
+	if strings.HasPrefix(filepath.Base(config), ".") {
+		name = ".devcontainer-lock.json"
+	}
+	return filepath.Join(filepath.Dir(config), name)
 }
 
 // numeric is a non-empty run of decimal digits.
@@ -152,4 +208,62 @@ func (d *directory) file(name string, data []byte, mode os.FileMode) error {
 		err = closed
 	}
 	return err
+}
+
+// approvedFeature is a feature of the approved settings, as the run reads it.
+type approvedFeature struct {
+	ID     string
+	Type   string
+	Digest *string
+	Path   *string
+}
+
+// ociName is an OCI feature's reference without its tag.
+func ociName(id string) string {
+	if colon := strings.LastIndex(id, ":"); colon > strings.LastIndex(id, "/") {
+		return id[:colon]
+	}
+	return id
+}
+
+// pinsOf lists the approved OCI features named by a tag. The CLI looks each up by that name in the
+// lock file beside its configuration, for a dependency of another feature as for a listed one.
+func pinsOf(approved []approvedFeature) []port.Pin {
+	var pins []port.Pin
+	for _, feature := range approved {
+		if feature.Type == "oci" && feature.Digest != nil && !strings.Contains(feature.ID, "@") {
+			pins = append(pins, port.Pin{Key: feature.ID, Resolved: ociName(feature.ID) + "@" + *feature.Digest, Digest: *feature.Digest})
+		}
+	}
+	return pins
+}
+
+// pinFeatures names each OCI feature of the configuration by the digest the approval holds, as
+// name@digest. A feature named by a tag is fetched again at up, and a registry could serve another
+// one then; named by its digest, up fetches exactly what was approved or fails. A feature that is not
+// OCI, or is named by a digest already, is left as it is.
+func pinFeatures(project map[string]any, approved []approvedFeature) error {
+	features, _ := project["features"].(map[string]any)
+	// owner is the key of the configuration each pinned key came from.
+	owner := map[string]string{}
+	for _, feature := range approved {
+		options, listed := features[feature.ID]
+		if feature.Type != "oci" || feature.Digest == nil || !listed || strings.Contains(feature.ID, "@") {
+			continue
+		}
+		pinned := ociName(feature.ID) + "@" + *feature.Digest
+		// Two keys that resolve to one digest would be one key here, and the options of one would be
+		// dropped without a word, so the run stops and says which two.
+		if _, taken := features[pinned]; taken {
+			first, ok := owner[pinned]
+			if !ok {
+				first = pinned
+			}
+			return fmt.Errorf("approved settings hold two OCI features that resolve to one digest: %q and %q", first, feature.ID)
+		}
+		delete(features, feature.ID)
+		features[pinned] = options
+		owner[pinned] = feature.ID
+	}
+	return nil
 }

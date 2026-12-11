@@ -16,9 +16,6 @@ func Resolve(r readiness.Result, uid, gid string, codec port.Codec) (port.Candid
 	if !r.Ready {
 		return port.Candidate{}, "prerequisite"
 	}
-	if Mismatch(r, uid) != "" {
-		return port.Candidate{}, "identity.mismatch"
-	}
 	c := codec.Candidate(r, uid, gid)
 	if len(c.Canonical) > port.MaxSettings {
 		return port.Candidate{}, port.TooLarge
@@ -39,20 +36,6 @@ func IdentityFailure(uid, gid string) port.Failure {
 func identity(id string) bool {
 	n, err := strconv.ParseUint(id, 10, 32)
 	return err == nil && strconv.FormatUint(n, 10) == id
-}
-
-// Mismatch identifies a requested user that differs from the effective UID.
-func Mismatch(r readiness.Result, uid string) string {
-	if r.Manifest != nil && r.Manifest.Effective != nil {
-		m := r.Manifest.Effective
-		if m.ContainerUser != nil && *m.ContainerUser != uid {
-			return "containerUser"
-		}
-		if m.RemoteUser != nil && *m.RemoteUser != uid {
-			return "remoteUser"
-		}
-	}
-	return ""
 }
 
 // Publish preserves the reviewed generation during consented publication.
@@ -98,7 +81,6 @@ func (s Service) InspectReadiness(result readiness.Result) port.View {
 	uid, gid := s.Host.Identity()
 	v.Candidate, v.Failure = Resolve(v.Inspection, uid, gid, s.Codec)
 	if v.Failure != "" {
-		v.Field = Mismatch(v.Inspection, uid)
 		return v
 	}
 	v.Socket = s.Host.Socket(v.Inspection.Engine.Endpoint)

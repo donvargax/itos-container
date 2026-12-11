@@ -60,12 +60,26 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 	}
 	result.Reference = label
 	defer func() { result.Cleanup = r.cleanup(ctx, plan, label, dir) }()
-	override, err := dir.Write(Compose(plan.Project, dir.Environment(), plan.UID+":"+plan.GID, plan.Root, plan.Workspace))
+	folders, err := r.Files.Prepare(plan)
+	if errors.Is(err, port.ErrChanged) {
+		result.Outcome = session.ApprovalChanged
+		return result
+	}
+	if err != nil {
+		result.Outcome = session.Invalid
+		return result
+	}
+	project := plan.Project
+	if folders.Workspace != plan.Root {
+		// The CLI resolves these two against its workspace folder, which is the kept copy.
+		project = Substitute(project, plan.Root)
+	}
+	override, err := dir.Write(Compose(project, dir.Environment(), plan.UID+":"+plan.GID, plan.Root, plan.Workspace))
 	if err != nil {
 		result.Outcome = session.IntentWrite
 		return result
 	}
-	options := []string{"--workspace-folder", plan.Root, "--config", plan.Config, "--override-config", override, "--id-label", label}
+	options := []string{"--workspace-folder", folders.Workspace, "--config", folders.Config, "--override-config", override, "--id-label", label}
 	call := func(ctx context.Context, verb string, rest []string, out, errs port.Writer) port.Result {
 		args := append(append([]string{verb}, options...), rest...)
 		return r.CLI.Run(ctx, port.Call{Args: args, Endpoint: plan.Endpoint, Out: out, Err: errs})

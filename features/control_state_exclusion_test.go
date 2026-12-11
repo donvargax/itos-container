@@ -71,7 +71,7 @@ func (w *world) controlExclusionSteps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^P publishes one complete matching approval after a durable protected location claim and W has no worker or launch continuation$`, func() error {
 		f := w.control
-		return errors.Join(f.err, f.p.approvalSuccess(), f.p.approvalStored("1"), f.locationDurable(f.p, []*recoveryProcess{f.publisher}), f.noContenderAuthority())
+		return errors.Join(f.err, f.p.approvalConsented(), f.p.approvalStored("1"), f.locationDurable(f.p, []*recoveryProcess{f.publisher}), f.noContenderAuthority())
 	})
 	sc.Step(`^P publication changes only its recorded location and approval while unrelated state remains intact$`, func() error {
 		f := w.control
@@ -119,7 +119,7 @@ func (f *controlFixture) exclusionRace() {
 	events, err := controlEvents(r.process.journal)
 	f.err = errors.Join(f.err, err)
 	f.admissionEvents = len(events)
-	f.publisher = f.traceCommand("approve", "--json", "--fingerprint", p.approval.fingerprint)
+	f.publisher = f.traceApproval()
 	f.err = errors.Join(f.err, controlAwaitFile(p.doctor.env["SLICE_21_TRACE_READY"]))
 	f.before, err = f.inventory()
 	f.err = errors.Join(f.err, err)

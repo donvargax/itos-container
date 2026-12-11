@@ -45,6 +45,7 @@ type devcontainerWorld struct {
 	engineContainers string                    // the engine's container list before a real-engine row
 	verbs            map[string]map[string]any // slice-98: what the fake does for "up", "check" and "exec"
 	rewriteAfterRead string                    // slice-98: what the fake writes over --config once its read is answered
+	rewriteFiles     map[string]string         // slice-111: files the fake replaces once its read is answered
 }
 
 func (w *world) dc() *devcontainerWorld {
@@ -181,7 +182,7 @@ func (w *world) devcontainerWrite() error {
 		}
 		return nil
 	}
-	data, _ := json.Marshal(map[string]any{"stdout": w.devcontainerStdout(), "code": dc.code, "verbs": dc.verbs, "rewrite_after_read": dc.rewriteAfterRead})
+	data, _ := json.Marshal(map[string]any{"stdout": w.devcontainerStdout(), "code": dc.code, "verbs": dc.verbs, "rewrite_after_read": dc.rewriteAfterRead, "rewrite_files": dc.rewriteFiles})
 	if err := os.WriteFile(filepath.Join(w.devcontainerDir, "report.json"), data, 0o600); err != nil {
 		return err
 	}
@@ -357,6 +358,19 @@ func (w *world) devcontainerDefect(defect string) error {
 			return err
 		}
 		return os.Chmod(private, 0o000)
+	case "holds a link to a file outside the checkout that its owner cannot read":
+		outside, err := w.devcontainerCopyDir()
+		if err != nil {
+			return err
+		}
+		secret := filepath.Join(outside, "secret")
+		if err := os.WriteFile(secret, []byte("outside the checkout\n"), 0o600); err != nil {
+			return err
+		}
+		if err := os.Chmod(secret, 0o000); err != nil {
+			return err
+		}
+		return os.Symlink(secret, filepath.Join(folder, "secret"))
 	case "holds a dangling link":
 		return os.Symlink(filepath.Join(folder, "missing-target"), filepath.Join(folder, "dangling"))
 	case "holds a link to its own parent directory":

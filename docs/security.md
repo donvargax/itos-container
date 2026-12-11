@@ -95,11 +95,11 @@ Checkout policy and manifest files remain requests, never approval records.
 Bare `itos container approve` at a terminal displays the effective settings and,
 on re-approval, changes since the last approval, then asks y/N. A yes records those
 settings; unchanged approved settings need no further prompt. A person never types
-a hash. Without a terminal, bare approve refuses and names the optional
-`--fingerprint <value>` route only for offline grants without credentials. `doctor`
-prints the fingerprint; for those grants the option approves only matching settings.
-Under q-52 an egress allowlist or credential grant requires the person at a real
-terminal. Network and credential approval refuse every `--fingerprint`, even a matching value or
+a hash. Without a terminal, bare approve refuses and names terminal approval only.
+Every approval holds a devcontainer configuration, which can hold `initializeCommand`,
+`privileged`, `capAdd` or host mounts, so approval requires the person at a real terminal
+(the person, 2026-12-09; q-52 had required it for an egress allowlist or credential grant).
+Every approval refuses every `--fingerprint`, even a matching value or
 an already-approved request, with `approve.terminal-required` and a fix naming bare
 `itos container approve` at a terminal. Bare nonterminal or JSON requests retain
 `approve.confirmation-required` and name only that interactive form. Unchanged terminal approvals do not

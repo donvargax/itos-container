@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/donvargax/itos-container/internal/engine/approval/port"
+	manifestport "github.com/donvargax/itos-container/internal/engine/manifest/port"
 	policydomain "github.com/donvargax/itos-container/internal/engine/policy/domain"
 	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 )
@@ -59,6 +60,10 @@ type manifest struct {
 	Env           map[string]string `json:"containerEnv"`
 	ContainerUser string            `json:"containerUser"`
 	RemoteUser    string            `json:"remoteUser"`
+	// Configuration is the whole devcontainer.json as written, every number as its literal text,
+	// so the run builds its generated configuration from what the person approved (slice-111).
+	// A record written before it has none and compares as changed.
+	Configuration json.RawMessage `json:"configuration,omitempty"`
 }
 type image struct {
 	Reference    string `json:"reference"`
@@ -163,7 +168,7 @@ func (JSON) Candidate(r readiness.Result, uid, gid string) port.Candidate {
 	if env == nil {
 		env = map[string]string{}
 	}
-	s := settings{Schema: 1, Profile: "offline-v1", Host: host{uid, gid}, Checkout: checkout{c.Root, c.Device, c.Inode, c.GitDevice, c.GitInode}, Engine: engine{e.Endpoint, e.ID, e.OS, e.Architecture}, Policy: policy{r.Policy.Policy.Version, r.Policy.Policy.Manifest, network{Mode: r.Policy.Policy.Network.Mode}}, Manifest: manifest{m.Name, m.Image, m.WorkspaceFolder, env, uid, uid}, Image: image{i.Reference, i.ID, i.OS, i.Architecture}}
+	s := settings{Schema: 1, Profile: "offline-v1", Host: host{uid, gid}, Checkout: checkout{c.Root, c.Device, c.Inode, c.GitDevice, c.GitInode}, Engine: engine{e.Endpoint, e.ID, e.OS, e.Architecture}, Policy: policy{r.Policy.Policy.Version, r.Policy.Policy.Manifest, network{Mode: r.Policy.Policy.Network.Mode}}, Manifest: manifest{m.Name, m.Image, m.WorkspaceFolder, env, uid, uid, configuration(m.Configuration)}, Image: image{i.Reference, i.ID, i.OS, i.Architecture}}
 	if s.Policy.Network.Mode == "allowlist" {
 		s.Profile = "allowlist-v1"
 		s.Policy.Network.Allow = r.Policy.Policy.Network.Allow
@@ -271,7 +276,7 @@ func valid(s settings) bool {
 		s.Checkout.Root != "" && decimal(s.Checkout.Device) && decimal(s.Checkout.Inode) && decimal(s.Checkout.GitDevice) && decimal(s.Checkout.GitInode) &&
 		s.Engine.Endpoint != "" && s.Engine.ID != "" && s.Engine.OS == "linux" && (s.Engine.Architecture == "amd64" || s.Engine.Architecture == "arm64") &&
 		s.Policy.Manifest != "" &&
-		s.Manifest.ContainerUser == s.Host.UID && s.Manifest.RemoteUser == s.Host.UID && s.Manifest.Env != nil && s.Manifest.Workspace != "" &&
+		s.Manifest.ContainerUser == s.Host.UID && s.Manifest.RemoteUser == s.Host.UID && (s.Manifest.Configuration == nil || object(s.Manifest.Configuration)) && s.Manifest.Env != nil && s.Manifest.Workspace != "" &&
 		s.Manifest.Image == s.Image.Reference && sha(s.Image.ID) && s.Image.OS == "linux" && s.Image.Architecture == s.Engine.Architecture
 }
 
@@ -332,4 +337,37 @@ func validGrants(grants []port.CredentialGrant) bool {
 		targets[g.Target] = true
 	}
 	return true
+}
+
+// configuration is the file's whole content as JSON with numbers kept as their literal text.
+func configuration(v manifestport.Value) json.RawMessage {
+	if v.Kind != manifestport.Object {
+		return nil
+	}
+	data, _ := json.Marshal(tree(v)) // the tree holds only strings, numbers, booleans, nulls, lists and maps
+	return data
+}
+
+func tree(v manifestport.Value) any {
+	switch v.Kind {
+	case manifestport.Object:
+		out := make(map[string]any, len(v.Fields))
+		for key, field := range v.Fields {
+			out[key] = tree(field)
+		}
+		return out
+	case manifestport.Array:
+		out := make([]any, 0, len(v.Elements))
+		for _, element := range v.Elements {
+			out = append(out, tree(element))
+		}
+		return out
+	case manifestport.String:
+		return v.Text
+	case manifestport.Number:
+		return json.Number(v.Text)
+	case manifestport.Boolean:
+		return v.Text == "true"
+	}
+	return nil
 }

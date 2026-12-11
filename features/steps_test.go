@@ -60,6 +60,7 @@ type world struct {
 	anchorLocalRecovery *anchorRecoveryLocal
 	recovery            *recoveryNative
 	recoveryLocal       *recoveryLocal
+	recoveryPerson      bool // the next recovery process is an approval at a terminal
 	lifecycle           *lifecycleNative
 	loss                *lifecycleLoss
 	overlap             *overlapFixture
@@ -70,8 +71,9 @@ type world struct {
 	devcontainerDir     string // the fake devcontainer CLI's folder, outside dir (slice-97)
 	featureCopyDir      string // a scenario's copy of a local feature folder, outside dir
 	devcontainer        *devcontainerWorld
-	lastArgs            string        // the command line the last plain "runs with" step took
-	slice98World        *slice98World // the devcontainer CLI run path (slice-98)
+	lastArgs            string         // the command line the last plain "runs with" step took
+	slice98World        *slice98World  // the devcontainer CLI run path (slice-98)
+	slice111World       *slice111World // the whole approved configuration (slice-111)
 }
 
 func (w *world) fixtureSocketRoot() string {
@@ -262,6 +264,7 @@ func initializeScenario(sc *godog.ScenarioContext, root, bin string) *world {
 	w.egressSteps(sc)
 	w.credentialRunSteps(sc)
 	w.slice98Steps(sc)
+	w.slice111Steps(sc)
 	return w
 }
 

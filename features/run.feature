@@ -427,10 +427,7 @@ Feature: Run invocation refusals
       | policy is missing                           | policy.missing             | 2    | itos-container.yaml         |
       | policy requests network mode online         | policy.network_mode        | 2    | /network/mode               |
       | selected manifest is missing                | manifest.missing           | 2    | .devcontainer/devcontainer.json |
-      | manifest requests initializeCommand         | manifest.unsupported       | 2    | /initializeCommand          |
       | manifest has a duplicate image key          | manifest.duplicate         | 2    | /image                      |
-      | containerUser differs from effective UID    | approval.identity.mismatch | 1    | containerUser               |
-      | remoteUser differs from effective UID       | approval.identity.mismatch | 1    | remoteUser                  |
       | embedded .git is a symlink outside checkout  | doctor.checkout.path       | 1    | checkout path               |
 
   # A missing or changed approval stops run after its read-only inspection, with exit 77 and
@@ -499,7 +496,6 @@ Feature: Run invocation refusals
       | requested image returns not found | doctor.image.missing   | 3    | requested image          |
       | image reports linux arm64         | doctor.image.platform  | 1    | requested image          |
       | image response has no Config      | doctor.image.inspect   | 75   | requested image          |
-      | metadata requests containerUser   | manifest.metadata      | 2    | /0/containerUser         |
 
   # Existing readiness detects these races, but run loses their diagnostic.
   @slice-8 @ID-RUN-12 @local-engine-fixture @linux
@@ -562,8 +558,6 @@ Feature: Run invocation refusals
       | effective host UID | root       | 0777  | unchanged                                        |
       | effective host UID | 9999:8888  | 0777  | unchanged                                        |
       | omitted            | root       | 0000  | reordered keys with comments and whitespace       |
-      | omitted            | 0:0        | 0000  | explicit default workspace and empty environment  |
-      | effective host UID | 9999:8888  | 0000  | omitted manifest users                           |
       | effective host UID | root       | 0000  | equivalent JSON string escaping                  |
 
   # A cached snapshot must never become an alternate approval/readiness source.
@@ -717,14 +711,20 @@ Feature: Run invocation refusals
   #      --cap-drop=ALL  --security-opt=no-new-privileges  --pids-limit=4096  --read-only
   #      --network=none  --tmpfs=/tmp  --tmpfs=/var/devcontainer  --tmpfs=<the remote user's home>
   #    where the home is /root for remoteUser (else containerUser, else the image's configured
-  #    User, else root) "root" and /home/<name> otherwise, with the option "mode=1777"; and mounts
-  #    gets, after the project's own, a bind of the run's empty file <run dir>/environment at
-  #    /etc/environment. The file is created per run, empty, mode 0666 (the spike: a root with every
+  #    User, else root) "root" and /home/<name> otherwise, with the option "mode=1777"; and, last,
+  #    --mount=type=bind,source=<run dir>/environment,target=/etc/environment, a bind of the run's
+  #    empty file at /etc/environment (slice-111: in runArgs and not in mounts, because the CLI
+  #    records mounts in the label of the features image, whose tag is stable, and a per-run path
+  #    there made every run build a new image). A project runArgs entry the layer sets itself
+  #    (--network, --net, --pids-limit, --read-only, a --tmpfs at the layer's paths) is replaced by
+  #    the layer's, since docker refuses a second network. The file is created per run, empty, mode 0666 (the spike: a root with every
   #    capability dropped cannot write a file only its owner can). No other key is added; every
   #    key the project wrote stays, `privileged` and `capAdd` included, since approval covered it.
   # 3. Run calls, one after the other, each with stdin from /dev/null, the working directory "/" and
   #    the environment of slice-97's read (names exactly DOCKER_HOST HOME PATH, so what was
-  #    approved is what runs):
+  #    approved is what runs, and from slice-111 BUILDX_NO_DEFAULT_ATTESTATIONS=1 beside them, in the
+  #    read as well, so a ${localEnv:...} resolves alike in both and a
+  #    containerd image store gives the features image one ID for every run of an approval):
   #      devcontainer up   --workspace-folder <root> --config <project file> --override-config <override.json> --id-label <label>
   #      devcontainer exec --workspace-folder <root> --config <project file> --override-config <override.json> --id-label <label> true
   #      devcontainer exec --workspace-folder <root> --config <project file> --override-config <override.json> --id-label <label> <argv>
@@ -777,7 +777,7 @@ Feature: Run invocation refusals
     When itos-container runs with "run -- git status"
     Then the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "git status" after "--", each with the project's file as --config and the generated file as --override-config
     And every call after the read named the same run label "itos-container.run=<32 lowercase hex digits>"
-    And every call after the read had standard input from /dev/null and the environment names "DOCKER_HOST HOME PATH"
+    And every call after the read had standard input from /dev/null and the environment names "BUILDX_NO_DEFAULT_ATTESTATIONS DOCKER_HOST HOME PATH"
     And every call after the read was given the approved user and group as containerUser and remoteUser
     And it exits with code 0
     And the checkout is unchanged
@@ -785,7 +785,7 @@ Feature: Run invocation refusals
 
   # Slice-78: DOCKER_CONTEXT, DOCKER_TLS_VERIFY, DOCKER_CERT_PATH and DOCKER_API_VERSION in the
   # caller's environment neither refuse nor bind the run, and none reaches the CLI, whose environment
-  # is exactly DOCKER_HOST, HOME and PATH with DOCKER_HOST the inspected endpoint.
+  # is exactly DOCKER_HOST, HOME and PATH (and, from slice-111, BUILDX_NO_DEFAULT_ATTESTATIONS) with DOCKER_HOST the inspected endpoint.
   @slice-78 @ID-RUN-20 @local-engine-fixture @linux
   Scenario Outline: Run goes on with DOCKER_HOST while Docker context, TLS and API variables are set
     Given an approval checkout and isolated host state
@@ -795,7 +795,7 @@ Feature: Run invocation refusals
     And the policy inspection files are snapshotted
     When itos-container runs with "run -- git status" and the environment "<environment>"
     Then the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "git status" after "--", each with the project's file as --config and the generated file as --override-config
-    And every call after the read had standard input from /dev/null and the environment names "DOCKER_HOST HOME PATH"
+    And every call after the read had standard input from /dev/null and the environment names "BUILDX_NO_DEFAULT_ATTESTATIONS DOCKER_HOST HOME PATH"
     And it exits with code 0
     And its standard output is empty
     And the policy inspection files differ only by protected snapshot intent and public session records
@@ -814,8 +814,8 @@ Feature: Run invocation refusals
     And a seeded matching approval at generation "1"
     When itos-container runs with "run -- git status"
     Then the generated configuration the devcontainer CLI was given held every project key unchanged, and in "runArgs" and "mounts" the project's entries first
-    And its runArgs ended with exactly "--cap-drop=ALL --security-opt=no-new-privileges --pids-limit=4096 --read-only --network=none --tmpfs=/tmp:rw,exec,nosuid,nodev,mode=1777 --tmpfs=/var/devcontainer --tmpfs=<home>:rw,exec,nosuid,nodev,mode=1777"
-    And its mounts ended with a bind of the run's empty environment file at "/etc/environment"
+    And its runArgs ended with exactly "--cap-drop=ALL --security-opt=no-new-privileges --pids-limit=4096 --read-only --network=none --tmpfs=/tmp:rw,exec,nosuid,nodev,mode=1777 --tmpfs=/var/devcontainer --tmpfs=<home>:rw,exec,nosuid,nodev,mode=1777 --mount=type=bind,source=<environment-file>,target=/etc/environment"
+    And the run's empty environment file was bound at "/etc/environment"
     And the generated configuration and that file were outside the checkout, in a private directory of the control state, and are gone after the run
     And the generated configuration held no key beyond the project's, the approved user keys, "updateRemoteUserUID", the workspace keys, "remoteEnv", "runArgs" and "mounts"
     And the checkout is unchanged
@@ -1027,3 +1027,233 @@ Feature: Run invocation refusals
   #   Other features that call `run` through the old path (run_terminal, lifecycle,
   #   foreground_recovery, run_exit, session, sockets and hardlinks scenarios that end in a worker)
   #   are found by running them in the fix commit; the report names each and its disposition.
+
+  # Slice-111: the generated configuration is built from the whole approved configuration (see
+  # approval.feature's slice-111 block for the snapshot's manifest.configuration, which the plan
+  # reads in place of slice-98's five fields). The product's layer is what it was: applied after the
+  # project's runArgs and mounts, so a later flag wins where docker lets the last one win, and the
+  # keys the product owns are set by it whatever the project wrote.
+  #
+  # Which side wins where both name the same thing: the product's. workspaceMount: the product's
+  # bind of the checkout at /workspace stays, the project's own workspaceMount is replaced, because
+  # the approved workspaceFolder and the command's place in the checkout are defined against that
+  # bind (ID-RUN-31); a project that wants more of the host mounts it through "mounts", which stay.
+  # containerUser, remoteUser and updateRemoteUserUID: the product's, as in ID-RUN-30 and RUN-21.
+  # remoteEnv: the project's entries stay, and HOME is the product's tmpfs home.
+  #
+  # A named user's home. The run's user is the approved uid:gid whatever the file names; the name
+  # only decides which tmpfs path HOME points at, and it is built into a --tmpfs argument, so it
+  # must not be able to turn into another path or another option. The name (remoteUser, else
+  # containerUser, as today) gives /home/<name> only when it is a portable user name
+  # ([a-z_][a-z0-9_-]{0,31}, which has no '.', '/', ',', ':' or space) and is not "root"; anything
+  # else, a number, none, or a name outside that pattern, gives /root. No refusal: a name that is
+  # no user name just has no home of its own.
+
+  @slice-111 @ID-RUN-36 @local-engine-fixture @linux
+  Scenario Outline: A key the restricted profile refused reaches the generated configuration unchanged
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout's devcontainer.json also sets "<project keys>"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then the generated configuration the devcontainer CLI was given held "<kept>" exactly as the approved configuration holds it
+    And in "runArgs" and "mounts" the project's entries came first and the product's layer last
+    And it exits with code 0
+
+    Examples:
+      | project keys                                                       | kept                                  |
+      | "privileged": true                                                 | privileged                            |
+      | "capAdd": ["SYS_PTRACE"], "securityOpt": ["seccomp=unconfined"]     | capAdd securityOpt                    |
+      | "runArgs": ["--init", "--label=a=b"]                               | runArgs                               |
+      | "mounts": ["type=volume,target=/cache"]                            | mounts                                |
+      | "features": {"./local-tool": {"flag": true}}                       | features                              |
+      | "postCreateCommand": "true", "onCreateCommand": ["true"]            | postCreateCommand onCreateCommand     |
+      | "initializeCommand": "true", "userEnvProbe": "none"                 | initializeCommand userEnvProbe        |
+      | "remoteEnv": {"A": "b"}, "forwardPorts": [3000], "init": true       | remoteEnv forwardPorts init           |
+      | "customizations": {"anyEditor": {"a": 1}}, "hostRequirements": {"cpus": 2} | customizations hostRequirements |
+
+  # RUN-35 holds for a configuration that was an image only. This holds the larger one: a file that
+  # lost every key after the approval changes nothing the run gives the CLI.
+  @slice-111 @ID-RUN-37 @local-engine-fixture @linux
+  Scenario: The whole approved configuration is used even when the checkout's file later drops it
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout's devcontainer.json also sets ""privileged": true, "runArgs": ["--init"], "postCreateCommand": "true""
+    And a seeded matching approval at generation "1"
+    And the checkout's devcontainer.json is replaced, once the CLI has read it, by one with the image alone
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given a generated configuration holding "privileged", "runArgs" and "postCreateCommand" as approved
+    And it exits with code 0
+
+  @slice-111 @ID-RUN-38 @local-engine-fixture @linux
+  Scenario Outline: The product's own keys are the product's, whatever the project's file sets
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout's devcontainer.json also sets "<project keys>"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given workspaceMount "type=bind,source=<the approved checkout>,target=/workspace" and workspaceFolder "/workspace"
+    And every call after the read was given the approved user and group as containerUser and remoteUser and updateRemoteUserUID false
+    And every call after the read was given remoteEnv HOME equal to the tmpfs home in its runArgs
+    And its runArgs ended with the product's layer after every project entry
+    And it exits with code 0
+
+    Examples:
+      | project keys                                                                              |
+      | "workspaceMount": "type=bind,source=/etc,target=/workspace"                               |
+      | "updateRemoteUserUID": true, "remoteEnv": {"HOME": "/elsewhere", "KEEP": "1"}              |
+      | "runArgs": ["--network=host", "--read-only=false", "--pids-limit=1", "--cap-add=ALL"]     |
+
+  # The home a name gives. The row's tmpfs argument is read from the CLI's generated runArgs.
+  @slice-111 @ID-RUN-39 @local-engine-fixture @linux
+  Scenario Outline: A user name gives a home only when it is a portable user name
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout's devcontainer.json also sets "<project keys>"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read mounted the home as tmpfs at exactly "<home>" and gave remoteEnv HOME exactly "<home>"
+    And the generated runArgs held no tmpfs argument other than "/tmp", "/var/devcontainer" and that home
+    And it exits with code 0
+
+    Examples:
+      | project keys                                         | home           |
+      | "remoteUser": "vscode"                               | /home/vscode   |
+      | "remoteUser": null, "containerUser": "node"          | /home/node     |
+      | "remoteUser": "vscode", "containerUser": "node"      | /home/vscode   |
+      | "remoteUser": "_svc-1"                               | /home/_svc-1   |
+      | "remoteUser": "root"                                 | /root          |
+      | "remoteUser": "1000"                                 | /root          |
+      | "remoteUser": ".."                                   | /root          |
+      | "remoteUser": "../etc"                               | /root          |
+      | "remoteUser": "a/b"                                  | /root          |
+      | "remoteUser": "a,b"                                  | /root          |
+      | "remoteUser": "a:ro"                                 | /root          |
+      | "remoteUser": "Name With Space"                      | /root          |
+      | "remoteUser": ""                                     | /root          |
+
+  # Slice-111, after review: local features come from a copy kept in the control state and named by
+  # the approval (approval.feature's slice-111 block, "A stable copy").
+  @slice-111 @ID-RUN-40 @local-engine-fixture @linux
+  Scenario: A run with a local feature gives the CLI a copy of the approved feature folder in its private directory
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout holds the local feature folder ".devcontainer/local-tool"
+    And the checkout's devcontainer.json also sets ""mounts": ["source=${localWorkspaceFolder}/data,target=/data,type=bind"]"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given the approved copy's directory in the control state as --workspace-folder and a "devcontainer.json" in a folder named ".devcontainer" under it as --config
+    And that folder held the approved "local-tool" folder, with the digest the approval holds
+    And the generated configuration held the approved checkout's root where the mount said "${localWorkspaceFolder}"
+    And no call after the read named a path in the checkout as --workspace-folder or --config
+    And it exits with code 0
+
+  @slice-111 @ID-RUN-42 @local-engine-fixture @linux
+  Scenario: Two runs with one approval use the same copy, so the CLI derives the same image name
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout holds the local feature folder ".devcontainer/local-tool"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status" twice in a row
+    Then the two runs gave the CLI the same --workspace-folder, in the control state under "features" and named by 64 lowercase hex digits
+    And that folder still holds the approved "local-tool" folder after both runs
+    And it exits with code 0
+
+  @slice-111 @ID-RUN-41 @local-engine-fixture @linux
+  Scenario: A local feature changed after the readiness compare is refused before the CLI is called
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout holds the local feature folder ".devcontainer/local-tool"
+    And a seeded matching approval at generation "1"
+    And the checkout's local feature "local-tool" has "devcontainer-feature.json" replaced by one that adds a host bind mount and "privileged", once the CLI has read the configuration
+    When itos-container runs with "run -- git status"
+    Then run refuses approval "changed" with exit 77 and names "itos container approve"
+    And its error output says "run approval changed at /devcontainer/features;"
+    And the devcontainer CLI was never called as "up" or "exec"
+    And the run's private directory is gone
+
+  # Review findings on the kept copy: the CLI reads the lock file beside --config, and the CLI's own
+  # boundary for a local feature is the workspace's .devcontainer folder, not the manifest's folder.
+  @slice-111 @ID-RUN-46 @local-engine-fixture @linux
+  Scenario: The kept copy holds the approved lock file beside its configuration
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout holds the lock file
+    And the checkout holds the local feature folder ".devcontainer/local-tool"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given the approved copy's directory in the control state as --workspace-folder and a "devcontainer.json" in a folder named ".devcontainer" under it as --config
+    And that folder held the approved lock file as "devcontainer-lock.json", with the content the approval holds
+    And it exits with code 0
+
+  @slice-111 @ID-RUN-47 @local-engine-fixture @linux
+  Scenario: A manifest in a folder below .devcontainer runs with a feature beside that folder
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the approval manifest is moved to ".devcontainer/service/devcontainer.json"
+    And the checkout holds the local feature folder ".devcontainer/shared-feature"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given the approved copy's directory in the control state as --workspace-folder and the file ".devcontainer/service/devcontainer.json" under it as --config
+    And that folder held the approved "shared-feature" folder, with the digest the approval holds
+    And no call after the read named a path in the checkout as --workspace-folder or --config
+    And it exits with code 0
+
+  @slice-111 @ID-RUN-49 @local-engine-fixture @linux
+  Scenario: The kept copy holds a link in a local feature folder as a link, and what it points to is never read
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout holds the local feature folder ".devcontainer/local-tool"
+    And the local feature folder holds a link to a file outside the checkout that its owner cannot read
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given the approved copy's directory in the control state as --workspace-folder and a "devcontainer.json" in a folder named ".devcontainer" under it as --config
+    And that folder held "secret" in "local-tool" as a link to the file outside the checkout, not as its bytes
+    And it exits with code 0
+
+  # Review finding on the pins: a feature that only another feature names (dependsOn by tag) is
+  # approved with its digest but is not in the configuration's features, so a pinned key cannot
+  # reach it. The CLI reads the lock file beside --config for every feature, so the copy's lock
+  # file names each approved OCI feature by its digest, over the project's own lock where it has one.
+  @slice-111 @ID-RUN-50 @local-engine-fixture @linux
+  Scenario: A feature that only another feature names reaches the CLI at its approved digest
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the devcontainer CLI reports the feature sources:
+      | id                                    | type | digest or path                                                          |
+      | ghcr.io/devcontainers/features/node:1 | oci  | sha256:1111111111111111111111111111111111111111111111111111111111111111 |
+    And the devcontainer CLI also reports the dependency "ghcr.io/devcontainers/features/common-utils:2" at "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read found beside its configuration a lock file that names "ghcr.io/devcontainers/features/common-utils:2" at "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    And it exits with code 0
+
+  @slice-111 @ID-RUN-51 @local-engine-fixture @linux
+  Scenario: A feature that only another feature names reaches the CLI at its approved digest when the project has a lock file
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the devcontainer CLI reports the feature sources:
+      | id                                    | type | digest or path                                                          |
+      | ghcr.io/devcontainers/features/node:1 | oci  | sha256:1111111111111111111111111111111111111111111111111111111111111111 |
+    And the devcontainer CLI also reports the dependency "ghcr.io/devcontainers/features/common-utils:2" at "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    And the checkout holds the lock file
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read found beside its configuration a lock file that names "ghcr.io/devcontainers/features/common-utils:2" at "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    And it exits with code 0
+
+  # Review finding: the CLI takes the working directory of initializeCommand and every path from
+  # the workspace folder, so a run with no local feature keeps the checkout as that folder, and
+  # only its configuration and the lock file beside it come from the approved copy.
+  @slice-111 @ID-RUN-52 @local-engine-fixture @linux
+  Scenario: A tagged OCI feature and no local feature leaves the checkout as the workspace folder
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the devcontainer CLI reports the feature sources:
+      | id                                    | type | digest or path                                                          |
+      | ghcr.io/devcontainers/features/node:1 | oci  | sha256:1111111111111111111111111111111111111111111111111111111111111111 |
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then every call after the read was given the checkout as --workspace-folder and the approved copy's "devcontainer.json" in the control state as --config
+    And every call after the read found beside its configuration a lock file that names "ghcr.io/devcontainers/features/node:1" at "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    And it exits with code 0

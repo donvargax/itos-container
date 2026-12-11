@@ -201,7 +201,7 @@ func approvalAt(obj map[string]any, pointer string) any {
 		if !ok {
 			return nil
 		}
-		v = m[key]
+		v = m[strings.ReplaceAll(strings.ReplaceAll(key, "~1", "/"), "~0", "~")]
 	}
 	return v
 }
@@ -479,6 +479,11 @@ func (w *world) approvalPresentation(presentation string, code int) error {
 			return fmt.Errorf("JSON prompted")
 		}
 		return w.approvalProblem("approve.confirmation-required", 1, "")
+	case "terminal-required JSON, no prompt":
+		if strings.Contains(w.stdout, "y/N") {
+			return fmt.Errorf("JSON prompted")
+		}
+		return w.approvalProblem("approve.terminal-required", 1, "")
 	case "one matching JSON object, no prompt":
 		return w.approvalSuccess()
 	default:

@@ -6,6 +6,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -31,6 +32,9 @@ type report struct {
 	// RewriteAfterRead replaces the file named by --config once the configuration read has been
 	// answered: the checkout changes after the approval was selected.
 	RewriteAfterRead string `json:"rewrite_after_read,omitempty"`
+	// RewriteFiles replaces each named file once the configuration read has been answered:
+	// slice-111's local feature changes after the compare.
+	RewriteFiles map[string]string `json:"rewrite_files,omitempty"`
 }
 
 // record is one call. The fields after DockerHost are slice-98's: which verb it was, whether
@@ -50,6 +54,13 @@ type record struct {
 	EnvMode      uint32   `json:"env_mode,omitempty"`
 	EnvSize      int64    `json:"env_size"`
 	EnvExists    bool     `json:"env_exists"`
+	// slice-111: the folder the call was given and what lay beside the --config file while it ran.
+	WorkspaceFolder string            `json:"workspace_folder,omitempty"`
+	Config          string            `json:"config,omitempty"`
+	ConfigFiles     map[string]string `json:"config_files,omitempty"`
+	ConfigLinks     map[string]string `json:"config_links,omitempty"`
+	// Lock is the lock file the CLI would read beside --config, as it lay while the call ran.
+	Lock string `json:"lock,omitempty"`
 }
 
 func main() { os.Exit(run()) }
@@ -90,6 +101,22 @@ func run() int {
 	for i, a := range os.Args[1:] {
 		if a == "--override-config" && i+2 < len(os.Args) {
 			observeOverride(&rec, os.Args[i+2])
+		}
+		if a == "--workspace-folder" && i+2 < len(os.Args) {
+			rec.WorkspaceFolder = os.Args[i+2]
+		}
+		if a == "--config" && i+2 < len(os.Args) {
+			rec.Config = os.Args[i+2]
+			rec.Lock = observeLock(os.Args[i+2])
+			// The nearest folder named ".devcontainer" above the configuration: its tree is the
+			// CLI's own boundary for local features, and a nested configuration sits inside it.
+			for dir := filepath.Dir(os.Args[i+2]); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+				if filepath.Base(dir) == ".devcontainer" {
+					rec.ConfigFiles = observeFolder(dir)
+					rec.ConfigLinks = observeLinks(dir)
+					break
+				}
+			}
 		}
 	}
 	line, err := json.Marshal(rec)
@@ -137,6 +164,12 @@ func run() int {
 	if name == "read-configuration" {
 		if _, err := os.Stdout.WriteString(r.Stdout); err != nil {
 			return 70
+		}
+		for path, content := range r.RewriteFiles {
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				fmt.Fprintln(os.Stderr, "fake devcontainer: cannot rewrite a file:", err)
+				return 70
+			}
 		}
 		if r.RewriteAfterRead != "" {
 			for i, a := range os.Args[1:] {
@@ -196,4 +229,66 @@ func observeOverride(rec *record, path string) {
 	if info, err := os.Stat(filepath.Join(filepath.Dir(path), "environment")); err == nil {
 		rec.EnvExists, rec.EnvMode, rec.EnvSize = true, uint32(info.Mode().Perm()), info.Size()
 	}
+}
+
+// observeFolder lists every regular file below dir, links followed, as its path relative to dir
+// and "mode:sha256 of the content", so a row can compare a copy with the folder it was made from.
+func observeFolder(dir string) map[string]string {
+	out := map[string]string{}
+	_ = filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return nil
+		}
+		info, err := os.Stat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil
+		}
+		rel, _ := filepath.Rel(dir, path)
+		sum := sha256.Sum256(data)
+		out[filepath.ToSlash(rel)] = fmt.Sprintf("%o:%x", info.Mode().Perm(), sum)
+		return nil
+	})
+	return out
+}
+
+// observeLinks lists every symbolic link below dir, never followed, as its path relative to dir and
+// its target's text.
+func observeLinks(dir string) map[string]string {
+	out := map[string]string{}
+	_ = filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.Type()&os.ModeSymlink == 0 {
+			return nil
+		}
+		target, err := os.Readlink(path)
+		if err != nil {
+			return nil
+		}
+		rel, _ := filepath.Rel(dir, path)
+		out[filepath.ToSlash(rel)] = target
+		return nil
+	})
+	return out
+}
+
+// observeLock is the lock file beside a configuration, named as the CLI names it, or "" when the
+// folder holds none.
+func observeLock(config string) string {
+	name := "devcontainer-lock.json"
+	if strings.HasPrefix(filepath.Base(config), ".") {
+		name = ".devcontainer-lock.json"
+	}
+	path := filepath.Join(filepath.Dir(config), name)
+	// Only a regular file is opened: a named pipe with no writer would block the open for good.
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	return string(data)
 }

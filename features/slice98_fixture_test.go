@@ -47,6 +47,12 @@ type slice98Call struct {
 	EnvMode      uint32   `json:"env_mode"`
 	EnvSize      int64    `json:"env_size"`
 	EnvExists    bool     `json:"env_exists"`
+	// slice-111: the CLI's folder options and the files beside its --config while it ran.
+	WorkspaceFolder string            `json:"workspace_folder"`
+	Config          string            `json:"config"`
+	ConfigFiles     map[string]string `json:"config_files"`
+	ConfigLinks     map[string]string `json:"config_links"`
+	Lock            string            `json:"lock"`
 }
 
 // label is the value after --id-label, "" when the call has none.
