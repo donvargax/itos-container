@@ -1257,3 +1257,58 @@ Feature: Run invocation refusals
     Then every call after the read was given the checkout as --workspace-folder and the approved copy's "devcontainer.json" in the control state as --config
     And every call after the read found beside its configuration a lock file that names "ghcr.io/devcontainers/features/node:1" at "sha256:1111111111111111111111111111111111111111111111111111111111111111"
     And it exits with code 0
+
+  # Slice-106: the generated configuration of an open run. The block's flow, the proxy and the
+  # engine rows are egress.feature's slice-106 block; these rows say only what the generated
+  # configuration holds. For a run whose approved network.mode is open, the product creates the
+  # run's own network and proxy before `devcontainer up` (egress.feature) and the layer differs
+  # from slice-98's in exactly two places, and offline's layer is unchanged:
+  #   --network=none becomes --network=<the run's internal network name>, and remoteEnv gains
+  #   HTTPS_PROXY and https_proxy, both http://<proxy name>:<port> (lower case too: measured
+  #   need is curl, git and Go reading one form each, and both cost nothing).
+  # A project's own runArgs --network is replaced either way, as slice-98 says: in open mode the
+  # run's network wins, since a second --network makes docker refuse the container or, with
+  # host, bypasses the proxy and the internal network the mode exists to provide. A project's
+  # own HTTPS_PROXY in remoteEnv is replaced too, for the same reason.
+
+  @wip @slice-106 @ID-RUN-53 @local-engine-fixture @linux
+  Scenario: An open run's generated configuration joins the run's network and names its proxy
+    Given an approval checkout and isolated host state
+    And the checkout requests open at policy version "3"
+    And a local Engine API fixture that creates and removes networks and containers by label, and lists containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then the generated configuration the devcontainer CLI was given had runArgs ending with the layer in which "--network=none" is "--network=" and the name of the run's internal network
+    And its runArgs held no other "--network" or "--net" argument
+    And its remoteEnv set "HTTPS_PROXY" and "https_proxy" to the run's proxy address on the internal network
+    And the run's proxy address was the one the engine reported for the proxy container on that network
+    And it exits with code 0
+
+  @wip @slice-106 @ID-RUN-54 @local-engine-fixture @linux
+  Scenario Outline: An open run replaces the project's own network and proxy settings
+    Given an approval checkout and isolated host state
+    And the checkout requests open at policy version "3"
+    And the checkout's devcontainer.json also sets "<project keys>"
+    And a local Engine API fixture that creates and removes networks and containers by label, and lists containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then the generated configuration the devcontainer CLI was given had no "--network" or "--net" argument but the run's own
+    And its remoteEnv "HTTPS_PROXY" and "https_proxy" were the run's proxy address, not the project's
+    And it exits with code 0
+
+    Examples:
+      | project keys                                                                              |
+      | "runArgs": ["--network=host"]                                                             |
+      | "runArgs": ["--net", "bridge"]                                                            |
+      | "remoteEnv": {"HTTPS_PROXY": "http://example.invalid:3128", "https_proxy": "http://example.invalid:3128"} |
+
+  @wip @slice-106 @ID-RUN-55 @local-engine-fixture @linux
+  Scenario: An offline run's configuration is what it was and creates no network or proxy
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that creates and removes networks and containers by label, and lists containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then the generated configuration the devcontainer CLI was given had runArgs with "--network=none" and no other "--network" argument
+    And its remoteEnv held no "HTTPS_PROXY" or "https_proxy" the project did not write
+    And the engine fixture was asked to create no network and no container
+    And it exits with code 0
