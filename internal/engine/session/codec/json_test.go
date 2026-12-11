@@ -362,3 +362,23 @@ func TestFrozenEveryAllowlistProfileCarriesTheEgressNames(t *testing.T) {
 		}
 	}
 }
+
+func TestFrozenBindingKnowsWhetherTheApprovalWasMadeOnTheCLIPath(t *testing.T) {
+	for _, cli := range []bool{false, true} {
+		b, _, _ := sf.Fixture()
+		settings := map[string]any{"profile": "offline-credentials-v1", "policy": map[string]any{"network": map[string]any{"mode": "none"}}}
+		if cli {
+			settings["devcontainer"] = map[string]any{"configuration": map[string]any{}}
+		}
+		data, err := json.Marshal(settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Frozen.Settings = string(data)
+		r := ap.Record{Candidate: ap.Candidate{Project: b.Frozen.Project, Fingerprint: b.Frozen.Fingerprint, Canonical: string(data), UID: b.UID, GID: b.GID}, Generation: b.Frozen.Generation}
+		got, failure := (JSON{Approval: af.FrozenRecords{Values: map[ap.Frozen]ap.Record{b.Frozen: r}}}).Frozen(b.Frozen)
+		if failure != "" || got.CredentialCLI != cli {
+			t.Errorf("devcontainer member %v: CredentialCLI %v, failure %q", cli, got.CredentialCLI, failure)
+		}
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	approval "github.com/donvargax/itos-container/internal/engine/approval/port"
 	"github.com/donvargax/itos-container/internal/engine/session/port"
 	"github.com/donvargax/itos-container/internal/engine/session/presentation"
 )
@@ -92,5 +93,22 @@ func TestPlainRecoveryExplainsEmptyUnknownAndKnownOutcomes(t *testing.T) {
 	r := port.RecoveryResult{Entries: []port.RecoveryEntry{{ID: id, State: "running", Resource: "running", Controller: "absent", Cleanup: "pending", StopCandidate: true, Retry: []string{"itos", "container", "stop", id}}, {ID: strings.Repeat("a", 64), State: "stopped", Resource: "absent", Cleanup: "complete", WorkloadExit: &exit}}}
 	if u.Print(r, false) != 0 || !strings.Contains(out.String(), "workload_exit unknown") || !strings.Contains(out.String(), "workload_exit 7") || !strings.Contains(out.String(), "itos container stop "+id) {
 		t.Fatal(out.String())
+	}
+}
+
+func TestPlainStatusGivesTheCredentialLinesWhetherTheApprovalWasMadeOnTheCLIPath(t *testing.T) {
+	for _, cli := range []bool{false, true} {
+		var seen [][2]bool
+		ui := presentation.UI{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, Credentials: func(_ []approval.CredentialGrant, network, onCLI bool) []string {
+			seen = append(seen, [2]bool{network, onCLI})
+			return []string{"credential line"}
+		}}
+		var out bytes.Buffer
+		ui.Out = &out
+		entry := port.RecoveryEntry{ID: strings.Repeat("a", 64), Credentials: []approval.CredentialGrant{{Kind: "claude-token"}}, CredentialNetwork: true, CredentialCLI: cli}
+		ui.Print(port.RecoveryResult{Entries: []port.RecoveryEntry{entry}}, false)
+		if len(seen) != 1 || seen[0] != [2]bool{true, cli} || !strings.Contains(out.String(), "credential line") {
+			t.Errorf("CLI path %v: the credential lines were asked for %v, output %q", cli, seen, out.String())
+		}
 	}
 }

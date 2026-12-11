@@ -25,6 +25,7 @@ func TestCredentialLifecycle(t *testing.T) {
 	runner, registry, engine, id, fixture := credentialRunner(t)
 	grant := approval.CredentialGrant{Kind: "claude-token", Source: "/credentials/claude-token", Target: port.CredentialTarget("claude-token")}
 	registry.Store.Codec.(*f.Codec).Value.Credentials[0] = grant
+	registry.Store.Codec.(*f.Codec).Value.CredentialCLI = true
 	engine.After = func(event string) {
 		if event == "create" || event == "start" {
 			if !fixture.Present(f.CredentialIntent(fixture.Sources.Kinds()).Credentials.Directory) {
@@ -49,6 +50,9 @@ func TestCredentialLifecycle(t *testing.T) {
 	status := (Recovery{Registry: registry, Engine: engine, Credentials: fixture.Stager}).Status(t.Context())
 	if len(status.Failures) != 0 || len(status.Entries) != 1 {
 		t.Fatal("credential status refused", status)
+	}
+	if entry := status.Entries[0]; !entry.CredentialCLI {
+		t.Fatal("credential status lost that the approval was made on the CLI path", entry)
 	}
 	if entry := status.Entries[0]; entry.Staging != "absent" || !slices.Equal(entry.Credentials, []approval.CredentialGrant{grant}) {
 		t.Fatal("credential status lost staging observation or approved grants", entry)

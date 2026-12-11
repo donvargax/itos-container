@@ -45,11 +45,28 @@ func (w *world) credentialApprovalRestriction() string {
 	if w.approval.allow != nil {
 		network = "internal network with no route out"
 	}
-	mount := "read-only credential files under /run/itos-container/credentials"
+	mount := " plus read-only credential files under /run/itos-container/credentials"
 	if w.credentialApprovalOnCLIPath() {
-		mount = "each approved credential as an environment variable of the devcontainer exec calls"
+		mount = " plus each approved credential as an environment variable of the devcontainer exec calls"
+		if refused := w.credentialApprovalRefused(); len(refused) > 0 {
+			mount = ", with no credential delivered because run refuses " + strings.Join(refused, ", ")
+		}
 	}
-	return p + ": checkout directory mounted at /workspace plus " + mount + "; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; " + network + "; ephemeral tmpfs; pids limit 4096"
+	return p + ": checkout directory mounted at /workspace" + mount + "; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; " + network + "; ephemeral tmpfs; pids limit 4096"
+}
+
+// credentialApprovalRefused are the kinds, once each, of the request's grants a run on the CLI path
+// refuses: every kind but the claude-token.
+func (w *world) credentialApprovalRefused() []string {
+	var grants []credentialGrant
+	_ = json.Unmarshal(approvalJSON(w.approval.settings["credentials"]), &grants)
+	var kinds []string
+	for _, g := range grants {
+		if g.Kind != "claude-token" && !slices.Contains(kinds, g.Kind) {
+			kinds = append(kinds, g.Kind)
+		}
+	}
+	return kinds
 }
 
 // credentialApprovalOnCLIPath is whether the approval's settings carry what the devcontainer CLI
@@ -84,6 +101,8 @@ func (w *world) credentialApprovalLinesOn(text string, cli bool) error {
 		place := " target=" + string(approvalJSON(g.Target))
 		if cli && g.Kind == "claude-token" {
 			place = " env=" + string(approvalJSON("CLAUDE_CODE_OAUTH_TOKEN"))
+		} else if cli {
+			place = " refused by run, not delivered"
 		}
 		want = append(want, "credentials: "+g.Kind+" source="+credentialApprovalEscape(string(approvalJSON(g.Source)))+place)
 	}
@@ -104,6 +123,9 @@ func (w *world) credentialApprovalDisclosure(text, network string, warning bool)
 	want := slices.Clone(credentialDisclosure[:3])
 	if w.credentialApprovalOnCLIPath() {
 		want[0], want[1] = credentialDisclosureExposureEnvironment, credentialDisclosureStagingEnvironment
+		if refused := w.credentialApprovalRefused(); len(refused) > 0 {
+			want = append([]string{"This profile grants credentials that run refuses (" + strings.Join(refused, ", ") + "): a run with this approval does not start, so no credential value reaches a worker."}, want[2:]...)
+		}
 	}
 	if network == "allowlist" {
 		want = append(want, credentialDisclosure[3:5]...)

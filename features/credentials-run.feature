@@ -811,7 +811,7 @@ Feature: Deliver the approved Claude token to one owned run
   # A grant the CLI path refuses is shown as refused, with no file target and no delivery. Run
   # refuses github-token (policy.credential_kind), so an approval holding one cannot start a run and
   # the review says so in its profile line and in the line that would describe the exposure.
-  @wip @slice-100 @ID-CREDRUN-31 @local-engine-fixture @linux
+  @slice-100 @ID-CREDRUN-31 @local-engine-fixture @linux
   Scenario: The approval's review shows a grant the run refuses as refused and delivers nothing
     Given a credential approval checkout with private synthetic sources
     And the credential approval request is "both" on "offline"

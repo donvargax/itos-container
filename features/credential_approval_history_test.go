@@ -162,6 +162,7 @@ func (w *world) credentialApprovalSession(network string) error {
 
 func (w *world) credentialApprovalReplaceSnapshot(settings map[string]any) error {
 	a := w.approval
+	a.recorded = settings
 	fingerprint := "sha256:" + approvalHash(settings)
 	record := map[string]any{"schema": 1, "project": a.project, "generation": "1", "fingerprint": fingerprint, "settings": settings}
 	snapshot := filepath.Join(w.doctor.env["XDG_STATE_HOME"], "itos-container", "snapshots", a.project, "1.json")
