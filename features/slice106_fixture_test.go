@@ -19,7 +19,12 @@ import (
 	"sync"
 )
 
-const slice106Key = "itos-container.run"
+const (
+	slice106Key = "itos-container.run"
+	// slice106ProxyKey is the label of the proxy container: the devcontainer CLI takes any container
+	// with the run's own label for the workload, so the proxy carries this one instead.
+	slice106ProxyKey = "itos-container.run-proxy"
+)
 
 type slice106Net struct {
 	ID, Name string
@@ -79,7 +84,7 @@ func (e *slice106Engine) note(kind, id, name string, internal bool) {
 	if n := e.networks[id]; n != nil {
 		label = n.Labels[slice106Key]
 	} else if c := e.containers[id]; c != nil {
-		label = c.Labels[slice106Key]
+		label = c.Labels[slice106Key] + c.Labels[slice106ProxyKey]
 	}
 	e.events = append(e.events, slice106Event{Kind: kind, ID: id, Name: name, Internal: internal, Label: label, Ups: e.ups()})
 }

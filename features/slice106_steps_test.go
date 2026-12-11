@@ -80,7 +80,9 @@ func (w *world) slice106Steps(sc *godog.ScenarioContext) {
 	})
 
 	sc.Step(`^the engine fixture was asked, in this order, to create an internal network, create an outside network, create and start the proxy container, and then the devcontainer CLI was called with "up"$`, w.slice106Order)
-	sc.Step(`^both networks and the proxy container carried the label "itos-container\.run=<32 lowercase hex digits>" of the run$`, w.slice106Labels)
+	sc.Step(`^both networks and the proxy container carried the label "itos-container\.run=<32 lowercase hex digits>" of the run$`, w.slice106LabelsOld)
+	sc.Step(`^both networks carried the label "itos-container\.run=<32 lowercase hex digits>" of the run$`, w.slice106Labels)
+	sc.Step(`^the proxy container carried the label "itos-container\.run-proxy=<32 lowercase hex digits>" of the run and not the label "itos-container\.run"$`, w.slice106ProxyLabel)
 	sc.Step(`^the proxy container was attached to the internal network and to the outside network$`, func() error {
 		e := w.slice106().engine
 		e.mu.Lock()
@@ -300,32 +302,55 @@ func (w *world) slice106Order() error {
 }
 
 func (w *world) slice106Labels() error {
-	calls, err := w.slice98After()
-	if err != nil || len(calls) == 0 {
-		return fmt.Errorf("the devcontainer CLI was never called: %v", err)
+	want, err := w.slice106RunToken()
+	if err != nil {
+		return err
 	}
-	if !slice98Label.MatchString(calls[0].label()) {
-		return fmt.Errorf("the up call's label is %q", calls[0].label())
-	}
-	want := strings.TrimPrefix(calls[0].label(), slice106Key+"=")
 	e := w.slice106().engine
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	checked := 0
+	if len(e.madeNets) != 2 {
+		return fmt.Errorf("the run made %d networks, want an internal and an outside one", len(e.madeNets))
+	}
 	for _, n := range e.madeNets {
 		if n.Labels[slice106Key] != want {
 			return fmt.Errorf("the network %q carries %q, not the run's %q", n.Name, n.Labels[slice106Key], want)
 		}
-		checked++
+	}
+	return nil
+}
+
+// slice106RunToken is the token of the run's label, read from the first call that carried it.
+func (w *world) slice106RunToken() (string, error) {
+	calls, err := w.slice98After()
+	if err != nil || len(calls) == 0 {
+		return "", fmt.Errorf("the devcontainer CLI was never called: %v", err)
+	}
+	if !slice98Label.MatchString(calls[0].label()) {
+		return "", fmt.Errorf("the up call's label is %q", calls[0].label())
+	}
+	return strings.TrimPrefix(calls[0].label(), slice106Key+"="), nil
+}
+
+// slice106ProxyLabel is the proxy container's own label, which is not the one the CLI looks for.
+func (w *world) slice106ProxyLabel() error {
+	want, err := w.slice106RunToken()
+	if err != nil {
+		return err
+	}
+	e := w.slice106().engine
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if len(e.madeCtrs) != 1 {
+		return fmt.Errorf("the run made %d containers, want the proxy container", len(e.madeCtrs))
 	}
 	for _, c := range e.madeCtrs {
-		if c.Labels[slice106Key] != want {
-			return fmt.Errorf("the container %q carries %q, not the run's %q", c.Name, c.Labels[slice106Key], want)
+		if c.Labels[slice106ProxyKey] != want {
+			return fmt.Errorf("the container %q carries %q as its proxy label, not the run's %q", c.Name, c.Labels[slice106ProxyKey], want)
 		}
-		checked++
-	}
-	if checked != 3 {
-		return fmt.Errorf("the engine holds %d labeled objects, want two networks and the proxy container", checked)
+		if v, ok := c.Labels[slice106Key]; ok {
+			return fmt.Errorf("the proxy container %q carries the run label %q, which the devcontainer CLI would take for the workload", c.Name, v)
+		}
 	}
 	return nil
 }
@@ -392,7 +417,9 @@ func (e *slice106Engine) stillLabeled() error {
 		}
 	}
 	for _, c := range e.containers {
-		if _, ok := c.Labels[slice106Key]; ok {
+		_, run := c.Labels[slice106Key]
+		_, proxy := c.Labels[slice106ProxyKey]
+		if run || proxy {
 			return fmt.Errorf("the container %q still carries the run's label", c.Name)
 		}
 	}
@@ -508,6 +535,32 @@ func (w *world) slice106NotShared() error {
 	for label := range e.byLabel() {
 		if !labels[label] {
 			return fmt.Errorf("the engine's label %q is not the label of any run's up call %v", label, labels)
+		}
+	}
+	return nil
+}
+
+// slice106LabelsOld is the first wording of the label rows, kept until the scenario text moves to the
+// proxy's own label: the proxy container carried the run's label then.
+func (w *world) slice106LabelsOld() error {
+	want, err := w.slice106RunToken()
+	if err != nil {
+		return err
+	}
+	e := w.slice106().engine
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if len(e.madeNets) != 2 || len(e.madeCtrs) != 1 {
+		return fmt.Errorf("the run made %d networks and %d containers, want two networks and the proxy container", len(e.madeNets), len(e.madeCtrs))
+	}
+	for _, n := range e.madeNets {
+		if n.Labels[slice106Key] != want {
+			return fmt.Errorf("the network %q carries %q, not the run's %q", n.Name, n.Labels[slice106Key], want)
+		}
+	}
+	for _, c := range e.madeCtrs {
+		if c.Labels[slice106Key] != want && c.Labels[slice106ProxyKey] != want {
+			return fmt.Errorf("the container %q carries neither label of the run %q", c.Name, want)
 		}
 	}
 	return nil

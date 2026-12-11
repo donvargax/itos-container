@@ -149,6 +149,10 @@ type slice106Real struct {
 		Labels   map[string]string
 	}
 	port string // the port the row's attempt named
+	// labeled is how many containers carried the run's label when the workload was inspected, and
+	// proxies the labels of those carrying the proxy label then.
+	labeled int
+	proxies []map[string]string
 }
 
 func (w *world) slice106Real() *slice106Real {
@@ -183,6 +187,19 @@ func (w *world) slice106EngineSteps(sc *godog.ScenarioContext) {
 		r := w.slice106Real()
 		if len(r.workload.NetworkSettings.Networks) != 1 || !r.internal.Internal || r.internal.Labels[slice106Key] == "" {
 			return fmt.Errorf("the workload is joined to %d networks, the last internal %v with labels %v; want one internal network of the run", len(r.workload.NetworkSettings.Networks), r.internal.Internal, r.internal.Labels)
+		}
+		return nil
+	})
+	sc.Step(`^the one container carrying the run's label is the workload, and the proxy carries only the proxy label$`, func() error {
+		r := w.slice106Real()
+		if r.labeled != 1 {
+			return fmt.Errorf("%d containers carried the run's label, want the workload alone; the devcontainer CLI takes any of them for its container", r.labeled)
+		}
+		if len(r.proxies) != 1 {
+			return fmt.Errorf("%d containers carried the proxy label, want one", len(r.proxies))
+		}
+		if _, ok := r.proxies[0][slice106Key]; ok {
+			return fmt.Errorf("the proxy container carries the run's label too: %v", r.proxies[0])
 		}
 		return nil
 	})
@@ -345,6 +362,16 @@ func (w *world) slice106Probe(script string) error {
 			}
 		}
 		if found {
+			r.labeled = len(ids)
+			filters := url.QueryEscape(`{"label":["` + slice106ProxyKey + `"]}`)
+			var list []struct{ Labels map[string]string }
+			if err := w.doctor.real.read("/containers/json?all=1&filters="+filters, &list, 200); err != nil {
+				p.cancel()
+				return err
+			}
+			for _, c := range list {
+				r.proxies = append(r.proxies, c.Labels)
+			}
 			break
 		}
 		if time.Now().After(deadline) {
@@ -404,12 +431,22 @@ func (w *world) slice106NothingLeft() error {
 	if len(ids) != 0 {
 		return fmt.Errorf("the containers %v still carry the run's label", ids)
 	}
-	var networks []struct{ ID string }
-	if err := w.doctor.real.read("/networks?filters="+url.QueryEscape(`{"label":["`+slice106Key+`"]}`), &networks, 200); err != nil {
-		return err
-	}
-	if len(networks) != 0 {
-		return fmt.Errorf("%d networks still carry the run's label", len(networks))
+	for _, key := range []string{slice106Key, slice106ProxyKey} {
+		filters := url.QueryEscape(`{"label":["` + key + `"]}`)
+		var containers []struct{ ID string }
+		if err := w.doctor.real.read("/containers/json?all=1&filters="+filters, &containers, 200); err != nil {
+			return err
+		}
+		if len(containers) != 0 {
+			return fmt.Errorf("%d containers still carry the label %s", len(containers), key)
+		}
+		var networks []struct{ ID string }
+		if err := w.doctor.real.read("/networks?filters="+filters, &networks, 200); err != nil {
+			return err
+		}
+		if len(networks) != 0 {
+			return fmt.Errorf("%d networks still carry the label %s", len(networks), key)
+		}
 	}
 	return nil
 }
