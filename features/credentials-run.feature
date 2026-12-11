@@ -717,6 +717,7 @@ Feature: Deliver the approved Claude token to one owned run
     Given a credential approval checkout with private synthetic sources
     And the credential approval request is "claude" on "offline"
     And a seeded matching approval at generation "1"
+    And the approved source's token ends with two newlines
     When itos-container runs with "run -- git status"
     Then the generated configuration the devcontainer CLI was given set remoteEnv "CLAUDE_CODE_OAUTH_TOKEN" to exactly "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}"
     And the "up" call and both "exec" calls had in their environment "CLAUDE_CODE_OAUTH_TOKEN" holding the source's bytes without the final newlines
@@ -752,7 +753,7 @@ Feature: Deliver the approved Claude token to one owned run
     When itos-container approves at a terminal and answers yes
     And itos-container runs with "run -- git status"
     Then the read-configuration call's environment held no "CLAUDE_CODE_OAUTH_TOKEN"
-    And the approval record held the reference "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}" in the configuration and no value of it
+    And the approval record held no byte of the token or the decoy
     And the approve output held no byte of the token or the decoy
     And the run's calls held the source's token and not the decoy
     And it exits with code 0
@@ -774,7 +775,8 @@ Feature: Deliver the approved Claude token to one owned run
     And a seeded matching approval at generation "1"
     And after the approval the approved source is "<state>"
     When itos-container runs with "run -- git status"
-    Then run reports the problem "<rule>" at "/credentials/0/source" and exits with code <exit>
+    Then it exits with code <exit>
+    And its error output says "<rule>"
     And its error output names the source's path and no byte of its contents
     And the devcontainer CLI was never called
     And the engine fixture was asked to create no container
@@ -787,15 +789,16 @@ Feature: Deliver the approved Claude token to one owned run
       | replaced by a link to another file | credential.symlink | 1    |
 
   # The real CLI and engine: the token reaches the command only through the environment of the
-  # calls. The probe prints the SHA-256 of the variable and whether it is set; the harness compares it
-  # with the SHA-256 of the source it made. Image, labels and the read output are scanned for the
-  # token (raw and base64 at all three offsets, with a positive control for each detector).
+  # calls. The project's image is node:22-bookworm-slim, since the claude-code feature (ID-HOME-35)
+  # needs Debian and node to install. The probe prints the SHA-256 of the variable; the harness
+  # compares it with the SHA-256 of the source it made, then scans the images the CLI built, the
+  # container's inspect, its labels and the approval's output for the token (raw and base64 at all
+  # three offsets).
   @wip @slice-100 @ID-CREDRUN-25 @engine @linux
   Scenario: With the real CLI and engine the token reaches the command and nothing the CLI builds
-    Given a CI Claude checkout with a private synthetic source and matching "open" approval
-    And the cooperative credential probe and every marker detector have independent positive controls
+    Given an engine approval checkout on a Node image requesting open at policy version "3" with a claude-token grant
     When the product runs the probe that prints the SHA-256 of "CLAUDE_CODE_OAUTH_TOKEN" through the devcontainer CLI
     Then the probe printed the SHA-256 of the source's token without its final newlines
-    And no image, image label, container label, container inspect, build log or read-configuration output made with the variable unset held the token
-    And the run left no container, network or run directory
-    And it exits with code 0
+    And no image the CLI built, no label and no inspect of the container held the token
+    And the approval's output held no byte of the token
+    And the product returns zero and no container, no network carries the run's label

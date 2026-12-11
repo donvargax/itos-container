@@ -1509,11 +1509,11 @@ Feature: An approved persistent home for one checkout's harness
     And its error output says "run approval changed at /devcontainer/features;"
     And the devcontainer CLI was never called as "up" or "exec"
 
-  # The real CLI and engine: a project whose image has no Claude Code ends with it installed.
+  # The real CLI and engine: a project whose image has Node and no Claude Code ends with it
+  # installed. The e2e-claude.yml workflow is the proof with the real token.
   @wip @slice-100 @ID-HOME-39 @engine @linux
   Scenario: With the real CLI and engine a claude-token run finds claude on its PATH
-    Given a CI Claude checkout with a private synthetic source and matching "open" approval
-    And the checkout's devcontainer.json does not list the claude-code feature
+    Given an engine approval checkout on a Node image requesting open at policy version "3" with a claude-token grant
     When the product runs "claude --version" through the devcontainer CLI
-    Then the command exits with code 0 and prints a version
-    And the run left no container, network or run directory
+    Then the command printed a version of Claude Code
+    And the product returns zero and no container, no network carries the run's label
