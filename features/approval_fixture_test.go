@@ -16,6 +16,7 @@ import (
 type approvalWorld struct {
 	policyVersion                            int
 	allow                                    []string
+	open                                     bool // slice-106: network.mode open
 	settings                                 map[string]any
 	prior                                    map[string]any
 	project, fingerprint, record, generation string
@@ -117,6 +118,12 @@ func (w *world) approvalOracle() error {
 		slices.Sort(allow)
 		a.settings["profile"] = "allowlist-v1"
 		a.settings["policy"].(map[string]any)["network"] = map[string]any{"mode": "allowlist", "allow": allow}
+		a.settings["proxy"] = map[string]any{"image": busyboxFixturePin}
+	}
+	if a.open {
+		// slice-106: open mode binds the mode and the proxy's pinned image, as the allowlist does.
+		a.settings["profile"] = "open-v1"
+		a.settings["policy"].(map[string]any)["network"] = map[string]any{"mode": "open"}
 		a.settings["proxy"] = map[string]any{"image": busyboxFixturePin}
 	}
 	if w.credentialApproval != nil {

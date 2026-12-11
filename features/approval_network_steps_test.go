@@ -32,6 +32,14 @@ func (w *world) approvalNetworkSteps(sc *godog.ScenarioContext) {
 		}
 		return w.approvalNetworkRequest(n, nil)
 	})
+	sc.Step(`^the checkout (?:then )?requests open at policy version "([^"]*)"$`, func(v string) error {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return err
+		}
+		w.approval.policyVersion, w.approval.allow, w.approval.open = n, nil, true
+		return w.approvalNetworkRequested(n, nil)
+	})
 	sc.Step(`^the checkout (?:then )?requests an allowlist of (\d+) generated host names$`, func(count int) error {
 		names := make([]string, count)
 		for i := range names {
@@ -97,7 +105,11 @@ func approvalLongName(last int) string {
 }
 
 func (w *world) approvalNetworkRequest(version int, names []string) error {
-	w.approval.policyVersion, w.approval.allow = version, names
+	w.approval.policyVersion, w.approval.allow, w.approval.open = version, names, false
+	return w.approvalNetworkRequested(version, names)
+}
+
+func (w *world) approvalNetworkRequested(version int, names []string) error {
 	// Ordinary review now observes the proxy prerequisites too. Keep explicit
 	// egress fault fixtures intact; only extend the earlier review fixture.
 	if names != nil && w.doctor.engine.egress == nil {
@@ -115,6 +127,9 @@ func (w *world) approvalNetworkRequest(version int, names []string) error {
 }
 func (w *world) approvalNetworkFile(names []string) error {
 	data := fmt.Sprintf("version: %d\nmanifest: .devcontainer/devcontainer.json\n", w.approval.policyVersion)
+	if w.approval.open {
+		data += "network:\n  mode: open\n"
+	}
 	if names != nil {
 		data += "network:\n  mode: allowlist\n  allow:\n"
 		for _, name := range names {
