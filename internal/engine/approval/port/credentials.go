@@ -7,6 +7,10 @@ const CredentialNetwork = "The worker can send credential bytes to any allowed h
 const CredentialLogs = "A refused hostname can contain credential bytes and is kept in proxy and host refusal logs; credential absence from those logs is not established."
 const CredentialGate = "Run delivers an approved claude-token as a read-only file at /run/itos-container/credentials/claude-token; it refuses github-token, because GitHub credentials stay on the host." //nolint:gosec // G101: a disclosure sentence shown to the person, not a credential
 
+// CredentialGateEnvironment is CredentialGate for a run on the devcontainer CLI path, where the
+// token is an environment variable of the CLI's calls and never a file.
+const CredentialGateEnvironment = "Run delivers an approved claude-token as the CLAUDE_CODE_OAUTH_TOKEN environment variable of the devcontainer up and exec calls, never as a file; it refuses github-token, because GitHub credentials stay on the host." //nolint:gosec // G101: a disclosure sentence shown to the person, not a credential
+
 // CredentialHelp previews the prospective delivery and exposure limits.
 func CredentialHelp() string {
 	return "\nProspective credential delivery limits:\n" + CredentialExposure + "\n" + CredentialStaging + "\n" + CredentialOutput + "\n\nAllowlist credential profiles additionally have these limits:\n" + CredentialNetwork + "\n" + CredentialLogs + "\n\n" + CredentialGate + "\n"

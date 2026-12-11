@@ -130,7 +130,7 @@ func (w *world) credentialApprovalNativeSteps(sc *godog.ScenarioContext) {
 		if err != nil {
 			return err
 		}
-		return credentialApprovalDisclosure(text, network, true)
+		return w.credentialApprovalDisclosure(text, network, true)
 	})
 	sc.Step(`^the credential review describes exactly the current request including its applicable disclosure$`, func() error {
 		text, err := w.approvalBeforePrompt()

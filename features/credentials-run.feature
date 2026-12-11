@@ -766,7 +766,7 @@ Feature: Deliver the approved Claude token to one owned run
   # The review on the devcontainer CLI path says how the token arrives: as the
   # CLAUDE_CODE_OAUTH_TOKEN environment variable of the up and exec calls, never as a file. Its
   # profile line and its delivery line are each matched whole.
-  @wip @slice-100 @ID-CREDRUN-28 @local-engine-fixture @linux
+  @slice-100 @ID-CREDRUN-28 @local-engine-fixture @linux
   Scenario: The approval's review says the token is delivered as an environment variable
     Given a credential approval checkout with private synthetic sources
     And the credential approval request is "claude" on "offline"

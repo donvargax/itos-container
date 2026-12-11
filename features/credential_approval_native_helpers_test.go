@@ -45,7 +45,18 @@ func (w *world) credentialApprovalRestriction() string {
 	if w.approval.allow != nil {
 		network = "internal network with no route out"
 	}
-	return p + ": checkout directory mounted at /workspace plus read-only credential files under /run/itos-container/credentials; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; " + network + "; ephemeral tmpfs; pids limit 4096"
+	mount := "read-only credential files under /run/itos-container/credentials"
+	if w.credentialApprovalOnCLIPath() {
+		mount = "each approved credential as an environment variable of the devcontainer up and exec calls"
+	}
+	return p + ": checkout directory mounted at /workspace plus " + mount + "; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; " + network + "; ephemeral tmpfs; pids limit 4096"
+}
+
+// credentialApprovalOnCLIPath is whether the approval's settings carry what the devcontainer CLI
+// read, which is when the review says the token arrives as an environment variable.
+func (w *world) credentialApprovalOnCLIPath() bool {
+	_, ok := w.approval.settings["devcontainer"]
+	return ok
 }
 
 func (w *world) credentialApprovalLines(text string) error {
@@ -67,7 +78,7 @@ func (w *world) credentialApprovalLines(text string) error {
 	return nil
 }
 
-func credentialApprovalDisclosure(text, network string, warning bool) error {
+func (w *world) credentialApprovalDisclosure(text, network string, warning bool) error {
 	if network == "offline" {
 		for _, line := range credentialDisclosure[3:5] {
 			if strings.Contains(text, line) {
@@ -80,7 +91,11 @@ func credentialApprovalDisclosure(text, network string, warning bool) error {
 		want = append(want, credentialDisclosure[3:5]...)
 	}
 	if warning {
-		want = append(want, credentialDisclosure[5])
+		gate := credentialDisclosure[5]
+		if w.credentialApprovalOnCLIPath() {
+			gate = credentialDisclosureEnvironment
+		}
+		want = append(want, gate)
 	}
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	for _, line := range want {
@@ -107,7 +122,7 @@ func (w *world) credentialApprovalDescribe(text string, warning bool) error {
 	if w.approval.allow != nil {
 		network = "allowlist"
 	}
-	return credentialApprovalDisclosure(text, network, warning)
+	return w.credentialApprovalDisclosure(text, network, warning)
 }
 
 func (w *world) credentialApprovalSeedSettings(settings map[string]any, generation string) error {

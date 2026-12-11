@@ -40,6 +40,9 @@ func (w *world) credentialApprovalHelpSteps(sc *godog.ScenarioContext) {
 	})
 }
 
+// credentialDisclosureEnvironment is the delivery line of a review on the devcontainer CLI path.
+const credentialDisclosureEnvironment = "Run delivers an approved claude-token as the CLAUDE_CODE_OAUTH_TOKEN environment variable of the devcontainer up and exec calls, never as a file; it refuses github-token, because GitHub credentials stay on the host."
+
 var credentialDisclosure = []string{
 	"This profile grants credentials. Each listed file will be readable by the worker; approval does not limit the token's provider permissions.",
 	"Each run copies the current source bytes to memory-backed staging, retains the copy for that worker, and drops it at teardown; the original source is never written.",

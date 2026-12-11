@@ -75,7 +75,7 @@ func (w *world) credentialApprovalHistorySteps(sc *godog.ScenarioContext) {
 		if err := w.credentialApprovalDescribe(text, false); err != nil {
 			return err
 		}
-		if !strings.Contains(text, w.recoveryLocal.id) || strings.Contains(text, credentialDisclosure[5]) {
+		if !strings.Contains(text, w.recoveryLocal.id) || strings.Contains(text, credentialDisclosure[5]) || strings.Contains(text, credentialDisclosureEnvironment) {
 			return fmt.Errorf("status disclosure lacks its session or claims the approval gate")
 		}
 		return nil

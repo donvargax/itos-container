@@ -67,6 +67,9 @@ func restriction(effective any) string {
 	denied := "no credential grants; "
 	if len(grants(effective)) > 0 {
 		mount = "checkout directory mounted at /workspace plus read-only credential files under /run/itos-container/credentials"
+		if cliPath(effective) {
+			mount = "checkout directory mounted at /workspace plus each approved credential as an environment variable of the devcontainer up and exec calls"
+		}
 		denied = ""
 	}
 	capabilities := "dropped capabilities"
@@ -83,6 +86,14 @@ func restriction(effective any) string {
 	return profile + ": " + mount + "; UID:GID override; no supplementary groups; read-only root; " + capabilities + "; no-new-privileges; " + network + "; " + denied + "ephemeral tmpfs; pids limit 4096"
 }
 
+// cliPath is whether the settings are for a run on the devcontainer CLI path, which they say by
+// holding what the CLI read; settings without it are for the engine path's file delivery.
+func cliPath(effective any) bool {
+	s, _ := effective.(map[string]any)
+	_, ok := s["devcontainer"].(map[string]any)
+	return ok
+}
+
 func (u UI) credentialDisclosure(effective any) {
 	for _, line := range CredentialLines(grants(effective), allowlist(effective) != nil) {
 		_, _ = fmt.Fprintln(u.Out, line)
@@ -90,7 +101,11 @@ func (u UI) credentialDisclosure(effective any) {
 	s, _ := effective.(map[string]any)
 	p, _ := s["policy"].(map[string]any)
 	if p["version"] == json.Number("3") {
-		_, _ = fmt.Fprintln(u.Out, port.CredentialGate)
+		gate := port.CredentialGate
+		if cliPath(effective) {
+			gate = port.CredentialGateEnvironment
+		}
+		_, _ = fmt.Fprintln(u.Out, gate)
 	}
 }
 
