@@ -239,6 +239,42 @@ func (w *world) slice100Steps(sc *godog.ScenarioContext) {
 		}
 		return w.slice100Delivered(token, w.slice100().old)
 	})
+	sc.Step(`^the "up" call had no "([^"]*)" in its environment$`, func(name string) error {
+		calls, err := w.slice100Three()
+		if err != nil {
+			return err
+		}
+		if calls[0].TokenSHA != "" || slices.Contains(calls[0].Names, name) {
+			return fmt.Errorf("the up call had %s in its environment", name)
+		}
+		return nil
+	})
+	sc.Step(`^the "up" call had exactly the environment names "([^"]*)"$`, func(names string) error {
+		calls, err := w.slice100Three()
+		if err != nil {
+			return err
+		}
+		if got := strings.Join(calls[0].Names, " "); got != names {
+			return fmt.Errorf("the up call saw the environment names %q, want %q", got, names)
+		}
+		return nil
+	})
+	sc.Step(`^both "exec" calls had "([^"]*)" holding the source's bytes without the final newlines$`, func(string) error {
+		token, err := w.slice100Token()
+		if err != nil {
+			return err
+		}
+		calls, err := w.slice100Three()
+		if err != nil {
+			return err
+		}
+		for _, c := range calls[1:] {
+			if c.TokenSHA != slice100SHA(token) {
+				return fmt.Errorf("the %s call's %s hashes to %q, want the source's token's hash", c.Verb, slice100Variable, c.TokenSHA)
+			}
+		}
+		return nil
+	})
 	sc.Step(`^each of those calls had exactly the environment names "([^"]*)"$`, w.slice98Environment)
 	sc.Step(`^no devcontainer call had the token in an argument or in its working directory$`, func() error {
 		token, err := w.slice100Token()

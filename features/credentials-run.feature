@@ -789,6 +789,25 @@ Feature: Deliver the approved Claude token to one owned run
     And the approve output has no credentials line that names "/run/itos-container/credentials/"
     And the approve output has no line that says "will be readable by the worker" or "memory-backed staging"
 
+  # Measured with the devcontainer CLI 0.86.0: up needs no token. The container's label holds the
+  # reference ${localEnv:CLAUDE_CODE_OAUTH_TOKEN} and exec expands it from its own environment, and
+  # only in remoteEnv. A token in up's environment is expanded into anything in the configuration that
+  # names the variable (containerEnv, a runArgs --env, a feature option) and read by lifecycle hooks,
+  # which puts it in docker inspect and beyond the remoteEnv. So only the exec calls get it, and
+  # lifecycle hooks during up see no token.
+  @wip @slice-100 @ID-CREDRUN-30 @local-engine-fixture @linux
+  Scenario: The token is in the environment of the exec calls only and never of up
+    Given a credential approval checkout with private synthetic sources
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "claude" on "offline"
+    And a seeded matching approval at generation "1"
+    And the approved source's token ends with two newlines
+    When itos-container runs with "run -- git status"
+    Then the "up" call had no "CLAUDE_CODE_OAUTH_TOKEN" in its environment
+    And the "up" call had exactly the environment names "BUILDX_NO_DEFAULT_ATTESTATIONS DOCKER_HOST HOME PATH"
+    And both "exec" calls had "CLAUDE_CODE_OAUTH_TOKEN" holding the source's bytes without the final newlines
+    And it exits with code 0
+
   @slice-100 @ID-CREDRUN-24 @local-engine-fixture @linux
   Scenario Outline: A source that cannot give a token ends the run with the old path's rule before any call
     Given a credential approval checkout with private synthetic sources
