@@ -775,6 +775,20 @@ Feature: Deliver the approved Claude token to one owned run
     And the approve output has the whole line "Run delivers an approved claude-token as the CLAUDE_CODE_OAUTH_TOKEN environment variable of the devcontainer up and exec calls, never as a file; it refuses github-token, because GitHub credentials stay on the host."
     And the approve output has no line that says "read-only credential files" or "as a read-only file"
 
+  # The same review's exposure, staging and credentials lines say what the CLI path does: the token's
+  # value is readable by the workload as the environment variable, read from the source when the run
+  # starts, and the credentials line gives the variable's name where the engine path gives a file target.
+  @wip @slice-100 @ID-CREDRUN-29 @local-engine-fixture @linux
+  Scenario: The approval's review describes the environment delivery in its exposure, staging and credentials lines
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "claude" on "offline"
+    When itos-container approves at a terminal and answers yes
+    Then the approve output has the whole line "This profile grants credentials. The token's value will be readable by the workload as the CLAUDE_CODE_OAUTH_TOKEN environment variable; approval does not limit the token's provider permissions."
+    And the approve output has the whole line "Each run reads the current source bytes when it starts and gives them only to the environment of the devcontainer up and exec calls; the original source is never written."
+    And the approve output has the credentials line of the claude-token grant with its source and the env name "CLAUDE_CODE_OAUTH_TOKEN" in place of a file target
+    And the approve output has no credentials line that names "/run/itos-container/credentials/"
+    And the approve output has no line that says "will be readable by the worker" or "memory-backed staging"
+
   @slice-100 @ID-CREDRUN-24 @local-engine-fixture @linux
   Scenario Outline: A source that cannot give a token ends the run with the old path's rule before any call
     Given a credential approval checkout with private synthetic sources

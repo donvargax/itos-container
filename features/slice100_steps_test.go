@@ -330,6 +330,31 @@ func (w *world) slice100Steps(sc *godog.ScenarioContext) {
 		}
 		return fmt.Errorf("the approve output has no line equal to %q\n%s", want, w.slice100().approved)
 	})
+	sc.Step(`^the approve output has the credentials line of the claude-token grant with its source and the env name "([^"]*)" in place of a file target$`, func(name string) error {
+		var grants []credentialGrant
+		_ = json.Unmarshal(approvalJSON(w.approval.settings["credentials"]), &grants)
+		for _, g := range grants {
+			if g.Kind != "claude-token" {
+				continue
+			}
+			want := "credentials: claude-token source=" + credentialApprovalEscape(string(approvalJSON(g.Source))) + " env=" + string(approvalJSON(name))
+			for _, line := range strings.Split(strings.ReplaceAll(w.slice100().approved, "\r", ""), "\n") {
+				if line == want {
+					return nil
+				}
+			}
+			return fmt.Errorf("the approve output has no line equal to %q\n%s", want, w.slice100().approved)
+		}
+		return fmt.Errorf("the request has no claude-token grant")
+	})
+	sc.Step(`^the approve output has no credentials line that names "([^"]*)"$`, func(text string) error {
+		for _, line := range strings.Split(strings.ReplaceAll(w.slice100().approved, "\r", ""), "\n") {
+			if strings.HasPrefix(line, "credentials:") && strings.Contains(line, text) {
+				return fmt.Errorf("a credentials line names %q: %q", text, line)
+			}
+		}
+		return nil
+	})
 	sc.Step(`^the approve output has no line that says "([^"]*)" or "([^"]*)"$`, func(first, second string) error {
 		for _, line := range strings.Split(strings.ReplaceAll(w.slice100().approved, "\r", ""), "\n") {
 			if strings.Contains(line, first) || strings.Contains(line, second) {
