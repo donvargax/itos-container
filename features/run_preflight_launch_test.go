@@ -139,6 +139,9 @@ func (w *world) finishRun(p *runProcess) (runObservation, error) {
 	return r, nil
 }
 func (w *world) runPreflightProcess(env []string, args ...string) error {
+	if w.slice106World != nil && w.slice106World.proxyHeld {
+		return w.slice106SignalledAtProxy(args, w.slice106World.signal)
+	}
 	if w.slice106World != nil && w.slice106World.signal != "" {
 		return w.slice98SignalledBy(args, w.slice106World.signal) // slice-106: a row ends the run with SIGTERM
 	}

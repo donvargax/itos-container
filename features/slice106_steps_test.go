@@ -133,6 +133,14 @@ func (w *world) slice106Steps(sc *godog.ScenarioContext) {
 		w.slice106().signal = "SIGTERM"
 		return w.slice98Verb("exec", map[string]any{"hang": true})
 	})
+	sc.Step(`^the run is sent (SIGINT|SIGTERM) while the proxy is not yet ready$`, func(name string) error {
+		e := w.slice106().engine
+		e.mu.Lock()
+		e.holdReady = true
+		e.mu.Unlock()
+		w.slice106().signal, w.slice106().proxyHeld = name, true
+		return nil
+	})
 	sc.Step(`^it exits with code (\d+) and its error output says "([^"]*)"$`, func(code int, rule string) error {
 		if err := w.exitsWith(code); err != nil {
 			return err
@@ -564,4 +572,44 @@ func (w *world) slice106NotShared() error {
 		}
 	}
 	return nil
+}
+
+// slice106SignalledAtProxy starts the run, waits until it is reading the proxy's logs for a ready
+// record that never comes, then ends it with the signal.
+func (w *world) slice106SignalledAtProxy(fields []string, name string) error {
+	p, err := w.startRun(w.env(), fields...)
+	if err != nil {
+		return err
+	}
+	e := w.slice106().engine
+	deadline := time.Now().Add(60 * time.Second)
+	for {
+		e.mu.Lock()
+		polled := e.polled
+		e.mu.Unlock()
+		if polled > 0 {
+			break
+		}
+		select {
+		case <-p.done:
+			return fmt.Errorf("the run ended before it waited for the proxy\n%s", p.err.String())
+		default:
+		}
+		if time.Now().After(deadline) {
+			p.cancel()
+			return fmt.Errorf("the run never waited for the proxy")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	signal := os.Interrupt
+	if name == "SIGTERM" {
+		signal = syscall.SIGTERM
+	}
+	if err := p.cmd.Process.Signal(signal); err != nil {
+		return err
+	}
+	r, err := w.finishRun(p)
+	w.run.results = append(w.run.results, r)
+	w.stdout, w.stderr, w.exit = r.result.stdout, r.result.stderr, r.result.exit
+	return err
 }

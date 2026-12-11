@@ -54,6 +54,8 @@ type slice106Engine struct {
 	mu sync.Mutex
 	// refuse names the call the engine refuses: "outside network", "proxy start" or "internal network removal".
 	refuse     string
+	holdReady  bool // the proxy's logs never carry the ready record
+	polled     int  // how many times the run read the proxy's logs
 	networks   map[string]*slice106Net
 	containers map[string]*slice106Ctr
 	events     []slice106Event
@@ -267,6 +269,10 @@ func (e *slice106Engine) serve(out http.ResponseWriter, r *http.Request, path st
 		if e.container(strings.TrimSuffix(strings.TrimPrefix(path, "/containers/"), "/logs")) == nil {
 			return false
 		}
+		e.polled++
+		if e.holdReady {
+			return true
+		}
 		// the proxy's standard output, in the engine's stream framing: its ready record
 		line := `{"schema":1,"seq":1,"time":"2026-01-01T00:00:00Z","event":"ready"}` + "\n"
 		frame := []byte{1, 0, 0, 0, byte(len(line) >> 24), byte(len(line) >> 16), byte(len(line) >> 8), byte(len(line))}
@@ -321,7 +327,9 @@ func (e *slice106Engine) serve(out http.ResponseWriter, r *http.Request, path st
 type slice106World struct {
 	engine *slice106Engine
 	signal string // SIGINT or SIGTERM, when the run is ended by a signal while its command runs
-	real   *slice106Real
+	// proxyHeld means the signal comes while the run waits for the proxy, which never reports ready.
+	proxyHeld bool
+	real      *slice106Real
 }
 
 func (w *world) slice106() *slice106World {

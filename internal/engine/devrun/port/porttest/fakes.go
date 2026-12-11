@@ -147,6 +147,8 @@ type Egress struct {
 	Opens               []port.Open
 	Endpoints, Labels   []string
 	Log                 *[]string
+	// Wait, when set, runs inside Start with the call's context; its error is Start's.
+	Wait func(context.Context) error
 }
 
 func (e *Egress) note(entry string) {
@@ -155,9 +157,12 @@ func (e *Egress) note(entry string) {
 	}
 }
 
-func (e *Egress) Start(_ context.Context, endpoint string, open port.Open) (port.Route, error) {
+func (e *Egress) Start(ctx context.Context, endpoint string, open port.Open) (port.Route, error) {
 	e.Opens, e.Endpoints = append(e.Opens, open), append(e.Endpoints, endpoint)
 	e.note("start")
+	if e.Wait != nil {
+		return port.Route{}, e.Wait(ctx)
+	}
 	return e.Route, e.StartErr
 }
 

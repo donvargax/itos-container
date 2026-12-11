@@ -624,6 +624,25 @@ Feature: Run through the approved egress proxy
       | the engine refuses to start the proxy container         | it exits with code 1 and its error output says "run.up-failed"    |
       | the run is sent SIGTERM while the command runs          | it exits with code 143                                            |
 
+  # A host signal while the networks are made or the proxy is awaited ends the run as the signal does,
+  # exit 130 or 143, and still removes what the run created.
+  @wip @slice-106 @ID-EGRESS-35 @local-engine-fixture @linux
+  Scenario Outline: An open run sent a signal while its proxy is not yet ready exits with the signal's code and cleans
+    Given an approval checkout and isolated host state
+    And the checkout requests open at policy version "3"
+    And a local Engine API fixture that creates and removes networks and containers by label, and lists containers by label
+    And a seeded matching approval at generation "1"
+    And the run is sent <signal> while the proxy is not yet ready
+    When itos-container runs with "run -- git status"
+    Then the engine fixture removed what the run created, containers before networks
+    And no network and no container carries the run's label
+    And it exits with code <code>
+
+    Examples:
+      | signal  | code |
+      | SIGINT  | 130  |
+      | SIGTERM | 143  |
+
   # A removal that fails cannot leave the network gone, so it has its own row: exit 75 names the
   # label's cleanup, as slice-98's does, and the containers were removed first.
   @slice-106 @ID-EGRESS-31 @local-engine-fixture @linux

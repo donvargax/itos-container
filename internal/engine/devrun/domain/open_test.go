@@ -85,6 +85,26 @@ func TestAnEgressThatCannotStartIsAFailedUpThatNeverCallsTheCLIAndStillCleans(t 
 	}
 }
 
+func TestASignalWhileTheEgressStartsKeepsTheSignalAndStillCleans(t *testing.T) {
+	for _, signal := range []string{"SIGINT", "SIGTERM"} {
+		ctx, cancel := context.WithCancelCause(context.Background())
+		r, egress, log := openRig()
+		egress.Wait = func(c context.Context) error {
+			cancel(session.Interrupt{Signal: signal})
+			<-c.Done()
+			return c.Err()
+		}
+		var errs bytes.Buffer
+		got := r.runner.Run(ctx, approval.Durable{}, []string{"git"}, session.Streams{Err: &errs})
+		if got.Signal != signal || got.Outcome != "" || got.Cleanup != session.Complete || len(r.cli.Calls) != 0 {
+			t.Errorf("%s: result = %+v after %d CLI calls", signal, got, len(r.cli.Calls))
+		}
+		if want := []string{"start", "remove-container", "remove-container", "remove-networks"}; !reflect.DeepEqual(*log, want) || !r.files.Removed {
+			t.Errorf("%s: order = %v, directory removed %v", signal, *log, r.files.Removed)
+		}
+	}
+}
+
 func TestANetworkThatCannotBeRemovedIsIncompleteCleanup(t *testing.T) {
 	r, egress, _ := openRig()
 	egress.RemoveErr = porttest.ErrFailure
