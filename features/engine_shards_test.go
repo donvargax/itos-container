@@ -78,7 +78,7 @@ func unshardedEngineFiles(inventory engineInventory, placed func(string) bool) [
 // shardOtherFiles is the other shard's fixed set of files (T-59): every engine feature
 // this tree keeps outside offline, lifecycle and egress.
 var shardOtherFiles = []string{
-	"approval.feature", "claude-home.feature", "hardlinks.feature",
+	"approval.feature", "claude-home.feature", "hardlinks.feature", "harness-home.feature",
 }
 
 // egressShardFiles is the egress shard's complete pinned set: credentials-run.feature

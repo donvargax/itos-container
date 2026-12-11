@@ -77,7 +77,7 @@ jobs:
           - shard: lifecycle
             features: session.feature
           - shard: other
-            features: approval.feature claude-home.feature hardlinks.feature
+            features: approval.feature claude-home.feature hardlinks.feature harness-home.feature
           - shard: egress
             features: credentials-run.feature doctor.feature egress.feature sockets.feature
     steps:
