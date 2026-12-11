@@ -1370,7 +1370,7 @@ Feature: Review and record approval of exact settings
 
   # The review reads the approved network mode, not one profile name: an open run that also keeps a
   # home is the profile open-home-v1, and its review still says the run has a route out.
-  @wip @slice-106 @ID-APPROVAL-108 @local-engine-fixture
+  @slice-106 @ID-APPROVAL-108 @local-engine-fixture
   Scenario: Review of an open run with a home says it has a route out through the owned proxy
     Given an approval checkout and isolated host state
     And an egress-capable local Engine API fixture

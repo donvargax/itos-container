@@ -178,10 +178,13 @@ func allowlist(effective any) []any {
 	return names
 }
 
-// open reads only the validated candidate: an open run's profile.
+// open reads only the validated candidate: whether its approved network mode is open, whatever the
+// profile's name says of a home or credentials besides.
 func open(effective any) bool {
 	s, _ := effective.(map[string]any)
-	return s["profile"] == "open-v1"
+	p, _ := s["policy"].(map[string]any)
+	n, _ := p["network"].(map[string]any)
+	return n["mode"] == "open"
 }
 
 func (u UI) homeDisclosure(effective any) {
