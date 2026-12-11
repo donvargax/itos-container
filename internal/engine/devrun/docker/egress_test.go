@@ -128,6 +128,12 @@ func TestStartMakesTwoLabeledNetworksAndAHardenedProxyAndNamesItsAddress(t *test
 	if len(a.networks) != 2 || a.networks[0]["Name"] != "itos-container-tok-internal" || a.networks[0]["Internal"] != true || a.networks[1]["Name"] != "itos-container-tok-outside" || a.networks[1]["Internal"] == true {
 		t.Fatalf("networks = %v, want the internal one first and an outside one", a.networks)
 	}
+	if options, _ := a.networks[0]["Options"].(map[string]any); options["com.docker.network.bridge.gateway_mode_ipv4"] != "isolated" || len(options) != 1 {
+		t.Errorf("the internal network's options = %v, want its host address withheld", a.networks[0]["Options"])
+	}
+	if options, _ := a.networks[1]["Options"].(map[string]any); len(options) != 0 {
+		t.Errorf("the outside network's options = %v, want none", options)
+	}
 	for _, n := range a.networks {
 		if labels, _ := n["Labels"].(map[string]any); labels[port.LabelKey] != "tok" {
 			t.Errorf("network %v lacks the run's label", n["Name"])

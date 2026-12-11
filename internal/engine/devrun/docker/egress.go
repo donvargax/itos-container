@@ -27,6 +27,12 @@ type Egress struct{ Executable string }
 
 var _ port.Egress = Egress{}
 
+// isolatedGateway is the bridge option that gives the internal network no address on the host. Without
+// it Docker gives every bridge, an internal one too, the first address of its subnet on the host, and a
+// workload that connects there reaches any service the host listens on, which an open run's port 443
+// and nothing else forbids. The proxy and the workload still reach each other on the network.
+const isolatedGateway = "com.docker.network.bridge.gateway_mode_ipv4"
+
 // Start creates the internal network, the outside network and the proxy container on both, starts
 // the proxy and waits until it writes its ready record. Both networks carry the run's token under
 // port.LabelKey, which Remove finds them by. The proxy container carries it under port.ProxyLabelKey
@@ -41,7 +47,7 @@ func (e Egress) Start(ctx context.Context, endpoint string, open port.Open) (por
 	labels := map[string]string{port.LabelKey: open.Token}
 	internal, outside, name := "itos-container-"+open.Token+"-internal", "itos-container-"+open.Token+"-outside", "itos-container-"+open.Token+"-proxy"
 	ipv6 := false
-	internalID, err := api.NetworkCreate(ctx, internal, client.NetworkCreateOptions{Driver: "bridge", Internal: true, EnableIPv6: &ipv6, Labels: labels})
+	internalID, err := api.NetworkCreate(ctx, internal, client.NetworkCreateOptions{Driver: "bridge", Internal: true, EnableIPv6: &ipv6, Labels: labels, Options: map[string]string{isolatedGateway: "isolated"}})
 	if err != nil {
 		return port.Route{}, fmt.Errorf("creating the run's internal network: %w", err)
 	}

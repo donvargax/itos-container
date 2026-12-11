@@ -734,7 +734,7 @@ Feature: Run through the approved egress proxy
   # gateway address; on the same network with the bridge option com.docker.network.bridge.gateway_mode_ipv4
   # set to isolated the network has no host address, the host service saw nothing, and a container
   # on the network still reached another one on it.
-  @wip @slice-106 @ID-EGRESS-34 @engine @linux
+  @slice-106 @ID-EGRESS-34 @engine @linux
   Scenario: An open run's workload cannot reach the host through its own network
     Given an engine approval checkout on the native engine requesting open at policy version "3"
     And a service on the host listening on every address
