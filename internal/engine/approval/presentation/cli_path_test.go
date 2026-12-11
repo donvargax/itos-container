@@ -12,7 +12,7 @@ const cliSettings = `{"profile":"offline-credentials-v1","policy":{"version":3},
 
 func TestTheCLIPathsProfileLineSaysTheCredentialIsAnEnvironmentVariable(t *testing.T) {
 	got := restriction(object(cliSettings))
-	want := "offline-credentials-v1: checkout directory mounted at /workspace plus each approved credential as an environment variable of the devcontainer up and exec calls; "
+	want := "offline-credentials-v1: checkout directory mounted at /workspace plus each approved credential as an environment variable of the devcontainer exec calls; "
 	if !strings.HasPrefix(got, want) || strings.Contains(got, "read-only credential files") {
 		t.Errorf("profile line = %q", got)
 	}

@@ -225,14 +225,14 @@ func (w *world) slice100Steps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the "up" call and both "exec" calls had in their environment "([^"]*)" holding the source's bytes without the final newlines$`, func(string) error {
+	sc.Step(`^both "exec" calls had in their environment "([^"]*)" holding the source's bytes without the final newlines, and the "up" call none$`, func(string) error {
 		token, err := w.slice100Token()
 		if err != nil {
 			return err
 		}
 		return w.slice100Delivered(token, "")
 	})
-	sc.Step(`^the "up" call and both "exec" calls had "([^"]*)" holding the new token and none held the old one$`, func(string) error {
+	sc.Step(`^both "exec" calls had "([^"]*)" holding the new token and none held the old one$`, func(string) error {
 		token, err := w.slice100Token()
 		if err != nil {
 			return err
@@ -275,7 +275,18 @@ func (w *world) slice100Steps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^each of those calls had exactly the environment names "([^"]*)"$`, w.slice98Environment)
+	sc.Step(`^each "exec" call had exactly the environment names "([^"]*)"$`, func(names string) error {
+		calls, err := w.slice100Three()
+		if err != nil {
+			return err
+		}
+		for _, c := range calls[1:] {
+			if got := strings.Join(c.Names, " "); got != names || !c.StdinNull || c.DockerHost != w.doctor.env["DOCKER_HOST"] {
+				return fmt.Errorf("the %s call saw the environment names %q (standard input null %v) and DOCKER_HOST %q, want %q", c.Verb, got, c.StdinNull, c.DockerHost, names)
+			}
+		}
+		return nil
+	})
 	sc.Step(`^no devcontainer call had the token in an argument or in its working directory$`, func() error {
 		token, err := w.slice100Token()
 		if err != nil {
@@ -566,7 +577,7 @@ func (w *world) slice100Delivered(token, other string) error {
 	if err != nil {
 		return err
 	}
-	for _, c := range calls {
+	for _, c := range calls[1:] {
 		if c.TokenSHA != slice100SHA(token) {
 			return fmt.Errorf("the %s call's %s hashes to %q, want the source's token's hash", c.Verb, slice100Variable, c.TokenSHA)
 		}

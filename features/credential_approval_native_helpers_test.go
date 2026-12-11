@@ -47,7 +47,7 @@ func (w *world) credentialApprovalRestriction() string {
 	}
 	mount := "read-only credential files under /run/itos-container/credentials"
 	if w.credentialApprovalOnCLIPath() {
-		mount = "each approved credential as an environment variable of the devcontainer up and exec calls"
+		mount = "each approved credential as an environment variable of the devcontainer exec calls"
 	}
 	return p + ": checkout directory mounted at /workspace plus " + mount + "; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; " + network + "; ephemeral tmpfs; pids limit 4096"
 }

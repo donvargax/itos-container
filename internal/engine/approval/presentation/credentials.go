@@ -90,7 +90,7 @@ func restriction(effective any) string {
 	if len(grants(effective)) > 0 {
 		mount = "checkout directory mounted at /workspace plus read-only credential files under /run/itos-container/credentials"
 		if cliPath(effective) {
-			mount = "checkout directory mounted at /workspace plus each approved credential as an environment variable of the devcontainer up and exec calls"
+			mount = "checkout directory mounted at /workspace plus each approved credential as an environment variable of the devcontainer exec calls"
 		}
 		denied = ""
 	}

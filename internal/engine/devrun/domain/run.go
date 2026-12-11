@@ -115,7 +115,14 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 		if verb == "up" && plan.Additional != "" {
 			args = append(args, "--additional-features", plan.Additional)
 		}
-		return r.CLI.Run(ctx, port.Call{Args: args, Endpoint: plan.Endpoint, Env: secret, Out: out, Err: errs})
+		// The token is only for exec, which expands the reference in remoteEnv from its own environment.
+		// Up would expand it anywhere the configuration names the variable (a container environment
+		// entry, a runArgs env flag, a feature option) and show it to lifecycle hooks.
+		var env []string
+		if verb != "up" {
+			env = secret
+		}
+		return r.CLI.Run(ctx, port.Call{Args: args, Endpoint: plan.Endpoint, Env: env, Out: out, Err: errs})
 	}
 
 	up := r.Up

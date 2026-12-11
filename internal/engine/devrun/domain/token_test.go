@@ -19,14 +19,18 @@ func tokenRig() *rig {
 	return r
 }
 
-func TestARunWithATokenGivesItsValueToUpAndEveryExecAndNothingElse(t *testing.T) {
+func TestARunWithATokenGivesItsValueToEveryExecAndNeverToUp(t *testing.T) {
 	r := tokenRig()
 	r.run(context.Background(), session.Streams{}, "claude", "-p", "hi")
 	if len(r.cli.Calls) != 3 {
 		t.Fatalf("%d calls, want up, the check and the command", len(r.cli.Calls))
 	}
 	for _, call := range r.cli.Calls {
-		if want := []string{"CLAUDE_CODE_OAUTH_TOKEN=the-token-value"}; !reflect.DeepEqual(call.Env, want) {
+		want := []string{"CLAUDE_CODE_OAUTH_TOKEN=the-token-value"}
+		if call.Args[0] == "up" {
+			want = nil // up would expand the variable anywhere the configuration names it
+		}
+		if !reflect.DeepEqual(call.Env, want) {
 			t.Errorf("the %s call's Env = %q, want %q", call.Args[0], call.Env, want)
 		}
 		for _, arg := range call.Args {
