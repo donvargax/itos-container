@@ -29,12 +29,16 @@ func (r *run) handle(client *net.TCPConn) {
 	if !ok {
 		return
 	}
-	head := r.list.Judge(input)
+	head := r.judge(input)
 	if !head.Pass {
 		r.answer(client, port.Refused, head.Reason, head, forbidden)
 		return
 	}
-	upstream, event, reason := r.proxy.connect(r.ctx, head.Target)
+	connect := r.proxy.connect
+	if r.open {
+		connect = r.proxy.connectOpen
+	}
+	upstream, event, reason := connect(r.ctx, head.Target)
 	if upstream == nil {
 		answer := forbidden
 		if event == port.UpstreamFailed {
@@ -46,6 +50,17 @@ func (r *run) handle(client *net.TCPConn) {
 	r.track(upstream)
 	defer r.release(upstream)
 	_, _ = client.Write([]byte(established))
+	if r.open {
+		// An open run has no name to check a hello against: what the client sent after its head
+		// goes on, and the tunnel is spliced.
+		if _, err := upstream.Write(input[head.Tunnel:]); err != nil {
+			r.log.write(record(port.UpstreamFailed, port.Connect, head))
+			return
+		}
+		_ = client.SetReadDeadline(time.Time{})
+		splice(client, upstream)
+		return
+	}
 	_ = client.SetReadDeadline(time.Now().Add(r.proxy.s.helloWait))
 	sh := newShim(client, input[head.Tunnel:])
 	if verdict := domain.JudgeHello(peek(sh), head.Target); !verdict.Pass {
@@ -90,4 +105,12 @@ func (r *run) answer(client *net.TCPConn, event port.Event, reason port.Reason, 
 // record is the log entry for a connection whose head gave head.
 func record(event port.Event, reason port.Reason, head domain.Head) port.Record {
 	return port.Record{Event: event, Reason: reason, Method: head.Method, Target: head.Target, Port: head.Port}
+}
+
+// judge decides on the head: an open run's, or the allowlist's.
+func (r *run) judge(input []byte) domain.Head {
+	if r.open {
+		return domain.JudgeOpen(input)
+	}
+	return r.list.Judge(input)
 }

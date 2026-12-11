@@ -15,6 +15,7 @@ func TestRequiresTerminalForAllowlistCredentialsOrADevcontainerConfiguration(t *
 	}{
 		"offline, nothing else": {func(*readiness.Result) {}, false},
 		"allowlist":             {func(r *readiness.Result) { r.Policy.Policy.Network.Mode = "allowlist" }, true},
+		"open":                  {func(r *readiness.Result) { r.Policy.Policy.Network.Mode = "open" }, true},
 		"devcontainer":          {func(r *readiness.Result) { r.Devcontainer = &readiness.Devcontainer{Configuration: "{}"} }, true},
 		"no policy result":      {func(r *readiness.Result) { r.Policy = nil }, false},
 		"no policy, devcontainer": {func(r *readiness.Result) {

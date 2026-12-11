@@ -70,6 +70,9 @@ func Diagnostic(issue Issue) Problem {
 		if issue.Version >= 2 {
 			p.Fix = "use offline or allowlist mode"
 		}
+		if issue.Version >= 3 {
+			p.Fix = "use offline, allowlist or open mode"
+		}
 	case Path:
 		p.Rule, p.Message, p.Fix = "path", "Manifest path is invalid", "use a relative slash-separated path without empty or dot components, drives, backslashes or controls"
 	case HostName:

@@ -185,7 +185,18 @@ func run() int {
 	return r.Code
 }
 
-// verbName tells a call apart: the first exec after the last up is the check.
+// idLabel is the label a call was given with --id-label: the run it belongs to.
+func idLabel(argv []string) string {
+	for i, a := range argv {
+		if a == "--id-label" && i+1 < len(argv) {
+			return argv[i+1]
+		}
+	}
+	return ""
+}
+
+// verbName tells a call apart: the first exec after the last up of the same run is the check. Runs
+// that overlap share the journal, so each is counted by its own label.
 func verbName(dir string, argv []string) string {
 	if len(argv) == 0 {
 		return ""
@@ -197,7 +208,7 @@ func verbName(dir string, argv []string) string {
 	execs := 0
 	for _, line := range bytes.Split(data, []byte("\n")) {
 		var earlier record
-		if json.Unmarshal(line, &earlier) != nil || len(earlier.Argv) == 0 {
+		if json.Unmarshal(line, &earlier) != nil || len(earlier.Argv) == 0 || idLabel(earlier.Argv) != idLabel(argv) {
 			continue
 		}
 		switch earlier.Argv[0] {

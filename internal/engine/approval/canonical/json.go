@@ -174,6 +174,11 @@ func (JSON) Candidate(r readiness.Result, uid, gid string) port.Candidate {
 		s.Policy.Network.Allow = r.Policy.Policy.Network.Allow
 		s.Proxy = &proxy{Image: ProxyImage}
 	}
+	if s.Policy.Network.Mode == "open" {
+		// Open binds the mode and the proxy it runs through, as the allowlist does, and no list.
+		s.Profile = "open-v1"
+		s.Proxy = &proxy{Image: ProxyImage}
+	}
 	for _, grant := range r.Policy.Policy.Credentials {
 		s.Credentials = append(s.Credentials, port.CredentialGrant{Kind: grant.Kind, Source: grant.Source, Target: "/run/itos-container/credentials/" + grant.Kind})
 	}
@@ -298,6 +303,8 @@ func validProfile(s settings) bool {
 			profile = "offline-v1"
 		case "allowlist-credentials-v1":
 			profile = "allowlist-v1"
+		case "open-credentials-v1":
+			profile = "open-v1"
 		default:
 			return false
 		}
@@ -305,12 +312,10 @@ func validProfile(s settings) bool {
 	switch profile {
 	case "offline-v1":
 		return (s.Policy.Version == 1 || s.Policy.Version == 2 || s.Policy.Version == 3) && n.Mode == "offline" && n.Allow == nil && s.Proxy == nil
+	case "open-v1":
+		return s.Policy.Version == 3 && n.Mode == "open" && n.Allow == nil && validProxy(s.Proxy)
 	case "allowlist-v1":
-		if (s.Policy.Version != 2 && s.Policy.Version != 3) || n.Mode != "allowlist" || len(n.Allow) == 0 || s.Proxy == nil {
-			return false
-		}
-		name, digest, ok := strings.Cut(s.Proxy.Image, "@")
-		if !ok || name == "" || !sha(digest) {
+		if (s.Policy.Version != 2 && s.Policy.Version != 3) || n.Mode != "allowlist" || len(n.Allow) == 0 || !validProxy(s.Proxy) {
 			return false
 		}
 		for i, name := range n.Allow {
@@ -322,6 +327,15 @@ func validProfile(s settings) bool {
 	default:
 		return false
 	}
+}
+
+// validProxy is a proxy image named by a repository and a sha256 digest.
+func validProxy(p *proxy) bool {
+	if p == nil {
+		return false
+	}
+	name, digest, ok := strings.Cut(p.Image, "@")
+	return ok && name != "" && sha(digest)
 }
 
 func validGrants(grants []port.CredentialGrant) bool {

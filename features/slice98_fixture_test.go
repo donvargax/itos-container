@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -72,6 +73,7 @@ type slice98API struct {
 	removeBad bool
 	unrelated bool
 	removed   map[string]bool
+	open      *slice106Engine // slice-106: the run's own networks and proxy, when a row has them
 }
 
 func slice98ID(label string) string {
@@ -91,6 +93,11 @@ func (a *slice98API) containers() map[string]map[string]string {
 		if label := c.label(); label != "" {
 			key, value, _ := strings.Cut(label, "=")
 			out[slice98ID(label)] = map[string]string{key: value}
+		}
+	}
+	if a.open != nil {
+		for id, labels := range a.open.labels() {
+			out[id] = labels
 		}
 	}
 	if a.unrelated {
@@ -120,6 +127,9 @@ func slice98Filters(raw string) []string {
 
 func (a *slice98API) serve(out http.ResponseWriter, r *http.Request) bool {
 	path := doctorRequestPath(r.URL.Path)
+	if a.open != nil && a.open.serve(out, r, path) {
+		return true
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	switch {
@@ -163,6 +173,9 @@ func (a *slice98API) serve(out http.ResponseWriter, r *http.Request) bool {
 			return true
 		}
 		a.removed[id] = true
+		if a.open != nil {
+			a.open.removeContainer(id)
+		}
 		out.WriteHeader(http.StatusNoContent)
 		return true
 	}
@@ -288,6 +301,11 @@ func (w *world) slice98Signalled(args string) error {
 	if err != nil {
 		return err
 	}
+	return w.slice98SignalledBy(fields, "SIGINT")
+}
+
+// slice98SignalledBy ends the run with the named signal, SIGINT or SIGTERM, once its command runs.
+func (w *world) slice98SignalledBy(fields []string, name string) error {
 	if err := w.slice98Verb("exec", map[string]any{"hang": true}); err != nil {
 		return err
 	}
@@ -312,7 +330,11 @@ func (w *world) slice98Signalled(args string) error {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	if err := p.cmd.Process.Signal(os.Interrupt); err != nil {
+	signal := os.Interrupt
+	if name == "SIGTERM" {
+		signal = syscall.SIGTERM
+	}
+	if err := p.cmd.Process.Signal(signal); err != nil {
 		return err
 	}
 	r, err := w.finishRun(p)

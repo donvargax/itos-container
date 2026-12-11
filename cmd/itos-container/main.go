@@ -185,7 +185,7 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 		c.Run.Consent = runConsent{UI: presentation, service: service}
 		c.Run.Approval = approvaldomain.Preflight{Service: service, Local: service.Readiness.(approvalport.StagedReadiness), Canonical: approvalcanonical.JSON{}}
 		c.Run.Snapshots = approvaldisk.Snapshots{Store: service.Store.(approvaldisk.Store), Records: approvalcanonical.JSON{}}
-		c.Run.Runner = devrundomain.Runner{Files: devrundisk.Files{Root: controlState(service), Digest: readinessdevcontainer.FolderDigest}, CLI: devruncli.CLI{}, Engine: devrundocker.Engine{}, Entropy: sessionentropy.Random{}}
+		c.Run.Runner = devrundomain.Runner{Files: devrundisk.Files{Root: controlState(service), Digest: readinessdevcontainer.FolderDigest}, CLI: devruncli.CLI{}, Engine: devrundocker.Engine{}, Egress: devrundocker.Egress{Executable: ownExecutable()}, Entropy: sessionentropy.Random{}}
 		interrupts, release := signals.Capture(context.Background(), c.Run.TTY)
 		defer release()
 		c.Run.Context = interrupts
@@ -226,9 +226,7 @@ func sessionServices(service approvaldomain.Service) (sessiondomain.Runner, sess
 	protected := service.Store.(approvaldisk.Store)
 	store := sessiondisk.Store{Storage: approvaldisk.Storage{Store: protected}, Codec: codec, Host: service.Host, Checkout: &readinessdisk.Checkout{}, Input: source.Input}
 	registry := sessiondisk.Registry{Store: store, Storage: approvaldisk.Registry{Store: protected}, Codec: codec, Identity: approvalcanonical.JSON{}}
-	proxyExecutable, _ := os.Executable()
-	proxyExecutable, _ = filepath.EvalSymlinks(proxyExecutable)
-	engine := sessiondocker.Engine{Readiness: docker.Engine{}, Selection: source.Input.Host, Executable: proxyExecutable}
+	engine := sessiondocker.Engine{Readiness: docker.Engine{}, Selection: source.Input.Host, Executable: ownExecutable()}
 	refusals := sessiondisk.RefusalLog{Store: store, Storage: approvaldisk.Registry{Store: protected}}
 	homes := homeServices(service)
 	stager := sessiondisk.Credentials{OS: runtime.GOOS}
@@ -424,4 +422,11 @@ func (r runConsent) Complete(ctx context.Context) approvalport.View {
 
 func (r runConsent) Approve(ctx context.Context, view approvalport.View) approvalport.View {
 	return r.service.Bounded(ctx).Approve(view)
+}
+
+// ownExecutable is this program's own file, links resolved: what the egress proxy container binds.
+func ownExecutable() string {
+	executable, _ := os.Executable()
+	executable, _ = filepath.EvalSymlinks(executable)
+	return executable
 }

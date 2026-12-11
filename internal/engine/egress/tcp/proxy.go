@@ -67,6 +67,7 @@ func listenTCP4(address string) (*net.TCPListener, error) {
 type run struct {
 	proxy    *Proxy
 	list     domain.Allowlist
+	open     bool // any host on 443, with no list and no hello check
 	listener *net.TCPListener
 	log      *recorder
 	ctx      context.Context
@@ -85,9 +86,13 @@ type run struct {
 // listener and every socket it holds and waits for its goroutines, so no record
 // follows its return. It recovers no panic: one in any goroutine ends the process.
 func (p *Proxy) Serve(parent context.Context, names []string) error {
-	list, ok := domain.NewAllowlist(names)
-	if !ok {
-		return port.ListInvalid
+	open := len(names) == 1 && names[0] == port.OpenMode
+	var list domain.Allowlist
+	if !open {
+		var ok bool
+		if list, ok = domain.NewAllowlist(names); !ok {
+			return port.ListInvalid
+		}
 	}
 	listener, err := p.s.listen(p.s.address)
 	if err != nil {
@@ -95,7 +100,7 @@ func (p *Proxy) Serve(parent context.Context, names []string) error {
 	}
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
-	r := &run{proxy: p, list: list, listener: listener, ctx: ctx, cancel: cancel, conns: map[net.Conn]struct{}{}}
+	r := &run{proxy: p, list: list, open: open, listener: listener, ctx: ctx, cancel: cancel, conns: map[net.Conn]struct{}{}}
 	r.log = &recorder{out: p.log, numbers: domain.NewLog(p.s.limit), end: r.fail}
 	closed := make(chan struct{})
 	go func() {

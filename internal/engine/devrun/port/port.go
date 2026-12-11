@@ -12,6 +12,11 @@ import (
 // run's own token as its value. It is the only record of ownership.
 const LabelKey = "itos-container.run"
 
+// ProxyLabelKey is the label of an open run's proxy container, with the same token as its value. The
+// proxy has its own key because the devcontainer CLI is given LabelKey as its id label and takes any
+// container carrying it for the workload.
+const ProxyLabelKey = "itos-container.run-proxy"
+
 // ErrUnavailable is a CLI that could not be started at all.
 var ErrUnavailable = errors.New("devcontainer CLI unavailable")
 
@@ -39,6 +44,8 @@ type Plan struct {
 	ConfigDir string
 	// Lock is the approved lock file, or the zero value when the approval holds none.
 	Lock Lock
+	// Open is a run approved with network.mode open: it gets its own internal network and proxy.
+	Open bool
 	// Pins are the approved OCI features that are named by a tag, with the digest each was approved
 	// at. A feature that only another feature names is among them and is in no key of Project.
 	Pins []Pin
@@ -105,6 +112,23 @@ type Result struct {
 // CLI runs the devcontainer CLI; when ctx ends it kills the CLI and what it started.
 type CLI interface {
 	Run(context.Context, Call) Result
+}
+
+// Open is what an open run's network and proxy are made from: the run's label, its token for names,
+// the host user and group the proxy runs as, and the ID of the proxy image the approval pinned.
+type Open struct{ Label, Token, UID, GID, ProxyImageID string }
+
+// Route is where an open run's container goes: the name of the run's internal network, and the
+// proxy's address on it as a proxy URL.
+type Route struct{ Network, Proxy string }
+
+// Egress makes and removes an open run's own networks and proxy. Start creates an internal network,
+// an outside network and the proxy container on both, all carrying the run's label, and returns once
+// the proxy accepts connections. Remove deletes every network carrying the label, after the
+// containers on them are gone. Each method is bounded by its caller.
+type Egress interface {
+	Start(ctx context.Context, endpoint string, open Open) (Route, error)
+	Remove(ctx context.Context, endpoint, label string) error
 }
 
 // Engine finds and removes, by force, the containers carrying a run's label. Each method is

@@ -551,3 +551,212 @@ Feature: Run through the approved egress proxy
     Then it reports matching approval without prompting and exits with code 0
     And its standard output does not say "Run cannot start this profile yet"
     And the active approval bytes and generation are unchanged
+
+  # Slice-106: network.mode open on the devcontainer CLI path (STANDING.md, "Open network for the
+  # existing providers", 2026-12-02: any host, private addresses and the person's own network
+  # included, port 443 only for now). No provider check, no allowlist and no new guard here:
+  # slice-99 keeps the allowlist for lock-down and slice-72 keeps open mode on the old engine
+  # path. The proxy and its judge stay the product's (internal/slices/egressproxy,
+  # internal/engine/egress): an open run reuses the old path's network and proxy creation through
+  # a port, and only the container's join moves onto the CLI's runArgs (run.feature's slice-106
+  # block). Reusing the proxy means its CONNECT judge gets an "any host" mode: it forwards a
+  # CONNECT to any host name or address on port 443 and answers every other port with a refusal.
+  #
+  # The flow of an open run, after the approval matches (changing network.mode changes the
+  # fingerprint, so the person is asked again; ID-EGRESS-27):
+  # 1. Run creates one network, --internal, labelled itos-container.run=<run ID> as the container
+  #    will be, and starts one proxy container on it and on a second, outside network (the
+  #    engine's default bridge is not used for the proxy: the second network is created for the
+  #    run and labelled the same). The proxy container carries itos-container.run-proxy=<run ID>
+  #    instead: the devcontainer CLI is given itos-container.run=<run ID> as its id label and
+  #    takes any container with that label for the workload, so the proxy must not have it
+  #    (measured on the real CLI, 2026-12-11: it ran its os-release probe in the proxy). Run waits for the proxy to accept a connection, within the
+  #    ten-second call limit, then calls `devcontainer up` as slice-98 does.
+  # 2. Every ending (exit, failure, SIGINT, SIGTERM) removes, by those two labels: the labelled
+  #    containers (the workload's and the proxy), then both networks. A removal that fails is
+  #    exit 75, run.cleanup-temporary, as slice-98's, and an observed nonzero workload exit wins.
+  # 3. A failure to create either network or to start the proxy is exit 1, run.up-failed, before
+  #    `devcontainer up`, with what was created removed.
+  # Offline runs create none of this (ID-RUN-55).
+  #
+  # The engine rows run the real pinned devcontainer CLI and the host's Docker. A throwaway HTTPS
+  # server container, with a self-signed certificate the workload is told to trust, is the
+  # "allowed host". Measured on Docker 29.9.2 (2026-12-11): a client on a user-defined bridge
+  # timed out reaching a default-bridge container by its IP (Docker isolates the two), and
+  # reached a port published on the host at its own network's gateway address. So the server is
+  # published on port 443 of the default bridge's gateway address, a private address that is
+  # not the host's loopback, and the probe names that address: the proxy on the run's outside
+  # network reaches it as it would reach any host. The workload's own report is the oracle, as
+  # ID-OFFLINE-39's is.
+
+  @slice-106 @ID-EGRESS-22 @local-engine-fixture @linux
+  Scenario: An open run creates its own internal network and proxy before the container comes up
+    Given an approval checkout and isolated host state
+    And the checkout requests open at policy version "3"
+    And a local Engine API fixture that creates and removes networks and containers by label, and lists containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then the engine fixture was asked, in this order, to create an internal network, create an outside network, create and start the proxy container, and then the devcontainer CLI was called with "up"
+    And both networks carried the label "itos-container.run=<32 lowercase hex digits>" of the run
+    And the proxy container carried the label "itos-container.run-proxy=<32 lowercase hex digits>" of the run and not the label "itos-container.run"
+    And the proxy container was attached to the internal network and to the outside network
+    And only the proxy container was attached to the outside network
+    And it exits with code 0
+
+  @slice-106 @ID-EGRESS-23 @local-engine-fixture @linux
+  Scenario Outline: An open run removes its container, proxy and both networks on every ending
+    Given an approval checkout and isolated host state
+    And the checkout requests open at policy version "3"
+    And a local Engine API fixture that creates and removes networks and containers by label, and lists containers by label
+    And a seeded matching approval at generation "1"
+    And <ending>
+    When itos-container runs with "run -- git status"
+    Then the engine fixture removed what the run created, containers before networks
+    And no network and no container carries the run's label
+    And <exit>
+
+    Examples:
+      | ending                                                  | exit                                                              |
+      | the command exits with code 0                           | it exits with code 0                                              |
+      | the command exits with code 42                          | it exits with code 42                                             |
+      | the devcontainer CLI's up fails                         | it exits with code 1 and its error output says "run.up-failed"    |
+      | the engine refuses to create the outside network        | it exits with code 1 and its error output says "run.up-failed"    |
+      | the engine refuses to start the proxy container         | it exits with code 1 and its error output says "run.up-failed"    |
+      | the run is sent SIGTERM while the command runs          | it exits with code 143                                            |
+
+  # A host signal while the networks are made or the proxy is awaited ends the run as the signal does,
+  # exit 130 or 143, and still removes what the run created.
+  @slice-106 @ID-EGRESS-35 @local-engine-fixture @linux
+  Scenario Outline: An open run sent a signal while its proxy is not yet ready exits with the signal's code and cleans
+    Given an approval checkout and isolated host state
+    And the checkout requests open at policy version "3"
+    And a local Engine API fixture that creates and removes networks and containers by label, and lists containers by label
+    And a seeded matching approval at generation "1"
+    And the run is sent <signal> while the proxy is not yet ready
+    When itos-container runs with "run -- git status"
+    Then the engine fixture removed what the run created, containers before networks
+    And no network and no container carries the run's label
+    And it exits with code <code>
+
+    Examples:
+      | signal  | code |
+      | SIGINT  | 130  |
+      | SIGTERM | 143  |
+
+  # A removal that fails cannot leave the network gone, so it has its own row: exit 75 names the
+  # label's cleanup, as slice-98's does, and the containers were removed first.
+  @slice-106 @ID-EGRESS-31 @local-engine-fixture @linux
+  Scenario: An open run whose internal network cannot be removed exits 75
+    Given an approval checkout and isolated host state
+    And the checkout requests open at policy version "3"
+    And a local Engine API fixture that creates and removes networks and containers by label, and lists containers by label
+    And a seeded matching approval at generation "1"
+    And the engine refuses to remove the internal network
+    When itos-container runs with "run -- git status"
+    Then it exits with code 75 and its error output says "run.cleanup-temporary"
+
+  # The proxy's judge in open mode (any host or address on 443, every other port refused) is read
+  # through the real proxy in ID-EGRESS-28 and 29, and by its own package's tests; the allowlist
+  # judge keeps the tests it has.
+
+  @slice-106 @ID-EGRESS-26 @local-engine-fixture @linux
+  Scenario: Two open runs at once have a network and proxy each
+    Given an approval checkout and isolated host state
+    And the checkout requests open at policy version "3"
+    And a local Engine API fixture that creates and removes networks and containers by label, and lists containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs two commands "run -- sleep-briefly" at once
+    Then each run created its own pair of networks and its own proxy container under its own label
+    And no network or container of one run carried the other's label
+    And no network and no container carries either run's label
+
+  @slice-106 @ID-EGRESS-27 @local-engine-fixture @linux
+  Scenario Outline: Changing the network mode between offline and open asks for approval again
+    Given an approval checkout and isolated host state
+    And the checkout requests <approved> at policy version "3"
+    And a local Engine API fixture that creates and removes networks and containers by label, and lists containers by label
+    And a seeded matching approval at generation "1"
+    And the checkout then requests <requested> at policy version "3"
+    When itos-container runs with "run -- git status"
+    Then it exits with code 77
+    And its error output says "run.approval-changed"
+    And its error output says "run approval changed at /policy/network/mode"
+    And the engine fixture was asked to create no network and no container
+    And the devcontainer CLI was never called as "up" or "exec"
+
+    Examples:
+      | approved | requested |
+      | offline  | open      |
+      | open     | offline   |
+
+  @slice-106 @ID-EGRESS-28 @engine @linux
+  Scenario: The real CLI starts an open container whose HTTPS to a host on 443 goes through the proxy
+    Given an engine approval checkout on the native engine requesting open at policy version "3"
+    And an HTTPS server container publishing port 443 on the default bridge's gateway address
+    When the product runs the open egress probe through the devcontainer CLI for that server's address and port 443
+    Then the probe's HTTPS request through the proxy answers with the server's body
+    And the engine inspects the container as joined to one internal network of the run and no other
+    And the product returns zero and no container, no network carries the run's label
+
+  # Port 8443 stands for "any other port" beside 80: sshd holds 22 on most hosts and runners, and a
+  # published port that cannot be bound fails the step in its setup, naming the port.
+  @slice-106 @ID-EGRESS-29 @engine @linux
+  Scenario Outline: The real proxy refuses a CONNECT to any other port, and a direct connection has no route
+    Given an engine approval checkout on the native engine requesting open at policy version "3"
+    And an HTTPS server container publishing ports 443, 80 and 8443 on the default bridge's gateway address
+    When the product runs the open egress probe through the devcontainer CLI for <attempt>
+    Then the probe reports <result>
+    And the product returns zero and no container, no network carries the run's label
+
+    Examples:
+      | attempt                                           | result                                              |
+      | the server's address and port 80 through the proxy | the proxy's refusal and no connection to the server |
+      | the server's address and port 8443 through the proxy | the proxy's refusal and no connection to the server |
+      | the server's address and port 443 without the proxy | a failed connection and no connection to the server |
+      | a host name no resolver answers, through the proxy | a failed connection                                 |
+
+  @slice-106 @ID-EGRESS-30 @engine @linux
+  Scenario: An open run keeps the rest of the hardened layer
+    Given an engine approval checkout on the native engine requesting open at policy version "3"
+    When the product runs the open isolation probe through the devcontainer CLI
+    Then the probe reports a read-only root, a writable "/tmp", "/var/devcontainer" and home, an empty effective capability set and no_new_privs set
+    And the engine inspects the workload's container with ReadonlyRootfs, CapDrop ALL, no-new-privileges and a PidsLimit of 4096
+    And the product returns zero and no container, no network carries the run's label
+
+  # The devcontainer CLI is given the run's label as its id label and takes any container carrying
+  # it for the workload. The proxy container therefore carries its own label, and the two networks
+  # keep the run's (measured on the real CLI, 2026-12-11: with the run's label on the proxy it ran its
+  # os-release probe there and never created the workload).
+  @slice-106 @ID-EGRESS-32 @local-engine-fixture @linux
+  Scenario: An open run's proxy container carries its own label and not the one the devcontainer CLI looks for
+    Given an approval checkout and isolated host state
+    And the checkout requests open at policy version "3"
+    And a local Engine API fixture that creates and removes networks and containers by label, and lists containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then both networks carried the label "itos-container.run=<32 lowercase hex digits>" of the run
+    And the proxy container carried the label "itos-container.run-proxy=<32 lowercase hex digits>" of the run and not the label "itos-container.run"
+    And no network and no container carries the run's label
+    And it exits with code 0
+
+  @slice-106 @ID-EGRESS-33 @engine @linux
+  Scenario: The container the real CLI starts is the workload, not the proxy
+    Given an engine approval checkout on the native engine requesting open at policy version "3"
+    When the product runs the open isolation probe through the devcontainer CLI
+    Then the one container carrying the run's label is the workload, and the proxy carries only the proxy label
+    And the product returns zero and no container, no network carries the run's label
+
+  # Docker gives a bridge, an internal one too, an address on the host: the first of its subnet. A
+  # workload that connects there reaches any service the host listens on, which an open run's
+  # "port 443 and nothing else" forbids. Measured on Docker 29.9.2 (2026-12-11): a workload on a plain
+  # internal network connected to a host service listening on every address, through the network's
+  # gateway address; on the same network with the bridge option com.docker.network.bridge.gateway_mode_ipv4
+  # set to isolated the network has no host address, the host service saw nothing, and a container
+  # on the network still reached another one on it.
+  @slice-106 @ID-EGRESS-34 @engine @linux
+  Scenario: An open run's workload cannot reach the host through its own network
+    Given an engine approval checkout on the native engine requesting open at policy version "3"
+    And a service on the host listening on every address
+    When the product runs the open egress probe through the devcontainer CLI for the workload's network gateway and that service's port
+    Then the probe reports a failed connection to the network's host address and no connection to the service
+    And the product returns zero and no container, no network carries the run's label

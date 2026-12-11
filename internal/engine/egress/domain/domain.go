@@ -103,33 +103,50 @@ func HeadEnd(input []byte) (int, bool) {
 	return index + len(terminator), true
 }
 
-// Judge decides on the CONNECT head at the start of input. A request passes only
-// when its method is exactly CONNECT and its target is exactly a listed name
-// followed by :443; anything else is refused with the first reason that fits.
-func (a Allowlist) Judge(input []byte) Head {
+// request is a CONNECT head read as far as the line goes: what the log may write, and the parts of
+// its target. ok is false for a head with no well-formed request line.
+type request struct {
+	head         Head
+	method, host string
+	port         string
+	plain        bool
+}
+
+func readRequest(input []byte) (request, bool) {
 	end, ok := HeadEnd(input)
 	if !ok {
-		return Head{Reason: port.Malformed}
+		return request{}, false
 	}
 	line := string(input[:bytes.Index(input[:end], []byte(crlf))])
 	parts := strings.Split(line, " ")
 	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || strings.ContainsAny(line, "\r\n") ||
 		(parts[2] != "HTTP/1.1" && parts[2] != "HTTP/1.0") {
+		return request{}, false
+	}
+	req := request{method: parts[0], head: Head{Tunnel: end}}
+	req.host, req.port, req.plain = splitTarget(parts[1])
+	if keptMethod(req.method) {
+		req.head.Method = req.method
+	}
+	if req.plain {
+		req.head.Target, req.head.Port = req.host, req.port
+	}
+	return req, true
+}
+
+// Judge decides on the CONNECT head at the start of input. A request passes only
+// when its method is exactly CONNECT and its target is exactly a listed name
+// followed by :443; anything else is refused with the first reason that fits.
+func (a Allowlist) Judge(input []byte) Head {
+	req, ok := readRequest(input)
+	if !ok {
 		return Head{Reason: port.Malformed}
 	}
-	method, target := parts[0], parts[1]
-	host, portText, plain := splitTarget(target)
-	head := Head{Tunnel: end}
-	if keptMethod(method) {
-		head.Method = method
-	}
-	if plain {
-		head.Target, head.Port = host, portText
-	}
+	head, host := req.head, req.host
 	switch {
-	case method != "CONNECT":
+	case req.method != "CONNECT":
 		head.Reason = port.NotConnect
-	case !plain:
+	case !req.plain:
 		head.Reason = port.Malformed
 	case literal(host):
 		head.Reason = port.LiteralIP
@@ -137,7 +154,29 @@ func (a Allowlist) Judge(input []byte) Head {
 		head.Reason = port.NotCanonical
 	case !a.names[host]:
 		head.Reason = port.NotListed
-	case portText != "443":
+	case req.port != "443":
+		head.Reason = port.Port
+	default:
+		head.Pass = true
+	}
+	return head
+}
+
+// JudgeOpen decides on the CONNECT head of an open run: any host name or address, private ones
+// included, on port 443 written exactly so, and nothing else. A method other than CONNECT, a target
+// that is not a host and a port, and every other port are refused.
+func JudgeOpen(input []byte) Head {
+	req, ok := readRequest(input)
+	if !ok {
+		return Head{Reason: port.Malformed}
+	}
+	head := req.head
+	switch {
+	case req.method != "CONNECT":
+		head.Reason = port.NotConnect
+	case !req.plain:
+		head.Reason = port.Malformed
+	case req.port != "443":
 		head.Reason = port.Port
 	default:
 		head.Pass = true

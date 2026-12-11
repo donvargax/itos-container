@@ -2,7 +2,9 @@ package domain
 
 import (
 	"encoding/json"
+	"github.com/donvargax/itos-container/internal/engine/devrun/port"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -40,7 +42,7 @@ func TestHomeIsTheUsersAndRootWhenNoNameIsKnown(t *testing.T) {
 
 func TestComposeKeepsEveryProjectKeyAndAddsTheLayerAfterTheProjectsRunArgs(t *testing.T) {
 	project := map[string]any{"privileged": true, "mounts": []any{"a"}, "runArgs": []any{"--x"}}
-	got := Compose(project, "/env", "7:8", "/the/checkout", "/workspace/sub")
+	got := Compose(project, "/env", "7:8", "/the/checkout", "/workspace/sub", nil)
 	if !reflect.DeepEqual(got["privileged"], true) || !reflect.DeepEqual(got["mounts"], []any{"a"}) {
 		t.Errorf("composed = %v", got)
 	}
@@ -70,7 +72,7 @@ func TestComposeKeepsEveryProjectKeyAndAddsTheLayerAfterTheProjectsRunArgs(t *te
 
 func TestComposeNamesTheMountedHomeAndKeepsTheProjectsOtherRemoteEnv(t *testing.T) {
 	project := map[string]any{"remoteUser": "dev", "remoteEnv": map[string]any{"A": "b", "HOME": "/elsewhere"}}
-	got := Compose(project, "/env", "7:8", "/c", "/workspace")
+	got := Compose(project, "/env", "7:8", "/c", "/workspace", nil)
 	if !reflect.DeepEqual(got["remoteEnv"], map[string]any{"A": "b", "HOME": "/home/dev"}) {
 		t.Errorf("remoteEnv = %v", got["remoteEnv"])
 	}
@@ -113,7 +115,7 @@ func TestSubstituteNamesTheLastElementOfARootWithATrailingSlashOrNone(t *testing
 func TestComposeLeavesTheProjectsMountsAloneAndBindsTheEnvironmentFileInRunArgs(t *testing.T) {
 	// The CLI records a configuration's mounts in its features image's label, so the per-run
 	// environment file is bound through runArgs and no mounts key is made for it.
-	got := Compose(map[string]any{"image": "x"}, "/env", "7:8", "/c", "/workspace")
+	got := Compose(map[string]any{"image": "x"}, "/env", "7:8", "/c", "/workspace", nil)
 	if _, ok := got["mounts"]; ok {
 		t.Errorf("mounts = %v", got["mounts"])
 	}
@@ -141,5 +143,31 @@ func TestTheLayerReplacesTheProjectsRunArgsItSetsAndKeepsTheRest(t *testing.T) {
 		if got := replaced(c.args, "/root"); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
 		}
+	}
+}
+
+func TestComposeJoinsAnOpenRunToItsNetworkAndNamesItsProxy(t *testing.T) {
+	route := &port.Route{Network: "run-net", Proxy: "http://172.30.1.2:3128"}
+	project := map[string]any{"runArgs": []any{"--network=host", "--net", "bridge", "--x"}, "remoteEnv": map[string]any{"HTTPS_PROXY": "http://other:1", "KEEP": "1"}}
+	got := Compose(project, "/env", "7:8", "/c", "/workspace", route)
+	runArgs := got["runArgs"].([]any)
+	var networks []any
+	for _, arg := range runArgs {
+		if text, _ := arg.(string); strings.HasPrefix(text, "--network") || text == "--net" || text == "bridge" {
+			networks = append(networks, arg)
+		}
+	}
+	if !reflect.DeepEqual(networks, []any{"--network=run-net"}) || runArgs[0] != "--x" {
+		t.Errorf("networks in runArgs = %v, runArgs = %v", networks, runArgs)
+	}
+	env := got["remoteEnv"].(map[string]any)
+	if env["HTTPS_PROXY"] != route.Proxy || env["https_proxy"] != route.Proxy || env["KEEP"] != "1" {
+		t.Errorf("remoteEnv = %v", env)
+	}
+	if offline := Compose(project, "/env", "7:8", "/c", "/workspace", nil)["remoteEnv"].(map[string]any); offline["https_proxy"] != nil || offline["HTTPS_PROXY"] != "http://other:1" {
+		t.Errorf("an offline run's remoteEnv = %v, want the project's own and no https_proxy", offline)
+	}
+	if bare := Compose(map[string]any{}, "/env", "7:8", "/c", "/workspace", nil)["runArgs"].([]any); !slices.Contains(bare, any("--network=none")) {
+		t.Errorf("an offline run's runArgs = %v, want --network=none", bare)
 	}
 }

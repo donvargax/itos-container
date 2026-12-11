@@ -141,7 +141,7 @@ func (u UI) Review(v port.View) bool {
 // nothing: run prints it when no terminal is there to answer.
 func (u UI) Show(v port.View) {
 	effective := object(v.Candidate.Canonical)
-	if allowlist(effective) != nil || len(grants(effective)) > 0 {
+	if allowlist(effective) != nil || open(effective) || len(grants(effective)) > 0 {
 		_, _ = fmt.Fprintln(u.Out, "Effective settings:", terminalText(v.Candidate.Canonical))
 	} else {
 		_, _ = fmt.Fprintln(u.Out, "Effective offline settings:", terminalText(v.Candidate.Canonical))
@@ -176,6 +176,15 @@ func allowlist(effective any) []any {
 	n, _ := p["network"].(map[string]any)
 	names, _ := n["allow"].([]any)
 	return names
+}
+
+// open reads only the validated candidate: whether its approved network mode is open, whatever the
+// profile's name says of a home or credentials besides.
+func open(effective any) bool {
+	s, _ := effective.(map[string]any)
+	p, _ := s["policy"].(map[string]any)
+	n, _ := p["network"].(map[string]any)
+	return n["mode"] == "open"
 }
 
 func (u UI) homeDisclosure(effective any) {
