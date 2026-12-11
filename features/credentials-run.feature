@@ -700,10 +700,10 @@ Feature: Deliver the approved Claude token to one owned run
   # the same checked read as the approval (the same walk, bounds and checks), so a token rotated at
   # the approved path after approval is delivered with no new approval. The value is the source's
   # bytes with the final newlines removed; the product's own environment is never the source. A
-  # source that is gone, unreadable, no longer a regular private file, or empty once the newlines are
-  # removed ends the run as run.credential-failed (exit 1) before any devcontainer call and any
-  # container, with the source's path in the message and no byte of it, and the run's directory
-  # removed.
+  # source that no longer passes the old path's checks ends the run before any devcontainer call
+  # and any container, with that path's own rule and exit code (credential.missing 3,
+  # credential.size 1, credential.symlink 1, and the others of credentials-policy.feature), the
+  # source's path in the message and no byte of it, and the run's directory removed.
   #
   # Rule 3, no grant. A run without a claude-token grant adds nothing: the calls' environments hold
   # no CLAUDE_CODE_OAUTH_TOKEN, even when the product's own environment has one, and the
@@ -768,23 +768,23 @@ Feature: Deliver the approved Claude token to one owned run
     And it exits with code 0
 
   @wip @slice-100 @ID-CREDRUN-24 @local-engine-fixture @linux
-  Scenario Outline: A source that cannot give a token ends the run before any call
+  Scenario Outline: A source that cannot give a token ends the run with the old path's rule before any call
     Given a credential approval checkout with private synthetic sources
     And the credential approval request is "claude" on "offline"
     And a seeded matching approval at generation "1"
     And after the approval the approved source is "<state>"
     When itos-container runs with "run -- git status"
-    Then run fails as "run.credential-failed" with exit 1 and its error output names the source's path and no byte of its contents
+    Then run reports the problem "<rule>" at "/credentials/0/source" and exits with code <exit>
+    And its error output names the source's path and no byte of its contents
     And the devcontainer CLI was never called
     And the engine fixture was asked to create no container
     And the run's private directory is gone
 
     Examples:
-      | state                              |
-      | removed                            |
-      | empty                              |
-      | only newlines                      |
-      | replaced by a link to another file |
+      | state                              | rule               | exit |
+      | removed                            | credential.missing | 3    |
+      | empty                              | credential.size    | 1    |
+      | replaced by a link to another file | credential.symlink | 1    |
 
   # The real CLI and engine: the token reaches the command only through the environment of the
   # calls. The probe prints the SHA-256 of the variable and whether it is set; the harness compares it
