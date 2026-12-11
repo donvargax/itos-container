@@ -699,3 +699,26 @@ Feature: Run through the approved egress proxy
     Then the probe reports a read-only root, a writable "/tmp", "/var/devcontainer" and home, an empty effective capability set and no_new_privs set
     And the engine inspects the workload's container with ReadonlyRootfs, CapDrop ALL, no-new-privileges and a PidsLimit of 4096
     And the product returns zero and no container, no network carries the run's label
+
+  # The devcontainer CLI is given the run's label as its id label and takes any container carrying
+  # it for the workload. The proxy container therefore carries its own label, and the two networks
+  # keep the run's (measured on the real CLI, 2026-12-11: with the run's label on the proxy it ran its
+  # os-release probe there and never created the workload).
+  @wip @slice-106 @ID-EGRESS-32 @local-engine-fixture @linux
+  Scenario: An open run's proxy container carries its own label and not the one the devcontainer CLI looks for
+    Given an approval checkout and isolated host state
+    And the checkout requests open at policy version "3"
+    And a local Engine API fixture that creates and removes networks and containers by label, and lists containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then both networks carried the label "itos-container.run=<32 lowercase hex digits>" of the run
+    And the proxy container carried the label "itos-container.run-proxy=<32 lowercase hex digits>" of the run and not the label "itos-container.run"
+    And no network and no container carries the run's label
+    And it exits with code 0
+
+  @wip @slice-106 @ID-EGRESS-33 @engine @linux
+  Scenario: The container the real CLI starts is the workload, not the proxy
+    Given an engine approval checkout on the native engine requesting open at policy version "3"
+    When the product runs the open isolation probe through the devcontainer CLI
+    Then the one container carrying the run's label is the workload, and the proxy carries only the proxy label
+    And the product returns zero and no container, no network carries the run's label
