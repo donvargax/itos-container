@@ -726,3 +726,18 @@ Feature: Run through the approved egress proxy
     When the product runs the open isolation probe through the devcontainer CLI
     Then the one container carrying the run's label is the workload, and the proxy carries only the proxy label
     And the product returns zero and no container, no network carries the run's label
+
+  # Docker gives a bridge, an internal one too, an address on the host: the first of its subnet. A
+  # workload that connects there reaches any service the host listens on, which an open run's
+  # "port 443 and nothing else" forbids. Measured on Docker 29.9.2 (2026-12-11): a workload on a plain
+  # internal network connected to a host service listening on every address, through the network's
+  # gateway address; on the same network with the bridge option com.docker.network.bridge.gateway_mode_ipv4
+  # set to isolated the network has no host address, the host service saw nothing, and a container
+  # on the network still reached another one on it.
+  @wip @slice-106 @ID-EGRESS-34 @engine @linux
+  Scenario: An open run's workload cannot reach the host through its own network
+    Given an engine approval checkout on the native engine requesting open at policy version "3"
+    And a service on the host listening on every address
+    When the product runs the open egress probe through the devcontainer CLI for the workload's network gateway and that service's port
+    Then the probe reports a failed connection to the network's host address and no connection to the service
+    And the product returns zero and no container, no network carries the run's label

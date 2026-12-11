@@ -13,10 +13,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/cucumber/godog"
@@ -113,6 +115,33 @@ func main() {
 			return
 		}
 		fmt.Println("status:" + strings.TrimSpace(line))
+	case "gateway":
+		// the host's address on the workload's own network: the first address of the subnet its
+		// connected route names, which holds no gateway of its own on an internal network
+		data, _ := os.ReadFile("/proc/net/route")
+		address := ""
+		for _, line := range strings.Split(string(data), "\n")[1:] {
+			fields := strings.Fields(line)
+			if len(fields) < 8 || fields[2] != "00000000" || fields[7] == "00000000" {
+				continue
+			}
+			var d [4]byte
+			for i := 0; i < 4; i++ {
+				fmt.Sscanf(fields[1][(3-i)*2:(3-i)*2+2], "%x", &d[i]) // the route file writes the address little-endian
+			}
+			address = net.IPv4(d[0], d[1], d[2], d[3]+1).String()
+		}
+		if address == "" {
+			fmt.Println("gateway:noroute")
+			return
+		}
+		conn, err := net.DialTimeout("tcp", address+":"+os.Args[2], 5*time.Second)
+		if err != nil {
+			fmt.Println("gateway:failed")
+			return
+		}
+		_ = conn.Close()
+		fmt.Println("gateway:connected")
 	case "direct":
 		conn, err := net.DialTimeout("tcp", os.Args[2], 5*time.Second)
 		if err != nil {
@@ -149,6 +178,10 @@ type slice106Real struct {
 		Labels   map[string]string
 	}
 	port string // the port the row's attempt named
+	// service is a listener of the test process on every address, which a workload can reach only
+	// through its network's own host address; seen counts the connections it took.
+	service net.Listener
+	seen    atomic.Int32
 	// labeled is how many containers carried the run's label when the workload was inspected, and
 	// proxies the labels of those carrying the proxy label then.
 	labeled int
@@ -173,6 +206,7 @@ func (w *world) slice106EngineSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^an HTTPS server container publishing ports? ([0-9, and]+) on the default bridge's gateway address$`, func(list string) error {
 		return w.slice106Server(strings.Fields(strings.NewReplacer(",", " ", "and", " ").Replace(list)))
 	})
+	sc.Step(`^a service on the host listening on every address$`, w.slice106HostService)
 	sc.Step(`^the product runs the open egress probe through the devcontainer CLI for (.+)$`, w.slice106Attempt)
 	sc.Step(`^the product runs the open isolation probe through the devcontainer CLI$`, func() error {
 		return w.slice106Probe(slice98Script)
@@ -215,7 +249,7 @@ func (w *world) slice106EngineSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the probe reports (the proxy's refusal and no connection to the server|a failed connection and no connection to the server|a failed connection)$`, w.slice106Report)
+	sc.Step(`^the probe reports (the proxy's refusal and no connection to the server|a failed connection and no connection to the server|a failed connection to the network's host address and no connection to the service|a failed connection)$`, w.slice106Report)
 	sc.Step(`^the product returns zero and no container, no network carries the run's label$`, func() error {
 		if err := w.exitsWith(0); err != nil {
 			return err
@@ -306,6 +340,9 @@ func (w *world) slice106Attempt(attempt string) error {
 		args = "connect " + address(strings.TrimSuffix(strings.TrimPrefix(attempt, "the server's address and port "), " through the proxy"))
 	case attempt == "the server's address and port 443 without the proxy":
 		args = "direct " + address("443")
+	case attempt == "the workload's network gateway and that service's port":
+		_, port, _ := net.SplitHostPort(r.service.Addr().String())
+		args = "gateway " + port
 	case attempt == "a host name no resolver answers, through the proxy":
 		args = "https no-such-host.invalid:443"
 	default:
@@ -402,6 +439,14 @@ func (w *world) slice106Report(what string) error {
 		if status == "" || strings.HasPrefix(status, "status:HTTP/1.1 2") || strings.HasPrefix(status, "status:HTTP/1.0 2") {
 			return fmt.Errorf("the probe saw %q, not a refusal\n%s", status, w.report())
 		}
+	case "a failed connection to the network's host address and no connection to the service":
+		if !lines["gateway:failed"] {
+			return fmt.Errorf("the probe's report lacks the line \"gateway:failed\"\n%s", w.report())
+		}
+		if n := r.seen.Load(); n != 0 {
+			return fmt.Errorf("the host service took %d connections from the workload", n)
+		}
+		return nil
 	case "a failed connection and no connection to the server":
 		if !lines["direct:failed"] {
 			return fmt.Errorf("the probe's report lacks the line \"direct:failed\"\n%s", w.report())
@@ -448,5 +493,39 @@ func (w *world) slice106NothingLeft() error {
 			return fmt.Errorf("%d networks still carry the label %s", len(networks), key)
 		}
 	}
+	return nil
+}
+
+// slice106HostService listens on every address of the host and counts what connects, after a control
+// connection from the host itself shows it answers.
+func (w *world) slice106HostService() error {
+	r := w.slice106Real()
+	listener, err := net.Listen("tcp4", "0.0.0.0:0")
+	if err != nil {
+		return err
+	}
+	r.service = listener
+	w.doctor.cleanup = append(w.doctor.cleanup, func() { _ = listener.Close() })
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			r.seen.Add(1)
+			_ = conn.Close()
+		}
+	}()
+	_, port, _ := net.SplitHostPort(listener.Addr().String())
+	control, err := net.DialTimeout("tcp", "127.0.0.1:"+port, 5*time.Second)
+	if err != nil {
+		return fmt.Errorf("the host service does not answer the host itself: %w", err)
+	}
+	_ = control.Close()
+	deadline := time.Now().Add(5 * time.Second)
+	for r.seen.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	r.seen.Store(0)
 	return nil
 }
