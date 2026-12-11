@@ -87,14 +87,16 @@ var shardOtherFiles = []string{
 // engine inventory has it live, so slice-28's file joins this shard once one of its @engine
 // scenarios is live (T-59's placement). While every one of its @engine scenarios is @wip the
 // file is exempt (T-117): the set holds it exactly when got, the files the egress entry names,
-// does. The list is sorted, as shardFileIssue compares it. The pin is this explicit
+// does; slice-106's egress.feature rows follow the same rule. The list is sorted, as shardFileIssue compares it. The pin is this explicit
 // allowlist, never the inventory's leftover: a new engine file is not allowed to hide
 // in egress (a file that belongs in other, never here) and fails
 // visibly until a shard's set or a new shard takes it.
 func egressShardFiles(engine engineInventory, got []string) []string {
 	files := []string{"credentials-run.feature", "doctor.feature", "sockets.feature"}
-	if live, has := engine["egress_lifecycle.feature"]; has && (live || slices.Contains(got, "egress_lifecycle.feature")) {
-		files = append(files, "egress_lifecycle.feature")
+	for _, file := range []string{"egress.feature", "egress_lifecycle.feature"} {
+		if live, has := engine[file]; has && (live || slices.Contains(got, file)) {
+			files = append(files, file)
+		}
 	}
 	slices.Sort(files)
 	return files
