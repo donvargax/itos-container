@@ -26,6 +26,16 @@ type egressAPI struct {
 	refuse    string // the path suffix answered with a failure
 	removed   []string
 	filters   string
+
+	// what the engine answers wrongly, each off unless set
+	inspectsAllowed int  // inspects answered before the rest fail; 0 with failInspects unset means no limit
+	failInspects    bool // fail every inspect after inspectsAllowed
+	inspects        int
+	noAddress       bool // the proxy has no address on the internal network
+	logsFail        bool // the logs call fails
+	badFrame        bool // the logs stream is not a framed stream
+	networkCreates  int
+	failNetworkAt   int // the nth network create fails
 }
 
 func (a *egressAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -45,6 +55,11 @@ func (a *egressAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	switch {
 	case r.Method == http.MethodPost && path == "/networks/create":
+		a.networkCreates++
+		if a.networkCreates == a.failNetworkAt {
+			http.Error(w, `{"message":"refused"}`, http.StatusInternalServerError)
+			return
+		}
 		var made map[string]any
 		_ = json.Unmarshal(body, &made)
 		a.networks = append(a.networks, made)
@@ -58,16 +73,29 @@ func (a *egressAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && strings.HasSuffix(path, "/start"):
 		a.running = true
 		w.WriteHeader(http.StatusNoContent)
+	case r.Method == http.MethodGet && strings.HasSuffix(path, "/logs") && a.logsFail:
+		http.Error(w, `{"message":"no logs"}`, http.StatusInternalServerError)
+	case r.Method == http.MethodGet && strings.HasSuffix(path, "/logs") && a.badFrame:
+		_, _ = w.Write([]byte{9, 0, 0, 0, 0, 0, 0, 5, 'a', 'b', 'c', 'd', 'e'})
 	case r.Method == http.MethodGet && strings.HasSuffix(path, "/logs"):
 		frame := make([]byte, 8)
 		frame[0] = 1
 		binary.BigEndian.PutUint32(frame[4:], uint32(len(a.logs)))
 		_, _ = w.Write(append(frame, a.logs...))
 	case r.Method == http.MethodGet && strings.HasSuffix(path, "/json") && strings.HasPrefix(path, "/containers/"):
+		a.inspects++
+		if a.failInspects && a.inspects > a.inspectsAllowed {
+			http.Error(w, `{"message":"cannot inspect"}`, http.StatusInternalServerError)
+			return
+		}
+		networks := map[string]any{
+			"itos-container-tok-internal": map[string]any{"IPAddress": "172.30.1.2"},
+			"itos-container-tok-outside":  map[string]any{"IPAddress": "172.30.2.2"}}
+		if a.noAddress {
+			networks = map[string]any{"itos-container-tok-outside": map[string]any{"IPAddress": "172.30.2.2"}}
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"Id": "proxy-id", "State": map[string]any{"Running": a.running, "Status": "running"},
-			"NetworkSettings": map[string]any{"Networks": map[string]any{
-				"itos-container-tok-internal": map[string]any{"IPAddress": "172.30.1.2"},
-				"itos-container-tok-outside":  map[string]any{"IPAddress": "172.30.2.2"}}}})
+			"NetworkSettings": map[string]any{"Networks": networks}})
 	case r.Method == http.MethodGet && path == "/networks":
 		a.filters = r.URL.Query().Get("filters")
 		_ = json.NewEncoder(w).Encode([]map[string]any{{"Id": "n1"}, {"Id": "n2"}})
@@ -211,5 +239,43 @@ func TestAnEngineThatCannotBeReachedFailsStartAndRemove(t *testing.T) {
 		if err := (Egress{}).Remove(context.Background(), endpoint, open.Label); err == nil {
 			t.Errorf("remove: %s was not reported", endpoint)
 		}
+	}
+}
+
+// startWith runs Start against an engine set up by edit and returns its error.
+func startWith(t *testing.T, edit func(*egressAPI)) error {
+	t.Helper()
+	a := &egressAPI{logs: `{"event":"ready"}` + "\n"}
+	edit(a)
+	endpoint, closeServer := egressEndpoint(a)
+	defer closeServer()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, err := (Egress{}).Start(ctx, endpoint, open)
+	return err
+}
+
+func TestStartNamesEachWayTheEngineFailsAfterTheProxyStarted(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		edit func(*egressAPI)
+		want string
+	}{
+		{"the outside network cannot be created", func(a *egressAPI) { a.failNetworkAt = 2 }, "outside network"},
+		{"the first inspect fails", func(a *egressAPI) { a.failInspects = true }, "inspecting the run's proxy container"},
+		{"the inspect after ready fails", func(a *egressAPI) { a.failInspects, a.inspectsAllowed = true, 1 }, "no address for the run's proxy"},
+		{"the proxy has no address on the internal network", func(a *egressAPI) { a.noAddress = true }, "no address for the run's proxy"},
+		{"the log cannot be read", func(a *egressAPI) { a.logsFail = true }, "reading the run's proxy log"},
+	} {
+		if err := startWith(t, c.edit); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err = %v, want it to say %q", c.name, err, c.want)
+		}
+	}
+}
+
+func TestAProxyLogThatIsNotAFramedStreamIsNotReadyYet(t *testing.T) {
+	err := startWith(t, func(a *egressAPI) { a.badFrame = true })
+	if err == nil || !strings.Contains(err.Error(), "not ready in time") {
+		t.Errorf("err = %v, want the run to wait and then report the proxy not ready", err)
 	}
 }
