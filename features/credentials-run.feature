@@ -823,6 +823,28 @@ Feature: Deliver the approved Claude token to one owned run
     And the approve output has no credentials line that names "/run/itos-container/credentials/"
     And the approve output has no line that says "will be readable by the workload" or "memory-backed staging"
 
+  # Every run goes through the devcontainer CLI path, so the help and doctor say how the token is
+  # delivered there: as the CLAUDE_CODE_OAUTH_TOKEN environment variable of the exec calls, never as
+  # a file. ID-CREDRUN-18's file wording is replaced by this row.
+  @wip @slice-100 @ID-CREDRUN-32 @linux
+  Scenario: Approval help states that a run delivers the token as an environment variable
+    When itos-container runs with "approve --help"
+    Then it exits with code 0
+    And approval help states "Run delivers an approved claude-token as the CLAUDE_CODE_OAUTH_TOKEN environment variable of the devcontainer exec calls, never as a file; it refuses github-token, because GitHub credentials stay on the host."
+    And approval help states "This profile grants credentials. The token's value will be readable by the workload as the CLAUDE_CODE_OAUTH_TOKEN environment variable; approval does not limit the token's provider permissions."
+    And approval help states "Each run reads the current source bytes when it starts and gives them only to the environment of the devcontainer exec calls, so lifecycle hooks that run during up see no token; the original source is never written."
+    And approval help does not state "as a read-only file"
+    And approval help does not state "memory-backed staging"
+
+  @wip @slice-100 @ID-CREDRUN-33 @local-engine-fixture @linux
+  Scenario: Doctor's credentials-only listing shows the environment variable and a refused grant
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "both" on "offline"
+    When itos-container runs with "doctor --credentials-only"
+    Then its standard output has the credentials-only line of the "claude-token" grant with the env name "CLAUDE_CODE_OAUTH_TOKEN"
+    And its standard output has the credentials-only line of the "github-token" grant shown as refused by run
+    And its standard output has no line that names "/run/itos-container/credentials/"
+
   @slice-100 @ID-CREDRUN-24 @local-engine-fixture @linux
   Scenario Outline: A source that cannot give a token ends the run with the old path's rule before any call
     Given a credential approval checkout with private synthetic sources

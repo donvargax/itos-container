@@ -12,6 +12,20 @@ import (
 )
 
 func (w *world) slice100ReviewSteps(sc *godog.ScenarioContext) {
+	sc.Step(`^its standard output has the credentials-only line of the "([^"]*)" grant with the env name "([^"]*)"$`, func(kind, name string) error {
+		return w.slice100DoctorGrant(kind, " env: "+name)
+	})
+	sc.Step(`^its standard output has the credentials-only line of the "([^"]*)" grant shown as refused by run$`, func(kind string) error {
+		return w.slice100DoctorGrant(kind, " refused by run, not delivered")
+	})
+	sc.Step(`^its standard output has no line that names "([^"]*)"$`, func(text string) error {
+		for _, line := range strings.Split(strings.ReplaceAll(w.stdout, "\r", ""), "\n") {
+			if strings.Contains(line, text) {
+				return fmt.Errorf("a line of the standard output names %q: %q", text, line)
+			}
+		}
+		return nil
+	})
 	sc.Step(`^the approve output has the whole line "([^"]*)"$`, func(want string) error {
 		for _, line := range strings.Split(strings.ReplaceAll(w.slice100().approved, "\r", ""), "\n") {
 			if line == want {
@@ -115,4 +129,24 @@ func (w *world) slice100StatusHas(want string) error {
 		}
 	}
 	return fmt.Errorf("plain status has no line equal to %q\n%s", want, w.approval.results[0].stdout)
+}
+
+// slice100DoctorGrant is whether the credentials-only listing has, as a whole line, the grant of the
+// kind with its source and the rest.
+func (w *world) slice100DoctorGrant(kind, rest string) error {
+	var grants []credentialGrant
+	_ = json.Unmarshal(approvalJSON(w.approval.settings["credentials"]), &grants)
+	for _, g := range grants {
+		if g.Kind != kind {
+			continue
+		}
+		want := kind + " source: " + g.Source + rest
+		for _, line := range strings.Split(strings.ReplaceAll(w.stdout, "\r", ""), "\n") {
+			if line == want {
+				return nil
+			}
+		}
+		return fmt.Errorf("the standard output has no line equal to %q\n%s", want, w.stdout)
+	}
+	return fmt.Errorf("the request has no %s grant", kind)
 }
