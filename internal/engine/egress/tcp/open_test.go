@@ -61,6 +61,7 @@ func echoServer(t *testing.T) string {
 func TestOpenForwardsAnyHostOnPort443WithNoHello(t *testing.T) {
 	for _, c := range []struct{ name, target, dialed string }{
 		{"a host name, dialed as an absolute name", "api.example.com", "api.example.com.:443"},
+		{"an absolute name, whose root dot is not doubled", "api.example.com.", "api.example.com.:443"},
 		{"a private IPv4 address", "10.0.0.5", "10.0.0.5:443"},
 		{"a loopback IPv4 address", "127.0.0.1", "127.0.0.1:443"},
 		{"an IPv6 address", "[::1]", "[::1]:443"},
