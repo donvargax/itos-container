@@ -626,7 +626,7 @@ Feature: Run through the approved egress proxy
 
   # A host signal while the networks are made or the proxy is awaited ends the run as the signal does,
   # exit 130 or 143, and still removes what the run created.
-  @wip @slice-106 @ID-EGRESS-35 @local-engine-fixture @linux
+  @slice-106 @ID-EGRESS-35 @local-engine-fixture @linux
   Scenario Outline: An open run sent a signal while its proxy is not yet ready exits with the signal's code and cleans
     Given an approval checkout and isolated host state
     And the checkout requests open at policy version "3"

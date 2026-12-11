@@ -81,6 +81,10 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 	if plan.Open {
 		started, err := r.start(ctx, plan, durable, token, label)
 		if err != nil {
+			// a host signal that cut the start short ends the run as the signal does, not as a failed up
+			if stopped, done := r.stopped(ctx, false, "", result); done {
+				return stopped
+			}
 			if streams.Err != nil {
 				_, _ = streams.Err.Write([]byte(err.Error() + "\n"))
 			}
