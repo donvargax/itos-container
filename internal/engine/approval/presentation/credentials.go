@@ -77,6 +77,9 @@ func restriction(effective any) string {
 	if allowlist(effective) != nil {
 		network = "internal network with no route out"
 	}
+	if open(effective) {
+		network = "internal network whose only route out is an owned proxy to any host on port 443"
+	}
 	return profile + ": " + mount + "; UID:GID override; no supplementary groups; read-only root; " + capabilities + "; no-new-privileges; " + network + "; " + denied + "ephemeral tmpfs; pids limit 4096"
 }
 

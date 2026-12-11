@@ -385,6 +385,8 @@ func TestTheRestrictionLineClaimsOnlyWhatTheLayerHolds(t *testing.T) {
 		"offline": {`{"profile":"offline-v1"}`, "offline-v1: checkout mounted at /workspace" + tail + "network none; no credential grants; ephemeral tmpfs; pids limit 4096"},
 		"allowlist": {`{"profile":"allowlist-v1","policy":{"network":{"allow":["a.example"]}}}`,
 			"allowlist-v1: checkout mounted at /workspace" + tail + "internal network with no route out; no credential grants; ephemeral tmpfs; pids limit 4096"},
+		"open": {`{"profile":"open-v1","policy":{"network":{"mode":"open"}}}`,
+			"open-v1: checkout mounted at /workspace" + tail + "internal network whose only route out is an owned proxy to any host on port 443; no credential grants; ephemeral tmpfs; pids limit 4096"},
 		"credentials": {`{"profile":"offline-v1","credentials":[{"kind":"claude","source":"/v/c","target":"/run/itos-container/credentials/claude"}]}`,
 			"offline-v1: checkout directory mounted at /workspace plus read-only credential files under /run/itos-container/credentials" + tail + "network none; ephemeral tmpfs; pids limit 4096"},
 	} {
@@ -439,5 +441,15 @@ func TestTheRestrictionLineReadsTheMergedConfigurationToo(t *testing.T) {
 		if want := "read-only root; " + c.want + "; no-new-privileges; "; !strings.Contains(got, want) {
 			t.Errorf("%s: %q lacks %q", name, got, want)
 		}
+	}
+}
+
+func TestShowTitlesAnOpenReviewAsEffectiveSettingsAndNeverNamesNetworkNone(t *testing.T) {
+	view := port.View{Candidate: port.Candidate{Canonical: `{"profile":"open-v1","policy":{"network":{"mode":"open"}}}`}}
+	var out bytes.Buffer
+	UI{In: strings.NewReader(""), Out: &out, Err: io.Discard}.Show(view)
+	text := out.String()
+	if !strings.HasPrefix(text, "Effective settings:") || strings.Contains(text, "Effective offline settings") || strings.Contains(text, "network none") {
+		t.Errorf("review = %q", text)
 	}
 }
