@@ -95,8 +95,8 @@ func canonicalHost(text string, names port.Names) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	// Lookup accepts .example.com, example.com.. and a 64-byte label, and turns
-	// xn--.example into .example, so the shape of the name is checked here. The
+	// Lookup accepts .example.com, example.com.. and a 64-byte label (and refuses
+	// xn--.example, an empty A-label, itself), so the shape of the name is checked here. The
 	// dot is removed after mapping, so an ideographic final dot counts as well.
 	// A final xn-- would read as that dot, so the port refuses it before this point.
 	name := strings.TrimSuffix(ascii, ".")
