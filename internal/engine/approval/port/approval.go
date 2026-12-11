@@ -125,7 +125,7 @@ type Presentation interface {
 func (v View) RequiresTerminal() bool {
 	return v.Inspection.Devcontainer != nil ||
 		(v.Inspection.Policy != nil && v.Inspection.Policy.Policy != nil &&
-			(v.Inspection.Policy.Policy.Network.Mode == "allowlist" || len(v.Inspection.Policy.Policy.Credentials) > 0))
+			(v.Inspection.Policy.Policy.Network.Mode == "allowlist" || v.Inspection.Policy.Policy.Network.Mode == "open" || len(v.Inspection.Policy.Policy.Credentials) > 0))
 }
 
 // CredentialGrant records only the approved kind and literal paths, never data.

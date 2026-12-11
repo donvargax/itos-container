@@ -25,6 +25,16 @@ func TestPlanReadsTheCheckoutTheManifestAndTheEngine(t *testing.T) {
 	}
 }
 
+func TestPlanMarksARunWhoseNetworkModeIsOpen(t *testing.T) {
+	for mode, open := range map[string]bool{"open": true, "offline": false, "allowlist": false, "": false} {
+		raw := `{"checkout":{"root":"/c"},"policy":{"manifest":"m","network":{"mode":"` + mode + `"}},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace/sub","configuration":{"image":"img"}}}`
+		got, err := Files{}.Plan(raw)
+		if err != nil || got.Open != open {
+			t.Errorf("mode %q: Open = %v, %v; want %v", mode, got.Open, err, open)
+		}
+	}
+}
+
 func TestPlanRefusesSettingsThatLackAMember(t *testing.T) {
 	for _, settings := range []string{
 		`not json`,

@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"syscall"
 
@@ -88,6 +89,26 @@ func (p *Proxy) connect(ctx context.Context, name string) (*net.TCPConn, port.Ev
 		return nil, port.UpstreamFailed, port.DNS
 	case !passed.Load() && refused.Load():
 		return nil, port.Refused, port.Address
+	}
+	return nil, port.UpstreamFailed, port.Connect
+}
+
+// connectOpen dials the host of an open run's CONNECT on 443, whatever address it is or resolves to:
+// an open run may reach private addresses and the owner's own network. Only the dial's own failures
+// are classified; as everywhere in this package the dial is over IPv4.
+func (p *Proxy) connectOpen(ctx context.Context, host string) (*net.TCPConn, port.Event, port.Reason) {
+	dialer := &net.Dialer{Timeout: p.s.dialWait, Resolver: p.s.resolver}
+	address := net.JoinHostPort(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]"), "443")
+	if !strings.HasPrefix(host, "[") && net.ParseIP(host) == nil {
+		address = host + ".:443" // a name is taken as absolute, so no search domain is tried
+	}
+	conn, err := p.s.dial(ctx, dialer, address)
+	var dnsErr *net.DNSError
+	switch {
+	case err == nil:
+		return conn, "", ""
+	case errors.As(err, &dnsErr):
+		return nil, port.UpstreamFailed, port.DNS
 	}
 	return nil, port.UpstreamFailed, port.Connect
 }

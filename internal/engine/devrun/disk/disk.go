@@ -34,7 +34,10 @@ var _ port.Files = Files{}
 func (Files) Plan(settings string) (port.Plan, error) {
 	var s struct {
 		Checkout struct{ Root string }
-		Policy   struct{ Manifest string }
+		Policy   struct {
+			Manifest string
+			Network  struct{ Mode string }
+		}
 		Engine   struct{ Endpoint string }
 		Host     struct{ UID, GID json.Number }
 		Manifest struct {
@@ -106,7 +109,7 @@ func (Files) Plan(settings string) (port.Plan, error) {
 		lock = port.Lock{Source: lockPath(config), Digest: *s.Devcontainer.Lock}
 	}
 	sum := sha256.Sum256([]byte(settings))
-	return port.Plan{Project: project, Root: s.Checkout.Root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Locals: locals, ConfigDir: configDir, Lock: lock, Pins: pinsOf(s.Devcontainer.Features)}, nil
+	return port.Plan{Project: project, Root: s.Checkout.Root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, Pins: pinsOf(s.Devcontainer.Features)}, nil
 }
 
 // outside is a relative path that leaves its base.

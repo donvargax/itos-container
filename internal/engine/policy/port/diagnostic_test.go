@@ -34,6 +34,7 @@ func TestFixNamesTheVersionRead(t *testing.T) {
 		{port.Issue{Kind: port.UnknownKey, Version: 2}, "policy.unknown_key", "remove fields absent from the version 2 schema"},
 		{port.Issue{Kind: port.NetworkMode, Version: 1}, "policy.network_mode", "use offline mode"},
 		{port.Issue{Kind: port.NetworkMode, Version: 2}, "policy.network_mode", "use offline or allowlist mode"},
+		{port.Issue{Kind: port.NetworkMode, Version: 3}, "policy.network_mode", "use offline, allowlist or open mode"},
 	} {
 		got := port.Diagnostic(tc.issue)
 		if got.Rule != tc.rule || got.Fix != tc.fix || got.Exit != 2 || got.Message == "" {

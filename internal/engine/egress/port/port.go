@@ -5,6 +5,10 @@ package port
 
 import "context"
 
+// OpenMode is the one argument, in place of a list of names, that makes the proxy forward a CONNECT to
+// any host on port 443. It is no canonical name, so no allowlist can be mistaken for it.
+const OpenMode = "open"
+
 // Proxy is the allowlisting CONNECT proxy. Serve validates the names, listens,
 // writes the ready record and then serves until ctx ends, which is nil, or until
 // it fails with one of the Failure values.

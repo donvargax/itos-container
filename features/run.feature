@@ -1271,7 +1271,7 @@ Feature: Run invocation refusals
   # host, bypasses the proxy and the internal network the mode exists to provide. A project's
   # own HTTPS_PROXY in remoteEnv is replaced too, for the same reason.
 
-  @wip @slice-106 @ID-RUN-53 @local-engine-fixture @linux
+  @slice-106 @ID-RUN-53 @local-engine-fixture @linux
   Scenario: An open run's generated configuration joins the run's network and names its proxy
     Given an approval checkout and isolated host state
     And the checkout requests open at policy version "3"
@@ -1284,7 +1284,7 @@ Feature: Run invocation refusals
     And the run's proxy address was the one the engine reported for the proxy container on that network
     And it exits with code 0
 
-  @wip @slice-106 @ID-RUN-54 @local-engine-fixture @linux
+  @slice-106 @ID-RUN-54 @local-engine-fixture @linux
   Scenario Outline: An open run replaces the project's own network and proxy settings
     Given an approval checkout and isolated host state
     And the checkout requests open at policy version "3"
@@ -1302,7 +1302,7 @@ Feature: Run invocation refusals
       | "runArgs": ["--net", "bridge"]                                                            |
       | "remoteEnv": {"HTTPS_PROXY": "http://example.invalid:3128", "https_proxy": "http://example.invalid:3128"} |
 
-  @wip @slice-106 @ID-RUN-55 @local-engine-fixture @linux
+  @slice-106 @ID-RUN-55 @local-engine-fixture @linux
   Scenario: An offline run's configuration is what it was and creates no network or proxy
     Given an approval checkout and isolated host state
     And a local Engine API fixture that creates and removes networks and containers by label, and lists containers by label

@@ -104,6 +104,7 @@ type Engine struct {
 	LiveCtx   []bool          // whether each list's context was still live
 	Removed   []string        // the IDs removed
 	Left      []time.Duration // the time each call's context had left when it was made
+	Log       *[]string       // shared with an Egress, to see the order of removals
 }
 
 func (e *Engine) wait(ctx context.Context) {
@@ -132,6 +133,37 @@ func (e *Engine) Remove(ctx context.Context, _, id string) error {
 		return ctx.Err()
 	}
 	e.Removed = append(e.Removed, id)
+	if e.Log != nil {
+		*e.Log = append(*e.Log, "remove-container")
+	}
+	return e.RemoveErr
+}
+
+// Egress records an open run's network and proxy: what Start was given, what Remove was asked to
+// delete, and in what order the two happened relative to the Engine's removals, which share Log.
+type Egress struct {
+	StartErr, RemoveErr error
+	Route               port.Route
+	Opens               []port.Open
+	Endpoints, Labels   []string
+	Log                 *[]string
+}
+
+func (e *Egress) note(entry string) {
+	if e.Log != nil {
+		*e.Log = append(*e.Log, entry)
+	}
+}
+
+func (e *Egress) Start(_ context.Context, endpoint string, open port.Open) (port.Route, error) {
+	e.Opens, e.Endpoints = append(e.Opens, open), append(e.Endpoints, endpoint)
+	e.note("start")
+	return e.Route, e.StartErr
+}
+
+func (e *Egress) Remove(_ context.Context, _, label string) error {
+	e.Labels = append(e.Labels, label)
+	e.note("remove-networks")
 	return e.RemoveErr
 }
 

@@ -210,7 +210,7 @@ func (i Inspector) inspectEngine(result *port.Result, session port.Session) {
 		fail(failure)
 		return
 	}
-	if result.Policy.Policy.Network.Mode == "allowlist" && !egressVersion(version) {
+	if routed(result.Policy.Policy.Network.Mode) && !egressVersion(version) {
 		fail(port.EgressEngine)
 		return
 	}
@@ -228,7 +228,7 @@ func (i Inspector) inspectEngine(result *port.Result, session port.Session) {
 	result.Issues = append(result.Issues, i.imageIssues(image, *request, architecture(info.Architecture))...)
 	validated := manifest.WithMetadata(*result.Manifest, image.Label, i.Parser)
 	result.Manifest = &validated
-	if len(result.Issues) == 0 && len(validated.Issues) == 0 && result.Policy.Policy.Network.Mode == "allowlist" {
+	if len(result.Issues) == 0 && len(validated.Issues) == 0 && routed(result.Policy.Policy.Network.Mode) {
 		i.inspectProxy(result, session)
 	}
 	if !session.Unchanged() {

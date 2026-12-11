@@ -44,6 +44,18 @@ func start(t *testing.T, options ...option) *harness {
 
 func startOn(t *testing.T, log port.Log, mem *porttest.Log, options ...option) *harness {
 	t.Helper()
+	return serveOn(t, []string{"listed.example"}, log, mem, options...)
+}
+
+// startOpen runs a proxy in open mode over a loopback listener.
+func startOpen(t *testing.T, options ...option) *harness {
+	t.Helper()
+	mem := porttest.NewLog()
+	return serveOn(t, []string{port.OpenMode}, mem, mem, options...)
+}
+
+func serveOn(t *testing.T, names []string, log port.Log, mem *porttest.Log, options ...option) *harness {
+	t.Helper()
 	h := &harness{t: t, log: log, mem: mem, done: make(chan error, 1)}
 	listening := make(chan string, 1)
 	s := settings{
@@ -67,7 +79,7 @@ func startOn(t *testing.T, log port.Log, mem *porttest.Log, options ...option) *
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	h.cancel = cancel
-	go func() { h.done <- newWith(log, s).Serve(ctx, []string{"listed.example"}) }()
+	go func() { h.done <- newWith(log, s).Serve(ctx, names) }()
 	select {
 	case h.addr = <-listening:
 	case err := <-h.done:

@@ -1,6 +1,10 @@
 package domain
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/donvargax/itos-container/internal/engine/devrun/port"
+)
 
 // scratch are the options of the tmpfs a command writes to: Docker's default is noexec, which
 // stops go test, go run and anything else that runs a temporary binary, so execution is allowed
@@ -13,10 +17,11 @@ const scratch = "rw,exec,nosuid,nodev,mode=1777"
 // environment file bound at /etc/environment. The file is bound here and not in "mounts"
 // because the CLI records a configuration's mounts in the devcontainer.metadata label of
 // the features image it builds, whose tag is stable: a per-run path there made every run
-// build a new image. runArgs are not recorded.
-func layer(home, environment string) []any {
+// build a new image. runArgs are not recorded. network is "none", or the name of an open run's
+// own internal network.
+func layer(home, environment, network string) []any {
 	return []any{
-		"--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=4096", "--read-only", "--network=none",
+		"--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=4096", "--read-only", "--network=" + network,
 		"--tmpfs=/tmp:" + scratch, "--tmpfs=/var/devcontainer", "--tmpfs=" + home + ":" + scratch,
 		"--mount=type=bind,source=" + environment + ",target=/etc/environment",
 	}
@@ -68,8 +73,10 @@ func replaced(args []any, home string) []any {
 // checkout is bound at /workspace, and workspace, the approved folder under it, is where the
 // command works: the CLI otherwise mounts the checkout at /workspaces/<name> whatever
 // workspaceFolder says. HOME is the tmpfs home the run mounts, as a user with no passwd entry
-// would have the read-only root.
-func Compose(project map[string]any, environment, user, checkout, workspace string) map[string]any {
+// would have the read-only root. route is nil for an offline run, which has no network; an open
+// run's container joins route.Network in place of none, and its remoteEnv names the proxy in both
+// spellings, replacing any the project wrote, since the proxy is the run's only way out.
+func Compose(project map[string]any, environment, user, checkout, workspace string, route *port.Route) map[string]any {
 	out := make(map[string]any, len(project)+8)
 	for key, value := range project {
 		out[key] = value
@@ -90,8 +97,13 @@ func Compose(project map[string]any, environment, user, checkout, workspace stri
 		}
 	}
 	remoteEnv["HOME"] = home(project)
+	network := "none"
+	if route != nil {
+		network = route.Network
+		remoteEnv["HTTPS_PROXY"], remoteEnv["https_proxy"] = route.Proxy, route.Proxy
+	}
 	out["remoteEnv"] = remoteEnv
-	out["runArgs"] = append(replaced(existing("runArgs"), home(project)), layer(home(project), environment)...)
+	out["runArgs"] = append(replaced(existing("runArgs"), home(project)), layer(home(project), environment, network)...)
 	return out
 }
 

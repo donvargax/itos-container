@@ -1777,7 +1777,7 @@ Feature: Strict offline sandbox policy
   # as in offline mode, with the existing rule policy.allow_offline at /network/allow, and the
   # fix of policy.network_mode becomes "use offline, allowlist or open mode".
 
-  @wip @slice-106 @ID-POLICY-79
+  @slice-106 @ID-POLICY-79
   Scenario: an open policy shows its effective mode and no list, and runs nothing
     Given the policy file contains:
       """
@@ -1798,7 +1798,7 @@ Feature: Strict offline sandbox policy
     And no inspection helper sentinel was executed
     And the engine recorder has no connections
 
-  @wip @slice-106 @ID-POLICY-80
+  @slice-106 @ID-POLICY-80
   Scenario Outline: open is refused in versions 1 and 2, as a different case and beside a list
     Given the policy file contains:
       """
@@ -1819,7 +1819,7 @@ Feature: Strict offline sandbox policy
       | {version: 3, manifest: a.json, network: {mode: open, allow: [a.example]}}  | policy.allow_offline | /network/allow |
       | {version: 3, manifest: a.json, network: {mode: open, allow: []}}           | policy.allow_offline | /network/allow |
 
-  @wip @slice-106 @ID-POLICY-81
+  @slice-106 @ID-POLICY-81
   Scenario: version 3's wrong-mode fix names open as well
     Given the policy file contains:
       """

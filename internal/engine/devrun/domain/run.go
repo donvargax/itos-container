@@ -20,9 +20,11 @@ const stderrBound = 64 << 10
 
 // Runner is the run slice's port.Runner for the CLI path.
 type Runner struct {
-	Files   port.Files
-	CLI     port.CLI
-	Engine  port.Engine
+	Files  port.Files
+	CLI    port.CLI
+	Engine port.Engine
+	// Egress makes an open run's network and proxy; offline runs never call it.
+	Egress  port.Egress
 	Entropy session.Entropy
 	// Up bounds devcontainer up alone; zero is budget.UpDuration.
 	Up time.Duration
@@ -74,7 +76,19 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 		// The CLI resolves these two against its workspace folder, which is the kept copy.
 		project = Substitute(project, plan.Root)
 	}
-	override, err := dir.Write(Compose(project, dir.Environment(), plan.UID+":"+plan.GID, plan.Root, plan.Workspace))
+	var route *port.Route
+	if plan.Open {
+		started, err := r.start(ctx, plan, durable, token, label)
+		if err != nil {
+			if streams.Err != nil {
+				_, _ = streams.Err.Write([]byte(err.Error() + "\n"))
+			}
+			result.Outcome = session.UpFailed
+			return result
+		}
+		route = &started
+	}
+	override, err := dir.Write(Compose(project, dir.Environment(), plan.UID+":"+plan.GID, plan.Root, plan.Workspace, route))
 	if err != nil {
 		result.Outcome = session.IntentWrite
 		return result
@@ -132,6 +146,18 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 		result.Exited, result.Exit = true, finished.Code
 	}
 	return result
+}
+
+// start makes an open run's network and proxy, the engine calls bounded together by the startup
+// budget's call limit for each of the four it makes.
+func (r Runner) start(ctx context.Context, plan port.Plan, durable approval.Durable, token, label string) (port.Route, error) {
+	limit := r.Call
+	if limit == 0 {
+		limit = budget.CallDuration
+	}
+	call, end := context.WithTimeout(ctx, 4*limit)
+	defer end()
+	return r.Egress.Start(call, plan.Endpoint, port.Open{Label: label, Token: token, UID: plan.UID, GID: plan.GID, ProxyImageID: durable.ProxyImageID})
 }
 
 // stopped is an ending the caller did not choose: the host signal, or the bound of one call.
@@ -192,6 +218,10 @@ func (r Runner) cleanup(ctx context.Context, plan port.Plan, label string, dir p
 		if bounded(func(call context.Context) error { return r.Engine.Remove(call, plan.Endpoint, id) }) != nil {
 			outcome = session.Incomplete
 		}
+	}
+	// The networks go after the containers on them: an engine refuses to remove one that has an endpoint.
+	if plan.Open && bounded(func(call context.Context) error { return r.Egress.Remove(call, plan.Endpoint, label) }) != nil {
+		outcome = session.Incomplete
 	}
 	if dir.Remove() != nil {
 		outcome = session.Incomplete

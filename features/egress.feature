@@ -586,7 +586,7 @@ Feature: Run through the approved egress proxy
   # network reaches it as it would reach any host. The workload's own report is the oracle, as
   # ID-OFFLINE-39's is.
 
-  @wip @slice-106 @ID-EGRESS-22 @local-engine-fixture @linux
+  @slice-106 @ID-EGRESS-22 @local-engine-fixture @linux
   Scenario: An open run creates its own internal network and proxy before the container comes up
     Given an approval checkout and isolated host state
     And the checkout requests open at policy version "3"
@@ -599,7 +599,7 @@ Feature: Run through the approved egress proxy
     And only the proxy container was attached to the outside network
     And it exits with code 0
 
-  @wip @slice-106 @ID-EGRESS-23 @local-engine-fixture @linux
+  @slice-106 @ID-EGRESS-23 @local-engine-fixture @linux
   Scenario Outline: An open run removes its container, proxy and both networks on every ending
     Given an approval checkout and isolated host state
     And the checkout requests open at policy version "3"
@@ -622,7 +622,7 @@ Feature: Run through the approved egress proxy
 
   # A removal that fails cannot leave the network gone, so it has its own row: exit 75 names the
   # label's cleanup, as slice-98's does, and the containers were removed first.
-  @wip @slice-106 @ID-EGRESS-31 @local-engine-fixture @linux
+  @slice-106 @ID-EGRESS-31 @local-engine-fixture @linux
   Scenario: An open run whose internal network cannot be removed exits 75
     Given an approval checkout and isolated host state
     And the checkout requests open at policy version "3"
@@ -636,7 +636,7 @@ Feature: Run through the approved egress proxy
   # through the real proxy in ID-EGRESS-28 and 29, and by its own package's tests; the allowlist
   # judge keeps the tests it has.
 
-  @wip @slice-106 @ID-EGRESS-26 @local-engine-fixture @linux
+  @slice-106 @ID-EGRESS-26 @local-engine-fixture @linux
   Scenario: Two open runs at once have a network and proxy each
     Given an approval checkout and isolated host state
     And the checkout requests open at policy version "3"
@@ -647,7 +647,7 @@ Feature: Run through the approved egress proxy
     And no network or container of one run carried the other's label
     And no network and no container carries either run's label
 
-  @wip @slice-106 @ID-EGRESS-27 @local-engine-fixture @linux
+  @slice-106 @ID-EGRESS-27 @local-engine-fixture @linux
   Scenario Outline: Changing the network mode between offline and open asks for approval again
     Given an approval checkout and isolated host state
     And the checkout requests <approved> at policy version "3"
@@ -666,7 +666,7 @@ Feature: Run through the approved egress proxy
       | offline  | open      |
       | open     | offline   |
 
-  @wip @slice-106 @ID-EGRESS-28 @engine @linux
+  @slice-106 @ID-EGRESS-28 @engine @linux
   Scenario: The real CLI starts an open container whose HTTPS to a host on 443 goes through the proxy
     Given an engine approval checkout on the native engine requesting open at policy version "3"
     And an HTTPS server container publishing port 443 on the default bridge's gateway address
@@ -677,7 +677,7 @@ Feature: Run through the approved egress proxy
 
   # Port 8443 stands for "any other port" beside 80: sshd holds 22 on most hosts and runners, and a
   # published port that cannot be bound fails the step in its setup, naming the port.
-  @wip @slice-106 @ID-EGRESS-29 @engine @linux
+  @slice-106 @ID-EGRESS-29 @engine @linux
   Scenario Outline: The real proxy refuses a CONNECT to any other port, and a direct connection has no route
     Given an engine approval checkout on the native engine requesting open at policy version "3"
     And an HTTPS server container publishing ports 443, 80 and 8443 on the default bridge's gateway address
@@ -692,7 +692,7 @@ Feature: Run through the approved egress proxy
       | the server's address and port 443 without the proxy | a failed connection and no connection to the server |
       | a host name no resolver answers, through the proxy | a failed connection                                 |
 
-  @wip @slice-106 @ID-EGRESS-30 @engine @linux
+  @slice-106 @ID-EGRESS-30 @engine @linux
   Scenario: An open run keeps the rest of the hardened layer
     Given an engine approval checkout on the native engine requesting open at policy version "3"
     When the product runs the open isolation probe through the devcontainer CLI
