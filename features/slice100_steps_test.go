@@ -36,7 +36,8 @@ type slice100World struct {
 	otherDigest          bool   // the registry now answers another digest for the feature
 	// on makes the oracle expect the added feature. It is on for slice-100's own scenarios until the
 	// product adds the feature: every older row with a claude-token grant keeps the approval it has.
-	on bool
+	on     bool
+	engine *slice100Engine // a real-engine row's state
 }
 
 func (w *world) slice100() *slice100World {
