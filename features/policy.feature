@@ -608,8 +608,8 @@ Feature: Strict offline sandbox policy
   #    the spelling, can tell them apart (a.example.xn--).
   # 3. Remove one trailing dot, after mapping, so an ideographic final dot counts as well.
   # 4. At least two labels, each of 1 to 63 bytes, at most 253 bytes in all. Lookup checks
-  #    none of this: it accepts .example.com, example.com.. and a 64-byte label, and it
-  #    turns xn--.example into .example.
+  #    none of this: it accepts .example.com, example.com.. and a 64-byte label. It refuses
+  #    xn--.example itself, as an empty A-label.
   # 5. The final label is not all digits, nor 0x followed only by hexadecimal digits.
   #    Address parsers read those as IPv4 (127.1, 0x7f.0.0.1, 1.2.3.0X4) and Lookup passes
   #    them. IPv6 already fails step 2 on its colons.

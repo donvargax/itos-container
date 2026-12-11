@@ -123,7 +123,7 @@ func NameFixtures() []NameFixture {
 		{"example", "example", true},
 		{".example.com", ".example.com", true},
 		{"example.com..", "example.com..", true},
-		{"xn--.example", ".example", true},
+		{"xn--.example", "", false},
 		{"example.com.\u00AD", "example.com.", true},
 		{"example.\u05D0", "example.xn--4db", true},
 		{"xn--", "", false},
