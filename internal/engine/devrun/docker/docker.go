@@ -11,8 +11,13 @@ import (
 	"github.com/donvargax/itos-container/internal/engine/devrun/port"
 )
 
-// Engine is the Docker engine at the endpoint the run inspected.
-type Engine struct{}
+// Engine is the Docker engine at the endpoint the run inspected. Coverage is set only in a
+// coverage-built product's scenario runs: a proxy container is then stopped, with a short wait,
+// before it is removed, because a process the engine kills writes no coverage counters.
+type Engine struct{ Coverage bool }
+
+// stopWait is how long a covered proxy has to exit after its stop signal.
+const stopWait = 5
 
 var _ port.Engine = Engine{}
 
@@ -34,13 +39,22 @@ func (Engine) List(ctx context.Context, endpoint, label string) ([]string, error
 	return ids, nil
 }
 
-// Remove force-removes one container.
-func (Engine) Remove(ctx context.Context, endpoint, id string) error {
+// Remove force-removes one container. A covered run's proxy container is stopped first.
+func (e Engine) Remove(ctx context.Context, endpoint, id string) error {
 	api, err := client.New(client.WithHost(endpoint))
 	if err != nil {
 		return err
 	}
 	defer func() { _ = api.Close() }()
+	if e.Coverage {
+		if inspected, err := api.ContainerInspect(ctx, id, client.ContainerInspectOptions{}); err == nil && inspected.Container.Config != nil {
+			if _, proxy := inspected.Container.Config.Labels[port.ProxyLabelKey]; proxy {
+				// A failed stop leaves the force-remove below to end it.
+				timeout := stopWait
+				_, _ = api.ContainerStop(ctx, id, client.ContainerStopOptions{Timeout: &timeout})
+			}
+		}
+	}
 	_, err = api.ContainerRemove(ctx, id, client.ContainerRemoveOptions{Force: true})
 	return err
 }

@@ -21,7 +21,7 @@ func history(t *testing.T, dir string) string {
 	return head
 }
 func TestFixtureSelection(t *testing.T) {
-	watched := []string{".golangci.yml", "tools/bin/architecture-check", "tools/architecture/check/main.go", "tools/testdata/architecture/cases.json", "tools/bin/domain-coverage", "tools/hooks/pre-commit", "tools/bin/pinned", "go.mod", "go.sum", "itos.yaml"}
+	watched := []string{".golangci.yml", "tools/bin/architecture-check", "tools/architecture/check/main.go", "tools/testdata/architecture/cases.json", "tools/hooks/pre-commit", "tools/bin/pinned", "go.mod", "go.sum", "itos.yaml"}
 	for _, path := range append(watched, "unrelated.go", "README.md") {
 		t.Run(path, func(t *testing.T) {
 			dir := t.TempDir()

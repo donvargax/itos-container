@@ -125,15 +125,6 @@ func TestInspectAndApprove(t *testing.T) {
 		})
 	}
 }
-func TestFingerprintFormat(t *testing.T) {
-	good := "sha256:" + strings.Repeat("a", 64)
-	for _, value := range []string{"", good, strings.ToUpper(good), strings.TrimPrefix(good, "sha256:"), good + "0", "sha256:" + strings.Repeat("g", 64)} {
-		if ValidFingerprint(value) != (value == good) {
-			t.Fatal(value)
-		}
-	}
-}
-
 func TestApproveReportsTheUnionOfBothInspectionsCaps(t *testing.T) {
 	for _, kind := range []string{"success", "settings", "prerequisite", "write"} {
 		t.Run(kind, func(t *testing.T) {

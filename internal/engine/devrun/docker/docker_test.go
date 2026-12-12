@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/donvargax/itos-container/internal/engine/devrun/port"
 )
 
 type api struct {
@@ -16,6 +18,12 @@ type api struct {
 	deleted []string
 	forced  []string
 	failOn  string
+
+	labels   map[string]map[string]string // container labels the engine reports on inspect
+	calls    []string                     // inspect, stop and delete, in the order asked
+	stopped  []string
+	stopFor  string // the stop timeout in seconds each stop asked for
+	failStop bool
 }
 
 func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -25,8 +33,25 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/containers/json"):
 		a.filters = append(a.filters, r.URL.Query().Get("filters")+" all="+r.URL.Query().Get("all"))
 		_ = json.NewEncoder(w).Encode([]map[string]any{{"Id": "aaa"}, {"Id": "bbb"}})
+	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/json") && strings.Contains(r.URL.Path, "/containers/"):
+		parts := strings.Split(r.URL.Path, "/")
+		id := parts[len(parts)-2]
+		a.calls = append(a.calls, "inspect "+id)
+		_ = json.NewEncoder(w).Encode(map[string]any{"Id": id, "Config": map[string]any{"Labels": a.labels[id]}})
+	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/stop"):
+		parts := strings.Split(r.URL.Path, "/")
+		id := parts[len(parts)-2]
+		a.calls = append(a.calls, "stop "+id)
+		a.stopped = append(a.stopped, id)
+		a.stopFor = r.URL.Query().Get("t")
+		if a.failStop {
+			http.Error(w, `{"message":"no"}`, http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	case r.Method == http.MethodDelete && strings.Contains(r.URL.Path, "/containers/"):
 		id := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+		a.calls = append(a.calls, "delete "+id)
 		if id == a.failOn {
 			http.Error(w, `{"message":"no"}`, http.StatusInternalServerError)
 			return
@@ -79,5 +104,48 @@ func TestAnEngineThatCannotBeReachedIsReported(t *testing.T) {
 		if err := (Engine{}).Remove(context.Background(), endpoint, "aaa"); err == nil {
 			t.Errorf("remove: %s was not reported", endpoint)
 		}
+	}
+}
+
+func TestACoveredRunStopsItsProxyBeforeRemovingItAndNothingElse(t *testing.T) {
+	a := &api{labels: map[string]map[string]string{"proxy": {port.ProxyLabelKey: "tok"}, "work": {port.LabelKey: "tok"}}}
+	server := httptest.NewServer(a)
+	defer server.Close()
+	endpoint := "tcp://" + strings.TrimPrefix(server.URL, "http://")
+	engine := Engine{Coverage: true}
+	for _, id := range []string{"proxy", "work"} {
+		if err := engine.Remove(context.Background(), endpoint, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := strings.Join(a.calls, ","); got != "inspect proxy,stop proxy,delete proxy,inspect work,delete work" {
+		t.Errorf("calls = %s, want the proxy stopped before its removal and the workload removed without a stop", got)
+	}
+	if a.stopFor != "5" {
+		t.Errorf("stop timeout = %q, want 5 seconds", a.stopFor)
+	}
+}
+
+func TestARunWithoutCoverageRemovesTheProxyAtOnce(t *testing.T) {
+	a := &api{labels: map[string]map[string]string{"proxy": {port.ProxyLabelKey: "tok"}}}
+	server := httptest.NewServer(a)
+	defer server.Close()
+	if err := (Engine{}).Remove(context.Background(), "tcp://"+strings.TrimPrefix(server.URL, "http://"), "proxy"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(a.calls, ","); got != "delete proxy" {
+		t.Errorf("calls = %s, want only the removal", got)
+	}
+}
+
+func TestAProxyThatCannotBeStoppedIsStillRemoved(t *testing.T) {
+	a := &api{labels: map[string]map[string]string{"proxy": {port.ProxyLabelKey: "tok"}}, failStop: true}
+	server := httptest.NewServer(a)
+	defer server.Close()
+	if err := (Engine{Coverage: true}).Remove(context.Background(), "tcp://"+strings.TrimPrefix(server.URL, "http://"), "proxy"); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if strings.Join(a.deleted, ",") != "proxy" {
+		t.Errorf("removed %v", a.deleted)
 	}
 }

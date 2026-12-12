@@ -9,7 +9,7 @@ import (
 // Watched identifies every input that can change the architecture matrix's verdict.
 func Watched(path string) bool {
 	switch path {
-	case ".golangci.yml", "tools/bin/architecture-check", "tools/bin/domain-coverage", "tools/hooks/pre-commit", "tools/bin/pinned", "go.mod", "go.sum", "itos.yaml":
+	case ".golangci.yml", "tools/bin/architecture-check", "tools/hooks/pre-commit", "tools/bin/pinned", "go.mod", "go.sum", "itos.yaml":
 		return true
 	}
 	return strings.HasPrefix(path, "tools/architecture/") || strings.HasPrefix(path, "tools/testdata/architecture/")

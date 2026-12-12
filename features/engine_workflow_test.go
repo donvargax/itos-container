@@ -258,12 +258,12 @@ func engineWorkflowIssues(data []byte) []string {
 		}
 	}
 	require(slices.Equal(slices.Sorted(maps.Keys(workflow.Jobs)), []string{
-		"ci", "engine", "engine-shard", "platform", "platform-macos", "platform-windows", "release",
-	}), "preserve four ordinary jobs, exactly one engine shard job with its aggregate and the named release job")
+		"ci", "coverage", "engine", "engine-shard", "platform", "platform-macos", "platform-windows", "release",
+	}), "preserve four ordinary jobs, exactly one engine shard job with its aggregate, the coverage job and the named release job")
 	release := workflow.Jobs["release"]
 	needs := slices.Clone(release.Needs)
 	slices.Sort(needs)
-	require(slices.Equal(needs, []string{"ci", "engine", "platform"}), "release prerequisites")
+	require(slices.Equal(needs, []string{"ci", "coverage", "engine", "platform"}), "release prerequisites")
 	require(release.If == "${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}", "release guard")
 	require(release.Uses == "./.github/workflows/release.yml", "release callee")
 	require(maps.Equal(release.Permissions, map[string]string{
@@ -288,7 +288,7 @@ func engineWorkflowIssues(data []byte) []string {
 	require(len(workflow.Permissions) == 2 && workflow.Permissions["contents"] == "read" && workflow.Permissions["actions"] == "read", "preserve read permissions")
 	require(workflow.Env["TO"] == "${{ github.event.pull_request.head.sha || github.sha }}", "tested head")
 	ci, engine := workflow.Jobs["ci"], workflow.Jobs["engine-shard"]
-	require(slices.Contains(ci.Needs, "engine"), "ci dependency")
+	require(slices.Contains(ci.Needs, "engine") && slices.Contains(ci.Needs, "coverage"), "ci dependency")
 	require(ci.If == ciGuard, "ci guard must run after failed or skipped dependencies")
 	require(!ci.ContinueOnError, "ci result propagation")
 	if len(ci.Steps) == 0 {
@@ -297,6 +297,14 @@ func engineWorkflowIssues(data []byte) []string {
 		gate := ci.Steps[0]
 		require(gate.Name == "Require engine success" && gate.Env["ENGINE_RESULT"] == "${{ needs.engine.result }}" && gate.Run == `test "$ENGINE_RESULT" = success` && !gate.ContinueOnError && gate.If == "", "result propagation")
 	}
+	if len(ci.Steps) > 1 {
+		gate := ci.Steps[1]
+		require(gate.Name == "Require coverage floors" && gate.Env["COVERAGE_RESULT"] == "${{ needs.coverage.result }}" && gate.Env["RED_SCENARIOS"] == redDispatchExpression &&
+			gate.Run == `test "$COVERAGE_RESULT" = success || { test -n "$RED_SCENARIOS" && test "$COVERAGE_RESULT" = skipped; }` && !gate.ContinueOnError && gate.If == "", "coverage result propagation")
+	} else {
+		require(false, "coverage result propagation")
+	}
+	issues = append(issues, coverageWorkflowIssues(data)...)
 	runs := map[string]bool{}
 	for _, step := range ci.Steps {
 		runs[step.Run] = true
@@ -315,7 +323,7 @@ func engineWorkflowIssues(data []byte) []string {
 	require(engine.Timeout == 15 && !engine.ContinueOnError && len(engine.Needs) == 0, "engine job budget and independence")
 	require(len(engine.Env) == 0, "engine switch must be step-local")
 	enabledPath := ""
-	require(len(engine.Steps) == 10, "engine must have checkout, setup-go, preflight, devcontainer CLI install, devcontainer CLI version, preparation, scenarios, failure diagnostics, cleanup and red report upload only")
+	require(len(engine.Steps) == 12, "engine must have checkout, setup-go, preflight, devcontainer CLI install, devcontainer CLI version, preparation, scenarios, failure diagnostics, cleanup, red report upload and the two counter steps only")
 	if len(engine.Steps) >= 3 {
 		checkout, setup, preflight := engine.Steps[0], engine.Steps[1], engine.Steps[2]
 		require(checkout.Uses == "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" && checkout.With["ref"] == "${{ env.TO }}", "checkout head and pin")
@@ -336,7 +344,10 @@ func engineWorkflowIssues(data []byte) []string {
 		job, ok := workflow.Jobs[name]
 		require(ok, "preserve "+name)
 		guard := "${{ github.event_name == 'workflow_dispatch' }}"
+		// The Linux run leaves TestFeatures to the coverage job, which runs it once and holds the floors on it.
+		suite := "go test ./... -count=1 -timeout=20m"
 		if name == "platform" {
+			suite += " -skip '^TestFeatures$'"
 			guard = eventGuard
 			require(slices.Equal(job.Strategy.Matrix.OS, []string{"ubuntu-latest"}), "preserve Linux matrix")
 		} else {
@@ -346,7 +357,7 @@ func engineWorkflowIssues(data []byte) []string {
 		require(job.If == guard, "preserve ordinary event guard")
 		found := false
 		for _, step := range job.Steps {
-			if step.Run == "go test ./... -count=1 -timeout=20m" && step.Env["RAPID_CHECKS"] == "1" {
+			if step.Run == suite && step.Env["RAPID_CHECKS"] == "1" {
 				found = true
 			}
 		}

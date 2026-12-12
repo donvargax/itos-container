@@ -37,19 +37,17 @@ func TestConsentAndPrecedence(t *testing.T) {
 			case "matching":
 				service.View.Status = "matching"
 				reviews, publications = 0, 1
-			case "fingerprint":
-				fingerprint = &good
+			case "fingerprint", "wrong fingerprint", "bad format":
+				value := good
+				switch kind {
+				case "wrong fingerprint":
+					value = "sha256:" + strings.Repeat("b", 64)
+				case "bad format":
+					value = ""
+				}
+				fingerprint = &value
 				ui.IsTerminal = false
-				reviews = 0
-			case "wrong fingerprint":
-				value := "sha256:" + strings.Repeat("b", 64)
-				fingerprint = &value
-				want = "approve.fingerprint"
-				reviews, publications = 0, 0
-			case "bad format":
-				value := ""
-				fingerprint = &value
-				want = "approve.fingerprint-format"
+				want = "approve.terminal-required"
 				reviews, publications = 0, 0
 			case "prerequisite":
 				service.View.Inspection.Ready = false

@@ -2,38 +2,31 @@
 package domain
 
 import (
-	approval "github.com/donvargax/itos-container/internal/engine/approval/domain"
 	engine "github.com/donvargax/itos-container/internal/engine/approval/port"
 	"github.com/donvargax/itos-container/internal/slices/approve/port"
 )
 
-// Approve accepts interactive consent only after showing the complete review.
+// Approve accepts interactive consent only after showing the complete review. A --fingerprint on a
+// ready inspection is refused as needing a terminal; the flag stays so that refusal is named.
 func Approve(service port.Service, ui engine.Reviewer, fingerprint *string, json bool) engine.View {
 	view := service.Inspect()
 	if !view.Inspection.Ready || view.Failure != "" {
 		return view
 	}
-	if fingerprint != nil && view.RequiresTerminal() {
+	// Every approval holds a devcontainer configuration, which only a terminal review approves: a
+	// fingerprint, whatever it says, approves nothing, and its spelling and value are never read.
+	if fingerprint != nil {
 		view.Failure = "approve.terminal-required"
 		return view
 	}
-	if fingerprint != nil {
-		if !approval.ValidFingerprint(*fingerprint) {
-			view.Failure = "approve.fingerprint-format"
-			return view
-		}
-		if *fingerprint != view.Candidate.Fingerprint {
-			view.Failure = "approve.fingerprint"
-			return view
-		}
-	} else if json || !ui.Terminal() {
+	if json || !ui.Terminal() {
 		view.Failure = "approve.confirmation-required"
 		return view
 	}
 	if view.Status == "matching" {
 		return service.Approve(view)
 	}
-	if fingerprint == nil && !ui.Review(view) {
+	if !ui.Review(view) {
 		view.Failure = "approve.declined"
 		return view
 	}
