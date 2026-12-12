@@ -285,3 +285,30 @@ func TestAProxyLogThatIsNotAFramedStreamIsNotReadyYet(t *testing.T) {
 		t.Errorf("err = %v, want the run to wait and then report the proxy not ready", err)
 	}
 }
+
+func TestACoveredProxyGetsTheCounterFolderWritableAndNamedInItsEnvironment(t *testing.T) {
+	for _, folder := range []string{"", "/run/cover/ID-EGRESS-01"} {
+		a := &egressAPI{logs: `{"schema":1,"seq":1,"event":"ready"}` + "\n"}
+		endpoint, closeServer := egressEndpoint(a)
+		if _, err := (Egress{Executable: "/usr/bin/itos-container", Coverage: folder}).Start(context.Background(), endpoint, open); err != nil {
+			t.Fatal(err)
+		}
+		closeServer()
+		env, _ := json.Marshal(a.container["Env"])
+		mounts, _ := json.Marshal(a.container["HostConfig"].(map[string]any)["Mounts"])
+		binds := strings.Count(string(mounts), `"Type":"bind"`)
+		if folder == "" {
+			if string(env) != "null" || binds != 1 {
+				t.Errorf("without coverage: env %s, %d mounts %s; want none and the executable alone", env, binds, mounts)
+			}
+			continue
+		}
+		if string(env) != `["GOCOVERDIR=/run/cover/ID-EGRESS-01"]` {
+			t.Errorf("env = %s", env)
+		}
+		want := `{"Source":"/run/cover/ID-EGRESS-01","Target":"/run/cover/ID-EGRESS-01","Type":"bind"}`
+		if binds != 2 || !strings.Contains(string(mounts), want) || strings.Count(string(mounts), `"ReadOnly":true`) != 1 {
+			t.Errorf("mounts = %s, want the executable read-only and the counter folder writable", mounts)
+		}
+	}
+}

@@ -22,8 +22,10 @@ const proxyPort = "3128"
 
 // Egress makes an open run's own networks and proxy through the engine's API. Executable is the
 // product's own program, bound read-only into the proxy container, which runs it as
-// "__egress-proxy -- open".
-type Egress struct{ Executable string }
+// "__egress-proxy -- open". Coverage is the folder a coverage-built product's scenarios collect
+// counters in, empty in every other run: the proxy container then gets that folder, writable,
+// and GOCOVERDIR naming it, so the proxy's counters leave the container (T-131).
+type Egress struct{ Executable, Coverage string }
 
 var _ port.Egress = Egress{}
 
@@ -57,7 +59,12 @@ func (e Egress) Start(ctx context.Context, endpoint string, open port.Open) (por
 	}
 	pids, init := int64(4096), false
 	config := &container.Config{Image: open.ProxyImageID, User: open.UID + ":" + open.GID, Entrypoint: []string{}, Cmd: []string{"/itos-container", "__egress-proxy", "--", "open"}, WorkingDir: "/", Healthcheck: &container.HealthConfig{Test: []string{"NONE"}}, Labels: map[string]string{port.ProxyLabelKey: open.Token}}
-	host := &container.HostConfig{NetworkMode: container.NetworkMode(outside), ReadonlyRootfs: true, CapDrop: []string{"ALL"}, SecurityOpt: []string{"no-new-privileges"}, Resources: container.Resources{PidsLimit: &pids}, RestartPolicy: container.RestartPolicy{Name: "no"}, IpcMode: "private", CgroupnsMode: "private", Init: &init, Sysctls: map[string]string{"net.ipv4.ip_forward": "0"}, LogConfig: container.LogConfig{Type: "json-file", Config: map[string]string{"max-size": "64m", "max-file": "1", "mode": "blocking"}}, Mounts: []mount.Mount{{Type: mount.TypeBind, Source: e.Executable, Target: "/itos-container", ReadOnly: true}}}
+	mounts := []mount.Mount{{Type: mount.TypeBind, Source: e.Executable, Target: "/itos-container", ReadOnly: true}}
+	if e.Coverage != "" {
+		config.Env = []string{"GOCOVERDIR=" + e.Coverage}
+		mounts = append(mounts, mount.Mount{Type: mount.TypeBind, Source: e.Coverage, Target: e.Coverage})
+	}
+	host := &container.HostConfig{NetworkMode: container.NetworkMode(outside), ReadonlyRootfs: true, CapDrop: []string{"ALL"}, SecurityOpt: []string{"no-new-privileges"}, Resources: container.Resources{PidsLimit: &pids}, RestartPolicy: container.RestartPolicy{Name: "no"}, IpcMode: "private", CgroupnsMode: "private", Init: &init, Sysctls: map[string]string{"net.ipv4.ip_forward": "0"}, LogConfig: container.LogConfig{Type: "json-file", Config: map[string]string{"max-size": "64m", "max-file": "1", "mode": "blocking"}}, Mounts: mounts}
 	networking := &network.NetworkingConfig{EndpointsConfig: map[string]*network.EndpointSettings{internal: {NetworkID: internalID.ID}, outside: {NetworkID: outsideID.ID}}}
 	created, err := api.ContainerCreate(ctx, client.ContainerCreateOptions{Name: name, Config: config, HostConfig: host, NetworkingConfig: networking})
 	if err != nil {
