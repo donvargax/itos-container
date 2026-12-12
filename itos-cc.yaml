@@ -233,7 +233,7 @@ coverage:
     - { paths: ["internal/engine/policy/port"], floor: 89.5 }
     - { paths: ["internal/engine/readiness/domain"], floor: 91.8 }
     - { paths: ["internal/engine/readiness/port"], floor: 94.4 }
-    - { paths: ["internal/engine/session/domain"], floor: 76.4 }
+    - { paths: ["internal/engine/session/domain"], floor: 76.5 }
     - { paths: ["internal/engine/session/port"], floor: 63.8 }
     - { paths: ["internal/engine/terminal/port"], floor: 33.3 }
     - { paths: ["internal/slices/approve/domain"], floor: 100.0 }
