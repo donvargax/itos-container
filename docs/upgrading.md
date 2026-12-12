@@ -182,3 +182,24 @@ requirements, and neither the new sampled proof nor an empty range establishes a
 The intervening releases also changed mutation's plain output and several nonzero exit codes
 ([0.16.0](https://github.com/donvargax/itos-cc/releases/tag/v0.16.0)). Our callers neither parse
 the plain output nor distinguish those error codes; exit status remains the verdict.
+
+## itos-cc 0.47.2 to 0.64.0
+
+T-131 pins the launcher to [0.64.0](https://github.com/donvargax/itos-cc/releases/tag/v0.64.0),
+the release that holds coverage floors on scenario coverage alone (0.63.0) and fails a scenario
+run that wrote no counters instead of reporting 0% (0.64.0). The five archive hashes are the
+release API's asset digests and equal the
+[release manifest](https://github.com/donvargax/itos-cc/releases/download/v0.64.0/checksums.txt),
+whose SHA-256 is `cf2b484150187e8c52f80ef2691c2f65ae861ca6e74c3556504c075061216d9e`. Platforms
+are unchanged: Linux and macOS amd64/arm64 and Windows amd64.
+
+Every release notes' upgrade section from 0.48.0 to 0.64.0 was read. What touches this project:
+
+- 0.54.0 drops `smoke.yaml`; the smoke set is read from `@smoke` tags, which this project
+  already uses. 0.56.0 drops `tests plan --issue`; nothing here calls it.
+- 0.60.1 names the Go coverage command without `-count=1`; no coverage evidence is recorded
+  in the tree.
+- 0.63.0 holds `coverage floors` on scenario coverage only and refuses a run with no scenario
+  command (exit 80). 0.64.0 adds `coverage.no-scenario-counters` (exit 1).
+- `itos-cc.yaml` parses unchanged: no configuration, mutation or CI wiring migration is needed
+  for the move. The floors gate that uses the new command is recorded with its own change.
