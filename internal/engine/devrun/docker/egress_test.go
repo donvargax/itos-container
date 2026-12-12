@@ -32,6 +32,7 @@ type egressAPI struct {
 	failInspects    bool // fail every inspect after inspectsAllowed
 	inspects        int
 	noAddress       bool // the proxy has no address on the internal network
+	noSettings      bool // the engine answers an inspect with no network settings at all
 	logsFail        bool // the logs call fails
 	badFrame        bool // the logs stream is not a framed stream
 	networkCreates  int
@@ -94,8 +95,12 @@ func (a *egressAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if a.noAddress {
 			networks = map[string]any{"itos-container-tok-outside": map[string]any{"IPAddress": "172.30.2.2"}}
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"Id": "proxy-id", "State": map[string]any{"Running": a.running, "Status": "running"},
-			"NetworkSettings": map[string]any{"Networks": networks}})
+		reply := map[string]any{"Id": "proxy-id", "State": map[string]any{"Running": a.running, "Status": "running"},
+			"NetworkSettings": map[string]any{"Networks": networks}}
+		if a.noSettings {
+			delete(reply, "NetworkSettings")
+		}
+		_ = json.NewEncoder(w).Encode(reply)
 	case r.Method == http.MethodGet && path == "/networks":
 		a.filters = r.URL.Query().Get("filters")
 		_ = json.NewEncoder(w).Encode([]map[string]any{{"Id": "n1"}, {"Id": "n2"}})
@@ -270,6 +275,7 @@ func TestStartNamesEachWayTheEngineFailsAfterTheProxyStarted(t *testing.T) {
 		{"the outside network cannot be created", func(a *egressAPI) { a.failNetworkAt = 2 }, "outside network"},
 		{"the first inspect fails", func(a *egressAPI) { a.failInspects = true }, "inspecting the run's proxy container"},
 		{"the inspect after ready fails", func(a *egressAPI) { a.failInspects, a.inspectsAllowed = true, 1 }, "no address for the run's proxy"},
+		{"the engine reports no network settings for the proxy", func(a *egressAPI) { a.noSettings = true }, "no address for the run's proxy"},
 		{"the proxy has no address on the internal network", func(a *egressAPI) { a.noAddress = true }, "no address for the run's proxy"},
 		{"the log cannot be read", func(a *egressAPI) { a.logsFail = true }, "reading the run's proxy log"},
 	} {
@@ -283,5 +289,32 @@ func TestAProxyLogThatIsNotAFramedStreamIsNotReadyYet(t *testing.T) {
 	err := startWith(t, func(a *egressAPI) { a.badFrame = true })
 	if err == nil || !strings.Contains(err.Error(), "not ready in time") {
 		t.Errorf("err = %v, want the run to wait and then report the proxy not ready", err)
+	}
+}
+
+func TestACoveredProxyGetsTheCounterFolderWritableAndNamedInItsEnvironment(t *testing.T) {
+	for _, folder := range []string{"", "/run/cover/ID-EGRESS-01"} {
+		a := &egressAPI{logs: `{"schema":1,"seq":1,"event":"ready"}` + "\n"}
+		endpoint, closeServer := egressEndpoint(a)
+		if _, err := (Egress{Executable: "/usr/bin/itos-container", Coverage: folder}).Start(context.Background(), endpoint, open); err != nil {
+			t.Fatal(err)
+		}
+		closeServer()
+		env, _ := json.Marshal(a.container["Env"])
+		mounts, _ := json.Marshal(a.container["HostConfig"].(map[string]any)["Mounts"])
+		binds := strings.Count(string(mounts), `"Type":"bind"`)
+		if folder == "" {
+			if string(env) != "null" || binds != 1 {
+				t.Errorf("without coverage: env %s, %d mounts %s; want none and the executable alone", env, binds, mounts)
+			}
+			continue
+		}
+		if string(env) != `["GOCOVERDIR=/run/cover/ID-EGRESS-01"]` {
+			t.Errorf("env = %s", env)
+		}
+		want := `{"Source":"/run/cover/ID-EGRESS-01","Target":"/run/cover/ID-EGRESS-01","Type":"bind"}`
+		if binds != 2 || !strings.Contains(string(mounts), want) || strings.Count(string(mounts), `"ReadOnly":true`) != 1 {
+			t.Errorf("mounts = %s, want the executable read-only and the counter folder writable", mounts)
+		}
 	}
 }

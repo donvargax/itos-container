@@ -149,7 +149,9 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 	c.Count.Files = input.Files{Disk: countdisk.Files{}, In: in}
 	switch command, _, _ := strings.Cut(ctx.Command(), " "); command {
 	case "__egress-proxy":
-		return c.EgressProxy.Run(context.Background(), egresstcp.New(stdout), stderr)
+		proxyCtx, stopProxy := proxyContext(ownCoverage())
+		defer stopProxy()
+		return c.EgressProxy.Run(proxyCtx, egresstcp.New(stdout), stderr)
 	case "count":
 		return c.Count.Run(ui)
 	case "doctor":
@@ -185,7 +187,7 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 		c.Run.Consent = runConsent{UI: presentation, service: service}
 		c.Run.Approval = approvaldomain.Preflight{Service: service, Local: service.Readiness.(approvalport.StagedReadiness), Canonical: approvalcanonical.JSON{}}
 		c.Run.Snapshots = approvaldisk.Snapshots{Store: service.Store.(approvaldisk.Store), Records: approvalcanonical.JSON{}}
-		c.Run.Runner = devrundomain.Runner{Files: devrundisk.Files{Root: controlState(service), Digest: readinessdevcontainer.FolderDigest}, CLI: devruncli.CLI{}, Engine: devrundocker.Engine{}, Egress: devrundocker.Egress{Executable: ownExecutable()}, Entropy: sessionentropy.Random{}}
+		c.Run.Runner = devrundomain.Runner{Files: devrundisk.Files{Root: controlState(service), Digest: readinessdevcontainer.FolderDigest}, CLI: devruncli.CLI{}, Engine: devrundocker.Engine{Coverage: ownCoverage() != ""}, Egress: devrundocker.Egress{Executable: ownExecutable(), Coverage: ownCoverage()}, Entropy: sessionentropy.Random{}}
 		interrupts, release := signals.Capture(context.Background(), c.Run.TTY)
 		defer release()
 		c.Run.Context = interrupts

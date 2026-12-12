@@ -53,7 +53,7 @@ func TestEngineFixtureWorkflow(t *testing.T) {
 		workflowStep{Name: "Engine scenarios", Shell: "bash", Timeout: 11, Env: maps.Clone(fixtureEnvironment), Run: engineInvocation},
 		workflowStep{Name: "Engine failure diagnostics", If: "${{ failure() }}", Shell: "bash", Timeout: 1, Run: engineFailureDiagnostics},
 		workflowStep{Name: "Clean up engine fixture", If: "${{ always() }}", Shell: "bash", Timeout: 1, Run: "tools/bin/engine-fixture cleanup"},
-		workflowStep{Name: redUploadStep})
+		workflowStep{Name: redUploadStep}, workflowStep{Name: "Merge engine counters"}, workflowStep{Name: "Upload engine counters"})
 	ready.Jobs["engine-shard"] = j
 	setRedDispatch(t, &ready, redDispatchSchema)
 	baseline, err := yaml.Marshal(ready)
@@ -215,7 +215,7 @@ func engineFixtureWorkflowIssues(data []byte) []string {
 			}
 		}
 	}
-	require(slices.Equal(names, []string{"", "", "Docker server preflight", "Install devcontainer CLI", "Devcontainer CLI version", "Prepare engine fixture registry", "Engine scenarios", "Engine failure diagnostics", "Clean up engine fixture", redUploadStep}), "ordered preflight/preparation/scenarios/diagnostics/cleanup/upload")
+	require(slices.Equal(names, []string{"", "", "Docker server preflight", "Install devcontainer CLI", "Devcontainer CLI version", "Prepare engine fixture registry", "Engine scenarios", "Engine failure diagnostics", "Clean up engine fixture", redUploadStep, "Merge engine counters", "Upload engine counters"}), "ordered preflight/preparation/scenarios/diagnostics/cleanup/upload")
 	require(prepare.ID == "fixture" && prepare.Run == "tools/bin/engine-fixture prepare" && prepare.Shell == "bash" && prepare.Timeout == 4 && prepare.If == "" && prepare.Uses == "" && len(prepare.Env) == 0 && !prepare.ContinueOnError, "required bounded preparation with failure propagation")
 	require(cleanup.Run == "tools/bin/engine-fixture cleanup" && cleanup.If == "${{ always() }}" && cleanup.Shell == "bash" && cleanup.Timeout == 1 && cleanup.Uses == "" && len(cleanup.Env) == 0 && !cleanup.ContinueOnError, "required always cleanup with failure propagation")
 	require(diagnostics.Run == engineFailureDiagnostics && diagnostics.If == "${{ failure() }}" && diagnostics.Shell == "bash" && diagnostics.Timeout == 1 && diagnostics.Uses == "" && len(diagnostics.Env) == 0 && !diagnostics.ContinueOnError, "required bounded failure diagnostics")

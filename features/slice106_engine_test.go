@@ -115,6 +115,33 @@ func main() {
 			return
 		}
 		fmt.Println("status:" + strings.TrimSpace(line))
+	case "raw":
+		// each argument is name|head: the head's request line goes to the proxy as written, then
+		// the empty line; a line ending in <eof> goes without it and the sending side is closed
+		proxy := strings.TrimPrefix(os.Getenv("HTTPS_PROXY"), "http://")
+		for _, arg := range os.Args[2:] {
+			name, line, _ := strings.Cut(arg, "|")
+			conn, err := net.DialTimeout("tcp", proxy, 5*time.Second)
+			if err != nil {
+				fmt.Println("raw:" + name + ":proxy " + err.Error())
+				continue
+			}
+			_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+			if bare, partial := strings.CutSuffix(line, "<eof>"); partial {
+				_, _ = io.WriteString(conn, bare+"\r\n")
+				_ = conn.(*net.TCPConn).CloseWrite()
+			} else {
+				_, _ = io.WriteString(conn, line+"\r\n\r\n")
+			}
+			answer, _ := bufio.NewReader(conn).ReadString('\n')
+			_ = conn.Close()
+			fields := strings.Fields(answer)
+			if len(fields) < 2 {
+				fmt.Println("raw:" + name + ":closed")
+				continue
+			}
+			fmt.Println("raw:" + name + ":" + fields[1])
+		}
 	case "gateway":
 		// the host's address on the workload's own network: the first address of the subnet its
 		// connected route names, which holds no gateway of its own on an internal network
@@ -186,6 +213,7 @@ type slice106Real struct {
 	// proxies the labels of those carrying the proxy label then.
 	labeled int
 	proxies []map[string]string
+	heads   []slice106Head
 }
 
 func (w *world) slice106Real() *slice106Real {
@@ -208,6 +236,7 @@ func (w *world) slice106EngineSteps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^a service on the host listening on every address$`, w.slice106HostService)
 	sc.Step(`^the product runs the open egress probe through the devcontainer CLI for (.+)$`, w.slice106Attempt)
+	w.slice106HeadSteps(sc)
 	sc.Step(`^the product runs the open isolation probe through the devcontainer CLI$`, func() error {
 		return w.slice106Probe(slice98Script)
 	})
@@ -307,25 +336,41 @@ func (w *world) slice106Server(ports []string) error {
 	return fmt.Errorf("the server container never reported ready\n%s", w.slice106Logs())
 }
 
-// slice106Logs is the server's standard output, its multiplexed frames joined.
+// slice106Logs is the server's standard output, its multiplexed frames joined; empty when it cannot be read.
 func (w *world) slice106Logs() string {
+	out, _ := w.slice106LogsRead()
+	return out
+}
+
+// slice106LogsRead is the same, and an error for a log that could not be fetched or read to its end.
+func (w *world) slice106LogsRead() (string, error) {
 	response, err := w.doctor.real.client.Get("http://engine/containers/" + w.slice106Real().server + "/logs?stdout=1&stderr=1")
 	if err != nil {
-		return ""
+		return "", err
 	}
 	defer func() { _ = response.Body.Close() }()
-	data, _ := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	if response.StatusCode != 200 {
+		return "", fmt.Errorf("the engine answered %d", response.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	if err != nil {
+		return "", err
+	}
 	var out strings.Builder
 	for len(data) >= 8 {
 		size := int(binary.BigEndian.Uint32(data[4:8]))
 		data = data[8:]
 		if size > len(data) {
-			size = len(data)
+			out.Write(data)
+			return out.String(), fmt.Errorf("the log ends inside a frame")
 		}
 		out.Write(data[:size])
 		data = data[size:]
 	}
-	return out.String()
+	if len(data) != 0 {
+		return out.String(), fmt.Errorf("the log ends inside a frame header")
+	}
+	return out.String(), nil
 }
 
 // slice106Attempt names what the probe tries, as the row words it.

@@ -1,6 +1,6 @@
 name: Release
 
-# The release, cut by CI: ci.yml calls this after ci, engine and platform succeed
+# The release, cut by CI: ci.yml calls this after ci, engine, platform and coverage succeed
 # at the pushed main SHA (T-25). Pull requests and manual dispatch never publish.
 #
 # Harvested from the owner's itos-template .github/workflows/release.yml, which

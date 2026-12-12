@@ -117,7 +117,7 @@ func (a *sessionAPI) serveRecovery(out http.ResponseWriter, r *http.Request, q s
 			status = 403
 			return
 		}
-		if signal == "SIGKILL" || !l.ignoreTERM {
+		if (signal == "SIGKILL" && !l.survivesKill) || (signal == "SIGTERM" && !l.ignoreTERM) {
 			a.recoveryExit(c)
 		}
 		status = 204

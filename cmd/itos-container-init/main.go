@@ -25,6 +25,6 @@ func main() {
 	// thread that executes hands them to the workload. Everything below runs
 	// on this one, and starts no goroutine.
 	runtime.LockOSThread()
-	handler := command.Init{Landlock: landlock.New(), Process: process.New()}
+	handler := command.Init{Landlock: landlock.New(), Process: counted{process.New()}}
 	exit(handler.Run(os.Args[1:], os.Stderr))
 }

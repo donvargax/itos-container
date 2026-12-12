@@ -140,12 +140,6 @@ func (s Service) Approve(review port.View) port.View {
 	return fresh
 }
 
-// ValidFingerprint refuses noncanonical spelling before consent is considered.
-func ValidFingerprint(value string) bool {
-	digest, ok := strings.CutPrefix(value, "sha256:")
-	return ok && len(digest) == 64 && strings.Trim(digest, "0123456789abcdef") == ""
-}
-
 // Freeze is the run-facing selection of the inspected active generation.
 func (s Service) Freeze(view port.View) (port.Frozen, port.Failure) {
 	return Select(s.Store, view.Candidate, view.Record.Generation)

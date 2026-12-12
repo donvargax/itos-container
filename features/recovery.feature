@@ -783,3 +783,27 @@ Feature: Inspect and stop owned offline sessions
       | Git replacement  | create   |
       | root replacement | start    |
       | Git replacement  | start    |
+
+  # T-131: a worker that outlives SIGTERM and SIGKILL is not removed while it runs. The first stop
+  # sends each signal once, reports recovery.temporary (exit 75) and leaves the session failed with
+  # cleanup unknown and the exact retry; once the worker has exited, the retry removes it once and
+  # completes cleanup without inventing a workload exit.
+  @T-131 @ID-RECOVERY-38 @linux
+  Scenario: Stop leaves a worker that survives both signals retryable and removes it only once it has exited
+    Given a recovery fixture with a running worker that survives SIGTERM and SIGKILL
+    When stop is attempted, the worker then exits and a fresh process retries stop
+    Then the first stop sent SIGTERM then SIGKILL, removed nothing and returned recovery.temporary with exit 75
+    And the session stays discoverable as failed with pending cleanup and the exact stop retry
+    And the retry completes cleanup, removing the exited worker once and keeping its unknown workload exit
+
+  # T-131: stop persists "stopping" before any destructive operation (slice-11, above). When that
+  # write fails, a validated running worker gets no signal and no removal: the stop reports
+  # recovery.temporary (exit 75) and leaves the session failed with cleanup unknown and the exact
+  # retry; a fresh stop after the fault clears signals once, removes once and completes cleanup.
+  @T-131 @ID-RECOVERY-39 @linux
+  Scenario: A failed write of the stopping state stops nothing and a fresh stop completes cleanup
+    Given a recovery fixture with a validated running worker whose first write of the stopping state fails
+    When stop is attempted, the write fault is cleared and a fresh process retries stop
+    Then the first stop returned recovery.temporary with exit 75 and the engine saw no signal and no removal
+    And the session stays failed with cleanup unknown and the exact stop retry
+    And the fresh stop signals SIGTERM once, removes the worker once and completes cleanup with the exit still unknown

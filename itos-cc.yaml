@@ -204,3 +204,46 @@ mutation:
       replacement: <=
       reason: The comparison a.Session < b.Session sits inside if a.Session != b.Session, so it runs only for two session strings that are not equal. For unequal strings a <= b holds exactly when a < b, so the changed operator returns the same -1 or 1 for every input that reaches it; the equal case, where the two differ, is excluded by the enclosing guard and is handled by the rule comparison below it. The ordering is pinned by TestRecoveryPresentationOrdersEveryProblemAndSession and TestRecoveryPresentationClassifiesAndSortsWithoutRawErrors (sessions a before b from both input orders) and by TestEqualProblemsAndEntriesKeepTheOrderRecoveryReportedThem and TestProblemsOfOneSessionAreOrderedByRuleWhateverTheReportedOrder.
       line_text: if a.Session < b.Session {
+
+# Coverage floors (T-131): itos-cc coverage floors holds each package below to the figure
+# the end-to-end scenarios reach and nothing else; unit tests do not count. The target is 80
+# for every domain package; a package under it holds the figure it measured and only rises, in
+# the commit of the scenarios that lift it. Domain and port packages with statements are
+# listed, each its own floor, never pooled.
+#
+# The engine tier's figures come from the combined run, the non-engine scenarios and the four
+# engine shards in one report: egress/domain 40.2 before ID-EGRESS-36 and 54.6 with its 14 statements, egress/tcp 60.6, egressproxy/command 25.0, and
+# the two port packages whose statements no scenario runs, at 0.0 so a statement that stops being
+# unreached is no loss and the entry names them. Not listed, so shown and never failing:
+# internal/slices/workerinit/domain, which runs only in a container nothing starts yet (slice-46).
+coverage:
+  scenario_command: tools/bin/scenario-coverage-run
+  binaries: ["./cmd/..."]
+  floors:
+    - { paths: ["internal/engine/approval/domain"], floor: 91.8 }
+    - { paths: ["internal/engine/approval/port"], floor: 85.5 }
+    - { paths: ["internal/engine/budget/domain"], floor: 97.8 }
+    - { paths: ["internal/engine/budget/port"], floor: 80.0 }
+    - { paths: ["internal/engine/checkoutsockets/domain"], floor: 73.7 }
+    - { paths: ["internal/engine/checkoutsockets/port"], floor: 100.0 }
+    - { paths: ["internal/engine/devrun/domain"], floor: 85.4 }
+    - { paths: ["internal/engine/manifest/domain"], floor: 97.7 }
+    - { paths: ["internal/engine/manifest/port"], floor: 91.3 }
+    - { paths: ["internal/engine/policy/domain"], floor: 100.0 }
+    - { paths: ["internal/engine/policy/port"], floor: 89.5 }
+    - { paths: ["internal/engine/readiness/domain"], floor: 91.8 }
+    - { paths: ["internal/engine/readiness/port"], floor: 94.4 }
+    - { paths: ["internal/engine/session/domain"], floor: 76.5 }
+    - { paths: ["internal/engine/session/port"], floor: 63.8 }
+    - { paths: ["internal/engine/terminal/port"], floor: 33.3 }
+    - { paths: ["internal/slices/approve/domain"], floor: 100.0 }
+    - { paths: ["internal/slices/count/domain"], floor: 100.0 }
+    - { paths: ["internal/slices/doctor/domain"], floor: 100.0 }
+    - { paths: ["internal/slices/run/domain"], floor: 88.6 }
+    - { paths: ["internal/slices/status/domain"], floor: 100.0 }
+    - { paths: ["internal/slices/stop/domain"], floor: 100.0 }
+    - { paths: ["internal/engine/egress/domain"], floor: 54.6 }
+    - { paths: ["internal/engine/egress/tcp"], floor: 60.6 }
+    - { paths: ["internal/slices/egressproxy/command"], floor: 25.0 }
+    - { paths: ["internal/engine/egress/port"], floor: 0.0 }
+    - { paths: ["internal/slices/count/port"], floor: 0.0 }

@@ -760,3 +760,28 @@ Feature: Run through the approved egress proxy
     When the product runs the open egress probe through the devcontainer CLI for the workload's network gateway and that service's port
     Then the probe reports a failed connection to the network's host address and no connection to the service
     And the product returns zero and no container, no network carries the run's label
+
+  # The open judge refuses what is not "CONNECT host:443" over HTTP/1.1 or HTTP/1.0 with a bare 403, and the
+  # allowed-but-failed answer is the proxy's 502. Heads are real connections to the real proxy, one
+  # run for all rows; the server publishes 443 and must see none of them: the refused ones never
+  # dial, and a bracketed IPv6 literal passes the judge and fails its IPv4 dial inside the proxy.
+  @T-131 @ID-EGRESS-36 @engine @linux
+  Scenario: The real open proxy answers 403 to every malformed head and non-CONNECT method, and 502 to a bracketed address it cannot dial
+    Given an engine approval checkout on the native engine requesting open at policy version "3"
+    And an HTTPS server container publishing port 443 on the default bridge's gateway address
+    When the product runs the open egress probe through the devcontainer CLI with these request heads:
+      | name       | head                                | answer |
+      | incomplete | CONNECT {server}:443 HTTP/1.1<eof>  | 403    |
+      | twoparts   | CONNECT {server}:443                | 403    |
+      | version    | CONNECT {server}:443 HTTP/2         | 403    |
+      | get        | GET {server}:443 HTTP/1.1           | 403    |
+      | noport     | CONNECT {server} HTTP/1.1           | 403    |
+      | badport    | CONNECT {server}:44x3 HTTP/1.1      | 403    |
+      | nohost     | CONNECT :443 HTTP/1.1               | 403    |
+      | badhost    | CONNECT bad!host:443 HTTP/1.1       | 403    |
+      | unclosed   | CONNECT [::1:443 HTTP/1.1           | 403    |
+      | emptyv6    | CONNECT []:443 HTTP/1.1             | 403    |
+      | badv6      | CONNECT [zz]:443 HTTP/1.1           | 403    |
+      | v6literal  | CONNECT [::1]:443 HTTP/1.1          | 502    |
+    Then the proxy answers each head as its row says and the server saw no connection
+    And the product returns zero and no container, no network carries the run's label
