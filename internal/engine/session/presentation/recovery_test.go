@@ -112,3 +112,46 @@ func TestPlainStatusGivesTheCredentialLinesWhetherTheApprovalWasMadeOnTheCLIPath
 		}
 	}
 }
+
+// Failures of one session and rule keep the order recovery reported them in, whichever it was, and
+// then the rules order them: a sort that were free to swap equal keys would print them either way.
+func TestEqualProblemsAndEntriesKeepTheOrderRecoveryReportedThem(t *testing.T) {
+	a := strings.Repeat("a", 64)
+	one := port.RecoveryFailure{Session: a, Outcome: port.Unsafe, HomeClaims: []port.HomeClaim{{StateRoot: "/one", Session: a}}}
+	two := port.RecoveryFailure{Session: a, Outcome: port.Unsafe, HomeClaims: []port.HomeClaim{{StateRoot: "/two", Session: a}}}
+	for _, failures := range [][]port.RecoveryFailure{{one, two}, {two, one}} {
+		entries := []port.RecoveryEntry{{ID: a, State: "first"}, {ID: a, State: "second"}, {ID: a, State: "third"}}
+		var out bytes.Buffer
+		(presentation.UI{Out: &out, Err: &bytes.Buffer{}}).Print(port.RecoveryResult{Failures: failures, Entries: entries}, true)
+		var report struct {
+			Problems []presentation.Problem
+			Sessions []port.RecoveryEntry
+		}
+		if err := json.Unmarshal(out.Bytes(), &report); err != nil || len(report.Problems) != 2 || len(report.Sessions) != 3 {
+			t.Fatal(err, out.String())
+		}
+		for i, f := range failures {
+			if !strings.Contains(report.Problems[i].Fix, f.HomeClaims[0].StateRoot) {
+				t.Errorf("problem %d fix %q, want the one reported %d-th: %q", i, report.Problems[i].Fix, i+1, f.HomeClaims[0].StateRoot)
+			}
+		}
+		for i, state := range []string{"first", "second", "third"} {
+			if report.Sessions[i].State != state {
+				t.Errorf("session %d is %q, want %q: equal entries changed places", i, report.Sessions[i].State, state)
+			}
+		}
+	}
+}
+
+func TestProblemsOfOneSessionAreOrderedByRuleWhateverTheReportedOrder(t *testing.T) {
+	a := strings.Repeat("a", 64)
+	temporary, unsafe := port.RecoveryFailure{Session: a, Outcome: port.Incomplete}, port.RecoveryFailure{Session: a, Outcome: port.Unsafe}
+	for _, failures := range [][]port.RecoveryFailure{{temporary, unsafe}, {unsafe, temporary}} {
+		var out bytes.Buffer
+		(presentation.UI{Out: &out, Err: &bytes.Buffer{}}).Print(port.RecoveryResult{Failures: failures}, true)
+		var report struct{ Problems []presentation.Problem }
+		if err := json.Unmarshal(out.Bytes(), &report); err != nil || len(report.Problems) != 2 || report.Problems[0].Rule != "recovery.temporary" || report.Problems[1].Rule != "recovery.unsafe-state" {
+			t.Fatal(err, out.String())
+		}
+	}
+}

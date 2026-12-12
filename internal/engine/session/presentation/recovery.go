@@ -62,7 +62,7 @@ func (u UI) Print(r port.RecoveryResult, withJSON bool) int {
 		problems = append(problems, p)
 		code = max(code, p.Exit)
 	}
-	slices.SortFunc(problems, func(a, b Problem) int {
+	slices.SortStableFunc(problems, func(a, b Problem) int {
 		if a.Session != b.Session {
 			if a.Session < b.Session {
 				return -1
@@ -80,7 +80,7 @@ func (u UI) Print(r port.RecoveryResult, withJSON bool) int {
 	if r.Entries == nil {
 		r.Entries = []port.RecoveryEntry{}
 	}
-	slices.SortFunc(r.Entries, func(a, b port.RecoveryEntry) int {
+	slices.SortStableFunc(r.Entries, func(a, b port.RecoveryEntry) int {
 		if a.ID < b.ID {
 			return -1
 		}
