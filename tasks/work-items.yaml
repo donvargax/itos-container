@@ -4177,3 +4177,19 @@ items:
       target: every real rule gets a black-box scenario, code that no scenario can reach and no rule
       needs is deleted, and the floor rises to the new measured figure.
     refs: [https://github.com/donvargax/itos-cc/issues/115]
+  - id: p1-feature-folder-walk
+    title: Run copies local features from the approval walk's listing
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: idea
+    why: >
+      During slice-111 review, the run copy and the approval digest treated links and file limits
+      differently. Make the approval walk the only reader of local feature folders. Build the digest
+      and the run copy from the same listing and file contents, so neither can interpret names,
+      links or size and entry limits differently. Keep inner symlinks as links. Leave approval of a
+      link at the folder root to slice-113, including its distinction between an inside target's
+      contents and an outside target's path. This refactor adds no guard or new approval
+      requirement.
+    refs: [features/approval.feature, features/offline.feature]
