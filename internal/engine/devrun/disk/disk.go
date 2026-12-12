@@ -38,9 +38,10 @@ func (Files) Plan(settings string) (port.Plan, error) {
 			Manifest string
 			Network  struct{ Mode string }
 		}
-		Engine   struct{ Endpoint string }
-		Host     struct{ UID, GID json.Number }
-		Manifest struct {
+		Credentials []struct{ Kind, Source string }
+		Engine      struct{ Endpoint string }
+		Host        struct{ UID, GID json.Number }
+		Manifest    struct {
 			Image           string
 			WorkspaceFolder string
 			Configuration   json.RawMessage
@@ -108,8 +109,18 @@ func (Files) Plan(settings string) (port.Plan, error) {
 	if s.Devcontainer.Lock != nil {
 		lock = port.Lock{Source: lockPath(config), Digest: *s.Devcontainer.Lock}
 	}
+	var token string
+	for _, grant := range s.Credentials {
+		if grant.Kind == "claude-token" {
+			token = grant.Source
+		}
+	}
+	additional, err := harness(project, token != "", s.Devcontainer.Features)
+	if err != nil {
+		return port.Plan{}, err
+	}
 	sum := sha256.Sum256([]byte(settings))
-	return port.Plan{Project: project, Root: s.Checkout.Root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, Pins: pinsOf(s.Devcontainer.Features)}, nil
+	return port.Plan{Token: token, Additional: additional, Project: project, Root: s.Checkout.Root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, Pins: pinsOf(s.Devcontainer.Features, additional != "")}, nil
 }
 
 // outside is a relative path that leaves its base.
@@ -229,12 +240,42 @@ func ociName(id string) string {
 	return id
 }
 
+// claudeCode is Anthropic's feature that installs Claude Code, as readiness names it.
+const (
+	claudeCode = "ghcr.io/anthropics/devcontainer-features/claude-code"
+	claudeKey  = claudeCode + ":1"
+)
+
+func namesClaudeCode(key string) bool { return ociName(strings.SplitN(key, "@", 2)[0]) == claudeCode }
+
+// harness is the --additional-features value of a run with a claude-token grant whose project lists
+// no claude-code feature: the one the approval added, named by its approved digest. "" adds none.
+func harness(project map[string]any, granted bool, approved []approvedFeature) (string, error) {
+	features, _ := project["features"].(map[string]any)
+	for key := range features {
+		if namesClaudeCode(key) {
+			return "", nil
+		}
+	}
+	if !granted {
+		return "", nil
+	}
+	for _, feature := range approved {
+		if feature.ID == claudeKey && feature.Type == "oci" && feature.Digest != nil {
+			data, err := json.Marshal(map[string]any{claudeCode + "@" + *feature.Digest: map[string]any{}})
+			return string(data), err
+		}
+	}
+	return "", errors.New("approved settings hold a claude-token grant and no claude-code feature")
+}
+
 // pinsOf lists the approved OCI features named by a tag. The CLI looks each up by that name in the
 // lock file beside its configuration, for a dependency of another feature as for a listed one.
-func pinsOf(approved []approvedFeature) []port.Pin {
+func pinsOf(approved []approvedFeature, added bool) []port.Pin {
 	var pins []port.Pin
 	for _, feature := range approved {
-		if feature.Type == "oci" && feature.Digest != nil && !strings.Contains(feature.ID, "@") {
+		// The added claude-code feature is named by its digest on the call and has no lock entry.
+		if feature.Type == "oci" && feature.Digest != nil && !strings.Contains(feature.ID, "@") && (!added || feature.ID != claudeKey) {
 			pins = append(pins, port.Pin{Key: feature.ID, Resolved: ociName(feature.ID) + "@" + *feature.Digest, Digest: *feature.Digest})
 		}
 	}

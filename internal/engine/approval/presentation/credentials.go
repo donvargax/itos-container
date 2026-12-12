@@ -10,23 +10,59 @@ import (
 )
 
 // CredentialLines projects validated frozen grants for approval or status. Only
-// display is escaped; canonical bytes and structured JSON retain literal paths.
-func CredentialLines(grants []port.CredentialGrant, network bool) []string {
+// display is escaped; canonical bytes and structured JSON retain literal paths. On the devcontainer
+// CLI path (cli) the lines say a claude-token is an environment variable the run reads when it
+// starts, with the variable's name where the engine path gives a file target, and show a grant the
+// run refuses as refused.
+func CredentialLines(grants []port.CredentialGrant, network, cli bool) []string {
 	if len(grants) == 0 {
 		return nil
 	}
-	lines := grantLines(grants)
-	lines = append(lines, port.CredentialExposure, port.CredentialStaging, port.CredentialOutput)
+	lines, exposure := grantLines(grants), []string{port.CredentialExposure, port.CredentialStaging}
+	if cli {
+		lines, exposure = environmentGrantLines(grants), []string{port.CredentialExposureEnvironment, port.CredentialStagingEnvironment}
+		if refused := refusedKinds(grants); len(refused) > 0 {
+			exposure = []string{"This profile grants credentials that run refuses (" + strings.Join(refused, ", ") + "): a run with this approval does not start, so no credential value reaches a worker."}
+		}
+	}
+	lines = append(append(lines, exposure...), port.CredentialOutput)
 	if network {
 		lines = append(lines, port.CredentialNetwork, port.CredentialLogs)
 	}
 	return lines
 }
 
+// refusedKinds are the kinds of the grants a run on the CLI path refuses: every kind but the
+// claude-token, the only one it delivers.
+func refusedKinds(grants []port.CredentialGrant) []string {
+	var kinds []string
+	for _, g := range grants {
+		if g.Kind != "claude-token" && !slices.Contains(kinds, g.Kind) {
+			kinds = append(kinds, g.Kind)
+		}
+	}
+	return kinds
+}
+
 func grantLines(grants []port.CredentialGrant) []string {
 	lines := make([]string, 0, len(grants))
 	for _, g := range grants {
 		lines = append(lines, fmt.Sprintf("credentials: %s source=%s target=%s", g.Kind, jsonText(g.Source), jsonText(g.Target)))
+	}
+	return lines
+}
+
+// environmentGrantLines are grantLines for the CLI path: env="NAME" in place of target= for a
+// claude-token, the only kind a run delivers, whose value is the environment variable named
+// TokenVariable, and no target for a grant the run refuses.
+func environmentGrantLines(grants []port.CredentialGrant) []string {
+	lines := grantLines(grants)
+	for i, g := range grants {
+		if g.Kind == "claude-token" {
+			lines[i] = fmt.Sprintf("credentials: %s source=%s env=%s", g.Kind, jsonText(g.Source), jsonText("CLAUDE_CODE_OAUTH_TOKEN"))
+		} else {
+			lines[i] = fmt.Sprintf("credentials: %s source=%s refused by run, not delivered", g.Kind, jsonText(g.Source))
+		}
 	}
 	return lines
 }
@@ -67,6 +103,12 @@ func restriction(effective any) string {
 	denied := "no credential grants; "
 	if len(grants(effective)) > 0 {
 		mount = "checkout directory mounted at /workspace plus read-only credential files under /run/itos-container/credentials"
+		if cliPath(effective) {
+			mount = "checkout directory mounted at /workspace plus each approved credential as an environment variable of the devcontainer exec calls"
+			if refused := refusedKinds(grants(effective)); len(refused) > 0 {
+				mount = "checkout directory mounted at /workspace, with no credential delivered because run refuses " + strings.Join(refused, ", ")
+			}
+		}
 		denied = ""
 	}
 	capabilities := "dropped capabilities"
@@ -83,14 +125,26 @@ func restriction(effective any) string {
 	return profile + ": " + mount + "; UID:GID override; no supplementary groups; read-only root; " + capabilities + "; no-new-privileges; " + network + "; " + denied + "ephemeral tmpfs; pids limit 4096"
 }
 
+// cliPath is whether the settings are for a run on the devcontainer CLI path, which they say by
+// holding what the CLI read; settings without it are for the engine path's file delivery.
+func cliPath(effective any) bool {
+	s, _ := effective.(map[string]any)
+	_, ok := s["devcontainer"].(map[string]any)
+	return ok
+}
+
 func (u UI) credentialDisclosure(effective any) {
-	for _, line := range CredentialLines(grants(effective), allowlist(effective) != nil) {
+	for _, line := range CredentialLines(grants(effective), allowlist(effective) != nil, cliPath(effective)) {
 		_, _ = fmt.Fprintln(u.Out, line)
 	}
 	s, _ := effective.(map[string]any)
 	p, _ := s["policy"].(map[string]any)
 	if p["version"] == json.Number("3") {
-		_, _ = fmt.Fprintln(u.Out, port.CredentialGate)
+		gate := port.CredentialGate
+		if cliPath(effective) {
+			gate = port.CredentialGateEnvironment
+		}
+		_, _ = fmt.Fprintln(u.Out, gate)
 	}
 }
 

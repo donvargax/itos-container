@@ -70,8 +70,11 @@ type Binding struct {
 	StagingKinds CredentialKinds
 	// Schema-1 credential grants have at most two known kinds. Fixed storage
 	// keeps bindings independently owned and comparable during revalidation.
-	Credentials                                           [2]approval.CredentialGrant
-	CredentialNetwork                                     bool
+	Credentials       [2]approval.CredentialGrant
+	CredentialNetwork bool
+	// CredentialCLI is whether the approval was made on the devcontainer CLI path, where a token is
+	// an environment variable of the exec calls and never a file.
+	CredentialCLI                                         bool
 	Egress                                                EgressGrant
 	Frozen                                                approval.Frozen
 	Checkout                                              readiness.CheckoutIdentity

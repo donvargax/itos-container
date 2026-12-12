@@ -1,9 +1,14 @@
 name: Headless Claude Code E2E
 
-# Dispatch only until slice-100 restores credential delivery and egress to
-# `itos container run`. slice-100 switches the push trigger (branches: [main])
-# and the nightly schedule (cron '23 3 * * *', 03:23 UTC) back on.
+# Runs `itos container run -- claude -p` on the devcontainer CLI path. The project's image is
+# a plain node image with no Claude Code: the product adds Anthropic's claude-code feature
+# for a run with a claude-token grant. The run uses network.mode open; the allowlist for
+# api.anthropic.com on this path is deferred to lock-down.
 on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 3 * * *'
   workflow_dispatch:
 
 permissions:
@@ -47,26 +52,13 @@ jobs:
           mkdir -p "$SMOKE_ROOT/bin" "$XDG_STATE_HOME"
           CGO_ENABLED=0 go build -trimpath -o "$SMOKE_ROOT/bin/itos-container" ./cmd/itos-container
           printf '%s\n' "$SMOKE_ROOT/bin" >> "$GITHUB_PATH"
-      - name: Build and cache the Claude Code image
+      - name: Pull the project's image
         if: ${{ steps.token.outputs.present == 'true' }}
-        env:
-          DOCKER_BUILDKIT: '0'
         run: |
-          # Proxy pin: approval/canonical.ProxyImage; refusals: $XDG_STATE_HOME/itos-container/sessions/<lookup>/<session>/egress-refusals.jsonl.
+          # Proxy pin: approval/canonical.ProxyImage.
           docker pull docker.io/library/busybox@sha256:5624bb6777cf469b1fb50ae3f981b15d2715ee2fffaf20b9998cfb7843726835
-          mkdir -p "$SMOKE_ROOT/image"
-          cat > "$SMOKE_ROOT/image/Dockerfile" <<'DOCKERFILE'
-          FROM node:22-bookworm-slim
-          RUN npm install -g @anthropic-ai/claude-code@2.1.334
-          ENTRYPOINT []
-          CMD []
-          DOCKERFILE
-          docker build --tag claude-e2e:smoke "$SMOKE_ROOT/image"
-          # The devcontainer CLI cannot read a locally built image written as name@sha256:<ID>,
-          # so the manifest names the tag; the approval pins the image ID it resolves to.
-          printf 'CLAUDE_IMAGE=claude-e2e:smoke\n' >> "$GITHUB_ENV"
-          printf 'Claude Code version: 2.1.334; image ID: %s\n' \
-            "$(docker image inspect --format '{{.Id}}' claude-e2e:smoke)"
+          docker pull node:22-bookworm-slim
+          printf 'PROJECT_IMAGE=node:22-bookworm-slim\n' >> "$GITHUB_ENV"
       - name: Prepare a fresh checkout and credential source
         if: ${{ steps.token.outputs.present == 'true' }}
         env:
@@ -77,14 +69,13 @@ jobs:
           printf '%s' "$CLAUDE_CODE_OAUTH_TOKEN" > "$SMOKE_ROOT/credentials/claude-token"
           git init --initial-branch=main "$SMOKE_ROOT/checkout"
           mkdir "$SMOKE_ROOT/checkout/.devcontainer"
-          jq -n --arg image "$CLAUDE_IMAGE" '{image: $image}' \
+          jq -n --arg image "$PROJECT_IMAGE" '{image: $image}' \
             > "$SMOKE_ROOT/checkout/.devcontainer/devcontainer.json"
           cat > "$SMOKE_ROOT/checkout/itos-container.yaml" <<POLICY
           version: 3
           manifest: .devcontainer/devcontainer.json
           network:
-            mode: allowlist
-            allow: [api.anthropic.com]
+            mode: open
           credentials:
             - kind: claude-token
               source: $SMOKE_ROOT/credentials/claude-token
@@ -110,9 +101,7 @@ jobs:
         run: |
           cd "$SMOKE_ROOT/checkout"
           set +e
-          # Expand the token read inside the worker, never on the host.
-          # shellcheck disable=SC2016
-          stdout=$(itos container run -- /bin/sh -c 'set -e; CLAUDE_CODE_OAUTH_TOKEN="$(cat /run/itos-container/credentials/claude-token)"; export CLAUDE_CODE_OAUTH_TOKEN; exec "$0" "$@"' claude -p --model claude-haiku-5-5 "Reply with the single word OK." < /dev/null)
+          stdout=$(itos container run -- claude -p --model claude-haiku-5-5 "Reply with the single word OK." < /dev/null)
           result=$?
           set -e
           printf 'exit: %s\nstdout:\n%s\n' "$result" "$stdout"

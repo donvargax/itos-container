@@ -45,10 +45,49 @@ func (w *world) credentialApprovalRestriction() string {
 	if w.approval.allow != nil {
 		network = "internal network with no route out"
 	}
-	return p + ": checkout directory mounted at /workspace plus read-only credential files under /run/itos-container/credentials; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; " + network + "; ephemeral tmpfs; pids limit 4096"
+	mount := " plus read-only credential files under /run/itos-container/credentials"
+	if w.credentialApprovalOnCLIPath() {
+		mount = " plus each approved credential as an environment variable of the devcontainer exec calls"
+		if refused := w.credentialApprovalRefused(); len(refused) > 0 {
+			mount = ", with no credential delivered because run refuses " + strings.Join(refused, ", ")
+		}
+	}
+	return p + ": checkout directory mounted at /workspace" + mount + "; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; " + network + "; ephemeral tmpfs; pids limit 4096"
+}
+
+// credentialApprovalRefused are the kinds, once each, of the request's grants a run on the CLI path
+// refuses: every kind but the claude-token.
+func (w *world) credentialApprovalRefused() []string {
+	var grants []credentialGrant
+	_ = json.Unmarshal(approvalJSON(w.approval.settings["credentials"]), &grants)
+	var kinds []string
+	for _, g := range grants {
+		if g.Kind != "claude-token" && !slices.Contains(kinds, g.Kind) {
+			kinds = append(kinds, g.Kind)
+		}
+	}
+	return kinds
+}
+
+// credentialApprovalOnCLIPath is whether the approval's settings carry what the devcontainer CLI
+// read, which is when the review says the token arrives as an environment variable.
+func (w *world) credentialApprovalOnCLIPath() bool {
+	settings := w.approval.settings
+	if w.approval.showsRecorded {
+		settings = w.approval.recorded
+	}
+	_, ok := settings["devcontainer"]
+	return ok
 }
 
 func (w *world) credentialApprovalLines(text string) error {
+	return w.credentialApprovalLinesOn(text, w.credentialApprovalOnCLIPath())
+}
+
+// credentialApprovalLinesOn checks the credentials lines against the settings' grants; cli is
+// whether the lines are those of a review on the devcontainer CLI path, which a requested-grants
+// listing made before the inspection is ready is not.
+func (w *world) credentialApprovalLinesOn(text string, cli bool) error {
 	var actual []string
 	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
 		if strings.HasPrefix(line, "credentials:") {
@@ -59,7 +98,13 @@ func (w *world) credentialApprovalLines(text string) error {
 	var grants []credentialGrant
 	_ = json.Unmarshal(approvalJSON(w.approval.settings["credentials"]), &grants)
 	for _, g := range grants {
-		want = append(want, "credentials: "+g.Kind+" source="+credentialApprovalEscape(string(approvalJSON(g.Source)))+" target="+string(approvalJSON(g.Target)))
+		place := " target=" + string(approvalJSON(g.Target))
+		if cli && g.Kind == "claude-token" {
+			place = " env=" + string(approvalJSON("CLAUDE_CODE_OAUTH_TOKEN"))
+		} else if cli {
+			place = " refused by run, not delivered"
+		}
+		want = append(want, "credentials: "+g.Kind+" source="+credentialApprovalEscape(string(approvalJSON(g.Source)))+place)
 	}
 	if !slices.Equal(actual, want) {
 		return fmt.Errorf("credential display lines differ from exact sorted grants")
@@ -67,7 +112,7 @@ func (w *world) credentialApprovalLines(text string) error {
 	return nil
 }
 
-func credentialApprovalDisclosure(text, network string, warning bool) error {
+func (w *world) credentialApprovalDisclosure(text, network string, warning bool) error {
 	if network == "offline" {
 		for _, line := range credentialDisclosure[3:5] {
 			if strings.Contains(text, line) {
@@ -76,11 +121,21 @@ func credentialApprovalDisclosure(text, network string, warning bool) error {
 		}
 	}
 	want := slices.Clone(credentialDisclosure[:3])
+	if w.credentialApprovalOnCLIPath() {
+		want[0], want[1] = credentialDisclosureExposureEnvironment, credentialDisclosureStagingEnvironment
+		if refused := w.credentialApprovalRefused(); len(refused) > 0 {
+			want = append([]string{"This profile grants credentials that run refuses (" + strings.Join(refused, ", ") + "): a run with this approval does not start, so no credential value reaches a worker."}, want[2:]...)
+		}
+	}
 	if network == "allowlist" {
 		want = append(want, credentialDisclosure[3:5]...)
 	}
 	if warning {
-		want = append(want, credentialDisclosure[5])
+		gate := credentialDisclosure[5]
+		if w.credentialApprovalOnCLIPath() {
+			gate = credentialDisclosureEnvironment
+		}
+		want = append(want, gate)
 	}
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	for _, line := range want {
@@ -107,11 +162,12 @@ func (w *world) credentialApprovalDescribe(text string, warning bool) error {
 	if w.approval.allow != nil {
 		network = "allowlist"
 	}
-	return credentialApprovalDisclosure(text, network, warning)
+	return w.credentialApprovalDisclosure(text, network, warning)
 }
 
 func (w *world) credentialApprovalSeedSettings(settings map[string]any, generation string) error {
 	a := w.approval
+	a.recorded = settings
 	record := map[string]any{"schema": 1, "project": a.project, "generation": generation, "fingerprint": "sha256:" + approvalHash(settings), "settings": settings}
 	if err := writeManifestFixture(a.record, approvalJSON(record), 0600); err != nil {
 		return err
@@ -370,7 +426,7 @@ func (w *world) credentialApprovalProblem(rule, path string, exit int) error {
 
 func (w *world) credentialApprovalRequested() error {
 	if !json.Valid([]byte(w.stdout)) {
-		return w.credentialApprovalLines(w.stdout)
+		return w.credentialApprovalLinesOn(w.stdout, false)
 	}
 	obj, err := w.json()
 	if err != nil {

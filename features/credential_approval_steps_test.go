@@ -129,6 +129,8 @@ func (w *world) credentialApprovalRequestWritten(request, network string) error 
 				return err
 			}
 		}
+	} else if network == "open" {
+		w.approval.open = true
 	} else if network != "offline" {
 		return fmt.Errorf("unknown network %q", network)
 	}
@@ -145,6 +147,9 @@ func (w *world) credentialApprovalPolicy() error {
 	p := map[string]any{"version": w.approval.policyVersion, "manifest": ".devcontainer/devcontainer.json", "network": map[string]any{"mode": "offline"}}
 	if w.approval.allow != nil {
 		p["network"] = map[string]any{"mode": "allowlist", "allow": w.approval.allow}
+	}
+	if w.approval.open {
+		p["network"] = map[string]any{"mode": "open"}
 	}
 	if len(w.credentialApproval.grants) > 0 {
 		grants := slices.Clone(w.credentialApproval.grants)

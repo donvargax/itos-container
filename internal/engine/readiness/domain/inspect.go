@@ -2,6 +2,7 @@
 package domain
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -139,7 +140,7 @@ func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result)
 		// Last of the checks: the CLI is slow, so it runs only for a checkout the other
 		// checks passed, and the unchanged check below covers its whole call.
 		started := time.Now()
-		read, issue := i.Devcontainers.Read(port.DevcontainerRequest{Root: checkout.Root, Manifest: p.Policy.Manifest, Endpoint: session.Endpoint()})
+		read, issue := i.Devcontainers.Read(port.DevcontainerRequest{Root: checkout.Root, Manifest: p.Policy.Manifest, Endpoint: session.Endpoint(), Additional: harnessFeature(p.Policy, m.Effective)})
 		// Doctor's later engine observations keep the time they had: the CLI's own
 		// call is not engine time.
 		result.EngineDeadline = result.EngineDeadline.Add(time.Since(started))
@@ -158,6 +159,20 @@ func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result)
 	}
 	result.Ready = len(result.Issues) == 0 && len(result.Manifest.Issues) == 0
 	return result
+}
+
+// harnessFeature is the feature the product adds for the run's harness: Claude Code's, for a
+// claude-token grant whose project lists no feature of that name under any tag or digest. "" adds none.
+func harnessFeature(p *policyport.Policy, settings *manifestport.Settings) string {
+	if p == nil || settings == nil || !slices.ContainsFunc(p.Credentials, func(c policyport.Credential) bool { return c.Kind == "claude-token" }) {
+		return ""
+	}
+	for key := range settings.Configuration.Fields["features"].Fields {
+		if port.NamesClaudeCode(key) {
+			return ""
+		}
+	}
+	return port.ClaudeCodeKey
 }
 
 // githubToken is the written index of the first github-token request, or -1.

@@ -72,10 +72,12 @@ func (w *world) credentialApprovalHistorySteps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^plain credential status shows the frozen disclosure without claiming new delivery is available$`, func() error {
 		text := w.approval.results[0].stdout
+		w.approval.showsRecorded = true
+		defer func() { w.approval.showsRecorded = false }()
 		if err := w.credentialApprovalDescribe(text, false); err != nil {
 			return err
 		}
-		if !strings.Contains(text, w.recoveryLocal.id) || strings.Contains(text, credentialDisclosure[5]) {
+		if !strings.Contains(text, w.recoveryLocal.id) || strings.Contains(text, credentialDisclosure[5]) || strings.Contains(text, credentialDisclosureEnvironment) {
 			return fmt.Errorf("status disclosure lacks its session or claims the approval gate")
 		}
 		return nil
@@ -160,6 +162,7 @@ func (w *world) credentialApprovalSession(network string) error {
 
 func (w *world) credentialApprovalReplaceSnapshot(settings map[string]any) error {
 	a := w.approval
+	a.recorded = settings
 	fingerprint := "sha256:" + approvalHash(settings)
 	record := map[string]any{"schema": 1, "project": a.project, "generation": "1", "fingerprint": fingerprint, "settings": settings}
 	snapshot := filepath.Join(w.doctor.env["XDG_STATE_HOME"], "itos-container", "snapshots", a.project, "1.json")

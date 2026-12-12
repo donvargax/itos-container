@@ -606,7 +606,7 @@ Feature: Deliver the approved Claude token to one owned run
   Scenario: Approval help states what run delivers and refuses
     When itos-container runs with "approve --help"
     Then it exits with code 0
-    And approval help states "Run delivers an approved claude-token as a read-only file at /run/itos-container/credentials/claude-token; it refuses github-token, because GitHub credentials stay on the host."
+    And approval help states "Run delivers an approved claude-token as the CLAUDE_CODE_OAUTH_TOKEN environment variable of the devcontainer exec calls, never as a file; it refuses github-token, because GitHub credentials stay on the host."
     And approval help does not state "run still refuses version 3"
 
   # T-96: a lost start acknowledgement after mount acquisition (decision 0025,
@@ -672,3 +672,247 @@ Feature: Deliver the approved Claude token to one owned run
       | barrier                            | worker state                                                          |
       | after accepted create before reply | was created and never started                                         |
       | after accepted start before reply  | ran and an exec read the exact source hash from the still staged copy |
+
+  # ===== Slice-100: the approved Claude token on the devcontainer CLI path =====
+  #
+  # Authorities: docs/charter.md "Slice-65 threat model, approved 2026-11-30" and "Built on the
+  # devcontainer CLI, 2026-12-04", the item slice-100, docs/decisions/STANDING.md. No new guard:
+  # credential handling is local only, with no broker and no API key.
+  #
+  # Acceptance and egress. The item names the allowlist api.anthropic.com. The acceptance run
+  # (.github/workflows/e2e-claude.yml, `itos container run -- claude -p`) uses network.mode open
+  # (slice-106) instead: the allowlist on the CLI path is slice-99's, deferred to lock-down. A
+  # version-3 policy with a claude-token grant and network.mode open is the approved
+  # open-credentials-v1 profile (fixed by slice-106). Rows here use "offline" unless they say
+  # open, since the delivery is the same.
+  #
+  # Rule 1, what a grant does on this path. A claude-token grant, bound by the approval as
+  # before, makes the generated configuration's remoteEnv hold CLAUDE_CODE_OAUTH_TOKEN set to
+  # exactly "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}" (run.feature, slice-100). The value is in the
+  # environment of the devcontainer calls that need it (up, the check exec and the command's exec),
+  # each one's environment being slice-98's names plus CLAUDE_CODE_OAUTH_TOKEN. It is never an
+  # argument, never a file the run or the CLI writes, never printed. The approval's
+  # read-configuration call has no such variable, so the fingerprint and everything shown hold the
+  # reference, never a value, and a ${localEnv:...} reference resolves alike in the read and the
+  # run apart from this one name (slice-111).
+  #
+  # Rule 2, the value. The run reads the approved source when it starts, as the old path did, through
+  # the same checked read as the approval (the same walk, bounds and checks), so a token rotated at
+  # the approved path after approval is delivered with no new approval. The value is the source's
+  # bytes with the final newlines removed; the product's own environment is never the source. A
+  # source that no longer passes the old path's checks ends the run before the CLI's up
+  # and any container, with that path's own rule and exit code (credential.missing 3,
+  # credential.size 1, credential.symlink 1, and the others of credentials-policy.feature), the
+  # policy path of the source (itos-container.yaml/credentials/0/source) in the message and no byte
+  # of it, and the run's directory removed.
+  #
+  # Rule 3, no grant. A run without a claude-token grant adds nothing: the calls' environments hold
+  # no CLAUDE_CODE_OAUTH_TOKEN, even when the product's own environment has one, and the
+  # configuration's remoteEnv holds none the project did not write.
+  #
+  # Out of scope here: github-token (still refused, ID-CREDRUN-16), Codex and OpenCode delivery
+  # (slice-109), the allowlist (slice-99), any broker.
+
+  @slice-100 @ID-CREDRUN-19 @local-engine-fixture @linux
+  Scenario: A run with an approved claude-token grant gives the token to every exec, and not to up, as an environment variable
+    Given a credential approval checkout with private synthetic sources
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "claude" on "offline"
+    And a seeded matching approval at generation "1"
+    And the approved source's token ends with two newlines
+    When itos-container runs with "run -- git status"
+    Then the generated configuration the devcontainer CLI was given set remoteEnv "CLAUDE_CODE_OAUTH_TOKEN" to exactly "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}"
+    And both "exec" calls had in their environment "CLAUDE_CODE_OAUTH_TOKEN" holding the source's bytes without the final newlines, and the "up" call none
+    And each "exec" call had exactly the environment names "BUILDX_NO_DEFAULT_ATTESTATIONS CLAUDE_CODE_OAUTH_TOKEN DOCKER_HOST HOME PATH"
+    And it exits with code 0
+
+  @slice-100 @ID-CREDRUN-20 @local-engine-fixture @linux
+  Scenario: The token appears in no argument, file, output or record of the run
+    Given a credential approval checkout with private synthetic sources
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "claude" on "offline"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then no devcontainer call had the token in an argument or in its working directory
+    And the generated configuration and every other file in the run's directory held no byte of the token while the calls ran
+    And the run's standard output and error, the control state and the checkout held no byte of the token, in raw form or base64
+    And it exits with code 0
+
+  @slice-100 @ID-CREDRUN-21 @local-engine-fixture @linux
+  Scenario: A token rotated at the approved path after approval is delivered without a new approval
+    Given a credential approval checkout with private synthetic sources
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "claude" on "offline"
+    And a seeded matching approval at generation "1"
+    And the approved source's bytes are replaced by a new synthetic token after the approval
+    When itos-container runs with "run -- git status"
+    Then both "exec" calls had "CLAUDE_CODE_OAUTH_TOKEN" holding the new token and none held the old one
+    And it exits with code 0
+
+  @slice-100 @ID-CREDRUN-22 @local-engine-fixture @linux
+  Scenario: The approval's read never sees the variable and records no value of it
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "claude" on "offline"
+    And the product's own environment holds a decoy "CLAUDE_CODE_OAUTH_TOKEN"
+    When itos-container approves at a terminal and answers yes
+    And a local Engine API fixture that lists and removes containers by label
+    And itos-container runs with "run -- git status"
+    Then the read-configuration call's environment held no "CLAUDE_CODE_OAUTH_TOKEN"
+    And the approval record held no byte of the token or the decoy
+    And the approve output held no byte of the token or the decoy
+    And the run's calls held the source's token and not the decoy
+    And it exits with code 0
+
+  # The review on the devcontainer CLI path says how the token arrives: as the
+  # CLAUDE_CODE_OAUTH_TOKEN environment variable of the exec calls, never as a file. Its
+  # profile line and its delivery line are each matched whole.
+  @slice-100 @ID-CREDRUN-28 @local-engine-fixture @linux
+  Scenario: The approval's review says the token is delivered as an environment variable
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "claude" on "offline"
+    When itos-container approves at a terminal and answers yes
+    Then the approve output has the whole line "offline-credentials-v1: checkout directory mounted at /workspace plus each approved credential as an environment variable of the devcontainer exec calls; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; network none; ephemeral tmpfs; pids limit 4096"
+    And the approve output has the whole line "Run delivers an approved claude-token as the CLAUDE_CODE_OAUTH_TOKEN environment variable of the devcontainer exec calls, never as a file; it refuses github-token, because GitHub credentials stay on the host."
+    And the approve output has no line that says "read-only credential files" or "as a read-only file"
+
+  # The same review's exposure, staging and credentials lines say what the CLI path does: the token's
+  # value is readable by the workload as the environment variable, read from the source when the run
+  # starts, and the credentials line gives the variable's name where the engine path gives a file target.
+  @slice-100 @ID-CREDRUN-29 @local-engine-fixture @linux
+  Scenario: The approval's review describes the environment delivery in its exposure, staging and credentials lines
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "claude" on "offline"
+    When itos-container approves at a terminal and answers yes
+    Then the approve output has the whole line "This profile grants credentials. The token's value will be readable by the workload as the CLAUDE_CODE_OAUTH_TOKEN environment variable; approval does not limit the token's provider permissions."
+    And the approve output has the whole line "Each run reads the current source bytes when it starts and gives them only to the environment of the devcontainer exec calls, so lifecycle hooks that run during up see no token; the original source is never written."
+    And the approve output has the credentials line of the claude-token grant with its source and the env name "CLAUDE_CODE_OAUTH_TOKEN" in place of a file target
+    And the approve output has no credentials line that names "/run/itos-container/credentials/"
+    And the approve output has no line that says "will be readable by the worker" or "memory-backed staging"
+
+  # Measured with the devcontainer CLI 0.86.0: up needs no token. The container's label holds the
+  # reference ${localEnv:CLAUDE_CODE_OAUTH_TOKEN} and exec expands it from its own environment, and
+  # only in remoteEnv. A token in up's environment is expanded into anything in the configuration that
+  # names the variable (containerEnv, a runArgs --env, a feature option) and read by lifecycle hooks,
+  # which puts it in docker inspect and beyond the remoteEnv. So only the exec calls get it, and
+  # lifecycle hooks during up see no token.
+  @slice-100 @ID-CREDRUN-30 @local-engine-fixture @linux
+  Scenario: The token is in the environment of the exec calls only and never of up
+    Given a credential approval checkout with private synthetic sources
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "claude" on "offline"
+    And a seeded matching approval at generation "1"
+    And the approved source's token ends with two newlines
+    When itos-container runs with "run -- git status"
+    Then the "up" call had no "CLAUDE_CODE_OAUTH_TOKEN" in its environment
+    And the "up" call had exactly the environment names "BUILDX_NO_DEFAULT_ATTESTATIONS DOCKER_HOST HOME PATH"
+    And both "exec" calls had "CLAUDE_CODE_OAUTH_TOKEN" holding the source's bytes without the final newlines
+    And it exits with code 0
+
+  # A grant the CLI path refuses is shown as refused, with no file target and no delivery. Run
+  # refuses github-token (policy.credential_kind), so an approval holding one cannot start a run and
+  # the review says so in its profile line and in the line that would describe the exposure.
+  @slice-100 @ID-CREDRUN-31 @local-engine-fixture @linux
+  Scenario: The approval's review shows a grant the run refuses as refused and delivers nothing
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "both" on "offline"
+    When itos-container approves at a terminal and answers yes
+    Then the approve output has the whole line "offline-credentials-v1: checkout directory mounted at /workspace, with no credential delivered because run refuses github-token; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; network none; ephemeral tmpfs; pids limit 4096"
+    And the approve output has the credentials line of the "github-token" grant shown as refused by run
+    And the approve output has the credentials line of the claude-token grant with its source and the env name "CLAUDE_CODE_OAUTH_TOKEN" in place of a file target
+    And the approve output has the whole line "This profile grants credentials that run refuses (github-token): a run with this approval does not start, so no credential value reaches a worker."
+    And the approve output has no credentials line that names "/run/itos-container/credentials/"
+    And the approve output has no line that says "will be readable by the workload" or "memory-backed staging"
+
+  # Every run goes through the devcontainer CLI path, so the help and doctor say how the token is
+  # delivered there: as the CLAUDE_CODE_OAUTH_TOKEN environment variable of the exec calls, never as
+  # a file. ID-CREDRUN-18's file wording is replaced by this row.
+  @slice-100 @ID-CREDRUN-32 @linux
+  Scenario: Approval help states that a run delivers the token as an environment variable
+    When itos-container runs with "approve --help"
+    Then it exits with code 0
+    And approval help states "Run delivers an approved claude-token as the CLAUDE_CODE_OAUTH_TOKEN environment variable of the devcontainer exec calls, never as a file; it refuses github-token, because GitHub credentials stay on the host."
+    And approval help states "This profile grants credentials. The token's value will be readable by the workload as the CLAUDE_CODE_OAUTH_TOKEN environment variable; approval does not limit the token's provider permissions."
+    And approval help states "Each run reads the current source bytes when it starts and gives them only to the environment of the devcontainer exec calls, so lifecycle hooks that run during up see no token; the original source is never written."
+    And approval help does not state "as a read-only file"
+    And approval help does not state "memory-backed staging"
+
+  @slice-100 @ID-CREDRUN-33 @local-engine-fixture @linux
+  Scenario: Doctor's credentials-only listing shows the environment variable and a refused grant
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "both" on "offline"
+    When itos-container runs with "doctor --credentials-only"
+    Then its standard output has the credentials-only line of the "claude-token" grant with the env name "CLAUDE_CODE_OAUTH_TOKEN"
+    And its standard output has the credentials-only line of the "github-token" grant shown as refused by run
+    And its standard output has no line that names "/run/itos-container/credentials/"
+
+  @slice-100 @ID-CREDRUN-24 @local-engine-fixture @linux
+  Scenario Outline: A source that cannot give a token ends the run with the old path's rule before any call
+    Given a credential approval checkout with private synthetic sources
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "claude" on "offline"
+    And a seeded matching approval at generation "1"
+    And after the approval the approved source is "<state>"
+    When itos-container runs with "run -- git status"
+    Then it exits with code <exit>
+    And its error output says "<rule>"
+    And its error output names "itos-container.yaml/credentials/0/source" and no byte of its contents
+    And the devcontainer CLI was never called as "up" or "exec"
+    And the run's private directory is gone
+
+    Examples:
+      | state                              | rule               | exit |
+      | removed                            | credential.missing | 3    |
+      | empty                              | credential.size    | 1    |
+      | replaced by a link to another file | credential.symlink | 1    |
+
+  # The generated configuration of a run with a claude-token grant (these rows live here and not in
+  # run.feature, whose Background makes a checkout the credential steps cannot start from).
+  # The acceptance run uses network.mode open (slice-106) instead of the allowlist
+  # api.anthropic.com the item names: the allowlist on the CLI path is slice-99's, deferred to
+  # lock-down. With a claude-token grant, remoteEnv gains CLAUDE_CODE_OAUTH_TOKEN set to exactly
+  # "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}", replacing any value the project wrote for that name,
+  # since the product's setting is the only one the approval covers. No other key changes.
+
+  @slice-100 @ID-CREDRUN-26 @local-engine-fixture @linux
+  Scenario Outline: A run with a claude-token grant sets only the token reference, replacing the project's own value
+    Given a credential approval checkout with private synthetic sources
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "claude" on "offline"
+    And the checkout's devcontainer.json also sets "<project keys>"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then the generated configuration the devcontainer CLI was given set remoteEnv "CLAUDE_CODE_OAUTH_TOKEN" to exactly "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}"
+    And its remoteEnv held every other name the project wrote, and "HOME", and no other name
+    And its runArgs were the layer's, unchanged by the grant
+    And it exits with code 0
+
+    Examples:
+      | project keys                                                         |
+      |                                                                      |
+      | "remoteEnv": {"CLAUDE_CODE_OAUTH_TOKEN": "a-project-value", "X": "1"} |
+
+  @slice-100 @ID-CREDRUN-27 @local-engine-fixture @linux
+  Scenario: An open run with a claude-token grant joins the run's network and keeps the token from the proxy
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "claude" on "open"
+    And a local Engine API fixture that creates and removes networks and containers by label, and lists containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then the generated configuration the devcontainer CLI was given had the run's network, its proxy address and the token reference in remoteEnv
+    And no request the engine fixture received held a byte of the token
+    And it exits with code 0
+
+  # The real CLI and engine: the token reaches the command only through the environment of the
+  # calls. The project's image is node:22-bookworm-slim, since the claude-code feature (ID-HOME-35)
+  # needs Debian and node to install. The probe prints the SHA-256 of the variable; the harness
+  # compares it with the SHA-256 of the source it made, then scans the images the CLI built, the
+  # container's inspect, its labels and the approval's output for the token (raw and base64 at all
+  # three offsets).
+  @slice-100 @ID-CREDRUN-25 @engine @linux
+  Scenario: With the real CLI and engine the token reaches the command and nothing the CLI builds
+    Given an engine approval checkout on a Node image requesting open at policy version "3" with a claude-token grant
+    When the product runs the probe that prints the SHA-256 of "CLAUDE_CODE_OAUTH_TOKEN" through the devcontainer CLI
+    Then the probe printed the SHA-256 of the source's token without its final newlines
+    And no image the CLI built, no label and no inspect of the container held the token
+    And the approval's output held no byte of the token
+    And the product returns zero and no container, no network carries the run's label

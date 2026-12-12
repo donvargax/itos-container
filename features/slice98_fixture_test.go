@@ -54,6 +54,9 @@ type slice98Call struct {
 	ConfigFiles     map[string]string `json:"config_files"`
 	ConfigLinks     map[string]string `json:"config_links"`
 	Lock            string            `json:"lock"`
+	// slice-100: the SHA-256 of the call's CLAUDE_CODE_OAUTH_TOKEN and the run directory's files.
+	TokenSHA string            `json:"token_sha"`
+	RunDir   map[string]string `json:"run_dir"`
 }
 
 // label is the value after --id-label, "" when the call has none.

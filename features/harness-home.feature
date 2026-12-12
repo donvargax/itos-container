@@ -1439,3 +1439,59 @@ Feature: An approved persistent home for one checkout's harness
       | controller dies after removal                         |
       | engine removal consumes remaining budget              |
       | engine reports volume in use                          |
+
+  # ===== Slice-100: Claude Code installed when the project lacks it =====
+  #
+  # Authorities: the item slice-100, docs/charter.md "Built on the devcontainer CLI, 2026-12-04".
+  # The acceptance run uses network.mode open (slice-106) instead of the allowlist
+  # api.anthropic.com the item names: the allowlist on the CLI path is slice-99's, deferred to
+  # lock-down. The harness home stays as slice-106 left it.
+  #
+  # The run's harness is Claude Code when the approval holds a claude-token grant; no new
+  # policy key. When the project's configuration does not install Claude Code, the product adds
+  # Anthropic's feature "ghcr.io/anthropics/devcontainer-features/claude-code:1" with the
+  # devcontainer CLI's --additional-features, on the approval's read-configuration call and on every
+  # call of the run that reads the configuration. So it is part of the approved features list
+  # with its digest and of the fingerprint; a run names it by that digest
+  # (ghcr.io/anthropics/devcontainer-features/claude-code@sha256:...), and a changed digest at the
+  # registry is run.approval-changed at /devcontainer/features, as for any feature. The run tells that the project
+  # already installs it from the keys of the configuration's "features" (its own, not another
+  # feature's dependencies): a key naming ghcr.io/anthropics/devcontainer-features/claude-code
+  # with any tag, no tag or any digest. A project that installs Claude Code in its image or a
+  # Dockerfile is not detected: it gets the feature too, which is harmless. A harness with no
+  # official feature (Codex, OpenCode, the product's own local feature) is out of scope here: slice-109.
+
+  @slice-100 @ID-HOME-35 @local-engine-fixture @linux
+  Scenario: A claude-token run adds Anthropic's Claude Code feature, pinned and approved
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "claude" on "offline"
+    And the checkout's devcontainer.json does not list the claude-code feature
+    When itos-container approves at a terminal and answers yes
+    And a local Engine API fixture that lists and removes containers by label
+    And itos-container runs with "run -- git status"
+    Then the read-configuration call and the "up" call were each given --additional-features naming "ghcr.io/anthropics/devcontainer-features/claude-code:1" before approval and the approved digest after it
+    And the approval record lists that feature with its digest
+    And it exits with code 0
+
+  @slice-100 @ID-HOME-38 @local-engine-fixture @linux
+  Scenario: A changed digest of the added feature asks for approval again
+    Given a credential approval checkout with private synthetic sources
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "claude" on "offline"
+    And the checkout's devcontainer.json does not list the claude-code feature
+    And a seeded matching approval at generation "1"
+    And the registry answers another digest for the claude-code feature once the approval was made
+    When itos-container runs with "run -- git status"
+    Then the read-configuration call was given --additional-features
+    And run refuses approval "changed" with exit 77 and names "itos container approve"
+    And its error output says "run approval changed at /devcontainer/features;"
+    And the devcontainer CLI was never called as "up" or "exec"
+
+  # The real CLI and engine: a project whose image has Node and no Claude Code ends with it
+  # installed. The e2e-claude.yml workflow is the proof with the real token.
+  @slice-100 @ID-HOME-39 @engine @linux
+  Scenario: With the real CLI and engine a claude-token run finds claude on its PATH
+    Given an engine approval checkout on a Node image requesting open at policy version "3" with a claude-token grant
+    When the product runs the Claude Code version check through the devcontainer CLI
+    Then the command printed a version of Claude Code
+    And the product returns zero and no container, no network carries the run's label

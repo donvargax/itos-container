@@ -675,15 +675,15 @@ or approval. No-grant session JSON omits `credentials`.
 
 Any current credential grant requires terminal stdin and stdout and plain output, and
 refuses every `--fingerprint` option. The review explains provider permissions, prospective
-memory-backed copying, lack of workload redaction, allowed-host exfiltration and possible
+environment delivery, lack of workload redaction, allowed-host exfiltration and possible
 credential bytes in hostname refusal logs. An unsandboxed host agent can fake a terminal;
 approval records what, not who. See [CLI](CLI.md) and [security](security.md).
 
 Run accepts version 3. With no grants it runs as the same version-2 file would. With a
-`claude-token` grant and a matching approval it stages the source's current bytes once in
-private memory-backed staging and binds only that copy read-only at
-`/run/itos-container/credentials/claude-token` for that run's worker; the controller sets
-no environment variable from it. A `github-token` request refuses with
+`claude-token` grant and a matching approval the run reads the source's current bytes when it
+starts and gives them only to the environment of the devcontainer `exec` calls, as
+`CLAUDE_CODE_OAUTH_TOKEN`, which the generated `remoteEnv` names by reference; no file is made
+and `devcontainer up`, with its lifecycle hooks, gets no token. A `github-token` request refuses with
 `policy.credential_kind` at `/credentials/<index>/kind`, exit 2, before any engine
 contact, because GitHub credentials stay on the host. A grant added, removed or repointed
 since approval refuses with `run.approval-changed` naming `/credentials` (and `/profile`

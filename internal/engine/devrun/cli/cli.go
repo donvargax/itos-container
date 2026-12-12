@@ -36,7 +36,7 @@ func (c CLI) Run(ctx context.Context, call port.Call) port.Result {
 		return port.Result{Code: -1, Err: port.ErrUnavailable}
 	}
 	cmd := exec.CommandContext(ctx, program, call.Args...) // #nosec G204 -- the person's pinned CLI with arguments the run built.
-	cmd.Dir, cmd.Env = "/", environment(getenv, call.Endpoint)
+	cmd.Dir, cmd.Env = "/", append(environment(getenv, call.Endpoint), call.Env...)
 	cmd.Stdout, cmd.Stderr = writer(call.Out), writer(call.Err)
 	confine(cmd)
 	cmd.WaitDelay = 2 * time.Second

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -35,6 +36,9 @@ type report struct {
 	// RewriteFiles replaces each named file once the configuration read has been answered:
 	// slice-111's local feature changes after the compare.
 	RewriteFiles map[string]string `json:"rewrite_files,omitempty"`
+	// AddedSets are the feature sets the read adds when it was given --additional-features, as the
+	// real CLI lists them in featuresConfiguration and not in the merged configuration (slice-100).
+	AddedSets []any `json:"added_sets,omitempty"`
 }
 
 // record is one call. The fields after DockerHost are slice-98's: which verb it was, whether
@@ -61,6 +65,10 @@ type record struct {
 	ConfigLinks     map[string]string `json:"config_links,omitempty"`
 	// Lock is the lock file the CLI would read beside --config, as it lay while the call ran.
 	Lock string `json:"lock,omitempty"`
+	// slice-100: the SHA-256 of CLAUDE_CODE_OAUTH_TOKEN as the call saw it ("" when unset), never its
+	// value, and the files of the run directory with their content while the call ran.
+	TokenSHA string            `json:"token_sha,omitempty"`
+	RunDir   map[string]string `json:"run_dir,omitempty"`
 }
 
 func main() { os.Exit(run()) }
@@ -78,7 +86,7 @@ func run() int {
 		return 70
 	}
 	var names []string
-	dockerHost := ""
+	dockerHost, tokenSHA := "", ""
 	for _, kv := range os.Environ() {
 		name, value, _ := strings.Cut(kv, "=")
 		if name == "" {
@@ -88,9 +96,13 @@ func run() int {
 		if name == "DOCKER_HOST" {
 			dockerHost = value
 		}
+		if name == "CLAUDE_CODE_OAUTH_TOKEN" {
+			sum := sha256.Sum256([]byte(value))
+			tokenSHA = fmt.Sprintf("%x", sum)
+		}
 	}
 	sort.Strings(names)
-	rec := record{Argv: os.Args[1:], Dir: filepath.ToSlash(wd), Names: names, DockerHost: dockerHost}
+	rec := record{Argv: os.Args[1:], Dir: filepath.ToSlash(wd), Names: names, DockerHost: dockerHost, TokenSHA: tokenSHA}
 	name := verbName(dir, os.Args[1:])
 	rec.Verb = name
 	if null, err := os.Stat(os.DevNull); err == nil {
@@ -162,7 +174,11 @@ func run() int {
 	}
 	// Only the configuration read answers with the report's output; up, the check and the command say nothing unless a verb is scripted.
 	if name == "read-configuration" {
-		if _, err := os.Stdout.WriteString(r.Stdout); err != nil {
+		stdout := r.Stdout
+		if len(r.AddedSets) > 0 && slices.Contains(os.Args[1:], "--additional-features") {
+			stdout = addSets(stdout, r.AddedSets)
+		}
+		if _, err := os.Stdout.WriteString(stdout); err != nil {
 			return 70
 		}
 		for path, content := range r.RewriteFiles {
@@ -183,6 +199,26 @@ func run() int {
 		}
 	}
 	return r.Code
+}
+
+// addSets appends sets to the feature sets of a read's answer.
+func addSets(stdout string, sets []any) string {
+	var object map[string]any
+	if json.Unmarshal([]byte(stdout), &object) != nil {
+		return stdout
+	}
+	config, _ := object["featuresConfiguration"].(map[string]any)
+	if config == nil {
+		config = map[string]any{}
+		object["featuresConfiguration"] = config
+	}
+	existing, _ := config["featureSets"].([]any)
+	config["featureSets"] = append(existing, sets...)
+	data, err := json.Marshal(object)
+	if err != nil {
+		return stdout
+	}
+	return string(data)
 }
 
 // idLabel is the label a call was given with --id-label: the run it belongs to.
@@ -236,6 +272,14 @@ func observeOverride(rec *record, path string) {
 	}
 	if info, err := os.Stat(filepath.Dir(path)); err == nil {
 		rec.DirMode = uint32(info.Mode().Perm())
+	}
+	rec.RunDir = map[string]string{}
+	if entries, err := os.ReadDir(filepath.Dir(path)); err == nil {
+		for _, entry := range entries {
+			if data, err := os.ReadFile(filepath.Join(filepath.Dir(path), entry.Name())); err == nil {
+				rec.RunDir[entry.Name()] = string(data)
+			}
+		}
 	}
 	if info, err := os.Stat(filepath.Join(filepath.Dir(path), "environment")); err == nil {
 		rec.EnvExists, rec.EnvMode, rec.EnvSize = true, uint32(info.Mode().Perm()), info.Size()

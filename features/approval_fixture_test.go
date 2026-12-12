@@ -18,6 +18,8 @@ type approvalWorld struct {
 	allow                                    []string
 	open                                     bool // slice-106: network.mode open
 	settings                                 map[string]any
+	recorded                                 map[string]any // the settings of the record seeded last, which status shows
+	showsRecorded                            bool
 	prior                                    map[string]any
 	project, fingerprint, record, generation string
 	before                                   map[string]string

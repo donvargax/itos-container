@@ -71,6 +71,7 @@ type RecoveryEntry struct {
 	Egress            *EgressDisclosure          `json:"egress,omitempty"`
 	Credentials       []approval.CredentialGrant `json:"credentials,omitempty"`
 	CredentialNetwork bool                       `json:"-"`
+	CredentialCLI     bool                       `json:"-"`
 	MountDetector     string                     `json:"mount_detector,omitempty"`
 	Anchor            string                     `json:"anchor,omitempty"`
 	ID                string                     `json:"id"`

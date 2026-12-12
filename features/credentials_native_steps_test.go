@@ -141,8 +141,13 @@ func (w *world) credentialSteps(sc *godog.ScenarioContext) {
 		for i, g := range grants {
 			escaped := strconv.Quote(g.Source)
 			// The specification requires one sorted line per kind, with the
-			// exact literal path and fixed target, without fixing its labels.
-			for _, value := range []string{g.Kind, escaped[1 : len(escaped)-1], g.Target} {
+			// exact literal path and what a run does with the grant (the claude-token's
+			// variable, or a refusal), without fixing its labels.
+			delivered := "CLAUDE_CODE_OAUTH_TOKEN"
+			if g.Kind != "claude-token" {
+				delivered = "refused"
+			}
+			for _, value := range []string{g.Kind, escaped[1 : len(escaped)-1], delivered} {
 				pattern := `(^|[[:space:].:=])` + regexp.QuoteMeta(value) + `($|[[:space:]:=])`
 				if !regexp.MustCompile(pattern).MatchString(lines[i]) {
 					return fmt.Errorf("credential line %q lacks exact field %q", lines[i], value)

@@ -134,8 +134,12 @@ func (c CLI) run(program string, request port.DevcontainerRequest, getenv func(s
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	config := filepath.Join(request.Root, request.Manifest)
-	cmd := exec.CommandContext(ctx, program, "read-configuration", "--workspace-folder", request.Root, "--config", config,
-		"--include-merged-configuration", "--include-features-configuration") // #nosec G204 -- the person's pinned CLI with fixed arguments.
+	args := []string{"read-configuration", "--workspace-folder", request.Root, "--config", config, "--include-merged-configuration", "--include-features-configuration"}
+	if request.Additional != "" {
+		added, _ := json.Marshal(map[string]any{request.Additional: map[string]any{}}) // a map of one string key always encodes
+		args = append(args, "--additional-features", string(added))
+	}
+	cmd := exec.CommandContext(ctx, program, args...) // #nosec G204 -- the person's pinned CLI with arguments the product built.
 	cmd.Dir, cmd.Env = "/", environment(getenv, request.Endpoint)
 	stdout := &bounded{limit: outputBound + 1, over: cancel}
 	cmd.Stdout, cmd.Stderr = stdout, io.Discard

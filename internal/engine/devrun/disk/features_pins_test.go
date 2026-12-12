@@ -113,7 +113,7 @@ func TestPlanListsTheApprovedOCIFeaturesNamedByATag(t *testing.T) {
 		{ID: "ghcr.io/x/p@" + other, Type: "oci", Digest: &other},
 		{ID: "./local", Type: "file-path"},
 		{ID: "ghcr.io/x/q:1", Type: "oci"},
-	})
+	}, false)
 	want := []port.Pin{pinned, {Key: "ghcr.io/x/n", Resolved: "ghcr.io/x/n@" + other, Digest: other}}
 	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		t.Errorf("pins %+v, want %+v", got, want)

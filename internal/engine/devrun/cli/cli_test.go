@@ -127,3 +127,11 @@ func TestEnvironmentHasTheEndpointAndNoOtherVariable(t *testing.T) {
 		t.Errorf("environment = %v", got)
 	}
 }
+
+func TestRunGivesTheProgramTheCallsOwnVariables(t *testing.T) {
+	var errs bytes.Buffer
+	CLI{Getenv: program(t, `echo "[$ONLY_FOR_THIS_CALL]" >&2`)}.Run(context.Background(), port.Call{Env: []string{"ONLY_FOR_THIS_CALL=v"}, Err: &errs})
+	if errs.String() != "[v]\n" {
+		t.Errorf("stderr = %q, want the call's variable", errs.String())
+	}
+}

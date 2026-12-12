@@ -8,6 +8,7 @@ package features
 // is the fake CLI's, as in slice-98.
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -63,6 +64,8 @@ type slice106Engine struct {
 	// what the run made after it has cleaned up.
 	madeNets map[string]*slice106Net
 	madeCtrs map[string]*slice106Ctr
+	// bodies is every request body the engine received (slice-100 looks for a credential in them).
+	bodies [][]byte
 }
 
 func slice106ID(kind, name string) string {
@@ -163,6 +166,11 @@ func slice106Matches(labels map[string]string, filters []string) bool {
 func (e *slice106Engine) serve(out http.ResponseWriter, r *http.Request, path string) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if r.Body != nil {
+		data, _ := io.ReadAll(r.Body)
+		e.bodies = append(e.bodies, data)
+		r.Body = io.NopCloser(bytes.NewReader(data))
+	}
 	switch {
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "/images/") && strings.HasSuffix(path, "/json"):
 		// The pinned proxy image, present, as the old path's egress fixture holds it.

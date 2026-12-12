@@ -17,7 +17,7 @@ func ready() *rf.Approval {
 }
 
 func TestAFailedUpOrCheckExitsOneWithItsOwnRule(t *testing.T) {
-	for _, outcome := range []session.Outcome{session.UpFailed, session.CheckFailed} {
+	for _, outcome := range []session.Outcome{session.UpFailed, session.CheckFailed, session.CredentialRefused} {
 		r := &rf.Runner{Result: session.RunResult{Result: session.Result{Outcome: outcome, Reference: "itos-container.run=x", Cleanup: session.Complete}}}
 		var out, errout strings.Builder
 		c := command.CLI{Args: []string{"--", "probe"}, Approval: ready(), Snapshots: &af.Snapshots{}, Runner: r}

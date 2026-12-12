@@ -347,7 +347,7 @@ func Classify(err error) (int, []cli.Problem) {
 			code, cause = 70, "internal"
 		case session.Environment, session.EnvironmentMissing, session.MountUnavailable:
 			code, cause = 3, "environment"
-		case session.ProxyFailed, session.ProxyExited, session.UpFailed, session.CheckFailed:
+		case session.ProxyFailed, session.ProxyExited, session.UpFailed, session.CheckFailed, session.CredentialRefused:
 			code = 1
 		case session.IsolationUnverified:
 			code = 1

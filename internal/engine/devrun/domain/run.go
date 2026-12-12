@@ -51,6 +51,16 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 	} else if err != nil {
 		return refuse(session.IsolationInspection)
 	}
+	// The grant's current bytes, read before anything is created: a source that cannot give a token
+	// now ends the run here.
+	var secret []string
+	if plan.Token != "" {
+		value, err := r.Files.Token(plan)
+		if err != nil {
+			return refuse(session.CredentialRefused)
+		}
+		secret = []string{port.TokenVariable + "=" + value}
+	}
 	token, outcome := r.Entropy.Token()
 	if outcome != "" {
 		return refuse(outcome)
@@ -93,7 +103,7 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 		}
 		route = &started
 	}
-	override, err := dir.Write(Compose(project, dir.Environment(), plan.UID+":"+plan.GID, plan.Root, plan.Workspace, route))
+	override, err := dir.Write(Compose(project, dir.Environment(), plan.UID+":"+plan.GID, plan.Root, plan.Workspace, route, plan.Token != ""))
 	if err != nil {
 		result.Outcome = session.IntentWrite
 		return result
@@ -101,7 +111,18 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 	options := []string{"--workspace-folder", folders.Workspace, "--config", folders.Config, "--override-config", override, "--id-label", label}
 	call := func(ctx context.Context, verb string, rest []string, out, errs port.Writer) port.Result {
 		args := append(append([]string{verb}, options...), rest...)
-		return r.CLI.Run(ctx, port.Call{Args: args, Endpoint: plan.Endpoint, Out: out, Err: errs})
+		// Only up builds the container, so only up is given the feature the product adds.
+		if verb == "up" && plan.Additional != "" {
+			args = append(args, "--additional-features", plan.Additional)
+		}
+		// The token is only for exec, which expands the reference in remoteEnv from its own environment.
+		// Up would expand it anywhere the configuration names the variable (a container environment
+		// entry, a runArgs env flag, a feature option) and show it to lifecycle hooks.
+		var env []string
+		if verb != "up" {
+			env = secret
+		}
+		return r.CLI.Run(ctx, port.Call{Args: args, Endpoint: plan.Endpoint, Env: env, Out: out, Err: errs})
 	}
 
 	up := r.Up

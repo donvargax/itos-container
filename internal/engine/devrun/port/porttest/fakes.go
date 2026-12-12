@@ -24,6 +24,15 @@ type Files struct {
 	Written                map[string]any
 	Removed                bool
 	SettingsSeen, DirToken string
+	// TokenValue and TokenErr answer Token; Tokens counts the reads.
+	TokenValue string
+	TokenErr   error
+	Tokens     int
+}
+
+func (f *Files) Token(port.Plan) (string, error) {
+	f.Tokens++
+	return f.TokenValue, f.TokenErr
 }
 
 func (f *Files) Plan(settings string) (port.Plan, error) {

@@ -256,3 +256,11 @@ func TestMissingOrChangedApprovalCarriesTheReviewedView(t *testing.T) {
 		t.Fatal("no message")
 	}
 }
+
+func TestPreflightPresentsAnUnusableCredentialSourceAsAPrerequisite(t *testing.T) {
+	a := &porttest.Approval{View: approval.View{Status: "missing", Inspection: af.Ready()}}
+	a.View.Inspection.Credentials = &readiness.CredentialResult{Issues: []readiness.CredentialIssue{{Rule: "credential.missing", Index: 0}}}
+	if _, err := Preflight(a, &af.Snapshots{}); !errors.As(err, new(Prerequisite)) {
+		t.Fatalf("an unusable credential source gave %v, want the prerequisite diagnostic", err)
+	}
+}

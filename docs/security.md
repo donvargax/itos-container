@@ -136,10 +136,11 @@ prohibited location or unsafe source still refuses. Run records warnings for sta
 Root and selected-state text above 4095 bytes refuses before source observation with
 a diagnostic naming that boundary and limit.
 
-The credential review and help describe prospective exposure. Each listed file will be
-readable by the worker; approval does not restrict token provider permissions. Delivery
-will copy current source bytes into memory-backed staging retained until that worker's
-teardown and never write the original. Workload output and traffic are not redacted.
+The credential review and help describe prospective exposure. The token's value will
+be readable by the workload as the `CLAUDE_CODE_OAUTH_TOKEN` environment variable; approval does
+not restrict token provider permissions. Each run reads the current source bytes when it
+starts and gives them only to the environment of the devcontainer `exec` calls, never writing
+the original. Workload output and traffic are not redacted.
 An allowlisted host can receive credential bytes. A refused hostname can itself contain
 credential bytes and is retained in proxy and host refusal logs; credential absence from
 those logs is not established. Approval help makes these limits visible before a grant
