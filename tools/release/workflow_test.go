@@ -62,7 +62,7 @@ func TestReleaseWorkflow(t *testing.T) {
 	readYAML(t, ".github/workflows/release.yml", &reusable)
 
 	slices.Sort(caller.Needs)
-	equal(t, "release prerequisites", caller.Needs, []string{"ci", "engine", "platform"})
+	equal(t, "release prerequisites", caller.Needs, []string{"ci", "coverage", "engine", "platform"})
 	equal(t, "release predicate", caller.If, "${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}")
 	equal(t, "release callee", caller.Uses, "./.github/workflows/release.yml")
 	write := map[string]string{"contents": "write", "id-token": "write", "attestations": "write"}
@@ -79,20 +79,26 @@ func TestReleaseWorkflow(t *testing.T) {
 	for _, name := range []string{"platform-macos", "platform-windows"} {
 		equal(t, name+" remains manual", ci.Jobs[name].If, "${{ github.event_name == 'workflow_dispatch' }}")
 	}
-	equal(t, "engine prerequisite", ci.Jobs["ci"].Needs, []string{"engine"})
+	equal(t, "engine and coverage prerequisites", ci.Jobs["ci"].Needs, []string{"engine", "coverage"})
 	ciSteps := ci.Jobs["ci"].Steps
 	if len(ciSteps) == 0 {
 		t.Fatal("ci job has no engine gate")
 	}
 	equal(t, "engine gate", ciSteps[0].Run, "test \"$ENGINE_RESULT\" = success")
 	equal(t, "engine result", ciSteps[0].Env["ENGINE_RESULT"], "${{ needs.engine.result }}")
+	equal(t, "coverage gate", ciSteps[1].Run, "test \"$COVERAGE_RESULT\" = success || { test -n \"$RED_SCENARIOS\" && test \"$COVERAGE_RESULT\" = skipped; }")
+	equal(t, "coverage result", ciSteps[1].Env["COVERAGE_RESULT"], "${{ needs.coverage.result }}")
 	for _, command := range []string{`itos verify "$FROM" "$TO"`, `itos ci run "$FROM" "$TO"`} {
 		if !slices.ContainsFunc(ciSteps, func(s step) bool { return s.Run == command }) {
 			t.Errorf("ci lacks %s", command)
 		}
 	}
-	if !slices.ContainsFunc(ci.Jobs["platform"].Steps, func(s step) bool { return s.Run == "go test ./... -count=1 -timeout=20m" }) {
+	if !slices.ContainsFunc(ci.Jobs["platform"].Steps, func(s step) bool { return s.Run == "go test ./... -count=1 -timeout=20m -skip '^TestFeatures$'" }) {
 		t.Error("automatic Linux test suite is missing")
+	}
+	// TestFeatures is the coverage job's: it runs there once, through the floors.
+	if !slices.ContainsFunc(ci.Jobs["coverage"].Steps, func(s step) bool { return s.Run == "tools/bin/pinned itos-cc coverage floors" }) {
+		t.Error("the coverage job does not hold the floors")
 	}
 
 	equal(t, "reusable triggers", reusable.On, map[string]any{"workflow_call": nil})
