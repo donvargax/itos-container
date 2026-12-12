@@ -38,7 +38,7 @@ type recoveryLocal struct {
 	registrations                        []recoveryRegistration
 	markers                              []string
 	mutation, substitution               string
-	inspectionCount                      int
+	inspectionCount, exitAfterInspection int
 	inspectReady, inspectRelease         chan struct{}
 	afterRemoveReady, afterRemoveRelease chan struct{}
 	second                               *world

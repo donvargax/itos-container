@@ -807,3 +807,14 @@ Feature: Inspect and stop owned offline sessions
     Then the first stop returned recovery.temporary with exit 75 and the engine saw no signal and no removal
     And the session stays failed with cleanup unknown and the exact stop retry
     And the fresh stop signals SIGTERM once, removes the worker once and completes cleanup with the exit still unknown
+
+  # T-131: created and exited workers need removal only (above). A worker that stop first observes
+  # running and that exits on its own before stop's fresh observation ahead of any signal gets no
+  # signal: stop removes it once by its verified ID, completes cleanup durably and keeps the
+  # workload exit unknown.
+  @T-131 @ID-RECOVERY-40 @linux
+  Scenario: Stop sends no signal to a worker that exits on its own before the fresh observation
+    Given a recovery fixture with a running worker that exits on its own after stop first observes it running
+    When stop is attempted once
+    Then the engine saw no signal and exactly one removal of the worker's verified ID
+    And stop completes cleanup durably with the workload exit unknown

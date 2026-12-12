@@ -76,6 +76,43 @@ func (w *world) recoverySurvivorSteps(sc *godog.ScenarioContext) {
 		return w.recoveryLocalDurable()
 	})
 	w.recoveryStoppingSteps(sc)
+	w.recoveryEarlyExitSteps(sc)
+}
+
+// recoveryEarlyExitSteps are ID-RECOVERY-40's: a worker seen running that exits on its own before
+// stop's fresh observation ahead of its signal.
+func (w *world) recoveryEarlyExitSteps(sc *godog.ScenarioContext) {
+	sc.Step(`^a recovery fixture with a running worker that exits on its own after stop first observes it running$`, func() error {
+		if err := w.recoverySeed("failed", "running", "unknown"); err != nil {
+			return err
+		}
+		w.recoveryLocal.exitAfterInspection = 1
+		return nil
+	})
+	sc.Step(`^stop is attempted once$`, func() error {
+		return w.recoveryTracedInvocation("stop", "--json", w.recoveryLocal.id)
+	})
+	sc.Step(`^the engine saw no signal and exactly one removal of the worker's verified ID$`, func() error {
+		removed := 0
+		for _, q := range w.session.api.requests {
+			if q.Method == "POST" && strings.HasSuffix(q.Path, "/kill") {
+				return fmt.Errorf("stop signalled a worker that had already exited: %s", q.Query)
+			}
+			if q.Method == "DELETE" && q.Path == "/containers/"+w.session.seedID {
+				removed++
+			}
+		}
+		if removed != 1 {
+			return fmt.Errorf("worker removed %d times, want once", removed)
+		}
+		return nil
+	})
+	sc.Step(`^stop completes cleanup durably with the workload exit unknown$`, func() error {
+		if _, err := w.recoveryLocalEntry(w.recoveryLocal.results[0], "stopped", "absent", "complete", "unknown"); err != nil {
+			return err
+		}
+		return w.recoveryLocalDurable()
+	})
 }
 
 // recoveryStoppingSteps are ID-RECOVERY-39's: stop persists "stopping" before it signals or removes.
