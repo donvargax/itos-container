@@ -195,3 +195,12 @@ mutation:
       replacement: "1"
       reason: landlock_restrict_self takes two arguments, the ruleset descriptor and the flags. The Go syscall.Syscall wrapper always passes three words, so the trailing 0 is the unused third argument, which the kernel never reads. Replacing it with 1 hands the kernel the same two arguments and the same descriptor and flags, so the restriction applied, its error and every later result are identical. No test can observe an argument the kernel ignores.
       line_text: _, _, e := syscall.Syscall(unix.SYS_LANDLOCK_RESTRICT_SELF, uintptr(fd), uintptr(flags), 0) //nolint:gosec // a descriptor number fits uintptr
+    - file: internal/engine/session/presentation/recovery.go
+      function: github.com/donvargax/itos-container/internal/engine/session/presentation.UI#Print
+      hash: 9f57e783e9a35960
+      line_in_function: 11
+      column: 17
+      original: <
+      replacement: <=
+      reason: The comparison a.Session < b.Session sits inside if a.Session != b.Session, so it runs only for two session strings that are not equal. For unequal strings a <= b holds exactly when a < b, so the changed operator returns the same -1 or 1 for every input that reaches it; the equal case, where the two differ, is excluded by the enclosing guard and is handled by the rule comparison below it. The ordering is pinned by TestRecoveryPresentationOrdersEveryProblemAndSession and TestRecoveryPresentationClassifiesAndSortsWithoutRawErrors (sessions a before b from both input orders) and by TestEqualProblemsAndEntriesKeepTheOrderRecoveryReportedThem and TestProblemsOfOneSessionAreOrderedByRuleWhateverTheReportedOrder.
+      line_text: if a.Session < b.Session {
