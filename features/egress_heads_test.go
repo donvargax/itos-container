@@ -34,8 +34,16 @@ func (w *world) slice106HeadSteps(sc *godog.ScenarioContext) {
 				return fmt.Errorf("the probe's report lacks the line %q for the head %q\n%s", want, h.line, w.report())
 			}
 		}
-		if logs := w.slice106Logs(); strings.Contains(logs, "conn:") {
-			return fmt.Errorf("the server saw a connection\n%s", logs)
+		logs, err := w.slice106LogsRead()
+		if err != nil {
+			return fmt.Errorf("the server's log could not be read, so no connection is proved: %w", err)
+		}
+		seen := slice98Lines(logs)
+		if !seen["ready"] {
+			return fmt.Errorf("the server's log lacks its ready line, so no connection is proved\n%s", logs)
+		}
+		if seen["conn:443"] {
+			return fmt.Errorf("the server saw a connection on port 443\n%s", logs)
 		}
 		return nil
 	})

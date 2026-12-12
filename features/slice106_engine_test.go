@@ -336,25 +336,41 @@ func (w *world) slice106Server(ports []string) error {
 	return fmt.Errorf("the server container never reported ready\n%s", w.slice106Logs())
 }
 
-// slice106Logs is the server's standard output, its multiplexed frames joined.
+// slice106Logs is the server's standard output, its multiplexed frames joined; empty when it cannot be read.
 func (w *world) slice106Logs() string {
+	out, _ := w.slice106LogsRead()
+	return out
+}
+
+// slice106LogsRead is the same, and an error for a log that could not be fetched or read to its end.
+func (w *world) slice106LogsRead() (string, error) {
 	response, err := w.doctor.real.client.Get("http://engine/containers/" + w.slice106Real().server + "/logs?stdout=1&stderr=1")
 	if err != nil {
-		return ""
+		return "", err
 	}
 	defer func() { _ = response.Body.Close() }()
-	data, _ := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	if response.StatusCode != 200 {
+		return "", fmt.Errorf("the engine answered %d", response.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	if err != nil {
+		return "", err
+	}
 	var out strings.Builder
 	for len(data) >= 8 {
 		size := int(binary.BigEndian.Uint32(data[4:8]))
 		data = data[8:]
 		if size > len(data) {
-			size = len(data)
+			out.Write(data)
+			return out.String(), fmt.Errorf("the log ends inside a frame")
 		}
 		out.Write(data[:size])
 		data = data[size:]
 	}
-	return out.String()
+	if len(data) != 0 {
+		return out.String(), fmt.Errorf("the log ends inside a frame header")
+	}
+	return out.String(), nil
 }
 
 // slice106Attempt names what the probe tries, as the row words it.

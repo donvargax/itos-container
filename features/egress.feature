@@ -761,7 +761,7 @@ Feature: Run through the approved egress proxy
     Then the probe reports a failed connection to the network's host address and no connection to the service
     And the product returns zero and no container, no network carries the run's label
 
-  # The open judge refuses what is not "CONNECT host:443 HTTP/1.1" with a bare 403, and the
+  # The open judge refuses what is not "CONNECT host:443" over HTTP/1.1 or HTTP/1.0 with a bare 403, and the
   # allowed-but-failed answer is the proxy's 502. Heads are real connections to the real proxy, one
   # run for all rows; the server publishes 443 and must see none of them: the refused ones never
   # dial, and a bracketed IPv6 literal passes the judge and fails its IPv4 dial inside the proxy.
