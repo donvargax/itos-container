@@ -236,7 +236,7 @@ coverage:
     - { paths: ["internal/engine/session/domain"], floor: 76.4 }
     - { paths: ["internal/engine/session/port"], floor: 63.8 }
     - { paths: ["internal/engine/terminal/port"], floor: 33.3 }
-    - { paths: ["internal/slices/approve/domain"], floor: 72.7 }
+    - { paths: ["internal/slices/approve/domain"], floor: 100.0 }
     - { paths: ["internal/slices/count/domain"], floor: 100.0 }
     - { paths: ["internal/slices/doctor/domain"], floor: 100.0 }
     - { paths: ["internal/slices/run/domain"], floor: 88.6 }
