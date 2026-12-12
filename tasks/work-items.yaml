@@ -4154,8 +4154,8 @@ items:
   - id: T-131
     title: Every domain rule scenario-only coverage doesn't reach gets a scenario, the egress proxy and itos-container-init write coverage counters, and each floor ratchets up from its measured figure
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: [slice-100]
     kind: task
     why: >
