@@ -10720,3 +10720,51 @@
     slice-100, and that slice-100 switches push and nightly back on. A comment in the workflow names
     slice-100 so the switch is not forgotten. The slice-65 smoke proof names the workflow's
     triggers, so it says the same: dispatch only until slice-100, then push and nightly again.
+- id: T-131
+  type: chore
+  title: Scenario-only coverage floors hold every domain and port package at its measured figure, with counters from the egress proxy and the init, and a scenario for each reachable rule below 80
+  why: >
+    The person's call of 2026-12-11: coverage floors count end-to-end scenario coverage only,
+    domain and port packages included, with a target of 80; each floor starts at the figure
+    measured and only rises, and is raised in the commit of the scenarios that lift it. Never
+    lowered, never bent to pass. A real rule gets a black-box scenario through the product, with a
+    new @T-131 ID; code that no scenario can reach and no rule needs is deleted, not excepted;
+    uncovered code is never an exception. (1) The pin moves from itos-cc 0.47.2 to 0.64.0 (0.63.0
+    adds scenario-only floors; 0.64.0 fails with coverage.no-scenario-counters instead of reading
+    0 percent), recorded in docs/upgrading.md. (2) The floors gate is itos-cc coverage floors,
+    configured by the coverage key of itos-cc.yaml, one floor per domain and port package with
+    statements at its one-decimal figure, run by a required CI job `coverage` through
+    tools/bin/scenario-coverage-run: the non-engine TestFeatures once, plus the counters the four
+    engine shards write in the same workflow run and SHA (merged per shard, uploaded, downloaded by
+    the job), so one report judges both tiers; no cached evidence, second full run, second config
+    or custom calculator. It replaces tools/bin/domain-coverage, the flat unit-test floor of 80.
+    The Linux platform job skips TestFeatures, which the coverage job runs, and keeps every other
+    test. The ordinary required ci result cannot be green when coverage fails, and a scoped
+    workflow_dispatch red-scenario selection, which leaves other shards legitimately empty, never
+    fails the aggregation. Egress floors come from the first CI figures and are committed before
+    landing. (3) Counters leave containers only under a coverage build with GOCOVERDIR set: the
+    devrun proxy container gets that folder writable and GOCOVERDIR, the proxy ends on SIGTERM
+    instead of ignoring it, cleanup stops that proxy for five seconds before the force-remove,
+    and the worker init writes its counters before execve (it needs covermode atomic). Release
+    behaviour and the old launcher (internal/engine/session/docker/proxy.go, T-121) are
+    unchanged. Wiring init into runs and its floor wait for slice-46: its Landlock path runs only on
+    a kernel with ABI 9, so a usage-only scenario cannot measure the domain. (4) Dead code goes:
+    approve's fingerprint format and mismatch checks and ValidFingerprint (every approval holds a
+    devcontainer configuration, so any --fingerprint is approve.terminal-required, kept as the
+    refusal). checkoutsockets' remaining uncovered statements are unreachable on Linux or guard
+    ports that never misbehave, and get no duplicate scenarios. (5) session/domain is raised by
+    scenarios for the reachable status and stop outcomes of internal/engine/session/domain's
+    recovery paths (a failed durable write before mutation, a lost termination wait followed by
+    reinspection, and the like), asserted through the command: outcome, retry and resource side
+    effects. The dead launch path (terminal, credentials, run, home, finite, egress launch) is
+    T-121's and stays.
+  done_when:
+    - run: test "$(tools/bin/pinned itos-cc --version)" = "itos-cc 0.64.0"
+    - run: grep -q '^coverage:' itos-cc.yaml && test -x tools/bin/scenario-coverage-run && test ! -e tools/bin/domain-coverage && grep -q '^  coverage:' .github/workflows/ci.yml
+    - run: >-
+        out=$(go test ./internal/engine/devrun/docker -count=1 -v -run '^(TestACoveredProxyGetsTheCounterFolderWritableAndNamedInItsEnvironment|TestACoveredRunStopsItsProxyBeforeRemovingItAndNothingElse)$') && printf '%s\n' "$out" | grep -q -- '--- PASS: TestACoveredProxyGetsTheCounterFolderWritableAndNamedInItsEnvironment' && printf '%s\n' "$out" | grep -q -- '--- PASS: TestACoveredRunStopsItsProxyBeforeRemovingItAndNothingElse'
+    - run: >-
+        out=$(go test ./cmd/itos-container -count=1 -v -run '^TestACoveredProxyEndsOnAStopSignalAndAnotherProxyDoesNotListen$') && printf '%s\n' "$out" | grep -q -- '--- PASS: TestACoveredProxyEndsOnAStopSignalAndAnotherProxyDoesNotListen'
+    - run: >-
+        out=$(go test ./internal/slices/approve/domain -count=1 -v -run '^TestADevcontainerConfigurationRequiresTerminalForTheFingerprintRoute$') && printf '%s\n' "$out" | grep -q -- '--- PASS: TestADevcontainerConfigurationRequiresTerminalForTheFingerprintRoute' && ! grep -rq 'ValidFingerprint' internal
+    - run: go test ./features ./tools/release -count=1 -run '^Test(EngineWorkflow|ReleaseWorkflow|EngineRedWorkflow|EngineFixtureWorkflow|EngineDiagnostics|EngineShards)$'
