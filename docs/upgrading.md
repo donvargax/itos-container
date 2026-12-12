@@ -203,3 +203,12 @@ Every release notes' upgrade section from 0.48.0 to 0.64.0 was read. What touche
   command (exit 80). 0.64.0 adds `coverage.no-scenario-counters` (exit 1).
 - `itos-cc.yaml` parses unchanged: no configuration, mutation or CI wiring migration is needed
   for the move. The floors gate that uses the new command is recorded with its own change.
+
+The floors gate is `itos-cc coverage floors`, configured by the `coverage` key of `itos-cc.yaml`
+and run by CI's `coverage` job, which replaces `tools/bin/domain-coverage` and its fixture
+test. The old gate held every domain to a flat 80 on unit-test coverage; the new one holds
+each domain and port package to its own floor on end-to-end scenario coverage alone, so a
+package at 97.8 can no longer fall to 80 unseen. `tools/bin/scenario-coverage-run` is its
+scenario command: the non-engine `TestFeatures`, plus, in CI, the counters the four engine
+shards wrote in the same workflow run, so one report judges both tiers. The Linux platform job
+skips `TestFeatures`, which the coverage job runs once; every other test runs there as before.
