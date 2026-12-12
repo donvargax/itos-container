@@ -75,4 +75,70 @@ func (w *world) recoverySurvivorSteps(sc *godog.ScenarioContext) {
 		}
 		return w.recoveryLocalDurable()
 	})
+	w.recoveryStoppingSteps(sc)
+}
+
+// recoveryStoppingSteps are ID-RECOVERY-39's: stop persists "stopping" before it signals or removes.
+func (w *world) recoveryStoppingSteps(sc *godog.ScenarioContext) {
+	sc.Step(`^a recovery fixture with a validated running worker whose first write of the stopping state fails$`, func() error {
+		if err := w.recoverySeed("failed", "running", "unknown"); err != nil {
+			return err
+		}
+		w.recoveryLocal.fault = "stopping file fsync"
+		return nil
+	})
+	sc.Step(`^stop is attempted, the write fault is cleared and a fresh process retries stop$`, func() error {
+		l := w.recoveryLocal
+		if err := w.recoveryProbeInvoke("stop", l.id); err != nil {
+			return err
+		}
+		w.session.api.mu.Lock()
+		l.beforeRequests = len(w.session.api.requests) // the first stop's own engine requests end here
+		w.session.api.mu.Unlock()
+		l.fault = ""
+		return w.recoveryProbeInvoke("stop", l.id)
+	})
+	sc.Step(`^the first stop returned recovery.temporary with exit 75 and the engine saw no signal and no removal$`, func() error {
+		l := w.recoveryLocal
+		if err := recoveryHasProblem(l.results[0], "recovery.temporary", 75); err != nil {
+			return err
+		}
+		for _, q := range w.session.api.requests[:l.beforeRequests] {
+			if q.Method == "DELETE" || (q.Method == "POST" && strings.HasSuffix(q.Path, "/kill")) {
+				return fmt.Errorf("the first stop mutated the engine after failing to persist stopping: %s %s", q.Method, q.Path)
+			}
+		}
+		return nil
+	})
+	sc.Step(`^the session stays failed with cleanup unknown and the exact stop retry$`, func() error {
+		report, err := recoveryLocalReport(w.recoveryLocal.results[0], 75)
+		if err != nil {
+			return err
+		}
+		if len(report.Sessions) != 1 || report.Sessions[0].State != "failed" || report.Sessions[0].Cleanup != "unknown" {
+			return fmt.Errorf("session after the first stop = %+v", report.Sessions)
+		}
+		if got := strings.Join(report.Sessions[0].Retry, " "); got != "itos container stop "+w.recoveryLocal.id {
+			return fmt.Errorf("retry = %q", got)
+		}
+		return nil
+	})
+	sc.Step(`^the fresh stop signals SIGTERM once, removes the worker once and completes cleanup with the exit still unknown$`, func() error {
+		if _, err := w.recoveryLocalEntry(w.recoveryLocal.results[1], "stopped", "absent", "complete", "unknown"); err != nil {
+			return err
+		}
+		term, removed := 0, 0
+		for _, q := range w.session.api.requests[w.recoveryLocal.beforeRequests:] {
+			if q.Method == "POST" && strings.HasSuffix(q.Path, "/kill") && strings.Contains(q.Query, "SIGTERM") {
+				term++
+			}
+			if q.Method == "DELETE" && q.Path == "/containers/"+w.session.seedID {
+				removed++
+			}
+		}
+		if term != 1 || removed != 1 {
+			return fmt.Errorf("fresh stop sent SIGTERM %d times and removed %d, want once each", term, removed)
+		}
+		return w.recoveryLocalDurable()
+	})
 }

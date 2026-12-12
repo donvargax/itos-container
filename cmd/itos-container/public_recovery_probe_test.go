@@ -190,7 +190,7 @@ func publicProbeIO(fault string) approvaldisk.SnapshotIO {
 				return bad
 			}
 			public := strings.Contains(file.Name(), "/sessions/")
-			if (fault == "record file fsync" && public && state(file) == "preparing") || (fault == "lock object durability" && public && strings.HasSuffix(file.Name(), ".lock")) || (fault == "session completion file fsync" && public && state(file) == "stopped") || (fault == "intent absent publication fsync" && state(file) == "absent") {
+			if (fault == "record file fsync" && public && state(file) == "preparing") || (fault == "lock object durability" && public && strings.HasSuffix(file.Name(), ".lock")) || (fault == "session completion file fsync" && public && state(file) == "stopped") || (fault == "intent absent publication fsync" && state(file) == "absent") || (fault == "stopping file fsync" && public && state(file) == "stopping") {
 				return bad
 			}
 			return file.Sync()
