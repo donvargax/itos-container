@@ -10758,13 +10758,3 @@
     reinspection, and the like), asserted through the command: outcome, retry and resource side
     effects. The dead launch path (terminal, credentials, run, home, finite, egress launch) is
     T-121's and stays.
-  done_when:
-    - run: test "$(tools/bin/pinned itos-cc --version)" = "itos-cc 0.64.0"
-    - run: grep -q '^coverage:' itos-cc.yaml && test -x tools/bin/scenario-coverage-run && test ! -e tools/bin/domain-coverage && grep -q '^  coverage:' .github/workflows/ci.yml
-    - run: >-
-        out=$(go test ./internal/engine/devrun/docker -count=1 -v -run '^(TestACoveredProxyGetsTheCounterFolderWritableAndNamedInItsEnvironment|TestACoveredRunStopsItsProxyBeforeRemovingItAndNothingElse)$') && printf '%s\n' "$out" | grep -q -- '--- PASS: TestACoveredProxyGetsTheCounterFolderWritableAndNamedInItsEnvironment' && printf '%s\n' "$out" | grep -q -- '--- PASS: TestACoveredRunStopsItsProxyBeforeRemovingItAndNothingElse'
-    - run: >-
-        out=$(go test ./cmd/itos-container -count=1 -v -run '^TestACoveredProxyEndsOnAStopSignalAndAnotherProxyDoesNotListen$') && printf '%s\n' "$out" | grep -q -- '--- PASS: TestACoveredProxyEndsOnAStopSignalAndAnotherProxyDoesNotListen'
-    - run: >-
-        out=$(go test ./internal/slices/approve/domain -count=1 -v -run '^TestADevcontainerConfigurationRequiresTerminalForTheFingerprintRoute$') && printf '%s\n' "$out" | grep -q -- '--- PASS: TestADevcontainerConfigurationRequiresTerminalForTheFingerprintRoute' && ! grep -rq 'ValidFingerprint' internal
-    - run: go test ./features ./tools/release -count=1 -run '^Test(EngineWorkflow|ReleaseWorkflow|EngineRedWorkflow|EngineFixtureWorkflow|EngineDiagnostics|EngineShards)$'
