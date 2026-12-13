@@ -1788,7 +1788,7 @@ Feature: Review and record approval of exact settings
     And the devcontainer CLI substitutes "${localWorkspaceFolderBasename}" with each clone's base name in "containerEnv"
     And a seeded matching approval for the main clone
     When doctor inspects the clone with "doctor --project {main} --json"
-    Then the clone's fingerprint differs from the main clone's only at "/devcontainer/configuration/containerEnv"
+    Then the clone's fingerprint differs from the main clone's only at "/devcontainer/configuration/containerEnv/BASE"
     And its approval status is "changed"
     And it exits with code 0
 
