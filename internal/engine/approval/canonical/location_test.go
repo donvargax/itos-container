@@ -191,3 +191,30 @@ func TestALinkedLocalFeatureKeepsItsLexicalPathAndItsResolvedFolder(t *testing.T
 		t.Fatal("the record with a linked local feature was refused", failure)
 	}
 }
+
+// A folder whose name only starts with two dots is below the root; a parent component is not.
+func TestAFeatureFolderNamedWithLeadingDotsRoundTripsButAParentComponentIsRefused(t *testing.T) {
+	codec := JSON{}
+	digest := "sha256:" + strings.Repeat("1", 64)
+	candidate := func(resolved string) port.Candidate {
+		r := ready("/work/a/project", "5", "{}")
+		lexical := "/work/a/project/.devcontainer/alias/tool"
+		r.Devcontainer.Features = []readiness.Feature{{ID: "./alias/tool", Type: "file-path", Digest: &digest, Path: &lexical, Resolved: &resolved}}
+		return codec.Candidate(r, "1000", "2000")
+	}
+	a := candidate("/work/a/project/..cache/tool")
+	if !strings.Contains(a.Canonical, `"resolved":"..cache/tool"`) {
+		t.Fatalf("the resolved folder is not spelled below the root:\n%s", a.Canonical)
+	}
+	record := port.Record{Candidate: a, Generation: "1"}
+	if got, failure := codec.Decode(a, codec.Encode(record)); failure != "" || got != record {
+		t.Fatal("the record with a folder named from two dots was refused", failure)
+	}
+	for _, parent := range []string{`"resolved":"../tool"`, `"resolved":".."`} {
+		bad := a
+		bad.Canonical = strings.Replace(a.Canonical, `"resolved":"..cache/tool"`, parent, 1)
+		if got, failure := codec.Decode(bad, codec.Encode(port.Record{Candidate: bad, Generation: "1"})); failure == "" {
+			t.Errorf("%s was accepted: %v", parent, got)
+		}
+	}
+}
