@@ -9,6 +9,7 @@ package features
 
 import (
 	"crypto/rand"
+	"encoding/csv"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -94,7 +95,10 @@ func (w *world) slice108Root() string {
 	return ""
 }
 
-var slice108Dir = regexp.MustCompile(`<dir ([^>]*)>`)
+var (
+	slice108Dir  = regexp.MustCompile(`<dir ([^>]*)>`)
+	slice108Bind = regexp.MustCompile(`<bind ([^>]*)>`)
+)
 
 // slice108Text replaces the row's placeholders; a text of a row with none is unchanged.
 func (w *world) slice108Text(text string) string {
@@ -112,6 +116,17 @@ func (w *world) slice108Text(text string) string {
 	if w.slice108World == nil {
 		return text
 	}
+	text = slice108Bind.ReplaceAllStringFunc(text, func(m string) string {
+		dir, ok := w.slice108World.dirs[slice108Bind.FindStringSubmatch(m)[1]]
+		if !ok {
+			return m
+		}
+		var out strings.Builder
+		writer := csv.NewWriter(&out)
+		_ = writer.Write([]string{"type=bind", "source=" + dir, "target=" + dir})
+		writer.Flush()
+		return strings.TrimSuffix(out.String(), "\n")
+	})
 	return slice108Dir.ReplaceAllStringFunc(text, func(m string) string {
 		if dir, ok := w.slice108World.dirs[slice108Dir.FindStringSubmatch(m)[1]]; ok {
 			return dir

@@ -139,3 +139,29 @@ func TestACallersVariableNamedLikeTheTokenNeverReplacesIt(t *testing.T) {
 		t.Errorf("remoteEnv = %v", env)
 	}
 }
+
+func TestAMountThatHoldsACommaOrAQuoteIsQuotedAsCSVAndKeepsItsExactDirectory(t *testing.T) {
+	got := Compose(map[string]any{}, "/env", "7:8", "/c", "/workspace", nil, false, port.Turn{Mounts: []string{"/tmp/session,one", `/tmp/a"b`, "/plain"}})
+	args := got["runArgs"].([]any)
+	n := len(args)
+	want := []any{
+		`--mount=type=bind,"source=/tmp/session,one","target=/tmp/session,one"`,
+		`--mount=type=bind,"source=/tmp/a""b","target=/tmp/a""b"`,
+		"--mount=type=bind,source=/plain,target=/plain",
+	}
+	if !reflect.DeepEqual(args[n-3:], want) {
+		t.Errorf("the caller's binds = %v, want %v", args[n-3:], want)
+	}
+}
+
+func TestACheckoutMountedByANameWithACommaIsBoundOnceWithItsExactPath(t *testing.T) {
+	got := Compose(map[string]any{}, "/env", "7:8", "/tmp/c,d", "/workspace/sub", nil, false, port.Turn{Mounts: []string{"/tmp/c,d/"}})
+	if want := `type=bind,"source=/tmp/c,d","target=/tmp/c,d"`; got["workspaceMount"] != want || got["workspaceFolder"] != "/tmp/c,d/sub" {
+		t.Errorf("workspaceMount %v and workspaceFolder %v, want %q and %q", got["workspaceMount"], got["workspaceFolder"], want, "/tmp/c,d/sub")
+	}
+	for _, arg := range got["runArgs"].([]any) {
+		if strings.Contains(arg.(string), "c,d") {
+			t.Errorf("runArgs binds the checkout a second time: %v", arg)
+		}
+	}
+}
