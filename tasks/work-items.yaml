@@ -3819,8 +3819,8 @@ items:
   - id: slice-108
     title: A run mounts host directories its caller names at their own absolute paths and passes environment variables its caller names to the command
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: [slice-98]
     kind: slice
     why: >
