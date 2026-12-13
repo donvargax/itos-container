@@ -92,7 +92,7 @@ func (c CLI) Run(ui *cli.UI) int {
 		if interrupted, ok := context.Cause(ctx).(session.Interrupt); ok {
 			return reportRunError(ui, nil, session.RunResult{Signal: interrupted.Signal, Deadline: time.Now().Add(30 * time.Second)}, nil)
 		}
-		return ui.Fail(failure, false)
+		return refuse(ui, failure)
 	}
 	code := c.execute(ui, rec)
 	rec.write(ui, code)

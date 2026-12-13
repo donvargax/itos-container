@@ -107,8 +107,25 @@ func (r *record) write(ui *cli.UI, code int) {
 		return errors.Join(r.file.Write(result), r.file.Close())
 	})
 	if timed != nil {
-		ui.Line(cli.Message(timed, ui.Classify))
+		say(ui, func() { ui.Line(cli.Message(timed, ui.Classify)) })
 	} else if err != nil {
-		ui.Line("run.result-unwritable: " + err.Error())
+		say(ui, func() { ui.Line("run.result-unwritable: " + err.Error()) })
 	}
+}
+
+// refuse reports a failure that ends the run, with the exit it classifies to, delivering the
+// diagnostic as say does.
+func refuse(ui *cli.UI, err error) int {
+	code := cli.Code(err, ui.Classify)
+	say(ui, func() { ui.Fail(err, false) })
+	return code
+}
+
+// say delivers diagnostic output under the call limit, as reportRunError does: a standard error
+// that blocks is abandoned, neither closed nor joined, and the run's exit stands.
+func say(ui *cli.UI, deliver func()) {
+	_, _ = budget.Call(context.Background(), "diagnostic output", func(context.Context) struct{} {
+		deliver()
+		return struct{}{}
+	})
 }
