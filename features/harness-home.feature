@@ -1495,3 +1495,21 @@ Feature: An approved persistent home for one checkout's harness
     When the product runs the Claude Code version check through the devcontainer CLI
     Then the command printed a version of Claude Code
     And the product returns zero and no container, no network carries the run's label
+
+  # slice-108, the real CLI and engine: a caller resumes a session across two runs. Its home, tmp
+  # and the nested checkout are mounted at their own absolute paths with --mount, and its
+  # configuration directory is passed with --env CLAUDE_CONFIG_DIR. No harness and no account are
+  # involved: the command writes and reads synthetic files. Red and green are CI-only, by dispatch;
+  # ci.yml does not shard this file, so no workflow entry is added.
+  @slice-108 @ID-TURN-08 @wip @engine @linux
+  Scenario: With the real CLI and engine a second run finds the first run's files at the same absolute paths
+    Given an engine approval checkout nested under a caller's turn directory on the native engine requesting offline at policy version "3"
+    And the caller's turn directory holds a session home "home", a temporary directory "tmp" and the checkout
+    And run's own environment holds "CLAUDE_CONFIG_DIR" as the session home's path
+    When the product runs "sh -c 'pwd > $CLAUDE_CONFIG_DIR/where; echo turn-one > $CLAUDE_CONFIG_DIR/session; echo scratch > <dir tmp>/x'" with the turn directory mounted and "CLAUDE_CONFIG_DIR" passed
+    And the product runs "sh -c 'cat $CLAUDE_CONFIG_DIR/session'" with the same mount and variable
+    Then the second run printed "turn-one"
+    And the session home on the host holds "where" with the checkout's absolute path and "session" with "turn-one"
+    And the temporary directory on the host holds "x"
+    And the second run asked for no approval
+    And no container, no network carries either run's label
