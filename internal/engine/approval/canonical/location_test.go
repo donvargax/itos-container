@@ -164,3 +164,30 @@ func TestSchema2RecordsHoldNoCheckoutAndSchema1RecordsMust(t *testing.T) {
 		t.Error("a schema 1 record with no checkout was accepted")
 	}
 }
+
+// A feature the configuration names through a link is bound by both places: where the configuration
+// says it lies, which is where the run copies it, and where the link leads, whose content the digest
+// binds. Neither takes the other's place, and neither names a clone.
+func TestALinkedLocalFeatureKeepsItsLexicalPathAndItsResolvedFolder(t *testing.T) {
+	codec := JSON{}
+	digest := "sha256:" + strings.Repeat("1", 64)
+	linked := func(root, target string) readiness.Result {
+		r := ready(root, "5", "{}")
+		lexical, resolved := root+"/.devcontainer/alias/tool", root+target
+		r.Devcontainer.Features = []readiness.Feature{{ID: "./alias/tool", Type: "file-path", Digest: &digest, Path: &lexical, Resolved: &resolved}}
+		return r
+	}
+	a := codec.Candidate(linked("/work/a/project", "/.devcontainer/real/tool"), "1000", "2000")
+	b := codec.Candidate(linked("/work/b/project", "/.devcontainer/real/tool"), "1000", "2000")
+	if a.Fingerprint != b.Fingerprint || !strings.Contains(a.Canonical, `"path":".devcontainer/alias/tool"`) || !strings.Contains(a.Canonical, `"resolved":".devcontainer/real/tool"`) {
+		t.Fatalf("the linked feature lost its lexical path or its resolved folder:\n%s", a.Canonical)
+	}
+	retargeted := codec.Candidate(linked("/work/a/project", "/.devcontainer/other/tool"), "1000", "2000")
+	if retargeted.Fingerprint == a.Fingerprint {
+		t.Error("a link that leads to another folder keeps its fingerprint")
+	}
+	record := port.Record{Candidate: a, Generation: "1"}
+	if got, failure := codec.Decode(a, codec.Encode(record)); failure != "" || got != record {
+		t.Fatal("the record with a linked local feature was refused", failure)
+	}
+}
