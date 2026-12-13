@@ -39,7 +39,7 @@ const (
 // member is the candidate's devcontainer member, or none when no CLI was read. Nothing in it is
 // the location of the checkout: the root and the workspace folder inside the configuration's
 // strings are tokens, its configFilePath is left out, and a local feature is its folder's path
-// below the root, with the digest of what the folder holds.
+// below the root and where its links lead, with the digest of what the folder holds.
 func member(read *readiness.Devcontainer, root, workspace string) *devcontainer {
 	if read == nil {
 		return nil
@@ -47,9 +47,15 @@ func member(read *readiness.Devcontainer, root, workspace string) *devcontainer 
 	features := make([]feature, 0, len(read.Features))
 	for _, f := range read.Features {
 		entry := feature{ID: f.ID, Type: f.Type, Digest: f.Digest}
+		// The path is where the configuration says the folder lies, which is where the run copies it;
+		// the resolved folder is where its links lead, whose content the digest binds.
+		if f.Path != nil {
+			below := belowRoot(root, *f.Path)
+			entry.Path = &below
+		}
 		if f.Resolved != nil {
 			below := belowRoot(root, *f.Resolved)
-			entry.Path = &below
+			entry.Resolved = &below
 		}
 		features = append(features, entry)
 	}
@@ -151,7 +157,7 @@ func validDevcontainer(d *devcontainer, schema int) bool {
 			if schema == 1 && (!cleanAbsolute(f.Path) || !cleanAbsolute(f.Resolved)) {
 				return false
 			}
-			if schema == 2 && (!cleanBelow(f.Path) || f.Resolved != nil) {
+			if schema == 2 && (!cleanBelow(f.Path) || !cleanBelow(f.Resolved)) {
 				return false
 			}
 		case "direct-tarball", "github-repo", "local-cache":
@@ -195,7 +201,10 @@ func compareFeatures(a, b feature) int {
 	if c := compareOptional(a.Digest, b.Digest); c != 0 {
 		return c
 	}
-	return compareOptional(a.Path, b.Path)
+	if c := compareOptional(a.Path, b.Path); c != 0 {
+		return c
+	}
+	return compareOptional(a.Resolved, b.Resolved)
 }
 
 // compareOptional puts none before every text.

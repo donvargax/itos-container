@@ -100,7 +100,7 @@ func TestALocalFeatureIsBoundByItsPathBelowTheRoot(t *testing.T) {
 		return r
 	}
 	a, b := codec.Candidate(feature("/work/a/project"), "1000", "2000"), codec.Candidate(feature("/work/b/project"), "1000", "2000")
-	if a.Fingerprint != b.Fingerprint || !strings.Contains(a.Canonical, `"path":".devcontainer/tool"`) || !strings.Contains(a.Canonical, `"resolved":null`) {
+	if a.Fingerprint != b.Fingerprint || !strings.Contains(a.Canonical, `"path":".devcontainer/tool"`) || !strings.Contains(a.Canonical, `"resolved":".devcontainer/tool"`) {
 		t.Fatalf("the feature is bound by its location:\n%s", a.Canonical)
 	}
 	record := port.Record{Candidate: a, Generation: "1"}

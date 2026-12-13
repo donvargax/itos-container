@@ -136,18 +136,22 @@ func (w *world) slice102Settings() error {
 		if entry["type"] != "file-path" {
 			continue
 		}
-		// the feature is bound by where its links lead: below the checkout by the path relative to it,
-		// a folder outside the checkout by its own path, which no clone changes
-		resolved, _ := entry["resolved"].(string)
-		rel, err := filepath.Rel(root, resolved)
-		if err != nil {
-			return err
+		// the feature is bound by where the configuration names it and by where its links lead: each
+		// below the checkout by its path relative to it, a folder outside it by its own path
+		for _, key := range []string{"path", "resolved"} {
+			located, _ := entry[key].(string)
+			rel, err := filepath.Rel(root, located)
+			if err == nil && (rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator))) {
+				rel, err = filepath.Rel(d.checkout, located)
+			}
+			if err != nil {
+				return err
+			}
+			if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				rel = located
+			}
+			entry[key] = filepath.ToSlash(rel)
 		}
-		if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			rel = resolved
-		}
-		entry["path"] = filepath.ToSlash(rel)
-		entry["resolved"] = nil
 	}
 	return nil
 }
