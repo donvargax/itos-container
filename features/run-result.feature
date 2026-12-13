@@ -11,7 +11,7 @@ Feature: A run's result file tells a refusal before the command started from the
   # (run.json-unsupported); this feature adds no JSON on standard output.
   #
   # WIRE FORMAT (schema 1), settled here for the caller. The file holds exactly one JSON object,
-  # one line ending in a newline, and nothing else:
+  # one line ending in a newline, and nothing else (ordinary file creation: no mode is enforced):
   #
   #   {"schema":1,"started":false,"exit":77,"command_exit":null,
   #    "problems":[{"rule":"run.approval-missing","exit":77,"message":"...","fix":"..."}]}
@@ -38,11 +38,20 @@ Feature: A run's result file tells a refusal before the command started from the
   # diagnostics lines). The file is the only addition. Without --result nothing changes and no
   # file is written. --result only counts before the separator; after "--" it is the command's.
   #
-  # File behavior: written once, whole, mode 0600, replacing whatever the path held (a stale
-  # result from an earlier run never survives a run that ends). It is written before run exits for
-  # every ending run controls: refusals, the command's exit, a failed cleanup, a signal. A path
-  # whose directory cannot take the file is refused before anything starts: exit 3,
-  # run.result-unwritable, no file.
+  # File behavior: created the ordinary way (truncating what the path held, so a stale result
+  # from an earlier run never survives a run that ends) and written whole before run exits, for
+  # every ending run controls: refusals, the command's exit, a failed cleanup, a signal. There is
+  # no separate path check. Run opens the destination first thing; a genuine failure to open it,
+  # such as a missing directory, is an I/O error: exit 3, rule run.result-unwritable on standard
+  # error, no file. Because the open is first, nothing has started when it fails.
+  #
+  # Stream wording: the exact rule IDs of an invocation refusal live in the result file. Standard
+  # error keeps run's current human diagnostics (docs/CLI.md, ID-RUN-01/03), and standard output
+  # keeps the schema-1 JSON refusal only where --json or ITOS_JSON=1 asks for it; neither stream
+  # changes for --result.
+  #
+  # @smoke: the commit hook refuses @smoke beside @wip, so ID-RESULT-01 gets @smoke on the line above
+  # its tags in the commit that removes its @wip (the new file's required smoke case).
   #
   # Step definitions (NEW): the placeholder <result> in a run's arguments is a path in a private
   # directory outside the checkout that the harness makes and removes; "the result file ..." steps
@@ -86,16 +95,17 @@ Feature: A run's result file tells a refusal before the command started from the
     Then it exits with code 2
     And the result file says started false, exit 2 and no command exit
     And the result file has exactly one problem, with rule "<rule>" and exit 2, and a message and guidance
-    And its error output says "<rule>"
+    And its error output says "<diagnostic>"
+    And its standard output is <output>
     And the engine recorder has no connections
 
     Examples:
-      | arguments                              | inherited | rule                 |
-      | run --result <result> --                | 0         | run.command-required |
-      | run --result <result>                   | 0         | run.command-required |
-      | run --result <result> --json -- git     | 0         | run.json-unsupported |
-      | run --result <result> -- git            | 1         | run.json-unsupported |
-      | run --result <result> --tty -- git      | 0         | run.tty-unsupported  |
+      | arguments                              | inherited | rule                 | diagnostic                              | output                       |
+      | run --result <result> --                | 0         | run.command-required | requires a nonempty command after --    | empty                        |
+      | run --result <result>                   | 0         | run.command-required | requires a nonempty command after --    | empty                        |
+      | run --result <result> --json -- git     | 0         | run.json-unsupported | does not support wrapper JSON mode      | one run.json-unsupported JSON refusal |
+      | run --result <result> -- git            | 1         | run.json-unsupported | does not support wrapper JSON mode      | one run.json-unsupported JSON refusal |
+      | run --result <result> --tty -- git      | 0         | run.tty-unsupported  | run.tty-unsupported                     | empty                        |
 
   @wip @slice-107 @ID-RESULT-04 @local-engine-fixture @linux
   Scenario Outline: A run that refuses its approval says it started nothing
@@ -142,7 +152,7 @@ Feature: A run's result file tells a refusal before the command started from the
     Then it exits with code <code>
     And the result file says started true, exit <code> and command exit <code>
     And the result file has no problem
-    And the result file is one line of JSON, mode 0600, and its path held nothing else
+    And the result file is one line of JSON and its path held nothing else
     And its standard output is exactly "out"
     And its error output says "err"
     And the engine removed every container labeled with the run's label and no other
@@ -196,9 +206,10 @@ Feature: A run's result file tells a refusal before the command started from the
     Then it exits with code 0
     And the result file says started true, exit 0 and command exit 0
 
-  # An unusable path is refused before anything starts, so no command is run unobserved.
+  # A destination that cannot be opened is an I/O error, tied to that failure; the open is first,
+  # so nothing has started.
   @wip @slice-107 @ID-RESULT-10 @local-engine-fixture @linux
-  Scenario: A path whose directory does not exist is refused before anything starts
+  Scenario: A destination that cannot be opened is an I/O error and nothing starts
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
     And a seeded matching approval at generation "1"
