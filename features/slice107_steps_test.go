@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/cucumber/godog"
@@ -73,7 +74,7 @@ func (w *world) resultRead() (resultObject, error) {
 }
 
 func (w *world) slice107Steps(sc *godog.ScenarioContext) {
-	sc.Step(`^the result file says started (true|false), exit (\d+) and (no command exit|command exit (\d+))$`, func(started string, exit int, command string, commandCode *int) error {
+	sc.Step(`^the result file says started (true|false), exit (\d+) and (no command exit|command exit (\d+))$`, func(started string, exit int, command, commandText string) error {
 		object, err := w.resultRead()
 		if err != nil {
 			return err
@@ -81,14 +82,14 @@ func (w *world) slice107Steps(sc *godog.ScenarioContext) {
 		if *object.Started != (started == "true") || *object.Exit != exit {
 			return fmt.Errorf("the result file says started %v and exit %d, not started %s and exit %d", *object.Started, *object.Exit, started, exit)
 		}
-		if commandCode == nil {
+		if commandText == "" {
 			if object.CommandExit != nil {
 				return fmt.Errorf("the result file has command exit %d, not none", *object.CommandExit)
 			}
 			return w.resultKey("command_exit")
 		}
-		if object.CommandExit == nil || *object.CommandExit != *commandCode {
-			return fmt.Errorf("the result file has command exit %v, not %d", object.CommandExit, *commandCode)
+		if want, _ := strconv.Atoi(commandText); object.CommandExit == nil || *object.CommandExit != want {
+			return fmt.Errorf("the result file has command exit %v, not %d", object.CommandExit, want)
 		}
 		return nil
 	})
