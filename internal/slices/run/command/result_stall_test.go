@@ -147,7 +147,15 @@ func (b brokenResults) Open(string) (port.ResultFile, error) {
 	return failingWrite{}, nil
 }
 
-func blockedDiagnosticRun(results port.Results, runner *rf.Runner) (code int, returned bool) {
+// silentRunner ends with a result and writes nothing to the command's streams, which the
+// blocked sink would stall: only run's own diagnostics may reach it.
+type silentRunner struct{ result session.RunResult }
+
+func (r silentRunner) Run(context.Context, approval.Durable, []string, session.Streams) session.RunResult {
+	return r.result
+}
+
+func blockedDiagnosticRun(results port.Results, runner port.Runner) (code int, returned bool) {
 	sink := blockedSink{make(chan struct{})}
 	defer close(sink.release)
 	c := command.CLI{Args: []string{"--", "probe"}, Approval: ready(), Snapshots: &af.Snapshots{}, Runner: runner, Result: resultPath, Results: results}
@@ -163,7 +171,7 @@ func blockedDiagnosticRun(results port.Results, runner *rf.Runner) (code int, re
 
 func TestABlockedErrorOutputDoesNotHangAFailedResultWrite(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		runner := &rf.Runner{Result: session.RunResult{Started: true, Exited: true, Exit: 42, Result: session.Result{Cleanup: session.Complete}}}
+		runner := silentRunner{session.RunResult{Started: true, Exited: true, Exit: 42, Result: session.Result{Cleanup: session.Complete}}}
 		code, returned := blockedDiagnosticRun(brokenResults{}, runner)
 		if !returned || code != 42 {
 			t.Errorf("returned %v with code %d, want the command's 42 after the call limit", returned, code)
@@ -173,7 +181,7 @@ func TestABlockedErrorOutputDoesNotHangAFailedResultWrite(t *testing.T) {
 
 func TestABlockedErrorOutputDoesNotHangAFailedResultOpen(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		code, returned := blockedDiagnosticRun(brokenResults{openFails: true}, &rf.Runner{})
+		code, returned := blockedDiagnosticRun(brokenResults{openFails: true}, silentRunner{})
 		if !returned || code != 3 {
 			t.Errorf("returned %v with code %d, want 3 after the call limit", returned, code)
 		}
