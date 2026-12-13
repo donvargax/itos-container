@@ -1,0 +1,68 @@
+package disk
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/donvargax/itos-container/internal/slices/run/port"
+	"github.com/donvargax/itos-container/internal/slices/run/port/porttest"
+)
+
+func TestResultsContract(t *testing.T) {
+	porttest.ResultsContract(t, func() (port.Results, porttest.ResultsFixture) {
+		dir := t.TempDir()
+		fixture := porttest.ResultsFixture{Good: filepath.Join(dir, "result.json"), Bad: filepath.Join(dir, "missing", "result.json"),
+			Read: func(path string) (port.Result, bool) {
+				raw, err := os.ReadFile(path)
+				if err != nil || len(raw) == 0 {
+					return port.Result{}, false
+				}
+				var wire wireResult
+				if err := json.Unmarshal(raw, &wire); err != nil {
+					t.Fatalf("%q: %v", raw, err)
+				}
+				result := port.Result{Started: wire.Started, Exit: wire.Exit, CommandExit: wire.CommandExit, Problems: []port.Problem{}}
+				for _, p := range wire.Problems {
+					result.Problems = append(result.Problems, port.Problem(p))
+				}
+				return result, true
+			}}
+		return Results{}, fixture
+	})
+}
+
+func TestResultIsOneLineOfTheWireFormat(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "result.json")
+	if err := os.WriteFile(path, []byte("stale and much longer than the result that replaces it, which keeps going\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := Results{}.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Write(port.Result{Exit: 77, Problems: []port.Problem{{Rule: "run.approval-missing", Exit: 77, Message: "a <b> & c", Fix: "d"}}}); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(path)
+	want := `{"schema":1,"started":false,"exit":77,"command_exit":null,"problems":[{"rule":"run.approval-missing","exit":77,"message":"a <b> & c","fix":"d"}]}` + "\n"
+	if !bytes.Equal(raw, []byte(want)) {
+		t.Errorf("file = %q, want %q", raw, want)
+	}
+}
+
+func TestNoProblemsIsAnEmptyList(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "result.json")
+	file, _ := Results{}.Open(path)
+	code := 0
+	if err := file.Write(port.Result{Started: true, CommandExit: &code}); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(path)
+	want := `{"schema":1,"started":true,"exit":0,"command_exit":0,"problems":[]}` + "\n"
+	if string(raw) != want {
+		t.Errorf("file = %q, want %q", raw, want)
+	}
+}
