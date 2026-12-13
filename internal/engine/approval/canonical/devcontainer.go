@@ -182,7 +182,7 @@ func cleanBelow(path *string) bool {
 	if path == nil || *path == "" || filepath.Clean(*path) != *path {
 		return false
 	}
-	return filepath.IsAbs(*path) || !strings.HasPrefix(*path, "..")
+	return filepath.IsAbs(*path) || (*path != ".." && !strings.HasPrefix(*path, ".."+string(filepath.Separator)))
 }
 
 func cleanAbsolute(path *string) bool {
