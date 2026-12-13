@@ -31,6 +31,8 @@ var slice98UnrelatedID = strings.Repeat("a", 64)
 type slice98World struct {
 	before map[string]runEntry // the checkout before the run
 	api    *slice98API
+	// resultDir is slice-107's private folder, which <result> names a file in.
+	resultDir string
 }
 
 // slice98Call is one record of the fake's journal.
@@ -300,6 +302,7 @@ func slice98Under(path, root string) bool {
 // slice98Runs waits for the fake to receive its command, then ends the run the way a person
 // would: with an interrupt.
 func (w *world) slice98Signalled(args string) error {
+	args = w.resultArgs(args)
 	fields, err := commandWords(args)
 	if err != nil {
 		return err
