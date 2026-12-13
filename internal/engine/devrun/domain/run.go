@@ -41,7 +41,7 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 	refuse := func(outcome session.Outcome) session.RunResult {
 		return session.RunResult{Result: session.Result{Outcome: outcome}}
 	}
-	plan, err := r.Files.Plan(durable.Frozen.Settings)
+	plan, err := r.Files.Plan(durable.Frozen.Settings, durable.Frozen.Checkout.Root)
 	if err != nil {
 		return refuse(session.Invalid)
 	}

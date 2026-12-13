@@ -29,12 +29,11 @@ type Files struct {
 
 var _ port.Files = Files{}
 
-// Plan reads what the approved settings give a run: the checkout, the engine, the host user, the
+// Plan reads what the approved settings give a run, placed in the checkout the run inspected: the engine, the host user, the
 // whole approved configuration and the approved local feature folders.
-func (Files) Plan(settings string) (port.Plan, error) {
+func (Files) Plan(settings, root string) (port.Plan, error) {
 	var s struct {
-		Checkout struct{ Root string }
-		Policy   struct {
+		Policy struct {
 			Manifest string
 			Network  struct{ Mode string }
 		}
@@ -54,7 +53,7 @@ func (Files) Plan(settings string) (port.Plan, error) {
 	if err := json.Unmarshal([]byte(settings), &s); err != nil {
 		return port.Plan{}, err
 	}
-	if !filepath.IsAbs(s.Checkout.Root) || s.Policy.Manifest == "" || s.Engine.Endpoint == "" {
+	if !filepath.IsAbs(root) || s.Policy.Manifest == "" || s.Engine.Endpoint == "" {
 		return port.Plan{}, errors.New("approved settings lack the checkout, the manifest or the engine")
 	}
 	if !numeric(s.Host.UID.String()) || !numeric(s.Host.GID.String()) {
@@ -77,12 +76,12 @@ func (Files) Plan(settings string) (port.Plan, error) {
 	if err := pinFeatures(project, s.Devcontainer.Features); err != nil {
 		return port.Plan{}, err
 	}
-	config := filepath.Join(s.Checkout.Root, s.Policy.Manifest)
+	config := filepath.Join(root, s.Policy.Manifest)
 	// The CLI accepts a local feature only below the .devcontainer folder of its workspace, so a
 	// configuration in that folder, at any depth, keeps its place in the copy and a feature may lie
 	// anywhere in the folder. A configuration elsewhere is copied to the folder's top.
 	bound, configDir := filepath.Dir(config), "."
-	devcontainer := filepath.Join(s.Checkout.Root, ".devcontainer")
+	devcontainer := filepath.Join(root, ".devcontainer")
 	if inside, err := filepath.Rel(devcontainer, config); err == nil && !outside(inside) {
 		bound, configDir = devcontainer, filepath.Dir(inside)
 	}
@@ -94,7 +93,12 @@ func (Files) Plan(settings string) (port.Plan, error) {
 		if feature.Path == nil || feature.Digest == nil {
 			return port.Plan{}, errors.New("approved settings hold a local feature with no folder or digest")
 		}
-		relative, err := filepath.Rel(bound, *feature.Path)
+		// The approval holds the folder below the checkout; the run's own checkout is where it lies.
+		source := filepath.Join(root, *feature.Path)
+		if !filepath.IsLocal(*feature.Path) {
+			return port.Plan{}, errors.New("approved settings hold a local feature outside the checkout")
+		}
+		relative, err := filepath.Rel(bound, source)
 		if err != nil || relative == "." || outside(relative) {
 			return port.Plan{}, errors.New("approved settings hold a local feature outside the configuration's folder")
 		}
@@ -103,7 +107,7 @@ func (Files) Plan(settings string) (port.Plan, error) {
 		if relative == configDir || strings.HasPrefix(configDir, relative+string(filepath.Separator)) {
 			return port.Plan{}, errors.New("approved settings hold a local feature that is or holds the configuration's folder")
 		}
-		locals = append(locals, port.Local{Relative: relative, Source: *feature.Path, Digest: *feature.Digest})
+		locals = append(locals, port.Local{Relative: relative, Source: source, Digest: *feature.Digest})
 	}
 	var lock port.Lock
 	if s.Devcontainer.Lock != nil {
@@ -120,7 +124,7 @@ func (Files) Plan(settings string) (port.Plan, error) {
 		return port.Plan{}, err
 	}
 	sum := sha256.Sum256([]byte(settings))
-	return port.Plan{Token: token, Additional: additional, Project: project, Root: s.Checkout.Root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, Pins: pinsOf(s.Devcontainer.Features, additional != "")}, nil
+	return port.Plan{Token: token, Additional: additional, Project: project, Root: root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, Pins: pinsOf(s.Devcontainer.Features, additional != "")}, nil
 }
 
 // outside is a relative path that leaves its base.

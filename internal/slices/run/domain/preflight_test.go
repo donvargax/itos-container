@@ -58,7 +58,7 @@ func TestPreflightReturnsSelectedValueAndDurableReference(t *testing.T) {
 	a.View.Candidate.Canonical = "changed"
 	bytes := h.Frozen.Bytes()
 	bytes[0] = 'X'
-	if err != nil || h.Reference != "snapshots/p/1.json" || h.Frozen.Settings != "selected" || h.Frozen.Generation != "1" || h.Frozen.Fingerprint != "hash" || snapshots.Values["p/1"] != h.Frozen {
+	if err != nil || h.Reference != "snapshots/p/1.json" || h.Frozen.Settings != "selected" || h.Frozen.Generation != "1" || h.Frozen.Fingerprint != "hash" || h.Frozen.Checkout.Root != "/checkout" || snapshots.Values["p/1"] != h.Frozen {
 		t.Fatal(h, err)
 	}
 }

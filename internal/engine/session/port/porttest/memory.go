@@ -71,6 +71,7 @@ func (s *Store) open(ctx context.Context, ref string, fresh bool) (*memoryIntent
 	if failure != "" {
 		return nil, failure
 	}
+	b = b.Located(r.Checkout)
 	expected := b.Intent(token)
 	expected.Stage, expected.ContainerID = r.Stage, r.ContainerID
 	expected.Schema, expected.Anchor, expected.Egress, expected.Credentials = r.Schema, r.Anchor, r.Egress, r.Credentials
@@ -131,7 +132,7 @@ func (s *Store) newIntent(ctx context.Context, d approval.Durable, token, stage 
 	if failure != "" {
 		return nil, failure
 	}
-	if snapshot != b {
+	if snapshot.Located(b.Checkout) != b {
 		return nil, port.Invalid
 	}
 	if b.UID != s.UID || b.GID != s.GID || b.Checkout.Root != s.Root || s.UID == "0" {
@@ -172,6 +173,7 @@ func (i *memoryIntent) Validate() port.Outcome {
 		return port.Unsafe
 	}
 	b, f := i.store.Codec.Snapshot(i.store.Snapshots[i.record.Snapshot])
+	b = b.Located(i.binding.Checkout)
 	if f != "" {
 		return f
 	}

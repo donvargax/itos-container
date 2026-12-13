@@ -94,6 +94,7 @@ func TestOpenCodeHarnessIsBoundByProfile(t *testing.T) {
 		t.Fatal(decoded, f)
 	}
 	frozen, f := codec.FrozenRecord(port.Frozen{Project: got.Project, Generation: "2", Fingerprint: got.Fingerprint, Settings: got.Canonical})
+	record.Root = "" // a frozen record holds no checkout
 	if f != "" || frozen != record {
 		t.Fatal("the frozen settings must keep the harness", f)
 	}

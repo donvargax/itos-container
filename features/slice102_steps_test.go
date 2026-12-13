@@ -129,11 +129,11 @@ func (w *world) slice102Steps(sc *godog.ScenarioContext) {
 	sc.Step(`^the clone's fingerprint differs from the main clone's only at "([^"]*)"$`, w.slice102DiffersFromMain)
 	sc.Step(`^a seeded approval written in canonical settings schema 1 with the checkout member$`, func() error {
 		// The record a version-1 product wrote: the oracle's own default form, then the oracle moves on to schema 2.
-		w.approval.locationFree = false
+		w.approval.legacy = true
 		if err := w.approvalSeed("1", false); err != nil {
 			return err
 		}
-		w.approval.locationFree = true
+		w.approval.legacy = false
 		return w.approvalOracle()
 	})
 
@@ -259,7 +259,7 @@ func (w *world) slice102Clones(first, second string) error {
 		return err
 	}
 	w.doctor.checkout, w.doctor.cwd = s.main, s.main
-	w.approval.locationFree, w.approval.projectRoot = true, s.main
+	w.approval.projectRoot = s.main
 	return w.slice102Publish()
 }
 

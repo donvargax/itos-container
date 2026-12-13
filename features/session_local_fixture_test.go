@@ -115,7 +115,7 @@ func (w *world) sessionSeedRecovery(mode, condition string) error {
 		object(settings["manifest"])["containerUser"], object(settings["manifest"])["remoteUser"] = a.uid, a.uid
 		a.settings = settings
 		a.fingerprint = "sha256:" + approvalHash(settings)
-		a.project = approvalHash(map[string]any{"schema": 1, "uid": a.uid, "checkout": settings["checkout"]})
+		a.project = approvalHash(map[string]any{"schema": 1, "uid": a.uid, "checkout": a.checkout})
 		s.reference = "intents/" + a.project + "/" + s.token + ".json"
 	}
 	if err := w.sessionSeedSnapshot(); err != nil {

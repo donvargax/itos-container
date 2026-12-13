@@ -97,7 +97,7 @@ type Dir interface {
 // Files reads the approved settings and the project's configuration, and makes the
 // run's directory.
 type Files interface {
-	Plan(settings string) (Plan, error)
+	Plan(settings, root string) (Plan, error)
 	Create(token string) (Dir, error)
 	// Prepare is the folders the CLI is given. A plan with local features gets a copy of
 	// them kept for its approval and checked against the approved digests before each use;

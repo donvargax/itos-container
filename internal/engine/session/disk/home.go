@@ -183,6 +183,7 @@ func (s Homes) checkClaim(ctx context.Context, scope port.HomeScope, g port.Home
 	if failure != "" {
 		return failure
 	}
+	b = b.Located(r.Checkout)
 	expected := b.Intent(token)
 	expected.Schema, expected.Stage, expected.ContainerID = r.Schema, r.Stage, r.ContainerID
 	expected.Anchor, expected.Egress, expected.Home = r.Anchor, r.Egress, r.Home

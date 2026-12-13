@@ -60,6 +60,10 @@ type Issue struct {
 type Input struct {
 	OS, Architecture, Root                         string
 	Host, Context, TLSVerify, CertPath, APIVersion string
+	// Project is the identity of the main clone a caller names with --project: the key an
+	// approval is kept under, when the checkout that is inspected is another clone of it. Nil
+	// leaves the checkout its own project.
+	Project *CheckoutIdentity
 }
 
 // CheckoutIdentity binds the selected path to its root and embedded Git directory.
@@ -140,13 +144,15 @@ type Result struct {
 	IgnoredSettings []string
 	ProxyImage      *ImageIdentity
 	Checkout        *CheckoutIdentity
-	Engine          *EngineIdentity
-	Image           *ImageIdentity
-	Policy          *policy.Result
-	Manifest        *manifest.Result
-	Issues          []Issue
-	Ready           bool
-	Credentials     *CredentialResult
+	// Project is Input.Project, carried to the approval's key; nil when none was named.
+	Project     *CheckoutIdentity
+	Engine      *EngineIdentity
+	Image       *ImageIdentity
+	Policy      *policy.Result
+	Manifest    *manifest.Result
+	Issues      []Issue
+	Ready       bool
+	Credentials *CredentialResult
 	// Devcontainer is the merged configuration read after every other check passed;
 	// nil where no reader is assembled or a refusal stopped it.
 	Devcontainer *Devcontainer

@@ -38,6 +38,7 @@ type CLI struct {
 	Approval      port.Approval          `kong:"-"`
 	Consent       port.Consent           `kong:"-"`
 	Runner        port.Runner            `kong:"-"`
+	Project       string                 `name:"project" help:"Absolute path of the main clone whose approval this checkout uses."`
 	JSON          bool                   `name:"json" negatable:"" help:"Request JSON (refused by run)."`
 	Args          []string               `arg:"" optional:"" passthrough:"partial" sep:"none" help:"-- followed by a nonempty executable and its arguments."`
 	InheritedJSON bool                   `kong:"-"`

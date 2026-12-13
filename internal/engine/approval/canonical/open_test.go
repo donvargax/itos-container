@@ -52,7 +52,7 @@ func TestAnOpenRecordIsValidOnlyAtVersion3WithItsProxyAndNoList(t *testing.T) {
 			t.Fatal(err)
 		}
 		change(&s)
-		changed := candidate(s)
+		changed := candidate(s, c.Project, c.Root)
 		if _, failure := codec.Decode(changed, codec.Encode(port.Record{Candidate: changed, Generation: "1"})); failure != "state.invalid" {
 			t.Errorf("%s: failure = %q", name, failure)
 		}
@@ -109,7 +109,7 @@ func TestAnOpenApprovalWithCredentialsNeedsVersion3AndItsProxy(t *testing.T) {
 			t.Fatal(err)
 		}
 		change(&s)
-		changed := candidate(s)
+		changed := candidate(s, c.Project, c.Root)
 		if _, failure := codec.Decode(changed, codec.Encode(port.Record{Candidate: changed, Generation: "1"})); failure != "state.invalid" {
 			t.Errorf("%s: failure = %q", name, failure)
 		}

@@ -136,13 +136,18 @@ func (w *world) slice102Settings() error {
 		if entry["type"] != "file-path" {
 			continue
 		}
+		// the feature is bound by where its links lead: below the checkout by the path relative to it,
+		// a folder outside the checkout by its own path, which no clone changes
 		resolved, _ := entry["resolved"].(string)
 		rel, err := filepath.Rel(root, resolved)
 		if err != nil {
 			return err
 		}
+		if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			rel = resolved
+		}
 		entry["path"] = filepath.ToSlash(rel)
-		delete(entry, "resolved")
+		entry["resolved"] = nil
 	}
 	return nil
 }

@@ -85,7 +85,7 @@ func newHomeLocalFixture(t *testing.T, uid, gid string) *homeLocalFixture {
 	m.c.Canonical = string(data)
 	m.c.UID, m.c.GID = uid, gid
 	m.c.Fingerprint = "sha256:" + fmt.Sprintf("%x", sha256.Sum256(data))
-	identity, _ := json.Marshal(map[string]any{"schema": 1, "uid": uid, "checkout": settings["checkout"]})
+	identity, _ := json.Marshal(map[string]any{"schema": 1, "uid": uid, "checkout": keyedCheckout(m.b.Checkout)})
 	oldProject := m.c.Project
 	m.c.Project = fmt.Sprintf("%x", sha256.Sum256(identity))
 	if oldProject != m.c.Project {
@@ -96,7 +96,7 @@ func newHomeLocalFixture(t *testing.T, uid, gid string) *homeLocalFixture {
 	}
 	m.host.UID, m.host.GID = uid, gid
 	m.b.UID, m.b.GID, m.b.Home = uid, gid, true
-	m.b.Frozen = ap.Frozen{Project: m.c.Project, Generation: "1", Fingerprint: m.c.Fingerprint, Settings: m.c.Canonical}
+	m.b.Frozen = ap.Frozen{Project: m.c.Project, Generation: "1", Fingerprint: m.c.Fingerprint, Settings: m.c.Canonical, Checkout: m.b.Checkout}
 	m.storage.Directories["snapshots/"+m.c.Project].Files["1.json"] = canonical.JSON{}.Encode(ap.Record{Candidate: m.c, Generation: "1"})
 	f := &homeLocalFixture{m: m, homes: &sf.Homes{Codec: homeFixtureCodec{}}, engine: &sf.HomeEngine{RunEngine: m.e}}
 	f.engine.WaitFailure = ""
@@ -143,7 +143,9 @@ func (f *homeLocalFixture) command(t *testing.T, args ...string) (int, string, s
 		if c.Run.Context == nil {
 			c.Run.Context = context.Background()
 		}
-		c.Run.Approval = &runfake.Approval{View: ap.View{Inspection: af.Ready(), Candidate: f.m.c, Record: ap.Record{Candidate: f.m.c, Generation: f.m.b.Frozen.Generation}, Status: f.status()}}
+		inspected := af.Ready()
+		inspected.Checkout = &f.m.b.Checkout
+		c.Run.Approval = &runfake.Approval{View: ap.View{Inspection: inspected, Candidate: f.m.c, Record: ap.Record{Candidate: f.m.c, Generation: f.m.b.Frozen.Generation}, Status: f.status()}}
 		c.Run.Snapshots = &af.Snapshots{}
 		runner := f.runner()
 		c.Run.Runner = offlineContractRunner{run: func(ctx context.Context, d ap.Durable, argv []string, streams sp.Streams) sp.RunResult {
@@ -456,6 +458,6 @@ func (f *homeLocalFixture) settings(t *testing.T, v map[string]any, home bool) {
 	n, _ := strconv.Atoi(f.m.b.Frozen.Generation)
 	generation := strconv.Itoa(n + 1)
 	f.m.b.Home = home
-	f.m.b.Frozen = ap.Frozen{Project: f.m.c.Project, Generation: generation, Fingerprint: f.m.c.Fingerprint, Settings: f.m.c.Canonical}
+	f.m.b.Frozen = ap.Frozen{Project: f.m.c.Project, Generation: generation, Fingerprint: f.m.c.Fingerprint, Settings: f.m.c.Canonical, Checkout: f.m.b.Checkout}
 	f.m.storage.Directories["snapshots/"+f.m.c.Project].Files[generation+".json"] = canonical.JSON{}.Encode(ap.Record{Candidate: f.m.c, Generation: generation})
 }

@@ -69,7 +69,7 @@ func publicMemoryWithReadiness(t *testing.T, ready rp.Result) publicMemory {
 	t.Helper()
 	// Memory ports model Linux paths even when this test runs on another OS.
 	c := canonical.JSON{}.Candidate(ready, "1000", "1000")
-	frozen := ap.Frozen{Project: c.Project, Generation: "1", Fingerprint: c.Fingerprint, Settings: c.Canonical}
+	frozen := ap.Frozen{Project: c.Project, Generation: "1", Fingerprint: c.Fingerprint, Settings: c.Canonical, Checkout: *ready.Checkout}
 	jsonCodec := codec.JSON{Approval: canonical.JSON{}, Parser: parser.Parser{}}
 	b, failure := jsonCodec.Frozen(frozen)
 	if failure != "" {
@@ -278,4 +278,10 @@ type publicMemoryEntropy struct {
 func (e *publicMemoryEntropy) Token() (string, sp.Outcome) {
 	e.Draws++
 	return strings.Repeat(string("abcdef"[e.Draws-1]), 64), e.Failure
+}
+
+// keyedCheckout is a checkout identity as the project key's independent calculation spells it:
+// settings schema 2 hold none, so the fixtures take it from the checkout they were built on.
+func keyedCheckout(c rp.CheckoutIdentity) map[string]any {
+	return map[string]any{"root": c.Root, "device": c.Device, "inode": c.Inode, "git_device": c.GitDevice, "git_inode": c.GitInode}
 }

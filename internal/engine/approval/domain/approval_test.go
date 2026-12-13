@@ -78,7 +78,7 @@ func TestInspectAndApprove(t *testing.T) {
 			}
 		})
 	}
-	for _, kind := range []string{"success", "settings", "socket", "prerequisite", "invalid", "write", "conflict"} {
+	for _, kind := range []string{"success", "settings", "socket", "checkout", "project", "prerequisite", "invalid", "write", "conflict"} {
 		t.Run(kind, func(t *testing.T) {
 			service, ready, host, store := serviceFixture()
 			review := service.Inspect()
@@ -87,6 +87,17 @@ func TestInspectAndApprove(t *testing.T) {
 				host.GID = "4000"
 			case "socket":
 				host.Stamp = "replacement"
+			case "checkout":
+				// the same settings and project key, another inspected checkout
+				swapped := *review.Inspection.Checkout
+				swapped.Inode += "1"
+				ready.Result.Checkout = &swapped
+			case "project":
+				// the same settings, another project key
+				codec := service.Codec.(*porttest.Codec)
+				c := codec.Values["2000:3000"]
+				c.Project = "other"
+				codec.Values["2000:3000"] = c
 			case "prerequisite":
 				ready.Result.Ready = false
 			case "invalid":
@@ -99,7 +110,7 @@ func TestInspectAndApprove(t *testing.T) {
 			v := service.Approve(review)
 			want := port.Failure("")
 			switch kind {
-			case "settings", "socket", "prerequisite":
+			case "settings", "socket", "checkout", "project", "prerequisite":
 				want = "approve.changed"
 			case "invalid":
 				want = "state.invalid"

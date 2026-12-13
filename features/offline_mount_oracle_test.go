@@ -60,7 +60,7 @@ func TestOfflineMountOracleAcceptsOnlyExactOwnedAnchor(t *testing.T) {
 			case "registration":
 				run.sessionID = strings.Repeat("d", 64)
 			case "inode":
-				object(s.w.approval.settings["checkout"])["inode"] = "43"
+				s.w.approval.checkout["inode"] = "43"
 			case "record":
 				r.Record.Bytes = "{}"
 			case "record-mode":

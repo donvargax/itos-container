@@ -80,15 +80,15 @@ func TestACopyKeepsTheBoundsOfTheApprovalsWalk(t *testing.T) {
 // configuration's own folder inside the feature's, where the approved digest cannot hold.
 func TestPlanRefusesAFeatureThatIsTheConfigurationsFolderOrAboveIt(t *testing.T) {
 	plan := func(feature string) error {
-		_, err := Files{}.Plan(`{"checkout":{"root":"/c"},"policy":{"manifest":".devcontainer/service/devcontainer.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace","configuration":{"image":"img"}},"devcontainer":{"features":[{"type":"file-path","digest":"sha256:2","path":"` + feature + `"}]}}`)
+		_, err := Files{}.plan(`{"checkout":{"root":"/c"},"policy":{"manifest":".devcontainer/service/devcontainer.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace","configuration":{"image":"img"}},"devcontainer":{"features":[{"type":"file-path","digest":"sha256:2","path":"` + feature + `"}]}}`)
 		return err
 	}
-	for name, feature := range map[string]string{"its own folder": "/c/.devcontainer/service", "the folder above": "/c/.devcontainer"} {
+	for name, feature := range map[string]string{"its own folder": ".devcontainer/service", "the folder above": ".devcontainer"} {
 		if plan(feature) == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	for name, feature := range map[string]string{"a sibling": "/c/.devcontainer/shared", "one below": "/c/.devcontainer/service/own", "a name that starts alike": "/c/.devcontainer/service-2"} {
+	for name, feature := range map[string]string{"a sibling": ".devcontainer/shared", "one below": ".devcontainer/service/own", "a name that starts alike": ".devcontainer/service-2"} {
 		if err := plan(feature); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -99,12 +99,12 @@ func TestPlanRefusesAFeatureThatIsTheConfigurationsFolderOrAboveIt(t *testing.T)
 // digest the approval holds.
 func TestPlanPinsEachOCIFeatureToItsApprovedDigest(t *testing.T) {
 	const a, b = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-	got, err := Files{}.Plan(`{"checkout":{"root":"/c"},"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace","configuration":{"image":"img","features":{` +
+	got, err := Files{}.plan(`{"checkout":{"root":"/c"},"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace","configuration":{"image":"img","features":{` +
 		`"ghcr.io/x/node:1":{"version":"20"},"ghcr.io/x/go":{},"localhost:5000/y/tool:latest":{"a":true},"ghcr.io/x/pinned@` + a + `":{},"./local":{},"https://example.test/f.tgz":{}}}},` +
 		`"devcontainer":{"features":[` +
 		`{"id":"ghcr.io/x/node:1","type":"oci","digest":"` + a + `"},{"id":"ghcr.io/x/go","type":"oci","digest":"` + b + `"},` +
 		`{"id":"localhost:5000/y/tool:latest","type":"oci","digest":"` + b + `"},{"id":"ghcr.io/x/pinned@` + a + `","type":"oci","digest":"` + a + `"},` +
-		`{"id":"./local","type":"file-path","digest":"sha256:2","path":"/c/.devcontainer/local","resolved":"/c/.devcontainer/local"},{"id":"https://example.test/f.tgz","type":"direct-tarball"}]}}`)
+		`{"id":"./local","type":"file-path","digest":"sha256:2","path":".devcontainer/local","resolved":"/c/.devcontainer/local"},{"id":"https://example.test/f.tgz","type":"direct-tarball"}]}}`)
 	if err != nil {
 		t.Fatal(err)
 	}

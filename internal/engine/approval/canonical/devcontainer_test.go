@@ -78,7 +78,7 @@ func TestValidDevcontainerAcceptsOnlyWhatTheProductWrites(t *testing.T) {
 			{ID: "c", Type: "oci", Digest: ptr(pin("2"))},
 		}, Lock: ptr(pin("3"))}
 	}
-	if !validDevcontainer(nil) || !validDevcontainer(good()) {
+	if !validDevcontainer(nil, 1) || !validDevcontainer(good(), 1) {
 		t.Fatal("good member refused")
 	}
 	for name, edit := range map[string]func(*devcontainer){
@@ -102,7 +102,7 @@ func TestValidDevcontainerAcceptsOnlyWhatTheProductWrites(t *testing.T) {
 	} {
 		d := good()
 		edit(d)
-		if validDevcontainer(d) {
+		if validDevcontainer(d, 1) {
 			t.Errorf("%s accepted", name)
 		}
 	}
@@ -128,10 +128,10 @@ func TestCompareFeaturesOrder(t *testing.T) {
 }
 
 func TestMemberCopiesAFeatureLessRead(t *testing.T) {
-	if member(nil) != nil {
+	if member(nil, "/c", "/workspace") != nil {
 		t.Fatal("member from no read")
 	}
-	m := member(&readiness.Devcontainer{Configuration: "{}"})
+	m := member(&readiness.Devcontainer{Configuration: "{}"}, "/c", "/workspace")
 	if m == nil || m.Features == nil || len(m.Features) != 0 {
 		t.Fatalf("%+v", m)
 	}

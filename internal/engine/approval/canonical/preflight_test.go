@@ -35,7 +35,9 @@ func TestLocalComparisonNeverClaimsEngineMatch(t *testing.T) {
 func TestFrozenEnvelopeRetainsValidation(t *testing.T) {
 	codec := JSON{}
 	c := codec.Candidate(porttest.Ready(), "1000", "2000")
+	codec = JSON{Selected: c.Project}
 	original := port.Frozen{Project: c.Project, Generation: "1", Fingerprint: c.Fingerprint, Settings: c.Canonical}
+	c.Root = "" // a frozen record holds no checkout
 	if r, f := codec.FrozenRecord(original); f != "" || r.Candidate != c || r.Generation != "1" {
 		t.Fatal(r, f)
 	}
@@ -53,11 +55,12 @@ func TestFrozenEnvelopeRetainsValidation(t *testing.T) {
 func TestFrozenRecordsContract(t *testing.T) {
 	codec := JSON{}
 	candidate := codec.Candidate(porttest.Ready(), "1000", "2000")
+	candidate.Root = "" // a frozen record holds no checkout
 	record := port.Record{Candidate: candidate, Generation: "1"}
 	frozen := port.Frozen{Project: candidate.Project, Generation: "1", Fingerprint: candidate.Fingerprint, Settings: candidate.Canonical}
 	encoded := codec.Encode(record)
 	t.Run("canonical", func(t *testing.T) {
-		porttest.FrozenRecordsContract(t, codec, frozen, record, encoded)
+		porttest.FrozenRecordsContract(t, JSON{Selected: candidate.Project}, frozen, record, encoded)
 	})
 	t.Run("memory", func(t *testing.T) {
 		fake := porttest.FrozenRecords{Values: map[port.Frozen]port.Record{frozen: record}, Bytes: map[port.Record]string{record: string(encoded)}}
@@ -83,6 +86,7 @@ func TestFrozenRecordBoundsTheCompleteEnvelope(t *testing.T) {
 			base := port.Record{Candidate: codec.Candidate(ready, "1000", "2000"), Generation: "1"}
 			ready.Manifest.Effective.ContainerEnv["PADDING"] = strings.Repeat("x", tc.size-len(codec.Encode(base)))
 			c := codec.Candidate(ready, "1000", "2000")
+			c.Root = "" // a frozen record holds no checkout
 			want := port.Record{Candidate: c, Generation: "1"}
 			if size := len(codec.Encode(want)); size != tc.size {
 				t.Fatalf("envelope size = %d, want %d", size, tc.size)
@@ -164,6 +168,7 @@ func TestLargestAcceptedSettingsFitTheRecordReadBound(t *testing.T) {
 	ready.Manifest.Effective.ContainerEnv["PADDING"] = strings.Repeat("x", port.MaxSettings-len(base.Canonical))
 	c := codec.Candidate(ready, "1000", "2000")
 	const generation = "18446744073709551615"
+	c.Root = "" // a frozen record holds no checkout
 	record := port.Record{Candidate: c, Generation: generation}
 	if size := len(codec.Encode(record)); len(c.Canonical) != port.MaxSettings || size > 1024*1024 {
 		t.Fatalf("settings %d, record %d", len(c.Canonical), size)

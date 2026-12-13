@@ -83,7 +83,7 @@ func (w *world) egressSeedSession(s *egressSeeded) error {
 	if running {
 		stage = "owned"
 	}
-	checkout := object(approvalClone(a.settings)["checkout"])
+	checkout := approvalClone(a.checkout)
 	anchor := map[string]any{"session": s.id, "name": "itos-container-anchor-" + s.token, "source": "/proc/2147483647/fd/17", "device": checkout["device"], "inode": checkout["inode"], "created": "2026-11-09T12:00:00Z", "stage": stage}
 	record := map[string]any{"schema": 2, "project": a.project, "generation": s.generation, "fingerprint": a.fingerprint,
 		"snapshot": "snapshots/" + a.project + "/" + s.generation + ".json", "uid": a.uid, "gid": a.gid,

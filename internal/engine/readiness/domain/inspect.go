@@ -116,7 +116,7 @@ func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result)
 		result.Issues = []port.Issue{{Kind: failure, Subject: input.Root}}
 		return result
 	}
-	result.Checkout = &checkout
+	result.Checkout, result.Project = &checkout, input.Project
 	if check != nil && !check(result) {
 		return result
 	}

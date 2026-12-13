@@ -428,7 +428,7 @@ func anchorMemorySafeEntry(t *testing.T, m publicMemory) string {
 	if err := json.Unmarshal([]byte(m.c.Canonical), &settings); err != nil {
 		t.Fatal(err)
 	}
-	checkout := settings["checkout"].(map[string]any)
+	checkout := keyedCheckout(m.b.Checkout)
 	checkout["inode"] = fmt.Sprint(checkout["inode"]) + "1"
 	host := settings["host"].(map[string]any)
 	host["uid"], host["gid"] = m.host.UID, m.host.GID

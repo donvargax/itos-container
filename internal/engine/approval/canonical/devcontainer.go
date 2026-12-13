@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
@@ -28,20 +29,106 @@ type devcontainer struct {
 	Lock          *string         `json:"lock"`
 }
 
-// member is the candidate's devcontainer member, or none when no CLI was read.
-func member(read *readiness.Devcontainer) *devcontainer {
+// The tokens the bound configuration holds where the checkout's root and the container's workspace
+// folder stood, so that two clones of one project report the same configuration (slice-102).
+const (
+	rootToken      = "<checkout root>"
+	workspaceToken = "<workspace folder>"
+)
+
+// member is the candidate's devcontainer member, or none when no CLI was read. Nothing in it is
+// the location of the checkout: the root and the workspace folder inside the configuration's
+// strings are tokens, its configFilePath is left out, and a local feature is its folder's path
+// below the root, with the digest of what the folder holds.
+func member(read *readiness.Devcontainer, root, workspace string) *devcontainer {
 	if read == nil {
 		return nil
 	}
 	features := make([]feature, 0, len(read.Features))
 	for _, f := range read.Features {
-		features = append(features, feature{ID: f.ID, Type: f.Type, Digest: f.Digest, Path: f.Path, Resolved: f.Resolved})
+		entry := feature{ID: f.ID, Type: f.Type, Digest: f.Digest}
+		if f.Resolved != nil {
+			below := belowRoot(root, *f.Resolved)
+			entry.Path = &below
+		}
+		features = append(features, entry)
 	}
-	return &devcontainer{Configuration: json.RawMessage(read.Configuration), Features: features, Lock: read.Lock}
+	slices.SortFunc(features, compareFeatures)
+	return &devcontainer{Configuration: location(read.Configuration, root, workspace), Features: features, Lock: read.Lock}
+}
+
+// belowRoot is a folder's path relative to the root, or the path itself where it lies outside it.
+func belowRoot(root, path string) string {
+	rel, err := filepath.Rel(root, path)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return path
+	}
+	return filepath.ToSlash(rel)
+}
+
+// location takes the location of the checkout out of a configuration's text, numbers kept as written.
+func location(text, root, workspace string) json.RawMessage {
+	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder.UseNumber()
+	var value any
+	if decoder.Decode(&value) != nil {
+		return json.RawMessage(text)
+	}
+	if object, ok := value.(map[string]any); ok {
+		delete(object, "configFilePath")
+	}
+	out, _ := json.Marshal(tokens(value, root, workspace)) // decoded from JSON, so it encodes
+	return out
+}
+
+func tokens(value any, root, workspace string) any {
+	switch v := value.(type) {
+	case string:
+		return replacePath(replacePath(v, root, rootToken), workspace, workspaceToken)
+	case []any:
+		for i, item := range v {
+			v[i] = tokens(item, root, workspace)
+		}
+	case map[string]any:
+		for key, item := range v {
+			v[key] = tokens(item, root, workspace)
+		}
+	}
+	return value
+}
+
+// replacePath puts token where path stands as a whole path: not after a path character, and
+// followed by "/", the end of the text or a character that is not one. So "<root>-other" and a
+// path that only starts with the root keep their text, and a real change beside the path stays.
+func replacePath(text, path, token string) string {
+	if path == "" {
+		return text
+	}
+	var out strings.Builder
+	for {
+		at := strings.Index(text, path)
+		if at < 0 {
+			out.WriteString(text)
+			return out.String()
+		}
+		end := at + len(path)
+		if (at == 0 || !pathCharacter(text[at-1])) && (end == len(text) || text[end] == '/' || !pathCharacter(text[end])) {
+			out.WriteString(text[:at])
+			out.WriteString(token)
+			text = text[end:]
+			continue
+		}
+		out.WriteString(text[:at+1])
+		text = text[at+1:]
+	}
+}
+
+func pathCharacter(c byte) bool {
+	return c == '.' || c == '_' || c == '-' || c == '/' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
 // validDevcontainer accepts a record's member only in the shape the product writes.
-func validDevcontainer(d *devcontainer) bool {
+func validDevcontainer(d *devcontainer, schema int) bool {
 	if d == nil {
 		return true
 	}
@@ -58,7 +145,13 @@ func validDevcontainer(d *devcontainer) bool {
 				return false
 			}
 		case "file-path":
-			if f.Digest == nil || !sha(*f.Digest) || !cleanAbsolute(f.Path) || !cleanAbsolute(f.Resolved) {
+			if f.Digest == nil || !sha(*f.Digest) {
+				return false
+			}
+			if schema == 1 && (!cleanAbsolute(f.Path) || !cleanAbsolute(f.Resolved)) {
+				return false
+			}
+			if schema == 2 && (!cleanBelow(f.Path) || f.Resolved != nil) {
 				return false
 			}
 		case "direct-tarball", "github-repo", "local-cache":
@@ -76,6 +169,14 @@ func validDevcontainer(d *devcontainer) bool {
 func object(raw json.RawMessage) bool {
 	text := bytes.TrimSpace(raw)
 	return len(text) > 1 && text[0] == '{' && json.Valid(text)
+}
+
+// cleanBelow is a clean path below the root, or the clean absolute path of a folder outside it.
+func cleanBelow(path *string) bool {
+	if path == nil || *path == "" || filepath.Clean(*path) != *path {
+		return false
+	}
+	return filepath.IsAbs(*path) || !strings.HasPrefix(*path, "..")
 }
 
 func cleanAbsolute(path *string) bool {

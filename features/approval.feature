@@ -1183,7 +1183,7 @@ Feature: Review and record approval of exact settings
   # scratch folders of different base names; the approval is the person's, at a terminal that
   # answers yes, in the main clone. The harmless command is one the fixture image holds.
   # Red first: today run knows no --project, so the first run ends with exit 2 at "each exits zero".
-  @wip @slice-102 @ID-APPROVAL-118 @engine @linux
+  @slice-102 @ID-APPROVAL-118 @engine @linux
   Scenario: Two git clones of one approved project start with its approval until a setting changes
     Given an engine approval checkout on the native engine
     And the checkout is committed and cloned twice with "git clone --no-local" into other folders
@@ -1592,7 +1592,7 @@ Feature: Review and record approval of exact settings
 
   # Protected storage, project separation and supersession.
   @slice-4 @ID-APPROVAL-16 @local-engine-fixture
-  Scenario Outline: A different checkout cannot borrow another project's approval
+  Scenario Outline: A clone cannot use the approval of a project its caller did not name
     Given two approval checkouts named "one/project" and "two/project" in isolated host state
     And a seeded matching approval for the first checkout
     And the second checkout has "<copy>"
@@ -1613,7 +1613,7 @@ Feature: Review and record approval of exact settings
   # the main clone> to run, approve and doctor. This adds no guard and weakens none: the flag comes
   # from the caller's own command line, which slice-97's hostile workload cannot set, and a
   # changed setting still needs a new terminal yes (ID-APPROVAL-115). Nothing recognises a clone
-  # by itself, and ID-APPROVAL-16 stays live and unchanged here; the implementing commit rewords its title to "A clone cannot use the approval of a project its caller did not name" (a clone that names no project has none of another's).
+  # by itself, and ID-APPROVAL-16 is titled "A clone cannot use the approval of a project its caller did not name".
   # Decided by the owner and not re-decided here: (a) the named path passes the same inspection as
   # the command's own checkout (readiness/disk/checkout.go, Pin and Inspect) or the command is a
   # usage error, exit 2, saying "--project must be the absolute path of a checkout" (ID-APPROVAL-112); without the flag
@@ -1654,7 +1654,7 @@ Feature: Review and record approval of exact settings
   # standard error naming "--project" (today's usage message names the flag as unknown, not as a
   # bad path; the row's checks differ only by what the flag is given, see its comment), and
   # ID-APPROVAL-117 at "approval changed" (today the version-1 record matches).
-  @wip @slice-102 @ID-APPROVAL-109 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-109 @local-engine-fixture
   Scenario: A clone that names the main clone as its project uses the main clone's approval
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And the devcontainer CLI reports "configFilePath" holding the clone's own location
@@ -1667,7 +1667,7 @@ Feature: Review and record approval of exact settings
     And no approval record or frozen input is produced
     And it exits with code 0
 
-  @wip @slice-102 @ID-APPROVAL-110 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-110 @local-engine-fixture
   Scenario Outline: Nothing that is a clone's own location reaches the fingerprint
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And the devcontainer CLI merges "<member>" as <value> of each clone, where {root}, {workspace} and {config} are that clone's own checkout root, container workspace folder and configuration file path
@@ -1686,7 +1686,7 @@ Feature: Review and record approval of exact settings
       | workspaceFolder | "{workspace}"                                                   | the value "<workspace folder>"                                                    |
       | configFilePath  | "{config}"                                                      | no configFilePath member                                                          |
 
-  @wip @slice-102 @ID-APPROVAL-111 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-111 @local-engine-fixture
   Scenario Outline: A real settings change still changes the fingerprint after the location is normalized
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And the devcontainer CLI merges "mounts" as ["type=bind,source={root}/src/lib,target=/opt/lib"] of each clone, where {root} is that clone's own checkout root
@@ -1710,7 +1710,7 @@ Feature: Review and record approval of exact settings
 
   # --project belongs before the "--" that ends run's own flags: after it, the flag is the command's
   # own argument and reaches the workload unread.
-  @wip @slice-102 @ID-APPROVAL-112 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-112 @local-engine-fixture
   Scenario Outline: A project path that is not a valid checkout is a usage error
     Given an approval checkout and isolated host state
     When itos-container runs with "<arguments>"
@@ -1729,7 +1729,7 @@ Feature: Review and record approval of exact settings
       | approve --project {a folder with no .git}          |
       | run --project {a path that does not exist} -- true |
 
-  @wip @slice-102 @ID-APPROVAL-113 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-113 @local-engine-fixture
   Scenario: Approving at a terminal from a clone records the approval under the main clone
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     When approve runs at a terminal in the clone with "approve --project {main}" and receives "y" after the review
@@ -1743,7 +1743,7 @@ Feature: Review and record approval of exact settings
   # answers read-configuration, up and exec, and the local Engine API fixture lists and removes
   # containers by label. The main clone's own configuration was edited after the approval and is
   # never read by this run: only the checkout being run is compared with the stored approval.
-  @wip @slice-102 @ID-APPROVAL-114 @local-engine-fixture @linux
+  @slice-102 @ID-APPROVAL-114 @local-engine-fixture @linux
   Scenario: Run in a clone with the main clone's approval starts with no prompt on the clone's own checkout
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -1761,7 +1761,7 @@ Feature: Review and record approval of exact settings
   # so the edit is in the checkout being run: the clone, or the main clone run by itself. A change
   # in the other, unrun checkout cannot invalidate a match (ID-APPROVAL-114). With no terminal the
   # run ends with exit 77 and the review; no container starts and nothing is recorded.
-  @wip @slice-102 @ID-APPROVAL-115 @local-engine-fixture @linux
+  @slice-102 @ID-APPROVAL-115 @local-engine-fixture @linux
   Scenario Outline: A changed setting needs a new terminal yes even with the project named
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -1782,7 +1782,7 @@ Feature: Review and record approval of exact settings
       | the clone alone |
       | the main clone  |
 
-  @wip @slice-102 @ID-APPROVAL-116 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-116 @local-engine-fixture
   Scenario: A configuration that uses the workspace base name gets one fingerprint per base name
     Given two clones "main/alpha" and "clone/beta" of the approval checkout in isolated host state
     And the devcontainer CLI substitutes "${localWorkspaceFolderBasename}" with each clone's base name in "containerEnv"
@@ -1792,7 +1792,7 @@ Feature: Review and record approval of exact settings
     And its approval status is "changed"
     And it exits with code 0
 
-  @wip @slice-102 @ID-APPROVAL-117 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-117 @local-engine-fixture
   Scenario: A record written before the location-free settings needs one new approval
     Given an approval checkout and isolated host state
     And a seeded approval written in canonical settings schema 1 with the checkout member

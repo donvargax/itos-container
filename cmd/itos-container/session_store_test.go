@@ -86,7 +86,7 @@ func sessionStoreFixtureWithCredentials(t *testing.T, grants []policy.Credential
 	storage := disk.Storage{Store: disk.Store{StateHome: state}}
 	codec := sc.JSON{Approval: canonical.JSON{}, Parser: manifestjson.Parser{}}
 	store := sd.Store{Storage: storage, Codec: codec, Host: &aptest.Host{UID: uid, GID: gid}, Checkout: &readinessdisk.Checkout{}, Input: rp.Input{Root: root, OS: "linux", Architecture: "amd64"}}
-	return store, ap.Durable{Frozen: ap.Frozen{Project: candidate.Project, Generation: "1", Fingerprint: candidate.Fingerprint, Settings: candidate.Canonical}, Reference: snapshot}, storage
+	return store, ap.Durable{Frozen: ap.Frozen{Project: candidate.Project, Generation: "1", Fingerprint: candidate.Fingerprint, Settings: candidate.Canonical, Checkout: identity}, Reference: snapshot}, storage
 }
 func TestSessionStoreContracts(t *testing.T) {
 	t.Run("disk", func(t *testing.T) {

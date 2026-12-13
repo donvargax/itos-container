@@ -26,9 +26,12 @@ type Record struct {
 }
 
 // Frozen carries an independent selected value, never a path to checkout data.
+// Checkout is the identity of the checkout the run inspected, set when the run freezes the value:
+// it is where the run lies, not an approved setting, and no envelope holds it.
 type Frozen struct {
 	Project, Generation, Fingerprint string
 	Settings                         string
+	Checkout                         readiness.CheckoutIdentity `json:"-"`
 }
 
 // Bytes returns a fresh copy for each consumer.
