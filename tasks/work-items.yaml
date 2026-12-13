@@ -3799,8 +3799,8 @@ items:
   - id: slice-107
     title: A caller can tell a run refused before its command started from the command's own exit, through a result file the run writes
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: [slice-98]
     kind: slice
     why: >
