@@ -38,15 +38,19 @@ func TestACheckoutInsideAMountIsBoundAndWorkedInAtItsOwnPathAndOtherwiseAtWorksp
 		binds           int
 		mountedAtItsOwn bool
 	}{
-		"no mount":                     {nil, "/workspace", "/workspace", "/workspace", 0, false},
-		"a parent":                     {[]string{"/turn"}, "/workspace", "/turn/c", "/turn/c", 1, true},
-		"a parent with a slash":        {[]string{"/turn/"}, "/workspace", "/turn/c", "/turn/c", 1, true},
-		"the root":                     {[]string{"/"}, "/workspace", "/turn/c", "/turn/c", 1, true},
-		"the checkout itself":          {[]string{"/turn/c"}, "/workspace", "/turn/c", "/turn/c", 0, true},
-		"a nested folder":              {[]string{"/turn"}, "/workspace/sub/dir", "/turn/c", "/turn/c/sub/dir", 1, true},
-		"a sibling":                    {[]string{"/turn/other"}, "/workspace", "/workspace", "/workspace", 1, false},
-		"a directory sharing a prefix": {[]string{"/turn/c2"}, "/workspace/sub", "/workspace", "/workspace/sub", 1, false},
-		"a directory below it":         {[]string{"/turn/c/sub"}, "/workspace", "/workspace", "/workspace", 1, false},
+		"no mount":                      {nil, "/workspace", "/workspace", "/workspace", 0, false},
+		"a parent":                      {[]string{"/turn"}, "/workspace", "/turn/c", "/turn/c", 1, true},
+		"a parent with a slash":         {[]string{"/turn/"}, "/workspace", "/turn/c", "/turn/c", 1, true},
+		"the root":                      {[]string{"/"}, "/workspace", "/turn/c", "/turn/c", 1, true},
+		"the checkout with two slashes": {[]string{"/turn/c//"}, "/workspace", "/turn/c", "/turn/c", 0, true},
+		"a parent with two slashes":     {[]string{"/turn//"}, "/workspace", "/turn/c", "/turn/c", 1, true},
+		"the root with two slashes":     {[]string{"//"}, "/workspace", "/turn/c", "/turn/c", 1, true},
+		"an empty path is not the root": {[]string{""}, "/workspace", "/workspace", "/workspace", 1, false},
+		"the checkout itself":           {[]string{"/turn/c"}, "/workspace", "/turn/c", "/turn/c", 0, true},
+		"a nested folder":               {[]string{"/turn"}, "/workspace/sub/dir", "/turn/c", "/turn/c/sub/dir", 1, true},
+		"a sibling":                     {[]string{"/turn/other"}, "/workspace", "/workspace", "/workspace", 1, false},
+		"a directory sharing a prefix":  {[]string{"/turn/c2"}, "/workspace/sub", "/workspace", "/workspace/sub", 1, false},
+		"a directory below it":          {[]string{"/turn/c/sub"}, "/workspace", "/workspace", "/workspace", 1, false},
 	} {
 		got := Compose(map[string]any{}, "/env", "7:8", "/turn/c", c.workspace, nil, false, port.Turn{Mounts: c.mounts})
 		if want := "type=bind,source=/turn/c,target=" + c.target; got["workspaceMount"] != want || got["workspaceFolder"] != c.folder {
