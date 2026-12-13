@@ -326,6 +326,16 @@ policy version, so changing 1 to 2 offline still needs one new approval. Reorder
 or equivalently respelling names keeps the same fingerprint; adding, removing or
 changing a name does not. Stored records must satisfy their profile's exact shape.
 
+Canonical settings are schema 2 and say nothing about where the checkout lies: no checkout
+member, no `mergedConfiguration.configFilePath`, and the checkout root and the container
+workspace folder are replaced at path boundaries by two fixed tokens, `<checkout root>` and
+`<workspace folder>`. A local feature is bound by its path relative to the checkout root
+and its content digest. Two clones of one commit therefore share a fingerprint, so one
+terminal approval of the main clone covers each fresh clone until a setting changes. A
+record written as schema 1 reads as changed and needs one new terminal yes per project.
+`${localWorkspaceFolderBasename}` cannot be made location-free: a configuration that uses it
+gets one fingerprint per workspace base name.
+
 Doctor reports the engine product without refusing its name, including an empty name
 from distro Moby. Native Linux Docker is the runtime evidence target, not a product-name
 requirement. Product is absent from approval settings and fingerprints; the identity,
