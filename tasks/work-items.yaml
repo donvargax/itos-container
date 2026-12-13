@@ -3661,8 +3661,8 @@ items:
   - id: slice-102
     title: One approval at a terminal covers every clone of a project that its caller names, until the project's settings change
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: [slice-97]
     kind: slice
     why: >
@@ -3773,8 +3773,8 @@ items:
   - id: slice-105
     title: A devcontainer CLI run passes a piped stdin to its command, so a stream-json harness turn can run
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: [slice-98]
     kind: slice
     why: >
@@ -3799,8 +3799,8 @@ items:
   - id: slice-107
     title: A caller can tell a run refused before its command started from the command's own exit, through a result file the run writes
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: [slice-98]
     kind: slice
     why: >
@@ -3819,8 +3819,8 @@ items:
   - id: slice-108
     title: A run mounts host directories its caller names at their own absolute paths and passes environment variables its caller names to the command
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: [slice-98]
     kind: slice
     why: >
