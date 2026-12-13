@@ -195,11 +195,11 @@ func TestALinkedLocalFeatureKeepsItsLexicalPathAndItsResolvedFolder(t *testing.T
 // A folder whose name only starts with two dots is below the root; a parent component is not.
 func TestAFeatureFolderNamedWithLeadingDotsRoundTripsButAParentComponentIsRefused(t *testing.T) {
 	codec := JSON{}
-	digest := "sha256:" + strings.Repeat("1", 64)
+	content := "sha256:" + strings.Repeat("1", 64)
 	candidate := func(resolved string) port.Candidate {
 		r := ready("/work/a/project", "5", "{}")
 		lexical := "/work/a/project/.devcontainer/alias/tool"
-		r.Devcontainer.Features = []readiness.Feature{{ID: "./alias/tool", Type: "file-path", Digest: &digest, Path: &lexical, Resolved: &resolved}}
+		r.Devcontainer.Features = []readiness.Feature{{ID: "./alias/tool", Type: "file-path", Digest: &content, Path: &lexical, Resolved: &resolved}}
 		return codec.Candidate(r, "1000", "2000")
 	}
 	a := candidate("/work/a/project/..cache/tool")
@@ -213,6 +213,7 @@ func TestAFeatureFolderNamedWithLeadingDotsRoundTripsButAParentComponentIsRefuse
 	for _, parent := range []string{`"resolved":"../tool"`, `"resolved":".."`} {
 		bad := a
 		bad.Canonical = strings.Replace(a.Canonical, `"resolved":"..cache/tool"`, parent, 1)
+		bad.Fingerprint = "sha256:" + digest([]byte(bad.Canonical)) // so only the parent component can refuse it
 		if got, failure := codec.Decode(bad, codec.Encode(port.Record{Candidate: bad, Generation: "1"})); failure == "" {
 			t.Errorf("%s was accepted: %v", parent, got)
 		}
