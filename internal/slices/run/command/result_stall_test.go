@@ -47,6 +47,7 @@ func (s *stalled) Write(port.Result) error {
 }
 
 func (s *stalled) Close() error { s.closed <- struct{}{}; return nil }
+func (s *stalled) Clear() error { return nil }
 
 // stalledRun is Run, given two call limits to end: a Run that has not returned by then reports
 // exit -1, so a hang is an assertion failure and not a deadlock.

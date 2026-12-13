@@ -70,3 +70,22 @@ func TestNoProblemsIsAnEmptyList(t *testing.T) {
 		t.Errorf("file = %q, want %q", raw, want)
 	}
 }
+
+// An open that is abandoned only closes: the bytes the path held stay, so a caller still reading
+// the earlier run's result is not given an empty file by a run that never accepted the destination.
+func TestAnOpenThatIsOnlyClosedLeavesTheBytes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "result.json")
+	if err := os.WriteFile(path, []byte("earlier result\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := Results{}.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := os.ReadFile(path); string(raw) != "earlier result\n" {
+		t.Errorf("file = %q, want the earlier bytes", raw)
+	}
+}

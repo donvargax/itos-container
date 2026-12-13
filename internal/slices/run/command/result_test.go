@@ -107,6 +107,7 @@ type failingWrite struct{}
 func (failingWrite) Open(string) (port.ResultFile, error) { return failingWrite{}, nil }
 func (failingWrite) Write(port.Result) error              { return errors.New("disk full") }
 func (failingWrite) Close() error                         { return nil }
+func (failingWrite) Clear() error                         { return nil }
 
 func TestAResultThatCannotBeWrittenIsALineAndKeepsTheRunsExit(t *testing.T) {
 	runner := &rf.Runner{Result: session.RunResult{Started: true, Exited: true, Exit: 42, Result: session.Result{Cleanup: session.Complete}}}
