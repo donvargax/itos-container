@@ -1042,7 +1042,7 @@ Feature: Run invocation refusals
     Given an approval checkout and isolated host state
     And synthetic caller directories "session" and "tmp" exist under the isolated host state
     And a local Engine API fixture that lists and removes containers by label
-    And the checkout's devcontainer.json also sets "runArgs": ["--init"]
+    And the checkout's devcontainer.json also sets ""runArgs": ["--init"]"
     And a seeded matching approval at generation "1"
     When itos-container runs with "run --mount <dir session> --mount <dir tmp> -- git status"
     Then every call after the read had in "runArgs" "--mount=type=bind,source=<dir session>,target=<dir session>" then "--mount=type=bind,source=<dir tmp>,target=<dir tmp>" after the project's "--init" and the product's layer
@@ -1082,7 +1082,7 @@ Feature: Run invocation refusals
   Scenario: Each env name reaches the command as a reference the CLI resolves, with its value only in the exec calls' environment
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
-    And the checkout's devcontainer.json also sets "remoteEnv": {"TURN_A": "a-project-value", "KEEP": "1"}
+    And the checkout's devcontainer.json also sets ""remoteEnv": {"TURN_A": "a-project-value", "KEEP": "1"}"
     And a seeded matching approval at generation "1"
     And run's own environment holds "TURN_A" as a synthetic value and "TURN_B" as another
     When itos-container runs with "run --env TURN_A --env TURN_B -- git status"
