@@ -114,13 +114,18 @@ type Files interface {
 // Writer receives a process's output; nil discards it.
 type Writer interface{ Write([]byte) (int, error) }
 
+// Reader is where a call's standard input may come from.
+type Reader interface{ Read([]byte) (int, error) }
+
 // Call is one run of the CLI: its arguments after the program name, the engine it
-// is pointed at, and where its output goes. Its standard input is empty.
+// is pointed at, and where its output goes. Its standard input is empty unless In is
+// set, and the CLI adapter takes In only when it is a pipe or a regular file (slice-105).
 type Call struct {
 	Args     []string
 	Endpoint string
 	// Env is NAME=value entries added to the CLI's environment: the one place a token's value goes.
 	Env      []string
+	In       Reader
 	Out, Err Writer
 }
 

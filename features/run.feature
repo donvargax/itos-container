@@ -870,7 +870,7 @@ Feature: Run invocation refusals
   # NEW Then: its output showed "<a>" then "<b>" before the run exited, on standard output and on
   #   standard error; the command's exec call read "<text>" from its standard input; up and the check
   #   exec had standard input from /dev/null.
-  @wip @slice-105 @ID-RUN-56 @local-engine-fixture @linux
+  @slice-105 @ID-RUN-56 @local-engine-fixture @linux
   Scenario: A piped standard input reaches the command and its output shows both echoes before the run exits
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -883,7 +883,7 @@ Feature: Run invocation refusals
     And it exits with code 0
     And its standard output is exactly "one\ntwo\n"
 
-  @wip @slice-105 @ID-RUN-57 @local-engine-fixture @linux
+  @slice-105 @ID-RUN-57 @local-engine-fixture @linux
   Scenario: A redirected file reaches the command and its output shows both echoes before the run exits
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -901,7 +901,7 @@ Feature: Run invocation refusals
   # The implementer keeps it as Go regression tests beside the cli adapter and the run domain
   # (terminal and closed cases), outside this feature file.
 
-  @wip @slice-105 @ID-RUN-59 @local-engine-fixture @linux
+  @slice-105 @ID-RUN-59 @local-engine-fixture @linux
   Scenario Outline: With a piped standard input the run's exit code is still the command's
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
