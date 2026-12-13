@@ -365,7 +365,7 @@ func credentialAdmissionFilesystem(o *credentialObservation, boundary, filesyste
 }
 
 func credentialAdmissionSettings(request, root string) map[string]any {
-	s := map[string]any{"schema": 1, "profile": "offline-v1", "host": map[string]string{"uid": "1000", "gid": "1000"}, "checkout": map[string]string{"root": root, "device": "101", "inode": "200", "git_device": "101", "git_inode": "201"}, "engine": map[string]string{"endpoint": "unix:///engine.sock", "id": "engine-A", "os": "linux", "architecture": "amd64"}, "policy": map[string]any{"version": 3, "manifest": "worker.json", "network": map[string]string{"mode": "offline"}}, "manifest": map[string]any{"name": nil, "image": "worker.test/agent@sha256:" + strings.Repeat("a", 64), "workspaceFolder": "/workspace", "containerEnv": map[string]string{}, "containerUser": "1000", "remoteUser": "1000", "configuration": map[string]any{"image": "worker.test/agent@sha256:" + strings.Repeat("a", 64)}}, "image": map[string]string{"reference": "worker.test/agent@sha256:" + strings.Repeat("a", 64), "id": "sha256:" + strings.Repeat("b", 64), "os": "linux", "architecture": "amd64"}}
+	s := map[string]any{"schema": 2, "profile": "offline-v1", "host": map[string]string{"uid": "1000", "gid": "1000"}, "engine": map[string]string{"endpoint": "unix:///engine.sock", "id": "engine-A", "os": "linux", "architecture": "amd64"}, "policy": map[string]any{"version": 3, "manifest": "worker.json", "network": map[string]string{"mode": "offline"}}, "manifest": map[string]any{"name": nil, "image": "worker.test/agent@sha256:" + strings.Repeat("a", 64), "workspaceFolder": "/workspace", "containerEnv": map[string]string{}, "containerUser": "1000", "remoteUser": "1000", "configuration": map[string]any{"image": "worker.test/agent@sha256:" + strings.Repeat("a", 64)}}, "image": map[string]string{"reference": "worker.test/agent@sha256:" + strings.Repeat("a", 64), "id": "sha256:" + strings.Repeat("b", 64), "os": "linux", "architecture": "amd64"}}
 	var grants []map[string]string
 	add := func(kind, name string) {
 		grants = append(grants, map[string]string{"kind": kind, "source": "/vault/" + name, "target": "/run/itos-container/credentials/" + kind})
@@ -387,4 +387,10 @@ func credentialAdmissionSettings(request, root string) map[string]any {
 		s["credentials"] = grants
 	}
 	return approvalClone(s)
+}
+
+// credentialCheckout is the identity of the fixture's checkout, which settings schema 2 do not hold: only the
+// project key is calculated from it.
+func credentialCheckout(root string) map[string]string {
+	return map[string]string{"root": root, "device": "101", "inode": "200", "git_device": "101", "git_inode": "201"}
 }

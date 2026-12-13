@@ -112,7 +112,7 @@ func (w *world) credentialFreezeSteps(sc *godog.ScenarioContext) {
 }
 
 func credentialFrozenValue(got, settings map[string]any) error {
-	project := approvalHash(map[string]any{"schema": 1, "uid": object(settings["host"])["uid"], "checkout": settings["checkout"]})
+	project := approvalHash(map[string]any{"schema": 1, "uid": object(settings["host"])["uid"], "checkout": credentialCheckout("/checkout")})
 	if got["Settings"] != string(approvalJSON(settings)) || got["Fingerprint"] != "sha256:"+approvalHash(settings) || got["Generation"] != "4" || got["Project"] != project {
 		return fmt.Errorf("frozen grant authority differs from independent inputs")
 	}

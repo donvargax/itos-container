@@ -16,11 +16,19 @@ import (
 )
 
 // Encode only fixture inputs, independently of the product codec.
-func credentialIndependentCandidate(raw string) port.Candidate {
+// A schema 2 settings text holds no checkout: the project key and the root come from the identity the
+// fixture names, its pin for the admission rows and the fixed fixture checkout for the freeze rows.
+func credentialIndependentCandidate(raw string, identity ...map[string]any) port.Candidate {
 	var s map[string]any
 	_ = json.Unmarshal([]byte(raw), &s)
 	host, _ := s["host"].(map[string]any)
 	checkout, _ := s["checkout"].(map[string]any)
+	if checkout == nil && len(identity) > 0 {
+		checkout = identity[0]
+	}
+	if checkout == nil {
+		checkout = map[string]any{"root": "/checkout", "device": "101", "inode": "200", "git_device": "101", "git_inode": "201"}
+	}
 	encode := func(value any) string { data, _ := json.Marshal(value); return string(data) }
 	hash := func(text string) string { sum := sha256.Sum256([]byte(text)); return hex.EncodeToString(sum[:]) }
 	bytes := encode(s)
@@ -61,6 +69,8 @@ func TestCredentialFreezeProcess(t *testing.T) {
 		var durable port.Durable
 		var publication port.Failure
 		if failure == "" {
+			// run's preflight places the frozen value on the checkout it inspected before it publishes
+			selected.Checkout.Root = a.Root
 			durable, publication = publisher.Publish(selected)
 		}
 		retained := selected
