@@ -2,6 +2,7 @@ package command_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -128,4 +129,53 @@ type cancellingRunner struct{ cancel func() }
 func (r *cancellingRunner) Run(context.Context, approval.Durable, []string, session.Streams) session.RunResult {
 	r.cancel()
 	return session.RunResult{Started: true, Signal: "SIGINT", Result: session.Result{Cleanup: session.Complete}}
+}
+
+// blockedSink is a standard error that takes no write until released, as a full pipe or a hung
+// terminal does.
+type blockedSink struct{ release chan struct{} }
+
+func (b blockedSink) Write(p []byte) (int, error) { <-b.release; return len(p), nil }
+
+// brokenResults opens fine and fails to write, or fails to open.
+type brokenResults struct{ openFails bool }
+
+func (b brokenResults) Open(string) (port.ResultFile, error) {
+	if b.openFails {
+		return nil, errors.New("no such directory")
+	}
+	return failingWrite{}, nil
+}
+
+func blockedDiagnosticRun(results port.Results, runner *rf.Runner) (code int, returned bool) {
+	sink := blockedSink{make(chan struct{})}
+	defer close(sink.release)
+	c := command.CLI{Args: []string{"--", "probe"}, Approval: ready(), Snapshots: &af.Snapshots{}, Runner: runner, Result: resultPath, Results: results}
+	done := make(chan int, 1)
+	go func() { done <- c.Run(&cli.UI{Stdout: &strings.Builder{}, Stderr: sink, Classify: command.Classify}) }()
+	select {
+	case code := <-done:
+		return code, true
+	case <-time.After(2 * budget.CallDuration):
+		return -1, false
+	}
+}
+
+func TestABlockedErrorOutputDoesNotHangAFailedResultWrite(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		runner := &rf.Runner{Result: session.RunResult{Started: true, Exited: true, Exit: 42, Result: session.Result{Cleanup: session.Complete}}}
+		code, returned := blockedDiagnosticRun(brokenResults{}, runner)
+		if !returned || code != 42 {
+			t.Errorf("returned %v with code %d, want the command's 42 after the call limit", returned, code)
+		}
+	})
+}
+
+func TestABlockedErrorOutputDoesNotHangAFailedResultOpen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		code, returned := blockedDiagnosticRun(brokenResults{openFails: true}, &rf.Runner{})
+		if !returned || code != 3 {
+			t.Errorf("returned %v with code %d, want 3 after the call limit", returned, code)
+		}
+	})
 }
