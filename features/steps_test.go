@@ -326,7 +326,7 @@ func (w *world) env() []string {
 		"GIT_COMMITTER_EMAIL=features@localhost",
 		"PATH="+callerPath(),
 	)
-	return w.devcontainerEnv(w.coverageEnv(w.doctorEnv(w.manifestEnv(w.policyEnv(w.slice108Env(env))))))
+	return w.devcontainerEnv(w.slice108Env(w.coverageEnv(w.doctorEnv(w.manifestEnv(w.policyEnv(env))))))
 }
 
 // withEnv is the scenarios' environment with each NAME=value of vars, a
