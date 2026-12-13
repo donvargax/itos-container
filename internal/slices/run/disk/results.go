@@ -11,9 +11,9 @@ import (
 // Results opens result paths on the host's file system.
 type Results struct{}
 
-// Open creates the file the ordinary way, truncating what the path held.
+// Open creates the file the ordinary way and leaves what the path held; Clear empties it.
 func (Results) Open(path string) (port.ResultFile, error) {
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o666) //nolint:gosec // the caller selects the result path, and the file is created with the ordinary mode
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0o666) //nolint:gosec // the caller selects the result path, and the file is created with the ordinary mode
 	if err != nil {
 		return nil, err
 	}
@@ -35,6 +35,19 @@ type wireResult struct {
 	Exit        int           `json:"exit"`
 	CommandExit *int          `json:"command_exit"`
 	Problems    []wireProblem `json:"problems"`
+}
+
+// Clear empties a regular file. Anything else, a FIFO or a terminal, holds nothing to clear; a
+// failure to truncate a regular file is the error.
+func (f resultFile) Clear() error {
+	info, err := f.file.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return nil
+	}
+	return f.file.Truncate(0)
 }
 
 // Write encodes the result as one line.

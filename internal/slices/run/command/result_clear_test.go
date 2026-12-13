@@ -2,6 +2,7 @@ package command_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -19,9 +20,10 @@ import (
 // clearing is a result destination that counts how often it was cleared, and whether the command
 // had started when it was. Its Open completes only once release is closed, when it blocks.
 type clearing struct {
-	blocks  bool
-	release chan struct{}
-	clears  int
+	blocks   bool
+	release  chan struct{}
+	clears   int
+	clearErr error
 }
 
 func (c *clearing) Open(string) (port.ResultFile, error) {
@@ -32,7 +34,7 @@ func (c *clearing) Open(string) (port.ResultFile, error) {
 }
 func (c *clearing) Write(port.Result) error { return nil }
 func (c *clearing) Close() error            { return nil }
-func (c *clearing) Clear() error            { c.clears++; return nil }
+func (c *clearing) Clear() error            { c.clears++; return c.clearErr }
 
 // clearWatcher is a run whose command records whether the destination was cleared before it began.
 type clearWatcher struct {
@@ -74,4 +76,17 @@ func TestAnAbandonedOpenIsNeverCleared(t *testing.T) {
 			t.Errorf("code %d after %s, cleared %d times", code, time.Since(start), results.clears)
 		}
 	})
+}
+
+// A destination that cannot be cleared is the same exit 3 as one that cannot be opened, and the
+// command never starts.
+func TestADestinationThatCannotBeClearedIsExitThreeAndNothingStarts(t *testing.T) {
+	results := &clearing{clearErr: errors.New("read-only file system")}
+	watcher := &clearWatcher{results: results}
+	var out, errout strings.Builder
+	c := command.CLI{Args: []string{"--", "probe"}, Approval: ready(), Snapshots: &af.Snapshots{}, Runner: watcher, Result: resultPath, Results: results}
+	code := c.Run(&cli.UI{Stdout: &out, Stderr: &errout, Classify: command.Classify})
+	if code != 3 || !strings.Contains(errout.String(), "run.result-unwritable") || watcher.cleared != 0 || results.clears != 1 {
+		t.Errorf("code %d, stderr %q, cleared %d", code, errout.String(), results.clears)
+	}
 }

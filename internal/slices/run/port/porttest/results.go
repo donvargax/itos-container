@@ -25,13 +25,18 @@ func (r *Results) Open(path string) (port.ResultFile, error) {
 		r.Opened, r.Written = map[string]bool{}, map[string]port.Result{}
 	}
 	r.Opened[path] = true
-	delete(r.Written, path)
 	return resultSink{r, path}, nil
 }
 
 type resultSink struct {
 	results *Results
 	path    string
+}
+
+// Clear empties the destination, as truncating a file does; Open alone leaves what it held.
+func (s resultSink) Clear() error {
+	delete(s.results.Written, s.path)
+	return nil
 }
 
 // Close releases the destination; the in-memory one holds nothing.

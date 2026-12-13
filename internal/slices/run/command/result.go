@@ -60,6 +60,18 @@ func (c CLI) openResult(ctx context.Context) (*record, error) {
 	if got.err != nil {
 		return nil, resultFailure{got.err}
 	}
+	// The destination is accepted: empty it, before the command starts, under the same bounds. An
+	// open the run gave up on is never cleared; it only closes.
+	cleared, err := budget.Acquire(ctx, "result clear", func(context.Context) error { return got.file.Clear() }, func(error) {})
+	if err == nil && cleared != nil {
+		err = resultFailure{cleared}
+	}
+	if err != nil {
+		// Closed once, under the call limit and not under the run's context, so a signal that ended
+		// the clear still closes the file and a close that stalls cannot hold the run.
+		_, _ = budget.Call(context.Background(), "result close", func(context.Context) error { return got.file.Close() })
+		return nil, err
+	}
 	return &record{file: got.file}, nil
 }
 

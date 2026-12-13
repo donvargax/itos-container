@@ -43,6 +43,9 @@ func TestResultIsOneLineOfTheWireFormat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := file.Clear(); err != nil {
+		t.Fatal(err)
+	}
 	if err := file.Write(port.Result{Exit: 77, Problems: []port.Problem{{Rule: "run.approval-missing", Exit: 77, Message: "a <b> & c", Fix: "d"}}}); err != nil {
 		t.Fatal(err)
 	}

@@ -29,6 +29,10 @@ type Results interface {
 // destination that stalls (a FIFO with no reader, a full pipe) never returns from Open or Write, so
 // the caller bounds both and closes a file that opened late.
 type ResultFile interface {
+	// Clear empties the destination once the run has accepted it, before the command starts, so a
+	// caller never reads the previous run's result beside this run. Open leaves the bytes alone: an
+	// open the run abandoned only closes.
+	Clear() error
 	Write(Result) error
 	Close() error
 }
