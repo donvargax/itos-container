@@ -95,8 +95,9 @@ func Compose(project map[string]any, environment, user, checkout, workspace stri
 	out["updateRemoteUserUID"] = false
 	mounts := make([]string, len(turn.Mounts))
 	for i, mount := range turn.Mounts {
-		// A trailing slash names the same directory: it must not make a second bind of one target.
-		if mounts[i] = strings.TrimSuffix(mount, "/"); mounts[i] == "" {
+		// Trailing slashes name the same directory: they must not make a second bind of one target.
+		// A path of slashes alone is the root, and an empty path stays empty: the caller's own words.
+		if mounts[i] = strings.TrimRight(mount, "/"); mounts[i] == "" && mount != "" {
 			mounts[i] = "/"
 		}
 	}
@@ -140,6 +141,9 @@ func Compose(project map[string]any, environment, user, checkout, workspace stri
 // inside is whether the checkout is one of the mounts or lies below one.
 func inside(checkout string, mounts []string) bool {
 	for _, mount := range mounts {
+		if mount == "" {
+			continue
+		}
 		if base := strings.TrimSuffix(mount, "/") + "/"; checkout == mount || strings.HasPrefix(checkout, base) {
 			return true
 		}
