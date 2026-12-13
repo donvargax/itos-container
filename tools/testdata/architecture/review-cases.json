@@ -339,6 +339,13 @@
     "Rule": ""
   },
   {
+    "Name": "review-slices/review-domain-pure-csv",
+    "File": "internal/slices/review/domain/probe.go",
+    "Import": "encoding/csv",
+    "Kind": "allow",
+    "Rule": ""
+  },
+  {
     "Name": "review-slices/review-domain-pure-unicode",
     "File": "internal/slices/review/domain/probe.go",
     "Import": "unicode",
@@ -714,6 +721,13 @@
     "Name": "review-engine/review-domain-pure-bytes",
     "File": "internal/engine/review/domain/probe.go",
     "Import": "bytes",
+    "Kind": "allow",
+    "Rule": ""
+  },
+  {
+    "Name": "review-engine/review-domain-pure-csv",
+    "File": "internal/engine/review/domain/probe.go",
+    "Import": "encoding/csv",
     "Kind": "allow",
     "Rule": ""
   },

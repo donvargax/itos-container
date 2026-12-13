@@ -195,6 +195,18 @@ proxy names, the approved token variable, and the CLI's `PATH`, `DOCKER_HOST` an
 approval, so a new directory or variable never asks for approval again. After `--` every word still
 belongs to the command.
 
+The names and values a caller gives these flags are the caller's own and are trusted: the host's
+devcontainer CLI also sees every `--env` value in its `exec` environment, and a value may refer to
+more than itself, so a caller must trust each name, each value and what it refers to. Nothing here
+makes an input safe that the checkout controls; the approval and the isolation in
+[the charter](charter.md) are unchanged. A directory name that holds a comma or a quote reaches Docker
+as one quoted CSV field, exactly as written. Docker refuses two mounts with one destination, so a
+`--mount` that names a destination the product already mounts (`/tmp`, the home, `/var/devcontainer`,
+`/etc/environment`) or one that another `--mount` names fails the run at startup; a mount equal to the
+checkout is the exception, bound once for you. Use separate
+directories for the session home, the checkout and the stage's temporary files, as the caller of the
+charter's "A caller's session home is mounted for resume" entry does.
+
 A wrapper `--json` before or after `run`, or inherited `ITOS_JSON=1`, takes precedence
 over missing-command errors. Run emits exactly one schema-1 object with `ok: false`
 and one `run.json-unsupported` problem containing `exit: 2`, a message and guidance

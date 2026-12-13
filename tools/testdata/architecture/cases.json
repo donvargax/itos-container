@@ -1342,5 +1342,19 @@
     "Import": "$module/internal/engine/policy/domain",
     "Kind": "lint",
     "Rule": "egress-imports"
+  },
+  {
+    "Name": "slices/newname-port-csv",
+    "File": "internal/slices/newname/port/probe.go",
+    "Import": "encoding/csv",
+    "Kind": "lint",
+    "Rule": "port"
+  },
+  {
+    "Name": "engine/shared-port-csv",
+    "File": "internal/engine/shared/port/probe.go",
+    "Import": "encoding/csv",
+    "Kind": "lint",
+    "Rule": "port"
   }
 ]

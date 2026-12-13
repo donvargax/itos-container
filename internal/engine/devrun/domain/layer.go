@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/csv"
 	"strings"
 
 	"github.com/donvargax/itos-container/internal/engine/devrun/port"
@@ -106,7 +107,7 @@ func Compose(project map[string]any, environment, user, checkout, workspace stri
 		// The caller's own prompts name paths under the mounted directory: the command works there.
 		target, workspace = checkout, checkout+strings.TrimPrefix(workspace, "/workspace")
 	}
-	out["workspaceMount"] = "type=bind,source=" + checkout + ",target=" + target
+	out["workspaceMount"] = bind(checkout, target)
 	out["workspaceFolder"] = workspace
 	remoteEnv := map[string]any{}
 	if env, ok := project["remoteEnv"].(map[string]any); ok {
@@ -131,11 +132,22 @@ func Compose(project map[string]any, environment, user, checkout, workspace stri
 	for _, mount := range mounts {
 		// A mount equal to the checkout is bound by workspaceMount: one target is never bound twice.
 		if mount != checkout {
-			args = append(args, "--mount=type=bind,source="+mount+",target="+mount)
+			args = append(args, "--mount="+bind(mount, mount))
 		}
 	}
 	out["runArgs"] = args
 	return out
+}
+
+// bind is a bind mount of the host directory source at target, as the "type=bind,source=...,target=..."
+// that Docker's --mount and the CLI's workspaceMount read as CSV: a field that holds a comma or a quote
+// is quoted, so the directory reaches Docker exactly as the caller wrote it and never adds a field.
+func bind(source, target string) string {
+	var out strings.Builder
+	writer := csv.NewWriter(&out)
+	_ = writer.Write([]string{"type=bind", "source=" + source, "target=" + target}) // a Builder never fails
+	writer.Flush()
+	return strings.TrimSuffix(out.String(), "\n")
 }
 
 // inside is whether the checkout is one of the mounts or lies below one.

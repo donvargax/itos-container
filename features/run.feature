@@ -1034,18 +1034,21 @@ Feature: Run invocation refusals
   #    It replaces a value the project wrote for that name. A name the product already sets (HOME,
   #    the proxy names, CLAUDE_CODE_OAUTH_TOKEN) is not decided here: the implementer reports the
   #    actual conflict and the person decides.
+  # A directory whose name holds a comma is passed to Docker as CSV, so it stays one field: "<bind NAME>"
+  # is the "type=bind,source=D,target=D" of the directory NAME, written with the standard library's CSV
+  # encoding (the comma directory's source and target are quoted, a plain directory's are not).
   # NEW Given: "synthetic caller directories "<names>" exist under the isolated host state" makes
   # each an empty directory with an absolute path; "<dir NAME>" in a run's arguments is that path,
   # "<checkout>" the approval checkout's root and "<checkout parent>" its parent folder.
   @slice-108 @ID-TURN-01 @local-engine-fixture @linux
   Scenario: Each mount binds its directory read-write at the same absolute path, after the project's own entries
     Given an approval checkout and isolated host state
-    And synthetic caller directories "session" and "tmp" exist under the isolated host state
+    And synthetic caller directories "session,one" and "tmp" exist under the isolated host state
     And a local Engine API fixture that lists and removes containers by label
     And the checkout's devcontainer.json also sets ""runArgs": ["--init"]"
     And a seeded matching approval at generation "1"
-    When itos-container runs with "run --mount <dir session> --mount <dir tmp> -- git status"
-    Then every call after the read had in "runArgs" "--mount=type=bind,source=<dir session>,target=<dir session>" then "--mount=type=bind,source=<dir tmp>,target=<dir tmp>" after the project's "--init" and the product's layer
+    When itos-container runs with "run --mount <dir session,one> --mount <dir tmp> -- git status"
+    Then every call after the read had in "runArgs" "--mount=<bind session,one>" then "--mount=<bind tmp>" after the project's "--init" and the product's layer
     And no generated configuration set a "mounts" entry for either directory
     And no bind of either directory was read-only
     And it exits with code 0
