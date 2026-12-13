@@ -46,6 +46,9 @@ func TestResultIsOneLineOfTheWireFormat(t *testing.T) {
 	if err := file.Write(port.Result{Exit: 77, Problems: []port.Problem{{Rule: "run.approval-missing", Exit: 77, Message: "a <b> & c", Fix: "d"}}}); err != nil {
 		t.Fatal(err)
 	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
 	raw, _ := os.ReadFile(path)
 	want := `{"schema":1,"started":false,"exit":77,"command_exit":null,"problems":[{"rule":"run.approval-missing","exit":77,"message":"a <b> & c","fix":"d"}]}` + "\n"
 	if !bytes.Equal(raw, []byte(want)) {
@@ -60,6 +63,7 @@ func TestNoProblemsIsAnEmptyList(t *testing.T) {
 	if err := file.Write(port.Result{Started: true, CommandExit: &code}); err != nil {
 		t.Fatal(err)
 	}
+	_ = file.Close()
 	raw, _ := os.ReadFile(path)
 	want := `{"schema":1,"started":true,"exit":0,"command_exit":0,"problems":[]}` + "\n"
 	if string(raw) != want {

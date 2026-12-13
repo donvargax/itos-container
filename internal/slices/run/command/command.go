@@ -83,8 +83,15 @@ func (CLI) Help() string {
 // Run writes the --result file, when asked for, around the run itself. The destination opens
 // first, so a refusal of the invocation also leaves its result.
 func (c CLI) Run(ui *cli.UI) int {
-	rec, failure := c.openResult()
+	ctx := c.Context
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	rec, failure := c.openResult(ctx)
 	if failure != nil {
+		if interrupted, ok := context.Cause(ctx).(session.Interrupt); ok {
+			return reportRunError(ui, nil, session.RunResult{Signal: interrupted.Signal, Deadline: time.Now().Add(30 * time.Second)}, nil)
+		}
 		return ui.Fail(failure, false)
 	}
 	code := c.execute(ui, rec)

@@ -34,6 +34,9 @@ type resultSink struct {
 	path    string
 }
 
+// Close releases the destination; the in-memory one holds nothing.
+func (resultSink) Close() error { return nil }
+
 // Write keeps a copy of the result, so a later change by the caller is not seen.
 func (s resultSink) Write(result port.Result) error {
 	if _, done := s.results.Written[s.path]; done {

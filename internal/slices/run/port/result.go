@@ -25,8 +25,10 @@ type Results interface {
 	Open(path string) (ResultFile, error)
 }
 
-// ResultFile takes the run's one result, writes it whole and releases the destination.
-// It is written at most once.
+// ResultFile takes the run's one result, written whole at most once, and is closed after. A
+// destination that stalls (a FIFO with no reader, a full pipe) never returns from Open or Write, so
+// the caller bounds both and closes a file that opened late.
 type ResultFile interface {
 	Write(Result) error
+	Close() error
 }

@@ -1,9 +1,11 @@
 package command
 
 import (
+	"context"
 	"errors"
 
 	"github.com/donvargax/itos-container/internal/cli"
+	budget "github.com/donvargax/itos-container/internal/engine/budget/domain"
 	session "github.com/donvargax/itos-container/internal/engine/session/port"
 	"github.com/donvargax/itos-container/internal/slices/run/port"
 )
@@ -27,19 +29,38 @@ type record struct {
 	commandExit *int
 }
 
-// openResult opens the destination before anything else; without --result there is none.
-func (c CLI) openResult() (*record, error) {
+// opened is what Results.Open returned, kept together so a late one can be closed.
+type opened struct {
+	file port.ResultFile
+	err  error
+}
+
+// openResult opens the destination before anything else; without --result there is none. The open
+// is a finite call under the call limit and ends with the host signal: a destination that never
+// opens, such as a FIFO with no reader, ends the run as a timeout or a cancellation, and a file
+// that opens after that is closed.
+func (c CLI) openResult(ctx context.Context) (*record, error) {
 	if c.Result == "" {
 		return nil, nil
 	}
 	if c.Results == nil {
 		return nil, resultFailure{errors.New("run assembly is incomplete")}
 	}
-	file, err := c.Results.Open(c.Result)
+	got, err := budget.Acquire(ctx, "result open", func(context.Context) opened {
+		file, err := c.Results.Open(c.Result)
+		return opened{file, err}
+	}, func(late opened) {
+		if late.file != nil {
+			_ = late.file.Close()
+		}
+	})
 	if err != nil {
-		return nil, resultFailure{err}
+		return nil, err
 	}
-	return &record{file: file}, nil
+	if got.err != nil {
+		return nil, resultFailure{got.err}
+	}
+	return &record{file: got.file}, nil
 }
 
 // fail is ui.Fail, and notes the failure's problems for the result.
@@ -74,13 +95,20 @@ func (r *record) observe(ui *cli.UI, result session.RunResult, failures []error)
 	}
 }
 
-// write is the one result of a run that exits with code. A file that cannot be written is a line
-// on standard error; the run's own exit stands.
+// write is the one result of a run that exits with code, written and closed under the call limit.
+// It does not follow the run's context: a signalled run still writes its 130. A file that cannot
+// be written or closed in time is a line on standard error; the run's own exit stands.
 func (r *record) write(ui *cli.UI, code int) {
 	if r == nil {
 		return
 	}
-	if err := r.file.Write(port.Result{Started: r.started, Exit: code, CommandExit: r.commandExit, Problems: r.problems}); err != nil {
+	result := port.Result{Started: r.started, Exit: code, CommandExit: r.commandExit, Problems: r.problems}
+	err, timed := budget.Call(context.Background(), "result write", func(context.Context) error {
+		return errors.Join(r.file.Write(result), r.file.Close())
+	})
+	if timed != nil {
+		ui.Line(cli.Message(timed, ui.Classify))
+	} else if err != nil {
 		ui.Line("run.result-unwritable: " + err.Error())
 	}
 }

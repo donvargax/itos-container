@@ -37,7 +37,7 @@ type wireResult struct {
 	Problems    []wireProblem `json:"problems"`
 }
 
-// Write encodes the result as one line and closes the file; a failure of either is the error.
+// Write encodes the result as one line.
 func (f resultFile) Write(result port.Result) error {
 	wire := wireResult{Schema: 1, Started: result.Started, Exit: result.Exit, CommandExit: result.CommandExit, Problems: []wireProblem{}}
 	for _, p := range result.Problems {
@@ -45,9 +45,8 @@ func (f resultFile) Write(result port.Result) error {
 	}
 	encoder := json.NewEncoder(f.file)
 	encoder.SetEscapeHTML(false)
-	err := encoder.Encode(wire)
-	if closed := f.file.Close(); err == nil {
-		err = closed
-	}
-	return err
+	return encoder.Encode(wire)
 }
+
+// Close releases the destination.
+func (f resultFile) Close() error { return f.file.Close() }

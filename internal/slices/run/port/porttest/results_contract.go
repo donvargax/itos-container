@@ -39,6 +39,9 @@ func ResultsContract(t Reporter, open func() (port.Results, ResultsFixture)) {
 	if err := file.Write(want); err != nil {
 		t.Fatalf("Write = %v", err)
 	}
+	if err := file.Close(); err != nil {
+		t.Fatalf("Close = %v", err)
+	}
 	if got, ok := fixture.Read(fixture.Good); !ok || !reflect.DeepEqual(got, want) {
 		t.Errorf("destination holds %+v, %v; want %+v", got, ok, want)
 	}
@@ -53,6 +56,9 @@ func ResultsContract(t Reporter, open func() (port.Results, ResultsFixture)) {
 	bare := port.Result{Exit: 77, Problems: []port.Problem{}}
 	if err := file.Write(bare); err != nil {
 		t.Fatalf("Write = %v", err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatalf("Close = %v", err)
 	}
 	if got, ok := fixture.Read(fixture.Good); !ok || !reflect.DeepEqual(got, bare) {
 		t.Errorf("destination holds %+v, %v; want %+v", got, ok, bare)
