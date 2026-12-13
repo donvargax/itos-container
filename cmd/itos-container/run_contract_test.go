@@ -385,8 +385,8 @@ func TestRunSnapshotStoreContracts(t *testing.T) {
 				}
 				a := codec.Candidate(af.Ready(), uid, "1000")
 				b := codec.Candidate(af.Ready(), uid, "2000")
-				frozenA := ap.Frozen{Project: a.Project, Generation: "1", Fingerprint: a.Fingerprint, Settings: a.Canonical}
-				frozenB := ap.Frozen{Project: b.Project, Generation: "2", Fingerprint: b.Fingerprint, Settings: b.Canonical}
+				frozenA := ap.Frozen{Project: a.Project, Generation: "1", Fingerprint: a.Fingerprint, Settings: a.Canonical, Checkout: *af.Ready().Checkout}
+				frozenB := ap.Frozen{Project: b.Project, Generation: "2", Fingerprint: b.Fingerprint, Settings: b.Canonical, Checkout: *af.Ready().Checkout}
 				if backend == "memory" {
 					return &af.Snapshots{}, frozenA, frozenB
 				}
