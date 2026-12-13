@@ -3661,8 +3661,8 @@ items:
   - id: slice-102
     title: One approval at a terminal covers every clone of a project that its caller names, until the project's settings change
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: [slice-97]
     kind: slice
     why: >
