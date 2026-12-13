@@ -1037,7 +1037,7 @@ Feature: Run invocation refusals
   # NEW Given: "synthetic caller directories "<names>" exist under the isolated host state" makes
   # each an empty directory with an absolute path; "<dir NAME>" in a run's arguments is that path,
   # "<checkout>" the approval checkout's root and "<checkout parent>" its parent folder.
-  @slice-108 @ID-TURN-01 @wip @local-engine-fixture @linux
+  @slice-108 @ID-TURN-01 @local-engine-fixture @linux
   Scenario: Each mount binds its directory read-write at the same absolute path, after the project's own entries
     Given an approval checkout and isolated host state
     And synthetic caller directories "session" and "tmp" exist under the isolated host state
@@ -1050,7 +1050,7 @@ Feature: Run invocation refusals
     And no bind of either directory was read-only
     And it exits with code 0
 
-  @slice-108 @ID-TURN-02 @wip @local-engine-fixture @linux
+  @slice-108 @ID-TURN-02 @local-engine-fixture @linux
   Scenario Outline: A checkout inside a mounted directory is bound and worked in at its own path
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -1067,7 +1067,7 @@ Feature: Run invocation refusals
       | --mount <checkout>              | "containerEnv": {}                     | <checkout>   | <checkout>          |
       | --mount <checkout parent>       | "workspaceFolder": "/workspace/nested" | <checkout>   | <checkout>/nested   |
 
-  @slice-108 @ID-TURN-03 @wip @local-engine-fixture @linux
+  @slice-108 @ID-TURN-03 @local-engine-fixture @linux
   Scenario: A directory beside the checkout, or one that only shares its name prefix, leaves the checkout at /workspace
     Given an approval checkout and isolated host state
     And synthetic caller directories "session" exist under the isolated host state
@@ -1078,7 +1078,7 @@ Feature: Run invocation refusals
     Then every call after the read was given workspaceMount "type=bind,source=<checkout>,target=/workspace" and workspaceFolder "/workspace"
     And it exits with code 0
 
-  @slice-108 @ID-TURN-04 @wip @local-engine-fixture @linux
+  @slice-108 @ID-TURN-04 @local-engine-fixture @linux
   Scenario: Each env name reaches the command as a reference the CLI resolves, with its value only in the exec calls' environment
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -1091,7 +1091,7 @@ Feature: Run invocation refusals
     And both "exec" calls had in their environment "TURN_A" and "TURN_B" holding the synthetic values, and the "up" call neither
     And it exits with code 0
 
-  @slice-108 @ID-TURN-05 @wip @local-engine-fixture @linux
+  @slice-108 @ID-TURN-05 @local-engine-fixture @linux
   Scenario: A value passed with --env appears in no argument, file, output or record of the run
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -1104,7 +1104,7 @@ Feature: Run invocation refusals
     And it exits with code 0
 
   # A per-turn path or variable must never need a terminal yes: every turn would wait for the person.
-  @slice-108 @ID-TURN-06 @wip @local-engine-fixture @linux
+  @slice-108 @ID-TURN-06 @local-engine-fixture @linux
   Scenario Outline: Other mounts and variables each turn run under the one approval without asking again
     Given an approval checkout and isolated host state
     And synthetic caller directories "one" and "two" exist under the isolated host state

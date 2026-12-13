@@ -181,6 +181,20 @@ exit 2 with invocation guidance on stderr and no stdout. Words after the separat
 belong only to the workload, including `--json`, `--help`, empty strings and further
 separators; they cannot enable or cancel wrapper JSON.
 
+`itos container run [--mount <absolute host directory>]... [--env NAME]... -- <command>` lets a
+caller that resumes a session across runs name its per-turn directories and variables. Each
+`--mount` binds that directory read-write at the same absolute path in the container, after the
+product's own settings. When the checkout is the directory or lies below it, the checkout is bound
+and the command works at its own path instead of `/workspace`, so paths the caller writes in its
+prompts resolve inside the container; below the checkout, the approved folder keeps its place. Each
+`--env NAME` passes NAME's value from run's own environment: the generated configuration holds only
+`${localEnv:NAME}`, the value goes to the `exec` calls' environment alone, never to `up`, a command
+line or a file, and a name that is not set passes nothing. The product's own values (`HOME`, the
+proxy names, the approved token variable, and the CLI's `PATH`, `DOCKER_HOST` and
+`BUILDX_NO_DEFAULT_ATTESTATIONS`) win a name the caller shares with them. Neither flag enters the
+approval, so a new directory or variable never asks for approval again. After `--` every word still
+belongs to the command.
+
 A wrapper `--json` before or after `run`, or inherited `ITOS_JSON=1`, takes precedence
 over missing-command errors. Run emits exactly one schema-1 object with `ok: false`
 and one `run.json-unsupported` problem containing `exit: 2`, a message and guidance

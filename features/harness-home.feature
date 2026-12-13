@@ -1502,7 +1502,7 @@ Feature: An approved persistent home for one checkout's harness
   # CLAUDE_CONFIG_DIR with --env. No harness and no account are involved: the command writes and reads
   # synthetic files. Red and green are CI-only, by dispatch; ci.yml shards this file under "other", so
   # no workflow entry is added.
-  @slice-108 @ID-TURN-08 @wip @engine @linux
+  @slice-108 @ID-TURN-08 @engine @linux
   Scenario: With the real CLI and engine a second run finds the first run's files at the same absolute paths
     Given an engine approval checkout on the native engine requesting offline at policy version "3"
     And synthetic caller directories "home" and "tmp" exist beside the checkout
