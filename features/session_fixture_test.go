@@ -284,6 +284,11 @@ func (w *world) sessionExpectedRecord(stage, id string) map[string]any {
 			break
 		}
 	}
+	if !w.approval.legacy && w.approval.checkout != nil {
+		// A run's record keeps the identity of the checkout it inspected, which settings schema 2 do not hold.
+		c := w.approval.checkout
+		record["checkout"] = map[string]any{"Root": c["root"], "Device": c["device"], "Inode": c["inode"], "GitDevice": c["git_device"], "GitInode": c["git_inode"]}
+	}
 	return record
 }
 
