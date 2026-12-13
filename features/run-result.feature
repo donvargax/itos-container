@@ -50,8 +50,7 @@ Feature: A run's result file tells a refusal before the command started from the
   # keeps the schema-1 JSON refusal only where --json or ITOS_JSON=1 asks for it; neither stream
   # changes for --result.
   #
-  # @smoke: the commit hook refuses @smoke beside @wip, so ID-RESULT-01 gets @smoke on the line above
-  # its tags in the commit that removes its @wip (the new file's required smoke case).
+  # @smoke: ID-RESULT-01 is the new file's smoke case.
   #
   # Step definitions (NEW): the placeholder <result> in a run's arguments is a path in a private
   # directory outside the checkout that the harness makes and removes; "the result file ..." steps
@@ -62,7 +61,8 @@ Feature: A run's result file tells a refusal before the command started from the
     And inspection helper sentinels are installed
 
   # The caller's own case: needs-approval and a command that exits 77 look the same without the file.
-  @wip @slice-107 @ID-RESULT-01 @local-engine-fixture @linux
+  @smoke
+  @slice-107 @ID-RESULT-01 @local-engine-fixture @linux
   Scenario: A run that needs approval says it started nothing
     Given an approval checkout and isolated host state
     And run preflight has local approval condition "no host approval"
@@ -74,7 +74,7 @@ Feature: A run's result file tells a refusal before the command started from the
     And the run's standard output is "the review"
     And its error output says "run.approval-missing"
 
-  @wip @slice-107 @ID-RESULT-02 @local-engine-fixture @linux
+  @slice-107 @ID-RESULT-02 @local-engine-fixture @linux
   Scenario: A command that exits 77 says it started and what it exited with
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -89,7 +89,7 @@ Feature: A run's result file tells a refusal before the command started from the
     And its error output does not say "run.approval"
 
   # Refusals before start, one per kind of exit run has of its own.
-  @wip @slice-107 @ID-RESULT-03 @linux
+  @slice-107 @ID-RESULT-03 @linux
   Scenario Outline: A refusal of the invocation says it started nothing, and keeps its streams
     When itos-container runs with "<arguments>" and the environment "ITOS_JSON=<inherited>"
     Then it exits with code 2
@@ -107,7 +107,7 @@ Feature: A run's result file tells a refusal before the command started from the
       | run --result <result> -- git            | 1         | run.json-unsupported | does not support wrapper JSON mode      | one run.json-unsupported JSON refusal |
       | run --result <result> --tty -- git      | 0         | run.tty-unsupported  | run.tty-unsupported                     | empty                        |
 
-  @wip @slice-107 @ID-RESULT-04 @local-engine-fixture @linux
+  @slice-107 @ID-RESULT-04 @local-engine-fixture @linux
   Scenario Outline: A run that refuses its approval says it started nothing
     Given an approval checkout and isolated host state
     And run preflight has local approval condition "<condition>"
@@ -124,7 +124,7 @@ Feature: A run's result file tells a refusal before the command started from the
       | historical A with active B        | 77   | run.approval-changed  |
 
   # The CLI's own steps fail: nothing of the command ran, so started stays false.
-  @wip @slice-107 @ID-RESULT-09 @local-engine-fixture @linux
+  @slice-107 @ID-RESULT-09 @local-engine-fixture @linux
   Scenario Outline: A failed up or check says it started nothing
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -142,7 +142,7 @@ Feature: A run's result file tells a refusal before the command started from the
       | fails its check "exec" with code 1         | run.check-failed |
 
   # The command's own exit is passed through, and the file never changes what the streams hold.
-  @wip @slice-107 @ID-RESULT-05 @local-engine-fixture @linux
+  @slice-107 @ID-RESULT-05 @local-engine-fixture @linux
   Scenario Outline: The command's exit is the file's command exit and the run's exit, and its output passes through
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -167,7 +167,7 @@ Feature: A run's result file tells a refusal before the command started from the
       | 126  |
 
   # After start a failed cleanup is run's own trouble, listed in problems; the command's exit is kept.
-  @wip @slice-107 @ID-RESULT-06 @local-engine-fixture @linux
+  @slice-107 @ID-RESULT-06 @local-engine-fixture @linux
   Scenario Outline: A cleanup that fails after the command ran keeps the command's exit and reports its own
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists containers by label and fails to remove them
@@ -184,7 +184,7 @@ Feature: A run's result file tells a refusal before the command started from the
       | 42      | 42   |
 
   # A signal: the command ran but its exit was not observed.
-  @wip @slice-107 @ID-RESULT-07 @local-engine-fixture @linux
+  @slice-107 @ID-RESULT-07 @local-engine-fixture @linux
   Scenario: A run that is signalled says it started and no command exit
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -196,7 +196,7 @@ Feature: A run's result file tells a refusal before the command started from the
     And the result file has exactly one problem, with rule "run.cancelled" and exit 130, and a message and guidance
 
   # A stale file never survives: the run replaces it with its own result.
-  @wip @slice-107 @ID-RESULT-08 @local-engine-fixture @linux
+  @slice-107 @ID-RESULT-08 @local-engine-fixture @linux
   Scenario: A result from an earlier run is replaced
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -208,7 +208,7 @@ Feature: A run's result file tells a refusal before the command started from the
 
   # A destination that cannot be opened is an I/O error, tied to that failure; the open is first,
   # so nothing has started.
-  @wip @slice-107 @ID-RESULT-10 @local-engine-fixture @linux
+  @slice-107 @ID-RESULT-10 @local-engine-fixture @linux
   Scenario: A destination that cannot be opened is an I/O error and nothing starts
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label

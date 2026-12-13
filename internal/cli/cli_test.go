@@ -44,6 +44,15 @@ func TestJoinedFailuresAreEachAProblemUnderOneCode(t *testing.T) {
 	}
 }
 
+// Problems lists each joined failure's problems in order, as Fail prints them.
+func TestProblemsListsEachJoinedFailureInOrder(t *testing.T) {
+	joined := errors.Join(syntheticError("first"), syntheticError("second"))
+	got := Problems(joined, syntheticClassify)
+	if len(got) != 2 || got[0].Message != "first" || got[1].Message != "second" || got[0].Rule != "synthetic" {
+		t.Errorf("Problems = %+v", got)
+	}
+}
+
 // A usage failure is exit 2, names the command as it was written, and says
 // what to do next: a person reads it, a script reads its rule.
 func TestUsageNamesTheCommandAndTheWayOut(t *testing.T) {

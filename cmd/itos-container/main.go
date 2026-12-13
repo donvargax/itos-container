@@ -73,6 +73,7 @@ import (
 	"github.com/donvargax/itos-container/internal/slices/doctor/inspection"
 	egressproxy "github.com/donvargax/itos-container/internal/slices/egressproxy/command"
 	runcommand "github.com/donvargax/itos-container/internal/slices/run/command"
+	rundisk "github.com/donvargax/itos-container/internal/slices/run/disk"
 	"github.com/donvargax/itos-container/internal/slices/run/signals"
 	statuscommand "github.com/donvargax/itos-container/internal/slices/status/command"
 	stopcommand "github.com/donvargax/itos-container/internal/slices/stop/command"
@@ -191,6 +192,7 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 		interrupts, release := signals.Capture(context.Background(), c.Run.TTY)
 		defer release()
 		c.Run.Context = interrupts
+		c.Run.Results = rundisk.Results{}
 		ui.Classify = runcommand.Classify
 		c.Run.InheritedJSON = os.Getenv("ITOS_JSON") == "1"
 		return c.Run.Run(ui)
