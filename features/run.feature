@@ -857,17 +857,18 @@ Feature: Run invocation refusals
   # reads the run's output pipes while the run is alive and writes the release file only once both
   # echoes have arrived, so "before the run exited" cannot hold unless the output was passed through
   # live. A run that buffers until exit never sees the release (the harness gives up at its bounded
-  # deadline and the step fails at the assertion). Whether stdin is passed as the same descriptor or
-  # copied is the implementer's call; the observable is the stream's bytes and its kind in the call
-  # journal ("pipe", "file", "null").
+  # deadline and the step fails at the assertion). A run that gives the command no input fails there
+  # without waiting: the fake reads end of input with no line, echoes nothing and exits at once, so
+  # the "showed one and then two" step fails on the assertion, never on a harness timeout. Whether
+  # stdin is passed as the same descriptor or copied is the implementer's call: the command's exec is
+  # judged by the bytes it read, never by the descriptor it held. Only up and the check exec are
+  # judged by their kind: /dev/null.
   # NEW Given: the devcontainer CLI's command exec echoes each line of its standard input to standard
   #   output and standard error, then waits for the harness's release before exiting with <code>.
-  # NEW When: itos-container runs with "..." and standard input "<text>" as a pipe | a file | closed
-  #   | a terminal. The pipe is a real os.Pipe the harness writes and closes; the file is a regular
-  #   file the run opens read-only; closed starts the product with descriptor 0 closed.
+  # NEW When: itos-container runs with "..." and standard input "<text>" as a pipe | a file. The pipe is a real os.Pipe the harness writes and closes; the file is a regular
+  #   file the run opens read-only.
   # NEW Then: its output showed "<a>" then "<b>" before the run exited, on standard output and on
-  #   standard error; the command's exec call had standard input of kind "<kind>" (journal field
-  #   stdin_kind, replacing nothing: stdin_null stays) and read "<text>" from it; up and the check
+  #   standard error; the command's exec call read "<text>" from its standard input; up and the check
   #   exec had standard input from /dev/null.
   @wip @slice-105 @ID-RUN-56 @local-engine-fixture @linux
   Scenario: A piped standard input reaches the command and its output shows both echoes before the run exits
@@ -877,7 +878,7 @@ Feature: Run invocation refusals
     And a seeded matching approval at generation "1"
     When itos-container runs with "run -- cat" and standard input "one\ntwo\n" as a pipe
     Then its standard output and its error output each showed "one" and then "two" before the run exited
-    And the command's exec call had standard input of kind "pipe" and read "one\ntwo\n" from it
+    And the command's exec call read "one\ntwo\n" from its standard input
     And the check "exec true" and "up" had standard input from /dev/null
     And it exits with code 0
     And its standard output is exactly "one\ntwo\n"
@@ -890,25 +891,15 @@ Feature: Run invocation refusals
     And a seeded matching approval at generation "1"
     When itos-container runs with "run -- cat" and standard input "one\ntwo\n" as a file
     Then its standard output and its error output each showed "one" and then "two" before the run exited
-    And the command's exec call had standard input of kind "file" and read "one\ntwo\n" from it
+    And the command's exec call read "one\ntwo\n" from its standard input
     And the check "exec true" and "up" had standard input from /dev/null
     And it exits with code 0
     And its standard output is exactly "one\ntwo\n"
 
-  # The terminal row needs the pseudoterminal fixture of ID-RUN-04 (@linux); closed has no fixture.
-  @wip @slice-105 @ID-RUN-58 @local-engine-fixture @linux
-  Scenario Outline: A terminal or a closed standard input stays /dev/null for every call
-    Given an approval checkout and isolated host state
-    And a local Engine API fixture that lists and removes containers by label
-    And a seeded matching approval at generation "1"
-    When itos-container runs with "run -- git status" and standard input <input>
-    Then every call after the read had standard input from /dev/null and the environment names "BUILDX_NO_DEFAULT_ATTESTATIONS DOCKER_HOST HOME PATH"
-    And it exits with code 0
-
-    Examples:
-      | input      |
-      | closed     |
-      | a terminal |
+  # Invariant, not a scenario (it passes on the tree without the work, so it cannot go red): a
+  # terminal, a closed descriptor 0 and /dev/null keep /dev/null for every call, as ID-RUN-21 has it.
+  # The implementer keeps it as Go regression tests beside the cli adapter and the run domain
+  # (terminal and closed cases), outside this feature file.
 
   @wip @slice-105 @ID-RUN-59 @local-engine-fixture @linux
   Scenario Outline: With a piped standard input the run's exit code is still the command's
@@ -917,7 +908,8 @@ Feature: Run invocation refusals
     And the devcontainer CLI's command exec echoes each line of its standard input to standard output and standard error, then waits for the harness's release before exiting with <code>
     And a seeded matching approval at generation "1"
     When itos-container runs with "run -- cat" and standard input "one\ntwo\n" as a pipe
-    Then it exits with code <code>
+    Then its standard output and its error output each showed "one" and then "two" before the run exited
+    And it exits with code <code>
     And the engine removed every container labeled with the run's label and no other
 
     Examples:

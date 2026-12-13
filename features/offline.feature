@@ -1235,8 +1235,9 @@ Feature: Hardened offline foreground run
   # Slice-105: the real pinned CLI and the host's Docker pass a piped standard input to the command
   # and its output back as it is written. The harness holds the pipe open and drives a ping-pong
   # (no sleep): it writes "one\n", waits to read "one" from the run's standard output, only then
-  # writes "two\n", waits to read "two", closes the pipe and reads the exit. The command reads one
-  # line, echoes it, reads a second, echoes it, exits 0, so a run that buffers its output or
+  # writes "two\n", waits to read "two", only then closes the pipe and reads the exit. The command
+  # reads one line, echoes it, reads a second, echoes it, then waits for end of input (it reads
+  # until EOF) and exits 0, so neither echo can race the exit, and a run that buffers its output or
   # does not forward stdin never gets past the first wait (bounded harness deadline, then fail).
   # Data is synthetic. Host smoke: the same command through the real CLI with a harmless image.
   @wip @slice-105 @ID-OFFLINE-51 @engine @linux
