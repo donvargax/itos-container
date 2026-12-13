@@ -1176,6 +1176,28 @@ Feature: Review and record approval of exact settings
     And the second inspection's fingerprint differs from the first only at "/devcontainer/features"
     And the engine's container list is unchanged
 
+  # Slice-102, the real CLI row (the person, 2026-12-08: a fake the real CLI would refuse passed
+  # every scenario before). Real devcontainer CLI 0.86.0 and the host's Docker, CI's engine tier
+  # only (approval.feature already sits in the "other" shard). The checkout is the engine
+  # checkout of ID-APPROVAL-88, committed, then copied twice with git clone --no-local into other
+  # scratch folders of different base names; the approval is the person's, at a terminal that
+  # answers yes, in the main clone. The harmless command is one the fixture image holds.
+  # Red first: today run knows no --project, so the first run ends with exit 2 at "each exits zero".
+  @wip @slice-102 @ID-APPROVAL-118 @engine @linux
+  Scenario: Two git clones of one approved project start with its approval until a setting changes
+    Given an engine approval checkout on the native engine
+    And the checkout is committed and cloned twice with "git clone --no-local" into other folders
+    And the main clone is approved at a terminal with "y"
+    When the harmless command runs in each clone with "run --project {main} -- <command>"
+    Then each run exits zero without a prompt
+    When "runArgs" is changed in the second clone only
+    And the harmless command runs in each clone with "run --project {main} -- <command>"
+    Then the first clone's run exits zero without a prompt
+    And the second clone's run exits with code 77 and says "run.approval-changed"
+    When the harmless command runs in the first clone with "run -- <command>"
+    Then it exits with code 77 and says "run.approval-missing"
+    And the main clone's approval is unchanged and no container carries any run's label
+
   # Deliberate review and optional exact-fingerprint automation.
   # Smoke: terminal review and explicit consent publish the exact candidate in private temporary
   # host state without checkout execution or engine mutation
@@ -1584,6 +1606,181 @@ Feature: Review and record approval of exact settings
       | no copied record                                         | missing |
       | a copied approval inside its writable checkout            | missing |
       | the first record copied to the second project's host path | invalid |
+
+  # Slice-102: a clone is approved through the project its caller names (the person, 2026-12-08,
+  # "ok agreed on all 4"; docs/charter.md, "A clone is approved through the project its caller
+  # names"). A caller that runs each command in a fresh clone passes --project <absolute path of
+  # the main clone> to run, approve and doctor. This adds no guard and weakens none: the flag comes
+  # from the caller's own command line, which slice-97's hostile workload cannot set, and a
+  # changed setting still needs a new terminal yes (ID-APPROVAL-115). Nothing recognises a clone
+  # by itself, and ID-APPROVAL-16 stays live and unchanged here; the implementing commit rewords its title to "A clone cannot use the approval of a project its caller did not name" (a clone that names no project has none of another's).
+  # Decided by the owner and not re-decided here: (a) the named path passes the same inspection as
+  # the command's own checkout (readiness/disk/checkout.go, Pin and Inspect) or the command is a
+  # usage error, exit 2, saying "--project must be the absolute path of a checkout" (ID-APPROVAL-112); without the flag
+  # the project is the command's own checkout, as today. (b) The approval record stays keyed by the
+  # named main clone through the project key's current mechanics (path, device and inode of root and
+  # .git, as internal/engine/approval/canonical/json.go computes them today); slice-87 is still
+  # in progress and owns dropping the device, so this spec neither adds nor removes any device
+  # field and no scenario names one. (c) The canonical settings go from schema 1 to schema 2
+  # (ID-APPROVAL-117): the checkout member leaves the fingerprint and stays in the project key
+  # only; mergedConfiguration.configFilePath is left out; in every string of the bound
+  # configuration the checkout root becomes one fixed token and the container workspace folder a
+  # second; a local feature is bound by its path relative to the checkout root and its content
+  # digest, never its resolved path. Each project needs one new terminal yes.
+  # (d) ${localWorkspaceFolderBasename} cannot be made location-free: a configuration using it gets
+  # one fingerprint per base name, said in docs/CONFIG.md (ID-APPROVAL-116).
+  # Drafter's decisions: the root and the workspace folder are replaced only where they are a whole
+  # path, or a path followed by "/" (a path component boundary), so "<root>-other" and a path
+  # outside the root stay literal and a real change beside a token still changes the fingerprint
+  # (ID-APPROVAL-111 holds every row of that). A "clone" in a Given is a copy of the checkout's
+  # committed files at another absolute path with its own .git; the fixture makes it with git
+  # clone --no-local, as the real-CLI row does.
+  # Fixture handoff, all NEW steps: "two clones <a> and <b> of the approval checkout" copies the
+  # approval checkout's tree to two other paths (base names as named, "one/project" style as in
+  # ID-APPROVAL-16) and the fake CLI's merged configuration then holds each one's own root, workspace
+  # folder, configFilePath and feature path where a row says so; "the devcontainer CLI reports
+  # <member> holding the clone's <location>" sets a string member to that clone's own value, as the
+  # real CLI does. In a command's arguments, {main} stands for the absolute path of the named main
+  # clone. "approval state for the main clone is matching" seeds the independent oracle's record
+  # for the main clone, keyed by the main clone's project, as "a seeded matching approval for the
+  # first checkout" does.
+  # Red first: today every row passes --project, which every command refuses as an unknown flag
+  # (exit 2); ID-APPROVAL-109, -113, -114 and -115 fail at their first Then that reads the outcome,
+  # ID-APPROVAL-110, -111 and -116 at their first fingerprint comparison, ID-APPROVAL-112 at its
+  # standard error naming "--project" (today's usage message names the flag as unknown, not as a
+  # bad path; the row's checks differ only by what the flag is given, see its comment), and
+  # ID-APPROVAL-117 at "approval changed" (today the version-1 record matches).
+  @wip @slice-102 @ID-APPROVAL-109 @local-engine-fixture
+  Scenario: A clone that names the main clone as its project uses the main clone's approval
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And the devcontainer CLI reports "configFilePath" holding the clone's own location
+    And a seeded matching approval for the main clone
+    When doctor inspects the clone with "doctor --project {main} --json"
+    Then doctor reports the independently calculated fingerprint and complete effective settings
+    And its approval status is "matching"
+    And its fingerprint equals the main clone's fingerprint
+    And the main clone's approval remains unchanged
+    And no approval record or frozen input is produced
+    And it exits with code 0
+
+  @wip @slice-102 @ID-APPROVAL-110 @local-engine-fixture
+  Scenario Outline: Nothing that is a clone's own location reaches the fingerprint
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And the devcontainer CLI merges "<member>" as a string holding "<location>" of each clone
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json"
+    Then both inspections report the same fingerprint
+    And neither inspection's effective settings hold a checkout member
+    And the clone's effective settings hold the token "<token>" where its configuration held "<location>"
+
+    Examples:
+      | member                  | location                           | token                         |
+      | containerEnv            | its checkout root                  | the checkout root token       |
+      | containerEnv            | its checkout root and "/src/lib"   | the checkout root token       |
+      | containerEnv            | its container workspace folder     | the workspace folder token    |
+      | workspaceMount          | its container workspace folder     | the workspace folder token    |
+      | mounts                  | its checkout root as a mount source | the checkout root token      |
+      | configFilePath          | its configuration file path        | no value, the member is left out |
+
+  @wip @slice-102 @ID-APPROVAL-111 @local-engine-fixture
+  Scenario Outline: A real settings change still changes the fingerprint after the location is normalized
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And the devcontainer CLI merges "mounts" as a string holding its checkout root and "/src/lib" of each clone
+    When doctor inspects the main clone and the clone after the edit "<edit>" to the clone alone
+    Then the two fingerprints differ only at "<pointer>"
+    And the clone's approval status is "changed"
+
+    Examples:
+      | edit                                                        | pointer                                  |
+      | add "--cap-add=SYS_PTRACE" to runArgs                       | /devcontainer/configuration/runArgs      |
+      | set privileged to true                                      | /devcontainer/configuration/privileged   |
+      | write the clone's own root followed by "-other" instead     | /devcontainer/configuration/mounts       |
+      | write a path outside the clone, "/etc/shadow", instead      | /devcontainer/configuration/mounts       |
+      | write its checkout root and "/src/other" instead            | /devcontainer/configuration/mounts       |
+      | write the main clone's root instead of its own              | /devcontainer/configuration/mounts       |
+      | change a byte of the local feature's install.sh             | /devcontainer/features                   |
+      | move the local feature to another folder in the checkout    | /devcontainer/features                   |
+
+  @wip @slice-102 @ID-APPROVAL-112 @local-engine-fixture
+  Scenario Outline: A project path that is not a valid checkout is a usage error
+    Given an approval checkout and isolated host state
+    When itos-container runs with "<command> --project <path>"
+    Then it exits with code 2
+    And its error output says "--project must be the absolute path of a checkout"
+    And no approval record or frozen input is produced
+    And no engine mutation or image acquisition was attempted
+    And the approval checkout and host state are unchanged
+
+    Examples:
+      | command          | path                            |
+      | doctor           | relative/project                |
+      | approve          | relative/project                |
+      | run -- true      | relative/project                |
+      | doctor           | {a folder with no .git}         |
+      | approve          | {a folder with no .git}         |
+      | run -- true      | {a path that does not exist}    |
+
+  @wip @slice-102 @ID-APPROVAL-113 @local-engine-fixture
+  Scenario: Approving at a terminal from a clone records the approval under the main clone
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    When approve runs at a terminal in the clone with "approve --project {main}" and receives "y" after the review
+    Then the transcript shows all effective settings and the worker's restrictions before exactly one y/N prompt
+    And the sole active approval is the exact candidate at generation "1" in the main clone's protected host state
+    And the clone's own checkout has no approval record
+    And doctor in the main clone without --project reports approval "matching"
+    And doctor in a second clone of the same commit with "doctor --project {main}" reports approval "matching"
+
+  @wip @slice-102 @ID-APPROVAL-114 @local-engine-fixture
+  Scenario: Run in a clone with the main clone's approval starts with no prompt on the clone's own checkout
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And a local owned foreground Engine API fixture
+    And a seeded matching approval for the main clone
+    When itos-container runs in the clone with "run --project {main} -- fixture-workload"
+    Then it never prompts or records approval
+    And run then completes the inspected owned foreground worker with exit zero
+    And the worker's checkout mount is the clone's own checkout, never the main clone's
+    And the main clone's approval remains unchanged
+
+  # The hostile workload of slice-97's threat model edits settings in the checkout it wrote to; a
+  # clone's own edit, or the main clone's, still needs a terminal yes. With no terminal the run
+  # ends with exit 77 and the review; no container starts and nothing is recorded.
+  @wip @slice-102 @ID-APPROVAL-115 @local-engine-fixture
+  Scenario Outline: A changed setting needs a new terminal yes even with the project named
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And a seeded matching approval for the main clone
+    And the devcontainer CLI merges "privileged" as true in <where>
+    When itos-container runs in the clone with "run --project {main} -- fixture-workload"
+    Then it exits with code 77
+    And its error output says "run.approval-changed"
+    And its error output says "needs approval (exit 77)"
+    And its standard output shows the review of the independently calculated candidate without a prompt
+    And it never prompts or records approval
+    And no engine mutation or image acquisition was attempted
+    And the main clone's approval remains unchanged
+
+    Examples:
+      | where                 |
+      | the clone alone       |
+      | the main clone alone  |
+
+  @wip @slice-102 @ID-APPROVAL-116 @local-engine-fixture
+  Scenario: A configuration that uses the workspace base name gets one fingerprint per base name
+    Given two clones "main/alpha" and "clone/beta" of the approval checkout in isolated host state
+    And the devcontainer CLI substitutes "${localWorkspaceFolderBasename}" with each clone's base name in "containerEnv"
+    And a seeded matching approval for the main clone
+    When doctor inspects the clone with "doctor --project {main} --json"
+    Then the clone's fingerprint differs from the main clone's only at "/devcontainer/configuration/containerEnv"
+    And its approval status is "changed"
+    And it exits with code 0
+
+  @wip @slice-102 @ID-APPROVAL-117 @local-engine-fixture
+  Scenario: A record written before the location-free settings needs one new approval
+    Given an approval checkout and isolated host state
+    And a seeded approval written in canonical settings schema 1 with the checkout member
+    When itos-container runs with "doctor --json"
+    Then doctor reports the independently calculated fingerprint and complete effective settings
+    And its effective settings are schema 2 and hold no checkout member
+    And its approval status is "changed" and names "itos container approve"
+    And the active approval bytes and generation are unchanged
 
   @slice-4 @ID-APPROVAL-17 @local-engine-fixture
   Scenario: Reverting to superseded settings does not reactivate historical approval
