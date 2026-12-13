@@ -1629,10 +1629,14 @@ Feature: Review and record approval of exact settings
   # digest, never its resolved path. Each project needs one new terminal yes.
   # (d) ${localWorkspaceFolderBasename} cannot be made location-free: a configuration using it gets
   # one fingerprint per base name, said in docs/CONFIG.md (ID-APPROVAL-116).
-  # Drafter's decisions: the root and the workspace folder are replaced only where they are a whole
-  # path, or a path followed by "/" (a path component boundary), so "<root>-other" and a path
-  # outside the root stay literal and a real change beside a token still changes the fingerprint
-  # (ID-APPROVAL-111 holds every row of that). A "clone" in a Given is a copy of the checkout's
+  # Drafter's decisions: the root and the workspace folder are replaced only where they stand as a
+  # whole path: not preceded by a path character (letters, digits, "." "_" "-" "/"), and followed
+  # by "/", the end of the string or a delimiter such as "," ":" ";" space or a quote. So the
+  # source in the CLI's comma-delimited mount strings ("type=bind,source=<root>/src/lib,target=...")
+  # is normalized, while "<root>-other" and a path outside the root stay literal, and a real change
+  # beside the path (the target, an option, the subpath) still changes the fingerprint
+  # (ID-APPROVAL-111 holds every row of that). Merged configuration shapes are the real CLI's:
+  # "mounts" is an array of such strings and "workspaceMount" one string. A "clone" in a Given is a copy of the checkout's
   # committed files at another absolute path with its own .git; the fixture makes it with git
   # clone --no-local, as the real-CLI row does.
   # Fixture handoff, all NEW steps: "two clones <a> and <b> of the approval checkout" copies the
@@ -1666,44 +1670,50 @@ Feature: Review and record approval of exact settings
   @wip @slice-102 @ID-APPROVAL-110 @local-engine-fixture
   Scenario Outline: Nothing that is a clone's own location reaches the fingerprint
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
-    And the devcontainer CLI merges "<member>" as a string holding "<location>" of each clone
+    And the devcontainer CLI merges "<member>" as <value> of each clone, where {root}, {workspace} and {config} are that clone's own checkout root, container workspace folder and configuration file path
     When doctor inspects the main clone and the clone with "doctor --project {main} --json"
     Then both inspections report the same fingerprint
     And neither inspection's effective settings hold a checkout member
-    And the clone's effective settings hold the token "<token>" where its configuration held "<location>"
+    And the clone's effective settings hold <held>
 
     Examples:
-      | member                  | location                           | token                         |
-      | containerEnv            | its checkout root                  | the checkout root token       |
-      | containerEnv            | its checkout root and "/src/lib"   | the checkout root token       |
-      | containerEnv            | its container workspace folder     | the workspace folder token    |
-      | workspaceMount          | its container workspace folder     | the workspace folder token    |
-      | mounts                  | its checkout root as a mount source | the checkout root token      |
-      | configFilePath          | its configuration file path        | no value, the member is left out |
+      | member          | value                                                          | held                                                                             |
+      | containerEnv    | {"ROOT": "{root}"}                                              | the value "<checkout root>" at /devcontainer/configuration/containerEnv/ROOT     |
+      | containerEnv    | {"LIB": "{root}/src/lib"}                                       | the value "<checkout root>/src/lib" there                                         |
+      | mounts          | ["type=bind,source={root}/src/lib,target=/opt/lib"]             | the string "type=bind,source=<checkout root>/src/lib,target=/opt/lib"             |
+      | mounts          | ["type=bind,source={root},target=/opt/all,readonly"]            | the string "type=bind,source=<checkout root>,target=/opt/all,readonly"            |
+      | workspaceMount  | "source={root},target={workspace},type=bind"                    | the string "source=<checkout root>,target=<workspace folder>,type=bind"           |
+      | workspaceFolder | "{workspace}"                                                   | the value "<workspace folder>"                                                    |
+      | configFilePath  | "{config}"                                                      | no configFilePath member                                                          |
 
   @wip @slice-102 @ID-APPROVAL-111 @local-engine-fixture
   Scenario Outline: A real settings change still changes the fingerprint after the location is normalized
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
-    And the devcontainer CLI merges "mounts" as a string holding its checkout root and "/src/lib" of each clone
-    When doctor inspects the main clone and the clone after the edit "<edit>" to the clone alone
+    And the devcontainer CLI merges "mounts" as ["type=bind,source={root}/src/lib,target=/opt/lib"] of each clone, where {root} is that clone's own checkout root
+    And a seeded matching approval for the main clone
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "<edit>" to the clone alone
     Then the two fingerprints differ only at "<pointer>"
-    And the clone's approval status is "changed"
+    And the clone's approval status named by "--project {main}" is "changed"
 
     Examples:
-      | edit                                                        | pointer                                  |
-      | add "--cap-add=SYS_PTRACE" to runArgs                       | /devcontainer/configuration/runArgs      |
-      | set privileged to true                                      | /devcontainer/configuration/privileged   |
-      | write the clone's own root followed by "-other" instead     | /devcontainer/configuration/mounts       |
-      | write a path outside the clone, "/etc/shadow", instead      | /devcontainer/configuration/mounts       |
-      | write its checkout root and "/src/other" instead            | /devcontainer/configuration/mounts       |
-      | write the main clone's root instead of its own              | /devcontainer/configuration/mounts       |
-      | change a byte of the local feature's install.sh             | /devcontainer/features                   |
-      | move the local feature to another folder in the checkout    | /devcontainer/features                   |
+      | edit                                                           | pointer                                  |
+      | add "--cap-add=SYS_PTRACE" to runArgs                          | /devcontainer/configuration/runArgs      |
+      | set privileged to true                                         | /devcontainer/configuration/privileged   |
+      | change the mount's target to "/opt/other"                      | /devcontainer/configuration/mounts       |
+      | add ",readonly" after the mount's target                       | /devcontainer/configuration/mounts       |
+      | write "type=bind,source={root}-other/src/lib,target=/opt/lib"  | /devcontainer/configuration/mounts       |
+      | write "type=bind,source=/etc,target=/opt/lib"                  | /devcontainer/configuration/mounts       |
+      | write "type=bind,source={root}/src/other,target=/opt/lib"      | /devcontainer/configuration/mounts       |
+      | write the main clone's root as the mount's source              | /devcontainer/configuration/mounts       |
+      | change a byte of the local feature's install.sh                | /devcontainer/features                   |
+      | move the local feature to another folder in the checkout       | /devcontainer/features                   |
 
+  # --project belongs before the "--" that ends run's own flags: after it, the flag is the command's
+  # own argument and reaches the workload unread.
   @wip @slice-102 @ID-APPROVAL-112 @local-engine-fixture
   Scenario Outline: A project path that is not a valid checkout is a usage error
     Given an approval checkout and isolated host state
-    When itos-container runs with "<command> --project <path>"
+    When itos-container runs with "<arguments>"
     Then it exits with code 2
     And its error output says "--project must be the absolute path of a checkout"
     And no approval record or frozen input is produced
@@ -1711,13 +1721,13 @@ Feature: Review and record approval of exact settings
     And the approval checkout and host state are unchanged
 
     Examples:
-      | command          | path                            |
-      | doctor           | relative/project                |
-      | approve          | relative/project                |
-      | run -- true      | relative/project                |
-      | doctor           | {a folder with no .git}         |
-      | approve          | {a folder with no .git}         |
-      | run -- true      | {a path that does not exist}    |
+      | arguments                                          |
+      | doctor --project relative/project                  |
+      | approve --project relative/project                 |
+      | run --project relative/project -- true             |
+      | doctor --project {a folder with no .git}           |
+      | approve --project {a folder with no .git}          |
+      | run --project {a path that does not exist} -- true |
 
   @wip @slice-102 @ID-APPROVAL-113 @local-engine-fixture
   Scenario: Approving at a terminal from a clone records the approval under the main clone
@@ -1729,38 +1739,48 @@ Feature: Review and record approval of exact settings
     And doctor in the main clone without --project reports approval "matching"
     And doctor in a second clone of the same commit with "doctor --project {main}" reports approval "matching"
 
-  @wip @slice-102 @ID-APPROVAL-114 @local-engine-fixture
+  # Run's fixtures are slice-98's, as ID-RUN-21 uses them: the fake CLI (features/testdata/devcontainer)
+  # answers read-configuration, up and exec, and the local Engine API fixture lists and removes
+  # containers by label. The main clone's own configuration was edited after the approval and is
+  # never read by this run: only the checkout being run is compared with the stored approval.
+  @wip @slice-102 @ID-APPROVAL-114 @local-engine-fixture @linux
   Scenario: Run in a clone with the main clone's approval starts with no prompt on the clone's own checkout
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
-    And a local owned foreground Engine API fixture
+    And a local Engine API fixture that lists and removes containers by label
     And a seeded matching approval for the main clone
-    When itos-container runs in the clone with "run --project {main} -- fixture-workload"
-    Then it never prompts or records approval
-    And run then completes the inspected owned foreground worker with exit zero
-    And the worker's checkout mount is the clone's own checkout, never the main clone's
+    And the devcontainer CLI merges "privileged" as true in the main clone alone
+    When itos-container runs in the clone with "run --project {main} -- git status"
+    Then the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "git status" after "--", each with the clone's own project file as --config and the generated file as --override-config
+    And every call after the read was run in the clone's own checkout and named the same run label "itos-container.run=<32 lowercase hex digits>"
+    And it never prompts or records approval
+    And it exits with code 0
     And the main clone's approval remains unchanged
 
-  # The hostile workload of slice-97's threat model edits settings in the checkout it wrote to; a
-  # clone's own edit, or the main clone's, still needs a terminal yes. With no terminal the run
-  # ends with exit 77 and the review; no container starts and nothing is recorded.
-  @wip @slice-102 @ID-APPROVAL-115 @local-engine-fixture
+  # The hostile workload of slice-97's threat model edits settings in the checkout it wrote to; the
+  # run compares the settings of the checkout it actually runs with the main clone's stored approval,
+  # so the edit is in the checkout being run: the clone, or the main clone run by itself. A change
+  # in the other, unrun checkout cannot invalidate a match (ID-APPROVAL-114). With no terminal the
+  # run ends with exit 77 and the review; no container starts and nothing is recorded.
+  @wip @slice-102 @ID-APPROVAL-115 @local-engine-fixture @linux
   Scenario Outline: A changed setting needs a new terminal yes even with the project named
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And a local Engine API fixture that lists and removes containers by label
     And a seeded matching approval for the main clone
     And the devcontainer CLI merges "privileged" as true in <where>
-    When itos-container runs in the clone with "run --project {main} -- fixture-workload"
+    When itos-container runs in <where> with "run --project {main} -- git status"
     Then it exits with code 77
     And its error output says "run.approval-changed"
     And its error output says "needs approval (exit 77)"
     And its standard output shows the review of the independently calculated candidate without a prompt
     And it never prompts or records approval
+    And the devcontainer CLI made no call after its read
     And no engine mutation or image acquisition was attempted
     And the main clone's approval remains unchanged
 
     Examples:
-      | where                 |
-      | the clone alone       |
-      | the main clone alone  |
+      | where           |
+      | the clone alone |
+      | the main clone  |
 
   @wip @slice-102 @ID-APPROVAL-116 @local-engine-fixture
   Scenario: A configuration that uses the workspace base name gets one fingerprint per base name
