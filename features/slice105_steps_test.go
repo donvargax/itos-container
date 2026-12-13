@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/cucumber/godog"
@@ -48,6 +49,7 @@ type slice105World struct {
 	exitedEarly bool   // the run was already over when they were looked for
 	seenOut     string // standard output when the echoes were seen
 	seenErr     string
+	timedOut    bool // a bound of the engine row expired and the run was killed
 }
 
 func (w *world) slice105() *slice105World {
@@ -142,15 +144,20 @@ func (w *world) slice105Run(args, text, kind string) error {
 	return err
 }
 
-// slice105Ordered says whether every line is in text, each after the one before.
+// slice105Ordered says whether lines are whole lines of text, each after the one before: "none"
+// is not a line "one", and a last line with no newline yet is not whole.
 func slice105Ordered(text string, lines []string) bool {
+	have := strings.Split(text, "\n")
+	have = have[:len(have)-1]
 	at := 0
 	for _, line := range lines {
-		i := strings.Index(text[at:], line+"\n")
-		if i < 0 {
+		for at < len(have) && have[at] != line {
+			at++
+		}
+		if at == len(have) {
 			return false
 		}
-		at += i + len(line) + 1
+		at++
 	}
 	return true
 }
@@ -200,8 +207,8 @@ func (w *world) slice105Steps(sc *godog.ScenarioContext) {
 	sc.Step(`^the product runs a two-line echo command through the devcontainer CLI, writing the second line only after reading the first echo from a pipe$`, w.slice105Engine)
 	sc.Step(`^the product's standard output read "([^"]*)" and then "([^"]*)" while the pipe was still open$`, func(first, second string) error {
 		s := w.slice105()
-		if !s.showed || !slice105Ordered(s.seenOut, []string{first, second}) {
-			return fmt.Errorf("the echoes %q then %q did not come while the pipe was open: %q\n%s", first, second, s.seenOut, w.report())
+		if !s.showed || !slice105Ordered(s.seenOut, []string{first, second}) || s.timedOut {
+			return fmt.Errorf("the echoes %q then %q did not come while the pipe was open (a bound expired: %v), the run exited %d\nstandard output: %q\nerror output: %q\n%s", first, second, s.timedOut, w.exit, s.seenOut, s.seenErr, w.report())
 		}
 		return nil
 	})
@@ -209,7 +216,9 @@ func (w *world) slice105Steps(sc *godog.ScenarioContext) {
 
 // slice105Engine drives the real CLI as a ping-pong: it sends a line only after reading the echo of
 // the one before, closes the pipe after the second echo, and reads the exit. The command echoes two
-// lines and then reads to end of input, so neither echo can race its exit.
+// lines and then reads to end of input, so neither echo can race its exit. A missing echo is
+// recorded for the Then to judge, with what the run wrote and how it ended; only a setup or
+// infrastructure failure fails here.
 func (w *world) slice105Engine() error {
 	if err := w.slice98Approved(); err != nil {
 		return err
@@ -229,37 +238,75 @@ func (w *world) slice105Engine() error {
 	}
 	done := make(chan struct{})
 	go func() { _ = cmd.Wait(); close(done) }()
-	fail := func(format string, a ...any) error {
-		_ = cmd.Process.Kill()
-		<-done
-		return fmt.Errorf(format+"\nstandard output: %q\nerror output: %q", append(a, out.text(), errOut.text())...)
+	// ended waits for the run to end, up to limit, and kills it when it does not.
+	ended := func(limit time.Duration) {
+		select {
+		case <-done:
+		case <-time.After(limit):
+			s.timedOut = true
+			_ = cmd.Process.Kill()
+			<-done
+		}
 	}
-	wait := func(want string) bool {
-		deadline := time.Now().Add(180 * time.Second)
-		for time.Now().Before(deadline) {
-			if strings.Contains(out.text(), want) {
-				return true
+	lines := []string{"one", "two"}
+	s.showed = true
+	for i, line := range lines {
+		if _, err := io.WriteString(in, line+"\n"); err != nil {
+			select {
+			case <-done: // the run is over: the echo it did not make is the Then's to judge
+			default:
+				_ = cmd.Process.Kill()
+				<-done
+				return fmt.Errorf("writing %q to the run: %v", line, err)
 			}
+		}
+		deadline := time.Now().Add(180 * time.Second)
+		for !slice105Ordered(out.text(), lines[:i+1]) && s.showed {
 			select {
 			case <-done:
-				return strings.Contains(out.text(), want)
+				s.showed = slice105Ordered(out.text(), lines[:i+1])
 			default:
+				if time.Now().After(deadline) {
+					s.timedOut, s.showed = true, false
+					_ = cmd.Process.Kill()
+					<-done
+				} else {
+					time.Sleep(50 * time.Millisecond)
+				}
 			}
-			time.Sleep(50 * time.Millisecond)
 		}
-		return false
-	}
-	for _, line := range []string{"one", "two"} {
-		if _, err := io.WriteString(in, line+"\n"); err != nil {
-			return fail("writing %q to the run: %v", line, err)
-		}
-		if !wait(line + "\n") {
-			return fail("the echo of %q never came while the pipe was open", line)
+		if !s.showed {
+			break
 		}
 	}
-	s.showed, s.seenOut = true, out.text()
+	if s.showed {
+		s.seenOut = out.text()
+	}
 	_ = in.Close()
-	<-done
+	ended(60 * time.Second)
+	if !s.showed {
+		s.seenOut = out.text()
+	}
+	s.seenErr = errOut.text()
 	w.stdout, w.stderr, w.exit = out.text(), errOut.text(), cmd.ProcessState.ExitCode()
 	return nil
+}
+
+func TestSlice105Ordered(t *testing.T) {
+	for _, c := range []struct {
+		text  string
+		lines []string
+		want  bool
+	}{
+		{"one\ntwo\n", []string{"one", "two"}, true},
+		{"none\ntwo\n", []string{"one", "two"}, false},
+		{"one\nstwo\n", []string{"one", "two"}, false},
+		{"two\none\n", []string{"one", "two"}, false},
+		{"one\ntwo", []string{"one", "two"}, false},
+		{"", []string{"one"}, false},
+	} {
+		if got := slice105Ordered(c.text, c.lines); got != c.want {
+			t.Errorf("slice105Ordered(%q, %q) = %v, want %v", c.text, c.lines, got, c.want)
+		}
+	}
 }
