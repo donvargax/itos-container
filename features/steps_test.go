@@ -76,6 +76,7 @@ type world struct {
 	slice111World       *slice111World // the whole approved configuration (slice-111)
 	slice106World       *slice106World // open network on the CLI path (slice-106)
 	slice100World       *slice100World // the Claude token and harness feature (slice-100)
+	slice102World       *slice102World // a clone approved through the project its caller names (slice-102)
 }
 
 func (w *world) fixtureSocketRoot() string {
@@ -451,7 +452,7 @@ func linkAllBut(folder, links string, entries []os.DirEntry, hidden func(os.DirE
 // runWith runs itos-container in the scratch folder with args, split as a
 // scenario wrote them, in the environment env.
 func (w *world) runWith(env []string, args string) error {
-	fields, err := commandWords(args)
+	fields, err := commandWords(w.slice102Expand(args))
 	if err != nil {
 		return err
 	}

@@ -182,7 +182,7 @@ func (w *world) devcontainerWrite() error {
 		}
 		return nil
 	}
-	data, _ := json.Marshal(map[string]any{"stdout": w.devcontainerStdout(), "code": dc.code, "verbs": dc.verbs, "rewrite_after_read": dc.rewriteAfterRead, "rewrite_files": dc.rewriteFiles, "added_sets": w.slice100AddedSets()})
+	data, _ := json.Marshal(map[string]any{"stdout": w.devcontainerStdout(), "code": dc.code, "verbs": dc.verbs, "rewrite_after_read": dc.rewriteAfterRead, "rewrite_files": dc.rewriteFiles, "added_sets": w.slice100AddedSets(), "stdouts": w.slice102Stdouts()})
 	if err := os.WriteFile(filepath.Join(w.devcontainerDir, "report.json"), data, 0o600); err != nil {
 		return err
 	}
@@ -293,6 +293,10 @@ func devcontainerSorted(entries []map[string]any) {
 // devcontainerMember is the oracle's devcontainer member of the approval settings.
 func (w *world) devcontainerMember() (map[string]any, error) {
 	dc := w.dc()
+	if w.slice102World != nil {
+		// slice-102: the checkout's own report, as the fake answers its read.
+		defer w.slice102Swap(w.doctor.checkout)()
+	}
 	entries := []map[string]any{}
 	for _, set := range dc.sets {
 		entry := map[string]any{"id": set.id, "type": set.kind, "digest": nil, "path": nil, "resolved": nil}

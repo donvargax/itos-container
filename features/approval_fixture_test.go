@@ -33,6 +33,9 @@ type approvalWorld struct {
 	firstBytes                               []byte
 	literal                                  string
 	home                                     map[string]any
+	locationFree                             bool     // slice-102: the oracle calculates canonical settings schema 2
+	projectRoot                              string   // slice-102: the named main clone, when the run's own checkout is another
+	extra                                    []string // slice-102: arguments that follow "approve"
 }
 
 func approvalJSON(value any) []byte { b, _ := json.Marshal(value); return b }
@@ -135,6 +138,18 @@ func (w *world) approvalOracle() error {
 		// The harness-home profiles name the home object in the profile.
 		a.settings["profile"] = strings.TrimSuffix(a.settings["profile"].(string), "-v1") + "-home-v1"
 		a.settings["home"] = approvalClone(map[string]any{"home": a.home})["home"]
+	}
+	if a.locationFree {
+		// slice-102: the project key keeps its mechanics and names the main clone; the
+		// fingerprint holds no location of the clone that is run.
+		if err := w.slice102Settings(); err != nil {
+			return err
+		}
+		if a.projectRoot != "" {
+			if checkout, err = doctorCheckoutIdentity(a.projectRoot); err != nil {
+				return err
+			}
+		}
 	}
 	a.fingerprint = "sha256:" + approvalHash(a.settings)
 	a.project = approvalHash(map[string]any{"schema": 1, "uid": a.uid, "checkout": checkout})

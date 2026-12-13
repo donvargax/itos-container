@@ -116,6 +116,21 @@ func (w *world) slice98Call(method, path string) (int, error) {
 // slice98Approved tags the fixture image, names the tag in the project's file and approves the
 // result through the product, so the run that follows finds a matching approval.
 func (w *world) slice98Approved() error {
+	if err := w.slice98Tagged(); err != nil {
+		return err
+	}
+	if err := w.slice98Person(); err != nil {
+		return err
+	}
+	if w.exit != 0 {
+		return fmt.Errorf("approve at a terminal failed\n%s", w.report())
+	}
+	return nil
+}
+
+// slice98Tagged tags the fixture image, registers the row's cleanup of what the run starts and builds,
+// and names the tag in the project's file. A row that copies the checkout does this first.
+func (w *world) slice98Tagged() error {
 	d := w.doctor
 	before, err := w.slice98Images()
 	if err != nil {
@@ -143,16 +158,7 @@ func (w *world) slice98Approved() error {
 	})
 	d.image = ref
 	d.manifest["image"] = ref
-	if err := w.approvalManifest(); err != nil {
-		return err
-	}
-	if err := w.slice98Person(); err != nil {
-		return err
-	}
-	if w.exit != 0 {
-		return fmt.Errorf("approve at a terminal failed\n%s", w.report())
-	}
-	return nil
+	return w.approvalManifest()
 }
 
 // slice98Person approves as the person does, at a terminal that answers yes: no fingerprint

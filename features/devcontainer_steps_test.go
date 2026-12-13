@@ -111,6 +111,9 @@ func (w *world) devcontainerSteps(sc *godog.ScenarioContext) {
 }
 
 func (w *world) devcontainerMerges(member, value string) error {
+	if handled, err := w.slice102Merges(member, value); handled {
+		return err
+	}
 	decoder := json.NewDecoder(strings.NewReader(value))
 	decoder.UseNumber()
 	var parsed any
