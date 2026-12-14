@@ -115,7 +115,7 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 		return result
 	}
 	options := []string{"--workspace-folder", folders.Workspace, "--config", folders.Config, "--override-config", override, "--id-label", label}
-	call := func(ctx context.Context, verb string, rest []string, out, errs port.Writer) port.Result {
+	call := func(ctx context.Context, verb string, rest []string, in port.Reader, out, errs port.Writer) port.Result {
 		args := append(append([]string{verb}, options...), rest...)
 		// Only up builds the container, so only up is given the feature the product adds.
 		if verb == "up" && plan.Additional != "" {
@@ -128,7 +128,7 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 		if verb != "up" {
 			env = secret
 		}
-		return r.CLI.Run(ctx, port.Call{Args: args, Endpoint: plan.Endpoint, Env: env, Out: out, Err: errs})
+		return r.CLI.Run(ctx, port.Call{Args: args, Endpoint: plan.Endpoint, Env: env, In: in, Out: out, Err: errs})
 	}
 
 	up := r.Up
@@ -137,7 +137,7 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 	}
 	upCtx, end := context.WithTimeout(ctx, up)
 	var shown tail
-	started := call(upCtx, "up", nil, nil, &shown)
+	started := call(upCtx, "up", nil, nil, nil, &shown)
 	timedOut := upCtx.Err() != nil
 	end()
 	if stopped, done := r.stopped(ctx, timedOut, "devcontainer up", result); done {
@@ -153,7 +153,7 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 	}
 	checkCtx, end := context.WithTimeout(ctx, check)
 	shown = tail{}
-	checked := call(checkCtx, "exec", []string{"true"}, nil, &shown)
+	checked := call(checkCtx, "exec", []string{"true"}, nil, nil, &shown)
 	timedOut = checkCtx.Err() != nil
 	end()
 	if stopped, done := r.stopped(ctx, timedOut, "devcontainer exec check", result); done {
@@ -164,7 +164,7 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 	}
 
 	// "--" ends the CLI's own options, so a command whose first word starts with "-" is the command's.
-	finished := call(ctx, "exec", append([]string{"--"}, argv...), streams.Out, streams.Err)
+	finished := call(ctx, "exec", append([]string{"--"}, argv...), streams.In, streams.Out, streams.Err)
 	result.Started = true
 	if interrupt, ok := context.Cause(ctx).(session.Interrupt); ok {
 		result.Signal = interrupt.Signal

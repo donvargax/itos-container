@@ -1232,6 +1232,21 @@ Feature: Hardened offline foreground run
       | 0    |
       | 42   |
 
+  # Slice-105: the real pinned CLI and the host's Docker pass a piped standard input to the command
+  # and its output back as it is written. The harness holds the pipe open and drives a ping-pong
+  # (no sleep): it writes "one\n", waits to read "one" from the run's standard output, only then
+  # writes "two\n", waits to read "two", only then closes the pipe and reads the exit. The command
+  # reads one line, echoes it, reads a second, echoes it, then waits for end of input (it reads
+  # until EOF) and exits 0, so neither echo can race the exit, and a run that buffers its output or
+  # does not forward stdin never gets past the first wait (bounded harness deadline, then fail).
+  # Data is synthetic. Host smoke: the same command through the real CLI with a harmless image.
+  @slice-105 @ID-OFFLINE-51 @engine @linux
+  Scenario: The real CLI hands a pipe to the command and returns each echo before the next line is sent
+    Given an engine approval checkout on the native engine
+    When the product runs a two-line echo command through the devcontainer CLI, writing the second line only after reading the first echo from a pipe
+    Then the product's standard output read "one" and then "two" while the pipe was still open
+    And the product exits with 0 and no container carries the run's label
+
   @slice-111 @ID-OFFLINE-41 @engine @linux
   Scenario Outline: A lifecycle command runs in the hardened container, and one that cannot fails the run
     Given an engine approval checkout on the native engine

@@ -492,3 +492,18 @@ func TestTheProjectIsLeftAloneWhenTheCLIWorksInTheCheckout(t *testing.T) {
 		t.Errorf("mounts %v", mounts)
 	}
 }
+
+// slice-105: the run's standard input goes to the command's exec alone; up and the check read nothing.
+func TestOnlyTheCommandIsGivenTheRunsStandardInput(t *testing.T) {
+	r := newRig()
+	in := strings.NewReader("one\ntwo\n")
+	got := r.run(context.Background(), session.Streams{In: in}, "cat")
+	if !got.Exited || len(r.cli.Calls) != 3 {
+		t.Fatalf("result %+v after %d calls", got, len(r.cli.Calls))
+	}
+	for i, want := range []port.Reader{nil, nil, in} {
+		if r.cli.Calls[i].In != want {
+			t.Errorf("call %d was given input %v, want %v", i, r.cli.Calls[i].In, want)
+		}
+	}
+}
