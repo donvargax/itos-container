@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/donvargax/itos-container/internal/engine/devrun/port"
@@ -301,3 +302,22 @@ func TestPlanCarriesTheApprovedLockUnderTheCLIsNamingRule(t *testing.T) {
 
 // plan reads the settings as a run in the checkout /c does.
 func (f Files) plan(settings string) (port.Plan, error) { return f.Plan(settings, "/c") }
+
+// The checkout a run is placed in is the one it inspected, given apart from the settings: it must be
+// an absolute path even where the approved settings are complete, and a feature folder that is not a
+// path below it is refused for that reason.
+func TestPlanRefusesARelativeCheckoutAndAFeatureFolderThatIsNotBelowIt(t *testing.T) {
+	const complete = `{"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace","configuration":{"image":"img"}}`
+	for _, root := range []string{"relative", "", "./c"} {
+		if _, err := (Files{}).Plan(complete+`}`, root); err == nil {
+			t.Errorf("root %q accepted", root)
+		}
+	}
+	for _, folder := range []string{"../x", "/etc/lf", ".devcontainer/../../x"} {
+		feature := `{"type":"file-path","digest":"sha256:2","path":"` + folder + `"}`
+		_, err := Files{}.Plan(complete+`,"devcontainer":{"features":[`+feature+`]}}`, "/c")
+		if err == nil || !strings.Contains(err.Error(), "outside the checkout") {
+			t.Errorf("folder %q: %v", folder, err)
+		}
+	}
+}

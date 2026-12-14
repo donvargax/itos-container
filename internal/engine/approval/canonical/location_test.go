@@ -311,17 +311,18 @@ func TestMountTextKeepsItsFieldSpellingAndFallsBackToPlainText(t *testing.T) {
 	codec := JSON{}
 	root := "/work/a/project"
 	for name, tc := range map[string]struct{ mount, want string }{
-		"unquoted":                 {`"type=bind,source={root}/src/lib,target=/opt/lib"`, `"type=bind,source=<root>/src/lib,target=/opt/lib"`},
-		"optional quotes kept":     {`"type=bind,\"source={root}/src/lib\",target=/opt/lib"`, `"type=bind,\"source=<root>/src/lib\",target=/opt/lib"`},
-		"quoted other fields":      {`"\"type=bind\",src={root},\"target=/workspace\""`, `"\"type=bind\",src=<root>,\"target=<workspace>\""`},
-		"quoted outside is kept":   {`"type=bind,\"source={root},x\",target=/t"`, `"type=bind,\"source=` + root + `,x\",target=/t"`},
-		"outside unquoted is kept": {`"type=bind,source=/etc/x,target=/t"`, `"type=bind,source=/etc/x,target=/t"`},
-		"a line break":             {`"type=bind\nsource={root}"`, `"type=bind\nsource=<root>"`},
-		"an empty mount":           {`""`, `""`},
-		"a quote closing early":    {`"\"source={root}/a\"x"`, `"\"source=<root>/a\"x"`},
-		"an open quote":            {`"type=bind,\"source={root}/a,target={root}/b"`, `"type=bind,\"source=<root>/a,target=<root>/b"`},
-		"a number":                 {`5`, `5`},
-		"a nested list":            {`["source={root}/a",{"src":"{root}/b"}]`, `["source=<root>/a",{"src":"<root>/b"}]`},
+		"unquoted":                   {`"type=bind,source={root}/src/lib,target=/opt/lib"`, `"type=bind,source=<root>/src/lib,target=/opt/lib"`},
+		"optional quotes kept":       {`"type=bind,\"source={root}/src/lib\",target=/opt/lib"`, `"type=bind,\"source=<root>/src/lib\",target=/opt/lib"`},
+		"quoted other fields":        {`"\"type=bind\",src={root},\"target=/workspace\""`, `"\"type=bind\",src=<root>,\"target=<workspace>\""`},
+		"quoted outside is kept":     {`"type=bind,\"source={root},x\",target=/t"`, `"type=bind,\"source=` + root + `,x\",target=/t"`},
+		"outside unquoted is kept":   {`"type=bind,source=/etc/x,target=/t"`, `"type=bind,source=/etc/x,target=/t"`},
+		"a line break":               {`"type=bind\nsource={root}"`, `"type=bind\nsource=<root>"`},
+		"an empty mount":             {`""`, `""`},
+		"a quote closing early":      {`"\"source={root}/a\"x"`, `"\"source=<root>/a\"x"`},
+		"an open quote":              {`"type=bind,\"source={root}/a,target={root}/b"`, `"type=bind,\"source=<root>/a,target=<root>/b"`},
+		"the root twice in a source": {`"type=bind,\"source={root}/a,{root}/b\",target=/t"`, `"type=bind,\"source=<root>/a,` + root + `/b\",target=/t"`},
+		"a number":                   {`5`, `5`},
+		"a nested list":              {`["source={root}/a",{"src":"{root}/b"}]`, `["source=<root>/a",{"src":"<root>/b"}]`},
 	} {
 		configuration := `{"mounts":[` + tc.mount + `],"workspaceFolder":"/workspace"}`
 		var got struct {
@@ -379,5 +380,49 @@ func TestAWorkspaceFolderNamedLikeASubpathOfTheRootKeepsTheSubpath(t *testing.T)
 		if pair[0] != pair[1] {
 			t.Errorf("%s: %q, want %q", name, pair[0], pair[1])
 		}
+	}
+}
+
+// A delimiter that opens the remainder ends the path at once: a parent component after it is no part of it.
+func TestStaysBelowStopsAtADelimiterThatOpensTheRemainder(t *testing.T) {
+	for rest, want := range map[string]bool{
+		" /../../x":   true,
+		",/../x":      true,
+		"/a/../../x":  false,
+		"/a b/../..":  true,
+		"/a/b/../..":  true,
+		"/a/b/../../": true,
+		"/..":         false,
+	} {
+		if got := staysBelow(rest); got != want {
+			t.Errorf("staysBelow(%q) = %v, want %v", rest, got, want)
+		}
+	}
+}
+
+// A configuration text that is not JSON is bound as written, and schema, record and frozen input are
+// refused or accepted by their own schema's rule about the checkout.
+func TestAConfigurationThatIsNotJSONIsKeptAsWrittenAndSchemasHaveTheirOwnCheckoutRule(t *testing.T) {
+	if got := string(location(`{"a":`, "/r", "/w")); got != `{"a":` {
+		t.Errorf("location changed a text that is not JSON: %q", got)
+	}
+	codec := JSON{}
+	current := codec.Candidate(ready("/work/a/project", "5", "{}"), "1000", "2000")
+	var s settings
+	if err := json.Unmarshal([]byte(current.Canonical), &s); err != nil {
+		t.Fatal(err)
+	}
+	s.Schema = 3
+	if _, failure := codec.Decode(current, codec.Encode(port.Record{Candidate: candidate(s, current.Project, ""), Generation: "1"})); failure != "state.invalid" {
+		t.Error("a record of an unknown schema was accepted")
+	}
+	s.Schema, s.Checkout = 1, &checkout{"/work/a/project", "5", "51", "5", "52"}
+	key := project("1000", *s.Checkout)
+	old := candidate(s, key, "/work/a/project")
+	frozen := port.Frozen{Project: key, Generation: "2", Fingerprint: old.Fingerprint, Settings: old.Canonical}
+	frozen.Checkout.Root = "/work/a/project"
+	got, failure := codec.FrozenRecord(frozen)
+	if failure != "" || got.Candidate != old || got.Generation != "2" {
+		t.Errorf("frozen input of a schema 1 record named by its own checkout was refused or changed: %s %#v", failure, got)
 	}
 }
