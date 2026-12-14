@@ -33,6 +33,20 @@ func (w *world) slice102LinkSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^each clone's devcontainer\.json binds "([^"]*)" and "([^"]*)", where \{host\} is a folder outside both clones$`, func(first, second string) error {
 		return w.slice102Bind([]slice102Bind{{"mounts", first}, {"mounts", second}})
 	})
+	sc.Step(`^the person approves the main clone at a terminal$`, func() error {
+		s := w.slice102()
+		if err := w.slice102Use(s.main); err != nil {
+			return err
+		}
+		w.approval.extra = nil
+		if err := w.approvalTerminal("plain", "y", "", ""); err != nil {
+			return err
+		}
+		if w.exit != 0 {
+			return fmt.Errorf("the person's approval of the main clone ended with %d\n%s", w.exit, w.report())
+		}
+		return nil
+	})
 	sc.Step(`^in each clone shared is a link to "([^"]*)"$`, func(target string) error {
 		s := w.slice102()
 		for _, root := range []string{s.main, s.clone} {

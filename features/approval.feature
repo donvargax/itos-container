@@ -1783,7 +1783,7 @@ Feature: Review and record approval of exact settings
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And each clone's devcontainer.json and merged configuration bind "<source>", where {root} is that clone's own checkout root
     And in each clone shared is a link to "src/lib"
-    And a seeded matching approval for the main clone
+    And the person approves the main clone at a terminal
     When doctor inspects the main clone and the clone with "doctor --project {main} --json"
     Then both inspections report the same fingerprint
     And the clone's approval status named by "--project {main}" is "matching"
