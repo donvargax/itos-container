@@ -274,6 +274,13 @@ func (w *world) slice102Settings() error {
 	if object, ok := configuration.(map[string]any); ok {
 		delete(object, "configFilePath")
 	}
+	sources, err := slice102MountSources(root, member["configuration"])
+	if err != nil {
+		return err
+	}
+	if len(sources) > 0 {
+		member["mountSources"] = sources
+	}
 	member["configuration"] = configuration
 	for _, entry := range member["features"].([]map[string]any) {
 		if entry["type"] != "file-path" {
@@ -345,6 +352,21 @@ func (w *world) slice102Edit(edit string) error {
 		return w.slice102SeedMain()
 	case strings.HasPrefix(edit, `write "`) && strings.HasSuffix(edit, `"`):
 		return mount(strings.TrimSuffix(strings.TrimPrefix(edit, `write "`), `"`))
+	case edit == "change a byte of a file in shared":
+		file, err := os.OpenFile(filepath.Join(s.clone, "shared", "a.txt"), os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			return err
+		}
+		_, werr := file.WriteString("edit\n")
+		if cerr := file.Close(); werr == nil {
+			werr = cerr
+		}
+		if werr != nil {
+			return werr
+		}
+		return w.slice102Publish()
+	case strings.HasPrefix(edit, "make shared a link to "):
+		return w.slice102Redirect(strings.Trim(strings.TrimPrefix(edit, "make shared a link to "), `"`))
 	case edit == "change a byte of the local feature's install.sh", edit == "move the local feature to another folder in the checkout":
 		const rel = ".devcontainer/itos-feature"
 		d.manifest["features"] = map[string]any{"./itos-feature": map[string]any{}}

@@ -1809,11 +1809,12 @@ Feature: Review and record approval of exact settings
   @wip @slice-102 @ID-APPROVAL-124 @local-engine-fixture
   Scenario: A run mounts the resolved location the person approved and stops at a link made after
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And a local Engine API fixture that lists and removes containers by label
     And each clone's devcontainer.json binds "type=bind,source=${localWorkspaceFolder}/shared,target=/opt/shared" and "type=bind,source={host},target=/opt/host", where {host} is a folder outside both clones
     And a seeded matching approval for the main clone
     When itos-container runs in the clone with "run --project {main} -- true"
     Then it exits with code 0
-    And the devcontainer CLI was called as "up" with the mount sources "<clone root>/shared" at "/opt/shared" and "{host}" at "/opt/host"
+    And the devcontainer CLI was called as "up" with the mount sources "${localWorkspaceFolder}/shared" at "/opt/shared" and "{host}" at "/opt/host"
     When in the clone shared is made a link to a host folder outside the checkout
     And itos-container runs in the clone with "run --project {main} -- true"
     Then run refuses approval "changed" with exit 77 and names "itos container approve"

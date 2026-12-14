@@ -39,6 +39,7 @@ type slice102World struct {
 	mainSettings        map[string]any
 	runs                map[string]doctorResult // the latest run in each clone (the real-CLI row)
 	approvals           map[string]string       // the control state's approvals before the row's runs
+	mark                int                     // the calls the fake CLI had received after its reads, when a link was made
 }
 
 func (w *world) slice102() *slice102World {
@@ -234,6 +235,7 @@ func (w *world) slice102Steps(sc *godog.ScenarioContext) {
 		return nil
 	})
 
+	w.slice102LinkSteps(sc)
 	w.slice102EngineSteps(sc)
 }
 

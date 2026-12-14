@@ -1,0 +1,307 @@
+package features
+
+// slice-102's link steps (approval.feature, ID-APPROVAL-123 and -124): a bind source below the
+// checkout that is, or lies below, a link resolves elsewhere. The oracle here finds each such source
+// in the configuration the fake CLI reports and resolves it with the operating system's own link
+// resolution, never with the product's code. A source that resolves to the place it is written at is
+// represented by no entry: the bound path itself, "<checkout root>/<source>" in the configuration,
+// already names it.
+
+import (
+	"encoding/csv"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/cucumber/godog"
+)
+
+// slice102Bind is one member of the configuration the clones bind, as written in a step.
+type slice102Bind struct{ member, value string }
+
+func (w *world) slice102LinkSteps(sc *godog.ScenarioContext) {
+	sc.Step(`^each clone's devcontainer\.json and merged configuration bind "(.*)", where \{root\} is that clone's own checkout root$`, func(text string) error {
+		member, value, ok := strings.Cut(text, ": ")
+		if !ok {
+			return fmt.Errorf("want <member>: <value>, got %q", text)
+		}
+		return w.slice102Bind([]slice102Bind{{member, value}})
+	})
+	sc.Step(`^each clone's devcontainer\.json binds "([^"]*)" and "([^"]*)", where \{host\} is a folder outside both clones$`, func(first, second string) error {
+		return w.slice102Bind([]slice102Bind{{"mounts", first}, {"mounts", second}})
+	})
+	sc.Step(`^in each clone shared is a link to "([^"]*)"$`, func(target string) error {
+		s := w.slice102()
+		for _, root := range []string{s.main, s.clone} {
+			if err := slice102Link(root, target); err != nil {
+				return err
+			}
+		}
+		return w.slice102Publish()
+	})
+	sc.Step(`^in the clone shared is made a link to a host folder outside the checkout$`, func() error {
+		s := w.slice102()
+		calls, err := w.slice98After()
+		if err != nil {
+			return err
+		}
+		s.mark = len(calls)
+		return w.slice102Redirect("a host folder outside the checkout")
+	})
+	sc.Step(`^the devcontainer CLI was called as "up" with the mount sources "([^"]*)" at "([^"]*)" and "([^"]*)" at "([^"]*)"$`, func(first, firstTarget, second, secondTarget string) error {
+		calls, err := w.slice98After()
+		if err != nil {
+			return err
+		}
+		var up *slice98Call
+		for i := range calls {
+			if calls[i].Verb == "up" {
+				up = &calls[i]
+			}
+		}
+		if up == nil {
+			return fmt.Errorf("the devcontainer CLI was never called as up")
+		}
+		var generated struct{ Mounts []string }
+		if err := json.Unmarshal([]byte(up.Override), &generated); err != nil {
+			return fmt.Errorf("the generated configuration %q: %w", up.Override, err)
+		}
+		held := map[string]string{}
+		for _, mount := range generated.Mounts {
+			fields, err := slice102Fields(mount)
+			if err != nil {
+				return err
+			}
+			held[fields["target"]] = fields["source"]
+		}
+		for _, want := range [][2]string{{firstTarget, first}, {secondTarget, second}} {
+			source, err := w.slice102Place(want[1])
+			if err != nil {
+				return err
+			}
+			if held[want[0]] != source {
+				return fmt.Errorf("the generated mounts bind %q at %s, want %q (all: %v)", held[want[0]], want[0], source, held)
+			}
+		}
+		return nil
+	})
+	sc.Step(`^the devcontainer CLI was never called as "up" or "exec" after the link was made$`, func() error {
+		calls, err := w.slice98After()
+		if err != nil {
+			return err
+		}
+		if len(calls) != w.slice102().mark {
+			return fmt.Errorf("the devcontainer CLI was called %d times after the link was made, first as %q", len(calls)-w.slice102().mark, calls[w.slice102().mark].Verb)
+		}
+		return nil
+	})
+}
+
+// slice102Place is a path of a step with the clone's root, the host folder and the folder shared
+// links to written out.
+func (w *world) slice102Place(text string) (string, error) {
+	s := w.slice102()
+	text = strings.NewReplacer("{host}", w.slice102Host()).Replace(text)
+	if text == "{the folder shared links to}" {
+		return filepath.EvalSymlinks(filepath.Join(s.clone, "shared"))
+	}
+	return text, nil
+}
+
+// slice102Host is the folder outside both clones that a link or an explicit mount names.
+func (w *world) slice102Host() string { return filepath.Join(w.dir, "slice-102-host") }
+
+// slice102Bind writes the members as the clones' own devcontainer.json holds them, with the
+// variable ${localWorkspaceFolder} where the root stands, and as each clone's merged configuration
+// holds them, with that clone's own root. The folders the sources name are made in both clones.
+func (w *world) slice102Bind(binds []slice102Bind) error {
+	s, d := w.slice102(), w.doctor
+	for _, folder := range []string{w.slice102Host()} {
+		if err := writeManifestFixture(filepath.Join(folder, "a.txt"), []byte("host\n"), 0o600); err != nil {
+			return err
+		}
+	}
+	for _, root := range []string{s.main, s.clone} {
+		for _, folder := range []string{"shared", "src/lib", "src/other"} {
+			if err := writeManifestFixture(filepath.Join(root, folder, "a.txt"), []byte(folder+"\n"), 0o600); err != nil {
+				return err
+			}
+		}
+	}
+	merged := map[string][]any{}
+	file := map[string][]any{}
+	for _, bind := range binds {
+		text := strings.ReplaceAll(strings.ReplaceAll(bind.value, "${localWorkspaceFolder}", "{root}"), "{host}", w.slice102Host())
+		var value any = text
+		if strings.HasPrefix(text, "{") {
+			object := map[string]any{}
+			if err := json.Unmarshal([]byte(text), &object); err != nil {
+				return err
+			}
+			value = object
+		}
+		merged[bind.member] = append(merged[bind.member], value)
+		file[bind.member] = append(file[bind.member], slice102Variable(value))
+	}
+	for member, values := range file {
+		var inFile, inMerged any = values, merged[member]
+		if member == "workspaceMount" {
+			inFile, inMerged = values[0], merged[member][0]
+		}
+		d.manifest[member] = inFile
+		encoded, err := json.Marshal(inMerged)
+		if err != nil {
+			return err
+		}
+		s.templates = append(s.templates, slice102Template{member, string(encoded)})
+	}
+	for _, root := range []string{s.main, s.clone} {
+		if err := writeManifestFixture(filepath.Join(root, ".devcontainer/devcontainer.json"), approvalJSON(d.manifest), 0o600); err != nil {
+			return err
+		}
+	}
+	return w.slice102Publish()
+}
+
+// slice102Variable is a value with the root written as the variable the file holds.
+func slice102Variable(value any) any {
+	switch v := value.(type) {
+	case string:
+		return strings.ReplaceAll(v, "{root}", "${localWorkspaceFolder}")
+	case map[string]any:
+		out := map[string]any{}
+		for key, item := range v {
+			out[key] = slice102Variable(item)
+		}
+		return out
+	}
+	return value
+}
+
+// slice102Link makes root's shared folder a link to target, relative to the root, or a path.
+func slice102Link(root, target string) error {
+	if err := os.RemoveAll(filepath.Join(root, "shared")); err != nil {
+		return err
+	}
+	return os.Symlink(target, filepath.Join(root, "shared"))
+}
+
+// slice102Redirect makes the clone's shared another link.
+func (w *world) slice102Redirect(where string) error {
+	target := "src/other"
+	if where == "a host folder outside the checkout" {
+		target = w.slice102Host()
+	}
+	if err := slice102Link(w.slice102().clone, target); err != nil {
+		return err
+	}
+	return w.slice102Publish()
+}
+
+// slice102Fields is the fields of a comma-delimited mount string as the CSV it is.
+func slice102Fields(text string) (map[string]string, error) {
+	reader := csv.NewReader(strings.NewReader(text))
+	reader.LazyQuotes, reader.FieldsPerRecord = true, -1
+	record, err := reader.Read()
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, field := range record {
+		name, value, _ := strings.Cut(field, "=")
+		switch name {
+		case "src":
+			name = "source"
+		case "dst", "destination":
+			name = "target"
+		}
+		out[name] = value
+	}
+	return out, nil
+}
+
+// slice102BindSources are the sources of the bind mounts a configuration holds in mounts,
+// workspaceMount and runArgs (--mount and --volume, joined by "=" or as the next argument).
+func slice102BindSources(configuration any) []string {
+	object, _ := configuration.(map[string]any)
+	var out []string
+	csvSource := func(text string) {
+		if fields, err := slice102Fields(text); err == nil && fields["source"] != "" {
+			out = append(out, fields["source"])
+		}
+	}
+	mount := func(value any) {
+		switch v := value.(type) {
+		case string:
+			csvSource(v)
+		case map[string]any:
+			for _, key := range []string{"source", "src"} {
+				if text, ok := v[key].(string); ok {
+					out = append(out, text)
+				}
+			}
+		}
+	}
+	list, _ := object["mounts"].([]any)
+	for _, item := range list {
+		mount(item)
+	}
+	if text, ok := object["workspaceMount"].(string); ok {
+		csvSource(text)
+	}
+	args, _ := object["runArgs"].([]any)
+	for i := 0; i < len(args); i++ {
+		text, _ := args[i].(string)
+		name, value, joined := strings.Cut(text, "=")
+		if !joined && (name == "--mount" || name == "--volume" || name == "-v") && i+1 < len(args) {
+			value, _ = args[i+1].(string)
+			i++
+		}
+		switch name {
+		case "--mount":
+			csvSource(value)
+		case "--volume", "-v":
+			source, _, _ := strings.Cut(value, ":")
+			out = append(out, source)
+		}
+	}
+	return out
+}
+
+// slice102MountSources are the entries /devcontainer/mountSources holds for root: each bind source
+// at or below the root whose links lead somewhere other than where it is written, by its path below
+// the root and by where it resolves (below the root relative to it, elsewhere the whole path). A
+// source that resolves to where it is written has no entry. One that does not exist has none either.
+func slice102MountSources(root string, configuration any) ([]map[string]any, error) {
+	real, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	var out []map[string]any
+	for _, source := range slice102BindSources(configuration) {
+		below, ok := strings.CutPrefix(source, root+"/")
+		if !ok {
+			continue
+		}
+		below = filepath.ToSlash(filepath.Clean(below))
+		resolved, err := filepath.EvalSymlinks(filepath.Join(root, below))
+		if err != nil {
+			continue
+		}
+		place := resolved
+		if rel, err := filepath.Rel(real, resolved); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
+			place = filepath.ToSlash(rel)
+		}
+		if place == below || seen[below] {
+			continue
+		}
+		seen[below] = true
+		out = append(out, map[string]any{"source": below, "resolved": place})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i]["source"].(string) < out[j]["source"].(string) })
+	return out, nil
+}
