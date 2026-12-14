@@ -1333,7 +1333,7 @@ Feature: Review and record approval of exact settings
   # with the settings unchanged (a hostile workload can write protected state it can reach, or a disk
   # error can). The yes then reads it again: the existing state failure is reported as the approval
   # problem, the unreadable record is left as it is, and nothing is published or frozen.
-  @wip @slice-102 @ID-APPROVAL-121 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-121 @local-engine-fixture
   Scenario: Consent cannot replace a record that became unreadable while the review was visible
     Given an approval checkout and isolated host state
     And a seeded prior approval at generation "2" with a different application environment and workspace
