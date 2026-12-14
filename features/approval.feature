@@ -1873,6 +1873,31 @@ Feature: Review and record approval of exact settings
     And the generated mounts hold "type=bind,source={the folder shared links to},target=/opt/shared,readonly"
     And the generated mounts hold "type=bind,source={host},target=/opt/host"
 
+  # A mount that only the merged metadata holds keeps its text when the run restores it from the
+  # approval: a literal "<checkout root>" or "<workspace folder>" stays the text it is, with one
+  # more "<" in the approval, while the real location the root stands for becomes the clone's own.
+  # Red first: today the run expands the literal token to the checkout's path.
+  @wip @slice-102 @ID-APPROVAL-132 @local-engine-fixture
+  Scenario Outline: A literal location token in a mount the metadata holds is mounted as written
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And each clone's devcontainer.json binds "type=bind,source={host},target=/opt/host" and "type=bind,source={host},target=/opt/other", where {host} is a folder outside both clones
+    And each clone's merged configuration also holds the bind mount "type=bind,source={root}/shared,target=<target>" that devcontainer.json does not
+    And a seeded matching approval for the main clone
+    When in the clone shared is made a link to a host folder outside the checkout
+    And approve runs at a terminal in the clone with "approve --project {main}" and receives "y" after the review
+    And itos-container runs in the clone with "run --project {main} -- true"
+    Then it exits with code 0
+    And the generated mounts hold "type=bind,source={the folder shared links to},target=<target>"
+    And the generated mounts hold "type=bind,source={host},target=/opt/host"
+
+    Examples:
+      | target                    |
+      | /opt/<checkout root>      |
+      | /opt/<workspace folder>   |
+      | /opt/<<checkout root>>    |
+      | /opt/<<<workspace folder> |
+
   # Every shape in which devcontainer.json holds a bind source gets the approved place (#181): a mount
   # string or object, workspaceMount (which the run replaces with its own bind of the checkout, so
   # the file's is never mounted), and the --mount, --volume and -v of runArgs, joined by "=" or with
