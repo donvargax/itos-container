@@ -1723,7 +1723,7 @@ Feature: Review and record approval of exact settings
   # quoted source) are held by the canonical package's unit tests and by the oracle's own.
   # Red first: today the root is replaced where the scan stops at the first delimiter, so both clones
   # report one fingerprint and the second Then fails.
-  @wip @slice-102 @ID-APPROVAL-120 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-120 @local-engine-fixture
   Scenario Outline: A mount source that leaves the clone stays literal whatever its fields hold
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And the devcontainer CLI merges "mounts" as ["type=bind,source={root}/src/lib,target=/opt/lib"] of each clone, where {root} is that clone's own checkout root
