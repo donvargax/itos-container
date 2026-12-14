@@ -67,21 +67,21 @@ func TestRedirectChangesOnlyTheSourceOfABindMount(t *testing.T) {
 			"--mount=type=bind,source=/c/src/lib,target=/c/shared",
 			"--mount", `type=bind,"source=/srv/o,ut",target=/i`,
 			"--volume=/c/src/lib:/c/shared:ro", "-v", "/c/out/x:/j", "-v=/c/src/lib:/k",
-			"--volume=/c/colon:/l", "--volume=/c/shared", "--mount", 5, "--rm", 7,
+			"--mount=type=bind,source=/srv/a:b,target=/l", "--volume=/c/shared", "--mount", 5, "--rm", 7,
 		},
 		"workspaceMount": "type=bind,source=/c/src/lib,target=/c/shared",
 	}
-	got := Redirect(project, "/c", sources)
+	got := Redirect(project, "/c", sources, nil)
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("redirected:\n got %#v\nwant %#v", got, want)
 	}
 	if project["mounts"].([]any)[0] != "type=bind,source=${localWorkspaceFolder}/shared,target=/c/shared" || project["runArgs"].([]any)[4] != "--mount=type=bind,source=/c/shared,target=/c/shared" {
 		t.Error("the approved project was changed in place")
 	}
-	if same := Redirect(project, "/c", nil); !reflect.DeepEqual(same, project) {
+	if same := Redirect(project, "/c", nil, nil); !reflect.DeepEqual(same, project) {
 		t.Errorf("no entries changed the project: %v", same)
 	}
-	if kept := Redirect(map[string]any{"image": "x"}, "/c", sources); !reflect.DeepEqual(kept, map[string]any{"image": "x"}) {
+	if kept := Redirect(map[string]any{"image": "x"}, "/c", sources, nil); !reflect.DeepEqual(kept, map[string]any{"image": "x"}) {
 		t.Errorf("a project with no mount changed: %v", kept)
 	}
 }
@@ -108,7 +108,7 @@ func TestRedirectKeepsEachFieldAsWrittenExceptTheSource(t *testing.T) {
 		``:                                       ``,
 		`,`:                                      `,`,
 	} {
-		if got := redirectFields(text, place); got != want {
+		if got, _ := redirectFields(text, place); got != want {
 			t.Errorf("redirectFields(%q) = %q, want %q", text, got, want)
 		}
 	}
@@ -142,5 +142,94 @@ func TestARunMountsTheApprovedPlaceAndLeavesAnyOtherSourceAlone(t *testing.T) {
 	mounts, _ := r.files.Written["mounts"].([]any)
 	if !reflect.DeepEqual(mounts, []any{"type=bind,source=/checkout/src/lib,target=/a", "type=bind,source=/srv/host,target=/h"}) {
 		t.Errorf("mounts %v", mounts)
+	}
+}
+
+// A volume names its source before the first colon, so a place that holds one is run as the
+// equivalent mount with the target and every option a mount can hold; an option with no spelling
+// there keeps the volume as written rather than losing the option.
+func TestRedirectRunsAVolumeWhosePlaceHoldsAColonAsAMount(t *testing.T) {
+	sources := []port.MountSource{{Source: "shared", Resolved: "/srv/a:b"}, {Source: "plain", Resolved: "/srv/plain"}, {Source: "comma", Resolved: "/srv/a:b,c"}}
+	for _, row := range []struct {
+		args []any
+		want []any
+	}{
+		{[]any{"--volume=/c/shared:/t"}, []any{"--mount=type=bind,source=/srv/a:b,target=/t"}},
+		{[]any{"-v", "/c/shared:/t:ro"}, []any{"--mount", "type=bind,source=/srv/a:b,target=/t,readonly"}},
+		{[]any{"-v=/c/shared:/t:rw"}, []any{"--mount=type=bind,source=/srv/a:b,target=/t"}},
+		{[]any{"--volume", "/c/shared:/t:ro,rshared"}, []any{"--mount", "type=bind,source=/srv/a:b,target=/t,readonly,bind-propagation=rshared"}},
+		{[]any{"--volume=/c/shared:/t:cached"}, []any{"--mount=type=bind,source=/srv/a:b,target=/t,consistency=cached"}},
+		{[]any{"--volume=/c/comma:/t:slave"}, []any{`--mount=type=bind,"source=/srv/a:b,c",target=/t,bind-propagation=slave`}},
+		{[]any{"--volume=/c/shared:/t:z"}, []any{"--volume=/c/shared:/t:z"}},
+		{[]any{"--volume=/c/shared:/t:ro,Z"}, []any{"--volume=/c/shared:/t:ro,Z"}},
+		{[]any{"--volume=/c/plain:/t:ro"}, []any{"--volume=/srv/plain:/t:ro"}},
+		{[]any{"--volume=/c/shared"}, []any{"--volume=/c/shared"}},
+	} {
+		got := Redirect(map[string]any{"runArgs": row.args}, "/c", sources, nil)["runArgs"]
+		if !reflect.DeepEqual(got, row.want) {
+			t.Errorf("%v became %v, want %v", row.args, got, row.want)
+		}
+	}
+}
+
+// An object mount is built by the CLI into a string with no quotes, so a place that needs them is
+// written as the string of fields; one that does not stays an object.
+func TestRedirectWritesAnObjectMountWhoseSourceNeedsQuotingAsAString(t *testing.T) {
+	sources := []port.MountSource{{Source: "comma", Resolved: "/srv/a,b"}, {Source: "plain", Resolved: "/srv/p"}, {Source: "quote", Resolved: `/srv/a"b`}}
+	got := Redirect(map[string]any{"mounts": []any{
+		map[string]any{"type": "bind", "source": "/c/comma", "target": "/t"},
+		map[string]any{"type": "bind", "src": "/c/quote", "target": "/u"},
+		map[string]any{"type": "bind", "source": "/c/plain", "target": "/v"},
+	}}, "/c", sources, nil)
+	want := []any{`type=bind,"source=/srv/a,b",target=/t`, `type=bind,"source=/srv/a""b",target=/u`, map[string]any{"type": "bind", "source": "/srv/p", "target": "/v"}}
+	if !reflect.DeepEqual(got["mounts"], want) {
+		t.Errorf("mounts %#v, want %#v", got["mounts"], want)
+	}
+}
+
+// The CLI keeps the last mount of a target and the configuration's own is last, so a mount of the
+// approved merged configuration that holds a redirected source and whose target the file's mounts
+// do not hold is added with only its source changed.
+func TestRedirectAddsAnInheritedMountOfARedirectedSourceOnceByTarget(t *testing.T) {
+	sources := []port.MountSource{{Source: "shared", Resolved: "src/lib"}, {Source: "meta", Resolved: "/srv/m,x"}}
+	inherited := []any{
+		"type=bind,source=/c/shared,target=/opt/shared,readonly",
+		"type=bind,source=/c/shared,target=/opt/file",
+		"type=bind,source=/c/plain,target=/opt/plain",
+		map[string]any{"type": "bind", "source": "/c/meta", "target": "/opt/meta"},
+		"type=bind,source=/c/shared,target=/opt/shared,consistency=cached",
+		"type=volume,target=/v",
+	}
+	project := map[string]any{"image": "x", "mounts": []any{"type=bind,source=/c/shared,target=/opt/file"}}
+	got := Redirect(project, "/c", sources, inherited)["mounts"]
+	want := []any{"type=bind,source=/c/src/lib,target=/opt/file", "type=bind,source=/c/src/lib,target=/opt/shared,readonly", `type=bind,"source=/srv/m,x",target=/opt/meta`}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("mounts %#v, want %#v", got, want)
+	}
+	if only := Redirect(map[string]any{"image": "x"}, "/c", sources, inherited)["mounts"]; len(only.([]any)) != 3 {
+		t.Errorf("a project with no mounts of its own: %#v", only)
+	}
+	if same := Redirect(project, "/c", sources, []any{"type=bind,source=/c/plain,target=/p", 4}); !reflect.DeepEqual(same["mounts"], []any{"type=bind,source=/c/src/lib,target=/opt/file"}) {
+		t.Errorf("a mount with no redirected source was added: %#v", same["mounts"])
+	}
+}
+
+func TestTargetOfAMountIsTheNameTheCLIKnowsItBy(t *testing.T) {
+	for _, row := range []struct {
+		in   any
+		want string
+	}{
+		{"type=bind,source=/a,target=/t", "/t"}, {"type=bind,src=/a,dst=/d", "/d"}, {`source=/a,"destination=/x,y"`, "/x,y"},
+		{"type=volume", ""}, {map[string]any{"target": "/o"}, "/o"}, {map[string]any{}, ""}, {3, ""},
+	} {
+		if got := targetOf(row.in); got != row.want {
+			t.Errorf("targetOf(%v) = %q, want %q", row.in, got, row.want)
+		}
+	}
+	if got := asText(7); got != 7 {
+		t.Errorf("asText changed what is not an object: %v", got)
+	}
+	if got := asText(map[string]any{"type": "bind", "src": "/a", "target": "/t"}); got != "type=bind,source=/a,target=/t" {
+		t.Errorf("an object with src: %v", got)
 	}
 }

@@ -344,3 +344,14 @@ func TestPlanCarriesTheApprovedMountSourcesAndRefusesAnyThatIsNotACleanPlace(t *
 		}
 	}
 }
+
+// The mounts of the approved merged configuration reach the plan with the root and the workspace
+// folder written out in every text of a mount, string or object.
+func TestPlanWritesTheTokensOfTheApprovedMergedMountsOut(t *testing.T) {
+	const complete = `{"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace/p","configuration":{"image":"img"}}`
+	plan, err := Files{}.Plan(complete+`,"devcontainer":{"configuration":{"mounts":["type=bind,source=<checkout root>/shared,target=<workspace folder>/s",{"type":"bind","source":"<checkout root>/o","target":"/t","n":1},7]}}}`, "/c")
+	want := []any{"type=bind,source=/c/shared,target=/workspace/p/s", map[string]any{"type": "bind", "source": "/c/o", "target": "/t", "n": float64(1)}, float64(7)}
+	if err != nil || !reflect.DeepEqual(plan.Inherited, want) {
+		t.Fatalf("inherited %#v, %v; want %#v", plan.Inherited, err, want)
+	}
+}

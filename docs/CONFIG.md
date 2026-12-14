@@ -348,11 +348,30 @@ relative to the root when that is below it and a whole path otherwise. Clones wi
 share an approval; a clone whose source leads somewhere else, including another folder of the
 checkout, reads as changed and needs a terminal yes, and `run` mounts the approved place. A source
 outside the root is an explicit host mount: it is bound as written, with no entry. File content
-below a source is not bound. The run changes only the source field of a bind mount the
-configuration file holds, however its `./` and `..` components are spelled; a target, an
-environment value or an option that holds the same text is left as written. A bind source that
-only a feature or the image contributes is bound by its entry but is not in the file, so the CLI
-mounts it as it resolves it at `up`: a limitation, not a refusal.
+below a source is not bound. The run changes only the source field of a bind mount, however its `./` and `..` components
+are spelled; a target, an environment value or an option that holds the same text is left as
+written. Two forms cannot name the approved place and are written as the equivalent one: an
+object mount whose place needs CSV quoting (the CLI builds an object's text without quotes)
+becomes a string, and a `--volume` or `-v` whose place holds a colon becomes a `--mount` with
+the same target and the options a mount has (`ro` as `readonly`, a propagation as
+`bind-propagation`, `cached`, `consistent` and `delegated` as `consistency`). A bind source that
+only the image's metadata or a feature contributes is not in the file. The CLI keeps the last
+mount of each target and the generated configuration is its last entry, so the run adds a string
+mount of that target with the approved source and the merged mount's other fields as they are.
+Measured with CLI 0.86.0 by `read-configuration --include-merged-configuration` on an image whose
+`devcontainer.metadata` label held two mounts, with and without `--override-config`: a mount of
+the configuration at a metadata mount's target replaced it, including with a quoted source that
+holds a comma, and a metadata mount of another target stayed. That measures the merge only; the
+`up` call, which passes a string mount to the engine as written, was read in the CLI's code and
+not run here.
+
+Remaining limitation: a `--volume` or `-v` whose approved place holds a colon and that carries an
+option a `--mount` cannot spell, such as the SELinux labels `z` and `Z`, is left as written, and
+the engine then follows the link for that volume. A volume names its source before the first
+colon and has no way to escape one, and `--mount` has no relabel option, so the combination cannot
+be represented; nothing is refused or changed for it, and no one has accepted it. Workarounds: write
+the mount with `--mount` (or in `mounts`) when no relabel is needed, or keep the resolved source
+free of a colon. The window between the readiness compare and the engine's mount also remains.
 
 Doctor reports the engine product without refusing its name, including an empty name
 from distro Moby. Native Linux Docker is the runtime evidence target, not a product-name

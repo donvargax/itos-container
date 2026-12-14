@@ -1833,7 +1833,7 @@ Feature: Review and record approval of exact settings
   # mount of that target with the approved source and every other field as the merged one holds it.
   # Red first: today the first Then of the link half fails, as the generated file still mounts the
   # link.
-  @wip @slice-102 @ID-APPROVAL-125 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-125 @local-engine-fixture
   Scenario Outline: A volume whose approved place holds a colon is mounted through the equivalent mount
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -1856,7 +1856,7 @@ Feature: Review and record approval of exact settings
       | :rw         |                                     |
       | :ro,rshared | ,readonly,bind-propagation=rshared  |
 
-  @wip @slice-102 @ID-APPROVAL-126 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-126 @local-engine-fixture
   Scenario: A source that only the merged metadata holds is mounted at the approved place
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And a local Engine API fixture that lists and removes containers by label

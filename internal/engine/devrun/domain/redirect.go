@@ -16,9 +16,20 @@ const workspaceVariable = "${localWorkspaceFolder}"
 // the whole of a bind mount's source field and names an approved entry is changed, whether it
 // starts with the variable ${localWorkspaceFolder} or with the root and however its "." and ".."
 // components are spelled; every other field, argument and key stays as written. Sources the
-// approval holds no entry for are left alone: the path itself is what was approved. A source that
-// only a feature or the image holds is not in the project and so is not changed here.
-func Redirect(project map[string]any, root string, sources []port.MountSource) map[string]any {
+// approval holds no entry for are left alone: the path itself is what was approved.
+//
+// Two forms cannot hold the approved place and are written as the equivalent one that can: an object
+// mount whose place needs quoting (the CLI builds its text without quotes) becomes a string, and a
+// --volume whose place holds a colon becomes a --mount, with the options of the volume that a mount
+// holds too. A volume with an option a mount has no spelling for (such as the SELinux labels z and Z)
+// stays as written.
+//
+// inherited are the mounts of the approved merged configuration, which the CLI re-merges from the
+// image's metadata and the features at every up and keeps the last mount of each target, the
+// configuration's own last. One of them that holds a redirected source and whose target the
+// project's mounts do not hold is added as a string with only its source changed, so it replaces
+// the inherited one that follows the link.
+func Redirect(project map[string]any, root string, sources []port.MountSource, inherited []any) map[string]any {
 	if len(sources) == 0 {
 		return project
 	}
@@ -41,89 +52,183 @@ func Redirect(project map[string]any, root string, sources []port.MountSource) m
 		}
 		return ""
 	}
-	mount := func(value any) any {
-		switch v := value.(type) {
-		case string:
-			return redirectFields(v, place)
-		case map[string]any:
-			out := make(map[string]any, len(v))
-			for key, item := range v {
-				out[key] = item
-				if text, ok := item.(string); ok && (key == "source" || key == "src") && place(text) != "" {
-					out[key] = place(text)
-				}
-			}
-			return out
-		}
-		return value
-	}
 	out := make(map[string]any, len(project))
 	for key, value := range project {
 		out[key] = value
 	}
+	var held []any
 	if list, ok := project["mounts"].([]any); ok {
-		mounts := make([]any, len(list))
+		held = make([]any, len(list))
 		for i, item := range list {
-			mounts[i] = mount(item)
+			held[i], _ = redirectMount(item, place)
 		}
-		out["mounts"] = mounts
+		out["mounts"] = held
+	}
+	targets := map[string]bool{}
+	for _, item := range held {
+		targets[targetOf(item)] = true
+	}
+	for _, item := range inherited {
+		if changed, ok := redirectMount(item, place); ok && !targets[targetOf(changed)] {
+			targets[targetOf(changed)] = true
+			held = append(held, asText(changed))
+			out["mounts"] = held
+		}
 	}
 	if text, ok := project["workspaceMount"].(string); ok {
-		out["workspaceMount"] = redirectFields(text, place)
+		out["workspaceMount"], _ = redirectFields(text, place)
 	}
 	if list, ok := project["runArgs"].([]any); ok {
-		args := append([]any{}, list...)
-		for i := 0; i < len(args); i++ {
-			text, _ := args[i].(string)
-			name, value, joined := strings.Cut(text, "=")
-			at := i
-			if !joined && (name == "--mount" || name == "--volume" || name == "-v") && i+1 < len(args) {
-				next, isText := args[i+1].(string)
-				if !isText {
-					continue
-				}
-				value, at = next, i+1
-				i++
-			}
-			var changed string
-			switch name {
-			case "--mount":
-				changed = redirectFields(value, place)
-			case "--volume", "-v":
-				changed = redirectVolume(value, place)
-			default:
-				continue
-			}
-			if joined {
-				changed = name + "=" + changed
-			}
-			args[at] = changed
-		}
-		out["runArgs"] = args
+		out["runArgs"] = redirectArgs(list, place)
 	}
 	return out
 }
 
-// redirectVolume is a --volume value with its source, the text before the first ":", redirected.
-func redirectVolume(value string, place func(string) string) string {
-	source, rest, found := strings.Cut(value, ":")
-	if to := place(source); to != "" && !strings.Contains(to, ":") && found {
-		return to + ":" + rest
+// redirectMount is a mount of mounts with its source redirected, and whether it was.
+func redirectMount(value any, place func(string) string) (any, bool) {
+	switch v := value.(type) {
+	case string:
+		return redirectFields(v, place)
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		changed := false
+		for key, item := range v {
+			out[key] = item
+			if text, ok := item.(string); ok && (key == "source" || key == "src") && place(text) != "" {
+				out[key], changed = place(text), true
+			}
+		}
+		if text, _ := out["source"].(string); changed && quoted("source="+text) != "source="+text {
+			return asText(out), true
+		}
+		if text, _ := out["src"].(string); changed && quoted("src="+text) != "src="+text {
+			return asText(out), true
+		}
+		return out, changed
+	}
+	return value, false
+}
+
+// asText is an object mount as the string of fields the object means, quoting a field that needs it.
+func asText(value any) any {
+	object, ok := value.(map[string]any)
+	if !ok {
+		return value
+	}
+	source, _ := object["source"].(string)
+	if source == "" {
+		source, _ = object["src"].(string)
+	}
+	kind, _ := object["type"].(string)
+	target, _ := object["target"].(string)
+	return strings.Join([]string{quoted("type=" + kind), quoted("source=" + source), quoted("target=" + target)}, ",")
+}
+
+// targetOf is the target of a mount, "" when it names none.
+func targetOf(value any) string {
+	switch v := value.(type) {
+	case string:
+		for start := 0; start <= len(v); {
+			end, held := field(v, start)
+			if name, target, ok := strings.Cut(held, "="); ok && (name == "target" || name == "dst" || name == "destination") {
+				return target
+			}
+			start = end + 1
+		}
+	case map[string]any:
+		target, _ := v["target"].(string)
+		return target
+	}
+	return ""
+}
+
+// redirectArgs is runArgs with the source of each --mount, --volume and -v redirected.
+func redirectArgs(list []any, place func(string) string) []any {
+	args := append([]any{}, list...)
+	for i := 0; i < len(args); i++ {
+		text, _ := args[i].(string)
+		name, value, joined := strings.Cut(text, "=")
+		at := i
+		if !joined && (name == "--mount" || name == "--volume" || name == "-v") && i+1 < len(args) {
+			next, isText := args[i+1].(string)
+			if !isText {
+				continue
+			}
+			value, at = next, i+1
+			i++
+		}
+		switch name {
+		case "--mount":
+			if changed, ok := redirectFields(value, place); ok {
+				args[at] = joinedName(name, changed, joined)
+			}
+		case "--volume", "-v":
+			if changed, ok := redirectVolume(value, place); ok {
+				if strings.HasPrefix(changed, "type=bind,") {
+					// the volume became a mount, whose flag is the one before its value or its own name
+					if joined {
+						args[at] = "--mount=" + changed
+					} else {
+						args[at-1], args[at] = "--mount", changed
+					}
+				} else {
+					args[at] = joinedName(name, changed, joined)
+				}
+			}
+		}
+	}
+	return args
+}
+
+func joinedName(name, value string, joined bool) string {
+	if joined {
+		return name + "=" + value
 	}
 	return value
+}
+
+// redirectVolume is a --volume value, source:target and options, with its source redirected. Where
+// the approved place holds a colon the value cannot name it, so it is written as the equivalent
+// mount, or left alone when an option has no spelling in a mount.
+func redirectVolume(value string, place func(string) string) (string, bool) {
+	source, rest, found := strings.Cut(value, ":")
+	to := place(source)
+	if to == "" || !found {
+		return value, false
+	}
+	if !strings.Contains(to, ":") {
+		return to + ":" + rest, true
+	}
+	target, options, _ := strings.Cut(rest, ":")
+	parts := []string{"type=bind", quoted("source=" + to), quoted("target=" + target)}
+	for _, option := range strings.Split(options, ",") {
+		switch option {
+		case "", "rw":
+		case "ro":
+			parts = append(parts, "readonly")
+		case "shared", "rshared", "slave", "rslave", "private", "rprivate":
+			parts = append(parts, "bind-propagation="+option)
+		case "cached", "consistent", "delegated":
+			parts = append(parts, "consistency="+option)
+		default:
+			return value, false
+		}
+	}
+	return strings.Join(parts, ","), true
 }
 
 // redirectFields is a comma-delimited mount with the source or src field redirected. Each field
 // stays as it was written, quotes included, except the one that is changed: it is written with
 // the approved place, in double quotes when the place holds a comma, a quote or a line break.
-func redirectFields(text string, place func(string) string) string {
+func redirectFields(text string, place func(string) string) (string, bool) {
 	var out strings.Builder
+	changed := false
 	for start := 0; start <= len(text); {
 		end, value := field(text, start)
 		raw := text[start:end]
 		if name, source, ok := strings.Cut(value, "="); ok && (name == "source" || name == "src") {
 			if to := place(source); to != "" {
-				raw = quoted(name + "=" + to)
+				raw, changed = quoted(name+"="+to), true
 			}
 		}
 		out.WriteString(raw)
@@ -132,7 +237,7 @@ func redirectFields(text string, place func(string) string) string {
 		}
 		start = end + 1
 	}
-	return out.String()
+	return out.String(), changed
 }
 
 // field is the end of the field of text that starts at start, before its comma or at the end of

@@ -46,9 +46,10 @@ func (Files) Plan(settings, root string) (port.Plan, error) {
 			Configuration   json.RawMessage
 		}
 		Devcontainer struct {
-			Features     []approvedFeature
-			Lock         *string
-			MountSources []struct{ Source, Resolved string }
+			Features      []approvedFeature
+			Lock          *string
+			MountSources  []struct{ Source, Resolved string }
+			Configuration struct{ Mounts []any }
 		}
 	}
 	if err := json.Unmarshal([]byte(settings), &s); err != nil {
@@ -117,6 +118,14 @@ func (Files) Plan(settings, root string) (port.Plan, error) {
 		}
 		mounts = append(mounts, port.MountSource{Source: m.Source, Resolved: m.Resolved})
 	}
+	// The mounts the merged configuration holds are the file's and what the image and the features
+	// add; with the root and the workspace folder written out, they are what a mount of a redirected
+	// source that the file does not hold is made from.
+	tokens := strings.NewReplacer("<checkout root>", root, "<workspace folder>", s.Manifest.WorkspaceFolder)
+	var inherited []any
+	for _, mount := range s.Devcontainer.Configuration.Mounts {
+		inherited = append(inherited, spelled(mount, tokens))
+	}
 	var lock port.Lock
 	if s.Devcontainer.Lock != nil {
 		lock = port.Lock{Source: lockPath(config), Digest: *s.Devcontainer.Lock}
@@ -132,7 +141,22 @@ func (Files) Plan(settings, root string) (port.Plan, error) {
 		return port.Plan{}, err
 	}
 	sum := sha256.Sum256([]byte(settings))
-	return port.Plan{Token: token, Additional: additional, Project: project, Root: root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, MountSources: mounts, Pins: pinsOf(s.Devcontainer.Features, additional != "")}, nil
+	return port.Plan{Token: token, Additional: additional, Project: project, Root: root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, MountSources: mounts, Inherited: inherited, Pins: pinsOf(s.Devcontainer.Features, additional != "")}, nil
+}
+
+// spelled is a mount with the tokens of the approved settings written out in each text it holds.
+func spelled(mount any, tokens *strings.Replacer) any {
+	switch v := mount.(type) {
+	case string:
+		return tokens.Replace(v)
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for key, item := range v {
+			out[key] = spelled(item, tokens)
+		}
+		return out
+	}
+	return mount
 }
 
 // outside is a relative path that leaves its base.
