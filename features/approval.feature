@@ -1115,6 +1115,18 @@ Feature: Review and record approval of exact settings
       | the lock file is a named pipe                          | devcontainer.lock         |
       | the lock file holds 1048577 bytes                      | devcontainer.lock         |
 
+  # The rule's third case: the CLI's output is valid, within its own 1 MiB bound and not too deep, but
+  # the canonical settings built from it pass the 1 MiB less 256 bytes a record may hold, so no record
+  # could ever store them. Doctor refuses with devcontainer.complexity and exit 2, as for the others.
+  @slice-97 @ID-APPROVAL-122 @local-engine-fixture
+  Scenario: A valid configuration whose approval settings would pass the record bound is refused
+    Given an approval checkout and isolated host state
+    And the devcontainer inputs have the defect "the CLI merges a valid configuration whose approval settings pass the record bound"
+    When itos-container runs with "doctor --json"
+    Then it reports approval problem "devcontainer.complexity" with exit 2
+    And no approval record or frozen input is produced
+    And no engine mutation or image acquisition was attempted
+
   # The real pinned CLI, so the shapes read above are the CLI's and not only the fake's. Guarded
   # Linux amd64 native Docker CI only (T-120 installs the CLI there), with the cached engine
   # fixture image by its digested reference and no network: the feature is local and the image is

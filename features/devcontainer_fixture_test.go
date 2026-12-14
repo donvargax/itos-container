@@ -434,6 +434,10 @@ func (w *world) devcontainerInputDefect(defect string) error {
 		padded := object + strings.Repeat(" ", 1048577-len(object))
 		dc.raw = &padded
 		return w.devcontainerWrite()
+	case "the CLI merges a valid configuration whose approval settings pass the record bound":
+		// the CLI's output stays under its own 1 MiB read bound; the canonical settings built from it do not
+		dc.merged["padding"] = strings.Repeat("a", 1047700)
+		return w.devcontainerWrite()
 	case "the CLI merges a configuration nested 29 levels deep":
 		var nested any = map[string]any{}
 		for i := 1; i < 29; i++ {
