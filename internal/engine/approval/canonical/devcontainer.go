@@ -2,6 +2,7 @@ package canonical
 
 import (
 	"bytes"
+	"encoding/csv"
 	"encoding/json"
 	"path/filepath"
 	"slices"
@@ -97,10 +98,93 @@ func tokens(value any, root, workspace string) any {
 		}
 	case map[string]any:
 		for key, item := range v {
+			if key == "mounts" || key == "workspaceMount" {
+				v[key] = mountTokens(item, root, workspace)
+				continue
+			}
 			v[key] = tokens(item, root, workspace)
 		}
 	}
 	return value
+}
+
+// mountTokens is a mount, or the list of them, with the source of each held as one whole path to the
+// end of its field: a string mount's source or src field, read as the CSV it is, or an object mount's
+// source or src. Every other field is replaced as any text is.
+func mountTokens(value any, root, workspace string) any {
+	switch v := value.(type) {
+	case string:
+		return mountText(v, root, workspace)
+	case []any:
+		for i, item := range v {
+			v[i] = mountTokens(item, root, workspace)
+		}
+	case map[string]any:
+		for key, item := range v {
+			if source, ok := item.(string); ok && (key == "source" || key == "src") {
+				v[key] = sourceToken(source, root, workspace)
+				continue
+			}
+			v[key] = tokens(item, root, workspace)
+		}
+	default:
+		return tokens(value, root, workspace)
+	}
+	return value
+}
+
+// mountText replaces within a mount string field by field, keeping every field's spelling, quotes
+// included. A text the CSV reader refuses, or that spans lines, is replaced as plain text.
+func mountText(text, root, workspace string) string {
+	plain := func(s string) string { return replacePath(replacePath(s, root, rootToken), workspace, workspaceToken) }
+	reader := csv.NewReader(strings.NewReader(text))
+	reader.LazyQuotes, reader.FieldsPerRecord = true, -1
+	fields, err := reader.Read()
+	if err != nil || strings.ContainsAny(text, "\r\n") {
+		return plain(text)
+	}
+	var out strings.Builder
+	for i, field := range fields {
+		_, column := reader.FieldPos(i)
+		start, end := column-1, len(text)
+		if i+1 < len(fields) {
+			_, next := reader.FieldPos(i + 1)
+			end = next - 2 // the comma before the next field
+		}
+		raw := text[start:end]
+		if i > 0 {
+			out.WriteByte(',')
+		}
+		key, value, ok := strings.Cut(field, "=")
+		if !ok || key != "source" && key != "src" {
+			out.WriteString(plain(raw))
+			continue
+		}
+		replaced := key + "=" + sourceToken(value, root, workspace)
+		switch {
+		case replaced == field:
+			out.WriteString(raw)
+		case raw == field:
+			out.WriteString(replaced)
+		case len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"':
+			out.WriteString(`"` + strings.ReplaceAll(replaced, `"`, `""`) + `"`)
+		default:
+			out.WriteString(plain(raw))
+		}
+	}
+	return out.String()
+}
+
+// sourceToken is a source taken as one whole path: the root's token where it is the root or lies below
+// it, the text as written where it is anything else, the way out through a parent component included.
+func sourceToken(source, root, workspace string) string {
+	switch {
+	case source == root:
+		source = rootToken
+	case root != "" && strings.HasPrefix(source, root+"/") && staysBelowWhole(source[len(root):]):
+		source = rootToken + source[len(root):]
+	}
+	return replacePath(source, workspace, workspaceToken)
 }
 
 // replacePath puts token where path stands as a whole path: not after a path character, and
@@ -136,6 +220,12 @@ func staysBelow(rest string) bool {
 	if end := strings.IndexFunc(rest, func(r rune) bool { return !pathCharacter(r) }); end >= 0 {
 		rest = rest[:end]
 	}
+	return staysBelowWhole(rest)
+}
+
+// staysBelowWhole is the same for a remainder that is taken whole: a path that leaves and comes back
+// in still leaves.
+func staysBelowWhole(rest string) bool {
 	depth := 0
 	for _, part := range strings.Split(rest, "/") {
 		switch part {
