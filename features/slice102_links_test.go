@@ -86,19 +86,6 @@ func (w *world) slice102LinkSteps(sc *godog.ScenarioContext) {
 		}
 		return w.slice102Publish()
 	})
-	sc.Step(`^the generated runArgs hold "(.*)"$`, func(want string) error {
-		held, err := w.slice102Generated("runArgs")
-		if err != nil {
-			return err
-		}
-		want = w.slice102Place(want)
-		for _, arg := range held {
-			if arg == want {
-				return nil
-			}
-		}
-		return fmt.Errorf("the generated runArgs %q do not hold %q", held, want)
-	})
 	sc.Step(`^the generated runArgs hold no volume of shared$`, func() error {
 		held, err := w.slice102Generated("runArgs")
 		if err != nil {
@@ -111,18 +98,34 @@ func (w *world) slice102LinkSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the generated mounts hold "(.*)"$`, func(want string) error {
-		held, err := w.slice102Generated("mounts")
+	sc.Step(`^the generated (mounts|runArgs|workspaceMount) holds? "(.*?)"(?: then "(.*)")?$`, func(member, want, next string) error {
+		held, err := w.slice102Generated(member)
 		if err != nil {
 			return err
 		}
-		want = w.slice102Place(want)
-		for _, mount := range held {
-			if mount == want {
+		want, next = w.slice102Place(want), w.slice102Place(next)
+		for i, item := range held {
+			if slice102Same(item, want) && (next == "" || i+1 < len(held) && slice102Same(held[i+1], next)) {
 				return nil
 			}
 		}
-		return fmt.Errorf("the generated mounts %q do not hold %q", held, want)
+		return fmt.Errorf("the generated %s %q do not hold %q followed by %q", member, held, want, next)
+	})
+	sc.Step(`^each clone's devcontainer\.json and merged configuration hold "([^"]*)" as (.*), where \$\{localWorkspaceFolder\} is that clone's own checkout root$`, func(member, text string) error {
+		return w.slice102BindValue(member, text)
+	})
+	sc.Step(`^in each clone shared is a link to a host folder named "([^"]*)"$`, func(name string) error {
+		s := w.slice102()
+		folder := filepath.Join(w.dir, name)
+		if err := writeManifestFixture(filepath.Join(folder, "a.txt"), []byte("host\n"), 0o600); err != nil {
+			return err
+		}
+		for _, root := range []string{s.main, s.clone} {
+			if err := slice102Link(root, folder); err != nil {
+				return err
+			}
+		}
+		return w.slice102Publish()
 	})
 	sc.Step(`^the generated mounts hold no mount at "([^"]*)"$`, func(target string) error {
 		held, err := w.slice102Generated("mounts")
@@ -208,7 +211,50 @@ func (w *world) slice102Place(text string) string {
 			text = strings.ReplaceAll(text, "{the folder shared links to}", place)
 		}
 	}
-	return strings.ReplaceAll(text, "{host}", w.slice102Host())
+	return strings.NewReplacer("{host}", w.slice102Host(), "{clone}", s.clone).Replace(text)
+}
+
+// slice102Same is whether a generated item is the text: the same string, or the same object where
+// the text is one.
+func slice102Same(item, text string) bool {
+	if item == text {
+		return true
+	}
+	if !strings.HasPrefix(text, "{") {
+		return false
+	}
+	var a, b any
+	if json.Unmarshal([]byte(item), &a) != nil || json.Unmarshal([]byte(text), &b) != nil {
+		return false
+	}
+	x, _ := json.Marshal(a)
+	y, _ := json.Marshal(b)
+	return string(x) == string(y)
+}
+
+// slice102BindValue makes member of each clone's devcontainer.json the JSON text as written, and of
+// each clone's merged configuration the same with that clone's own root where the variable stands.
+func (w *world) slice102BindValue(member, text string) error {
+	s, d := w.slice102(), w.doctor
+	value, err := slice102Decode(text)
+	if err != nil {
+		return err
+	}
+	for _, root := range []string{s.main, s.clone} {
+		for _, folder := range []string{"shared", "src/lib", "src/other"} {
+			if err := writeManifestFixture(filepath.Join(root, folder, "a.txt"), []byte(folder+"\n"), 0o600); err != nil {
+				return err
+			}
+		}
+	}
+	d.manifest[member] = value
+	s.templates = append(s.templates, slice102Template{member, strings.ReplaceAll(text, "${localWorkspaceFolder}", "{root}")})
+	for _, root := range []string{s.main, s.clone} {
+		if err := writeManifestFixture(filepath.Join(root, ".devcontainer/devcontainer.json"), approvalJSON(d.manifest), 0o600); err != nil {
+			return err
+		}
+	}
+	return w.slice102Publish()
 }
 
 // slice102Generated is the strings of one list member (mounts or runArgs) of the generated
@@ -232,10 +278,17 @@ func (w *world) slice102Generated(member string) ([]string, error) {
 		return nil, err
 	}
 	var out []string
-	list, _ := generated[member].([]any)
+	list, ok := generated[member].([]any)
+	if !ok {
+		list = []any{generated[member]}
+	}
 	for _, item := range list {
-		if text, ok := item.(string); ok {
-			out = append(out, text)
+		switch v := item.(type) {
+		case string:
+			out = append(out, v)
+		case map[string]any:
+			encoded, _ := json.Marshal(v)
+			out = append(out, string(encoded))
 		}
 	}
 	return out, nil

@@ -1873,6 +1873,62 @@ Feature: Review and record approval of exact settings
     And the generated mounts hold "type=bind,source={the folder shared links to},target=/opt/shared,readonly"
     And the generated mounts hold "type=bind,source={host},target=/opt/host"
 
+  # Every shape in which devcontainer.json holds a bind source gets the approved place (#181): a mount
+  # string or object, workspaceMount (which the run replaces with its own bind of the checkout, so
+  # the file's is never mounted), and the --mount, --volume and -v of runArgs, joined by "=" or with
+  # the value as the next argument. Each row links shared as the column says, the person approves the
+  # main clone, and a run of the clone mounts the place. A link to "src/lib" is below the checkout
+  # and mounts that folder of the clone that is run. Only the source field changes: the other fields
+  # keep their spelling, quotes included, and a place that needs quoting is quoted.
+  @wip @slice-102 @ID-APPROVAL-127 @local-engine-fixture
+  Scenario Outline: A run mounts the approved place of a source in every shape of mount the file holds
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And each clone's devcontainer.json and merged configuration hold "<member>" as <value>, where ${localWorkspaceFolder} is that clone's own checkout root
+    And in each clone shared is a link to <link>
+    And the person approves the main clone at a terminal
+    When itos-container runs in the clone with "run --project {main} -- true"
+    Then it exits with code 0
+    And the generated <member> hold "<generated>"
+
+    Examples:
+      | member         | value                                                                                                     | link                                                   | generated                                                   |
+      | mounts         | ["type=bind,source=${localWorkspaceFolder}/shared,target=/opt/shared"]                                    | "src/lib"                                              | type=bind,source={the folder shared links to},target=/opt/shared |
+      | mounts         | ["type=bind,source=${localWorkspaceFolder}/./x/../shared/,target=/opt/shared"]                            | "src/lib"                                              | type=bind,source={the folder shared links to},target=/opt/shared |
+      | mounts         | ["\"type=bind\",\"source=${localWorkspaceFolder}/shared\",target=\"/opt/a\"\"b\",readonly"]               | "src/lib"                                              | "type=bind",source={the folder shared links to},target="/opt/a""b",readonly |
+      | mounts         | ["type=bind,\"source=${localWorkspaceFolder}/shared\",\"target=/opt/a\"\"b\",readonly"]                | "src/lib"                                              | type=bind,source={the folder shared links to},"target=/opt/a""b",readonly |
+      | mounts         | ["type=volume,source=cache,target=/opt/cache","type=bind,source=${localWorkspaceFolder}/shared,target=/opt/shared"] | "src/lib"                                  | type=bind,source={the folder shared links to},target=/opt/shared |
+      | mounts         | ["type=bind,source=${localWorkspaceFolder}/shared,\"target=/opt/a\"b\""]                                 | "src/lib"                                              | type=bind,source={the folder shared links to},"target=/opt/a"b" |
+      | mounts         | ["type=bind,\"source=${localWorkspaceFolder}/shared\",target=/opt/shared"]                               | a host folder named "slice-102-host,two"               | type=bind,"source={the folder shared links to}",target=/opt/shared |
+      | mounts         | [{"type":"bind","source":"${localWorkspaceFolder}/shared","target":"/opt/shared"}]                         | "src/lib"                                              | {"type":"bind","source":"{the folder shared links to}","target":"/opt/shared"} |
+      | mounts         | [{"type":"bind","src":"${localWorkspaceFolder}/shared","target":"/opt/shared"}]                            | a host folder named "slice-102-host,two"               | type=bind,"source={the folder shared links to}",target=/opt/shared |
+      | mounts         | [{"type":"bind","source":"${localWorkspaceFolder}/shared","target":"/opt/shared"}]                         | a host folder named "slice-102-host,two"               | type=bind,"source={the folder shared links to}",target=/opt/shared |
+      | workspaceMount | "type=bind,source=${localWorkspaceFolder}/shared,target=/workspaces/shared"                               | "src/lib"                                              | type=bind,source={clone},target=/workspace                  |
+
+  @wip @slice-102 @ID-APPROVAL-128 @local-engine-fixture
+  Scenario Outline: A run mounts the approved place of a source in every spelling of the run arguments
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And each clone's devcontainer.json and merged configuration hold "runArgs" as <value>, where ${localWorkspaceFolder} is that clone's own checkout root
+    And in each clone shared is a link to <link>
+    And the person approves the main clone at a terminal
+    When itos-container runs in the clone with "run --project {main} -- true"
+    Then it exits with code 0
+    And the generated runArgs hold "<first>" then "<second>"
+
+    Examples:
+      | value                                                                                                   | link                                         | first                                                                                     | second                                                                          |
+      | ["--mount=type=bind,source=${localWorkspaceFolder}/shared,target=/opt/shared"]                           | "src/lib"                                    | --mount=type=bind,source={the folder shared links to},target=/opt/shared                  |                                                                                 |
+      | ["--mount","type=bind,source=${localWorkspaceFolder}/shared,target=/opt/shared"]                         | "src/lib"                                    | --mount                                                                                   | type=bind,source={the folder shared links to},target=/opt/shared                |
+      | ["--env=ROOT=${localWorkspaceFolder}/shared","--mount=type=bind,source=${localWorkspaceFolder}/shared,target=${localWorkspaceFolder}/shared"] | "src/lib" | --env=ROOT=${localWorkspaceFolder}/shared                                                 | --mount=type=bind,source={the folder shared links to},target=${localWorkspaceFolder}/shared |
+      | ["-v","${localWorkspaceFolder}/shared:/opt/shared:ro"]                                                  | "src/lib"                                    | -v                                                                                        | {the folder shared links to}:/opt/shared:ro                                     |
+      | ["-v=${localWorkspaceFolder}/shared:/opt/shared"]                                                       | "src/lib"                                    | -v={the folder shared links to}:/opt/shared                                               |                                                                                 |
+      | ["--volume=${localWorkspaceFolder}/shared:/opt/shared:ro"]                                              | a host folder named "slice-102-host,two"     | --volume={the folder shared links to}:/opt/shared:ro                                      |                                                                                 |
+      | ["-v","${localWorkspaceFolder}/shared:/opt/shared:ro,rshared"]                                          | a host folder named "slice-102-host:two"     | --mount                                                                                   | type=bind,source={the folder shared links to},target=/opt/shared,readonly,bind-propagation=rshared |
+      | ["--volume","${localWorkspaceFolder}/shared:/opt/shared:delegated"]                                     | a host folder named "slice-102-host:two"     | --mount                                                                                   | type=bind,source={the folder shared links to},target=/opt/shared,consistency=delegated |
+      | ["--volume=${localWorkspaceFolder}/shared:/opt/shared:ro","--volume=/etc:/opt/etc:ro"]               | "src/lib"                                    | --volume={the folder shared links to}:/opt/shared:ro                                      | --volume=/etc:/opt/etc:ro                                                       |
+      | ["-v=${localWorkspaceFolder}/shared:/opt/shared:slave"]                                                 | a host folder named "slice-102-host:two"     | --mount=type=bind,source={the folder shared links to},target=/opt/shared,bind-propagation=slave |                                                                         |
+
   # --project belongs before the "--" that ends run's own flags: after it, the flag is the command's
   # own argument and reaches the workload unread.
   @slice-102 @ID-APPROVAL-112 @local-engine-fixture
