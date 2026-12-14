@@ -104,8 +104,9 @@ func tokens(value any, root, workspace string) any {
 }
 
 // replacePath puts token where path stands as a whole path: not after a path character, and
-// followed by "/", the end of the text or a character that is not one. So "<root>-other" and a
-// path that only starts with the root keep their text, and a real change beside the path stays.
+// followed by the end of the text, a delimiter, or "/" with a remainder that stays below it. So
+// "<root>-other", a name the root only starts and a remainder that leaves through a parent
+// component keep their text: they denote other host paths, and a real change beside the path stays.
 func replacePath(text, path, token string) string {
 	if path == "" {
 		return text
@@ -118,7 +119,7 @@ func replacePath(text, path, token string) string {
 			return out.String()
 		}
 		end := at + len(path)
-		if (at == 0 || !pathCharacter(text[at-1])) && (end == len(text) || text[end] == '/' || !pathCharacter(text[end])) {
+		if (at == 0 || !pathCharacter(rune(text[at-1]))) && (end == len(text) || !pathCharacter(rune(text[end])) || text[end] == '/' && staysBelow(text[end:])) {
 			out.WriteString(text[:at])
 			out.WriteString(token)
 			text = text[end:]
@@ -129,8 +130,31 @@ func replacePath(text, path, token string) string {
 	}
 }
 
-func pathCharacter(c byte) bool {
-	return c == '.' || c == '_' || c == '-' || c == '/' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+// staysBelow is whether the path remainder, up to the next delimiter, never leaves the folder it
+// starts in through a parent component.
+func staysBelow(rest string) bool {
+	if end := strings.IndexFunc(rest, func(r rune) bool { return !pathCharacter(r) }); end >= 0 {
+		rest = rest[:end]
+	}
+	depth := 0
+	for _, part := range strings.Split(rest, "/") {
+		switch part {
+		case "", ".":
+		case "..":
+			if depth--; depth < 0 {
+				return false
+			}
+		default:
+			depth++
+		}
+	}
+	return true
+}
+
+// pathCharacter is any character that continues a path: all but the ones that separate fields,
+// options and quoting in a mount or a command.
+func pathCharacter(c rune) bool {
+	return !strings.ContainsRune(" \t\r\n,;:=\"'`|&()<>", c)
 }
 
 // validDevcontainer accepts a record's member only in the shape the product writes.
