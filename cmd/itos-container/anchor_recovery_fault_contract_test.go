@@ -443,6 +443,10 @@ func anchorMemorySafeEntry(t *testing.T, m publicMemory) string {
 	if f != "" {
 		t.Fatal("safe independent snapshot fixture", f)
 	}
+	// the location-free snapshot holds no checkout; the safe session's own record binds this identity
+	b.Checkout = m.b.Checkout
+	b.Checkout.Inode = fmt.Sprint(checkout["inode"])
+	b.Frozen.Checkout = b.Checkout
 	m.storage.Directories["snapshots/"+project] = &af.Directory{Files: map[string][]byte{"2.json": data}}
 	id, token, worker := strings.Repeat("c", 64), strings.Repeat("c", 63)+"1", strings.Repeat("c", 63)+"2"
 	r := b.Intent(token)

@@ -88,7 +88,9 @@ func (w *world) egressSeedSession(s *egressSeeded) error {
 	record := map[string]any{"schema": 2, "project": a.project, "generation": s.generation, "fingerprint": a.fingerprint,
 		"snapshot": "snapshots/" + a.project + "/" + s.generation + ".json", "uid": a.uid, "gid": a.gid,
 		"engine_endpoint": d.env["DOCKER_HOST"], "engine_id": d.engineID, "name": "itos-container-" + s.token,
-		"image_reference": d.image, "image_id": d.imageID, "container_id": s.worker, "stage": stage, "anchor": anchor}
+		"image_reference": d.image, "image_id": d.imageID, "container_id": s.worker, "stage": stage, "anchor": anchor,
+		// the identity of the checkout the run inspected, which settings schema 2 do not hold
+		"checkout": map[string]any{"Root": checkout["root"], "Device": checkout["device"], "Inode": checkout["inode"], "GitDevice": checkout["git_device"], "GitInode": checkout["git_inode"]}}
 	api := d.engine.egress
 	labels := func(kind string) map[string]any {
 		l := map[string]any{"io.itos-container.intent": s.token, "io.itos-container.project": a.project, "io.itos-container.fingerprint": a.fingerprint}
