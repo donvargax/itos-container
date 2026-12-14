@@ -47,6 +47,95 @@ func (w *world) slice102LinkSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+	sc.Step(`^each clone's devcontainer\.json holds the runArg "(.*)"$`, func(arg string) error {
+		return w.slice102Bind([]slice102Bind{{"runArgs", arg}})
+	})
+	sc.Step(`^each clone's merged configuration also holds the bind mount "(.*)" that devcontainer\.json does not$`, func(mount string) error {
+		s := w.slice102()
+		text := strings.ReplaceAll(mount, "{host}", w.slice102Host())
+		for i, template := range s.templates {
+			if template.member != "mounts" {
+				continue
+			}
+			var held []any
+			if err := json.Unmarshal([]byte(template.value), &held); err != nil {
+				return err
+			}
+			encoded, err := json.Marshal(append(held, text))
+			if err != nil {
+				return err
+			}
+			s.templates[i].value = string(encoded)
+			return w.slice102Publish()
+		}
+		return fmt.Errorf("no mounts are bound yet")
+	})
+	sc.Step(`^in the clone shared is made a link to a host folder whose name holds a colon$`, func() error {
+		s := w.slice102()
+		calls, err := w.slice98After()
+		if err != nil {
+			return err
+		}
+		s.mark = len(calls)
+		folder := filepath.Join(w.dir, "slice-102-host:one")
+		if err := writeManifestFixture(filepath.Join(folder, "a.txt"), []byte("host\n"), 0o600); err != nil {
+			return err
+		}
+		if err := slice102Link(s.clone, folder); err != nil {
+			return err
+		}
+		return w.slice102Publish()
+	})
+	sc.Step(`^the generated runArgs hold "(.*)"$`, func(want string) error {
+		held, err := w.slice102Generated("runArgs")
+		if err != nil {
+			return err
+		}
+		want = w.slice102Place(want)
+		for _, arg := range held {
+			if arg == want {
+				return nil
+			}
+		}
+		return fmt.Errorf("the generated runArgs %q do not hold %q", held, want)
+	})
+	sc.Step(`^the generated runArgs hold no volume of shared$`, func() error {
+		held, err := w.slice102Generated("runArgs")
+		if err != nil {
+			return err
+		}
+		for _, arg := range held {
+			if strings.HasPrefix(arg, "--volume") || arg == "-v" || strings.HasPrefix(arg, "-v=") {
+				return fmt.Errorf("the generated runArgs hold the volume %q: %q", arg, held)
+			}
+		}
+		return nil
+	})
+	sc.Step(`^the generated mounts hold "(.*)"$`, func(want string) error {
+		held, err := w.slice102Generated("mounts")
+		if err != nil {
+			return err
+		}
+		want = w.slice102Place(want)
+		for _, mount := range held {
+			if mount == want {
+				return nil
+			}
+		}
+		return fmt.Errorf("the generated mounts %q do not hold %q", held, want)
+	})
+	sc.Step(`^the generated mounts hold no mount at "([^"]*)"$`, func(target string) error {
+		held, err := w.slice102Generated("mounts")
+		if err != nil {
+			return err
+		}
+		for _, mount := range held {
+			if fields, err := slice102Fields(mount); err == nil && fields["target"] == target {
+				return fmt.Errorf("the generated mounts hold %q at %s", mount, target)
+			}
+		}
+		return nil
+	})
 	sc.Step(`^in each clone shared is a link to "([^"]*)"$`, func(target string) error {
 		s := w.slice102()
 		for _, root := range []string{s.main, s.clone} {
@@ -92,10 +181,7 @@ func (w *world) slice102LinkSteps(sc *godog.ScenarioContext) {
 			held[fields["target"]] = fields["source"]
 		}
 		for _, want := range [][2]string{{firstTarget, first}, {secondTarget, second}} {
-			source, err := w.slice102Place(want[1])
-			if err != nil {
-				return err
-			}
+			source := w.slice102Place(want[1])
 			if held[want[0]] != source {
 				return fmt.Errorf("the generated mounts bind %q at %s, want %q (all: %v)", held[want[0]], want[0], source, held)
 			}
@@ -114,15 +200,45 @@ func (w *world) slice102LinkSteps(sc *godog.ScenarioContext) {
 	})
 }
 
-// slice102Place is a path of a step with the clone's root, the host folder and the folder shared
-// links to written out.
-func (w *world) slice102Place(text string) (string, error) {
+// slice102Place is a text of a step with the host folder and the folder shared links to written out.
+func (w *world) slice102Place(text string) string {
 	s := w.slice102()
-	text = strings.NewReplacer("{host}", w.slice102Host()).Replace(text)
-	if text == "{the folder shared links to}" {
-		return filepath.EvalSymlinks(filepath.Join(s.clone, "shared"))
+	if strings.Contains(text, "{the folder shared links to}") {
+		if place, err := filepath.EvalSymlinks(filepath.Join(s.clone, "shared")); err == nil {
+			text = strings.ReplaceAll(text, "{the folder shared links to}", place)
+		}
 	}
-	return text, nil
+	return strings.ReplaceAll(text, "{host}", w.slice102Host())
+}
+
+// slice102Generated is the strings of one list member (mounts or runArgs) of the generated
+// configuration the last up was given; an object mount is read as the string the CLI builds for it.
+func (w *world) slice102Generated(member string) ([]string, error) {
+	calls, err := w.slice98After()
+	if err != nil {
+		return nil, err
+	}
+	var override string
+	for _, call := range calls {
+		if call.Verb == "up" {
+			override = call.Override
+		}
+	}
+	if override == "" {
+		return nil, fmt.Errorf("the devcontainer CLI was never called as up")
+	}
+	var generated map[string]any
+	if err := json.Unmarshal([]byte(override), &generated); err != nil {
+		return nil, err
+	}
+	var out []string
+	list, _ := generated[member].([]any)
+	for _, item := range list {
+		if text, ok := item.(string); ok {
+			out = append(out, text)
+		}
+	}
+	return out, nil
 }
 
 // slice102Host is the folder outside both clones that a link or an explicit mount names.
