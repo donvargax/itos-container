@@ -149,3 +149,14 @@ func TestALinkToAPlaceThatDoesNotExistLeadsToThatPlace(t *testing.T) {
 		t.Errorf("mount sources:\n got %v\nwant %v", got, want)
 	}
 }
+
+// An empty mount text and a text the reader cannot read hold no source and are skipped.
+func TestAMountTextWithNoFieldsHoldsNoBindSource(t *testing.T) {
+	merged := map[string]any{"mounts": []any{"", "type=bind,source=/a,target=/t"}}
+	if got := bindSources(merged); !reflect.DeepEqual(got, []string{"/a"}) {
+		t.Errorf("sources %v, want [/a]", got)
+	}
+	if got := bindSources(map[string]any{"mounts": []any{""}}); len(got) != 0 {
+		t.Errorf("sources %v, want none", got)
+	}
+}
