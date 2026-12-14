@@ -78,6 +78,8 @@ type record struct {
 	// value, and the files of the run directory with their content while the call ran.
 	TokenSHA string            `json:"token_sha,omitempty"`
 	RunDir   map[string]string `json:"run_dir,omitempty"`
+	// slice-108: the SHA-256 of every environment variable as the call saw it, never a value.
+	EnvSHA map[string]string `json:"env_sha,omitempty"`
 }
 
 func main() { os.Exit(run()) }
@@ -96,12 +98,15 @@ func run() int {
 	}
 	var names []string
 	dockerHost, tokenSHA := "", ""
+	envSHA := map[string]string{}
 	for _, kv := range os.Environ() {
 		name, value, _ := strings.Cut(kv, "=")
 		if name == "" {
 			continue
 		}
 		names = append(names, name)
+		sum := sha256.Sum256([]byte(value))
+		envSHA[name] = fmt.Sprintf("%x", sum)
 		if name == "DOCKER_HOST" {
 			dockerHost = value
 		}
@@ -111,7 +116,7 @@ func run() int {
 		}
 	}
 	sort.Strings(names)
-	rec := record{Argv: os.Args[1:], Dir: filepath.ToSlash(wd), Names: names, DockerHost: dockerHost, TokenSHA: tokenSHA}
+	rec := record{Argv: os.Args[1:], Dir: filepath.ToSlash(wd), Names: names, DockerHost: dockerHost, TokenSHA: tokenSHA, EnvSHA: envSHA}
 	name := verbName(dir, os.Args[1:])
 	rec.Verb = name
 	if null, err := os.Stat(os.DevNull); err == nil {

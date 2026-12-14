@@ -41,6 +41,7 @@ import (
 	devrundisk "github.com/donvargax/itos-container/internal/engine/devrun/disk"
 	devrundocker "github.com/donvargax/itos-container/internal/engine/devrun/docker"
 	devrundomain "github.com/donvargax/itos-container/internal/engine/devrun/domain"
+	devrunport "github.com/donvargax/itos-container/internal/engine/devrun/port"
 	egresstcp "github.com/donvargax/itos-container/internal/engine/egress/tcp"
 	manifestdisk "github.com/donvargax/itos-container/internal/engine/manifest/disk"
 	"github.com/donvargax/itos-container/internal/engine/manifest/jsonc"
@@ -200,7 +201,7 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 		c.Run.Consent = runConsent{UI: presentation, service: service}
 		c.Run.Approval = approvaldomain.Preflight{Service: service, Local: service.Readiness.(approvalport.StagedReadiness), Canonical: codec}
 		c.Run.Snapshots = approvaldisk.Snapshots{Store: service.Store.(approvaldisk.Store), Records: codec}
-		c.Run.Runner = devrundomain.Runner{Files: devrundisk.Files{Root: controlState(service), Digest: readinessdevcontainer.FolderDigest}, CLI: devruncli.CLI{}, Engine: devrundocker.Engine{Coverage: ownCoverage() != ""}, Egress: devrundocker.Egress{Executable: ownExecutable(), Coverage: ownCoverage()}, Entropy: sessionentropy.Random{}}
+		c.Run.Runner = devrundomain.Runner{Files: devrundisk.Files{Root: controlState(service), Digest: readinessdevcontainer.FolderDigest}, CLI: devruncli.CLI{}, Engine: devrundocker.Engine{Coverage: ownCoverage() != ""}, Egress: devrundocker.Egress{Executable: ownExecutable(), Coverage: ownCoverage()}, Entropy: sessionentropy.Random{}, Turn: turnOf(c.Run.Mount, c.Run.Env, os.LookupEnv)}
 		interrupts, release := signals.Capture(context.Background(), c.Run.TTY)
 		defer release()
 		c.Run.Context = interrupts
@@ -444,4 +445,16 @@ func ownExecutable() string {
 	executable, _ := os.Executable()
 	executable, _ = filepath.EvalSymlinks(executable)
 	return executable
+}
+
+// turnOf is what a caller named on run's command line: its mounts, and each --env name that is set in
+// run's own environment with its value. A name that is not set passes nothing.
+func turnOf(mounts, names []string, lookup func(string) (string, bool)) devrunport.Turn {
+	turn := devrunport.Turn{Mounts: mounts}
+	for _, name := range names {
+		if value, ok := lookup(name); ok {
+			turn.Variables = append(turn.Variables, devrunport.Variable{Name: name, Value: value})
+		}
+	}
+	return turn
 }

@@ -78,6 +78,7 @@ type world struct {
 	slice106World       *slice106World // open network on the CLI path (slice-106)
 	slice100World       *slice100World // the Claude token and harness feature (slice-100)
 	slice102World       *slice102World // a clone approved through the project its caller names (slice-102)
+	slice108World       *slice108World // the caller's mounts and environment names (slice-108)
 }
 
 func (w *world) fixtureSocketRoot() string {
@@ -161,10 +162,7 @@ func initializeScenario(sc *godog.ScenarioContext, root, bin string) *world {
 	// Split before anything else is expanded, so a word with a space in it
 	// stays one argument. Quotes also preserve empty words for completion
 	// requests.
-	sc.Step(`^itos-container runs with "([^"]*)"$`, func(args string) error {
-		w.lastArgs = args
-		return w.runWith(w.env(), args)
-	})
+	sc.Step(`^itos-container runs with "([^"]*)"$`, w.slice108RunsWith)
 	sc.Step(`^itos-container runs with "([^"]*)" and the environment "([^"]*)"$`, func(args, vars string) error {
 		return w.runWith(w.withEnv(vars), args)
 	})
@@ -271,6 +269,7 @@ func initializeScenario(sc *godog.ScenarioContext, root, bin string) *world {
 	w.slice111Steps(sc)
 	w.slice106Steps(sc)
 	w.slice100Steps(sc)
+	w.slice108Steps(sc)
 	return w
 }
 
@@ -329,7 +328,7 @@ func (w *world) env() []string {
 		"GIT_COMMITTER_EMAIL=features@localhost",
 		"PATH="+callerPath(),
 	)
-	return w.devcontainerEnv(w.coverageEnv(w.doctorEnv(w.manifestEnv(w.policyEnv(env)))))
+	return w.devcontainerEnv(w.slice108Env(w.coverageEnv(w.doctorEnv(w.manifestEnv(w.policyEnv(env))))))
 }
 
 // withEnv is the scenarios' environment with each NAME=value of vars, a

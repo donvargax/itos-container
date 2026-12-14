@@ -181,6 +181,36 @@ exit 2 with invocation guidance on stderr and no stdout. Words after the separat
 belong only to the workload, including `--json`, `--help`, empty strings and further
 separators; they cannot enable or cancel wrapper JSON.
 
+`itos container run [--mount <absolute host directory>]... [--env NAME]... -- <command>` lets a
+caller that resumes a session across runs name its per-turn directories and variables. Each
+`--mount` binds that directory read-write at the same absolute path in the container, after the
+product's own settings. When the checkout is the directory or lies below it, the checkout is bound
+and the command works at its own path instead of `/workspace`, so paths the caller writes in its
+prompts resolve inside the container; below the checkout, the approved folder keeps its place. Each
+`--env NAME` sets NAME in the container to `${localEnv:NAME}`, the value in run's own environment, and
+overrides a `remoteEnv` entry of the same name in the project's configuration. The generated
+configuration holds only the reference. For a name the product does not own, the value goes to the
+`exec` calls' environment alone, never to `up`, a command line or a file, and a name that is not set
+passes nothing. These names stay the product's: `HOME` becomes the container's home, the proxy names and
+the approved token variable keep the product's values, `BUILDX_NO_DEFAULT_ATTESTATIONS` is always `1`,
+`DOCKER_HOST` is the inspected local endpoint, and `PATH` replaces the container's search path with the
+host `PATH`. A caller's own value for one of those names is dropped, and the product's values for
+`BUILDX_NO_DEFAULT_ATTESTATIONS`, `DOCKER_HOST` and `PATH` also reach `up`, as they do without the
+flag. Neither flag enters the approval, so a new directory or variable never asks for approval again. After `--` every word still
+belongs to the command.
+
+The names and values a caller gives these flags are the caller's own and are trusted: the host's
+devcontainer CLI also sees every `--env` value in its `exec` environment, and a value may refer to
+more than itself, so a caller must trust each name, each value and what it refers to. Nothing here
+makes an input safe that the checkout controls; the approval and the isolation in
+[the charter](charter.md) are unchanged. A directory name that holds a comma or a quote reaches Docker
+as one quoted CSV field, exactly as written. Docker refuses two mounts with one destination, so a
+`--mount` that names a destination the product already mounts (`/tmp`, the home, `/var/devcontainer`,
+`/etc/environment`) or one that another `--mount` names fails the run at startup; a mount equal to the
+checkout is the exception, bound once for you. Use separate
+directories for the session home, the checkout and the stage's temporary files, as the caller of the
+charter's "A caller's session home is mounted for resume" entry does.
+
 A wrapper `--json` before or after `run`, or inherited `ITOS_JSON=1`, takes precedence
 over missing-command errors. Run emits exactly one schema-1 object with `ok: false`
 and one `run.json-unsupported` problem containing `exit: 2`, a message and guidance

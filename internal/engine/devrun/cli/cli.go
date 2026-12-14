@@ -10,6 +10,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/donvargax/itos-container/internal/engine/devrun/port"
@@ -36,7 +38,7 @@ func (c CLI) Run(ctx context.Context, call port.Call) port.Result {
 		return port.Result{Code: -1, Err: port.ErrUnavailable}
 	}
 	cmd := exec.CommandContext(ctx, program, call.Args...) // #nosec G204 -- the person's pinned CLI with arguments the run built.
-	cmd.Dir, cmd.Env = "/", append(environment(getenv, call.Endpoint), call.Env...)
+	cmd.Dir, cmd.Env = "/", append(environment(getenv, call.Endpoint), callerOwn(call.Env)...)
 	cmd.Stdout, cmd.Stderr = writer(call.Out), writer(call.Err)
 	cmd.Stdin = stdin(call.In)
 	confine(cmd)
@@ -87,6 +89,21 @@ func environment(getenv func(string) string, endpoint string) []string {
 		env = append(env, "DOCKER_HOST="+endpoint)
 	}
 	return env
+}
+
+// owned are the names the product sets for every call. An entry of a call's own environment with one
+// of them is dropped, so a variable a caller passes can never replace what the product gave the CLI.
+var owned = []string{"BUILDX_NO_DEFAULT_ATTESTATIONS", "PATH", "HOME", "DOCKER_HOST"}
+
+// callerOwn is the call's environment entries that do not name a variable the product owns.
+func callerOwn(entries []string) []string {
+	var out []string
+	for _, entry := range entries {
+		if name, _, _ := strings.Cut(entry, "="); !slices.Contains(owned, name) {
+			out = append(out, entry)
+		}
+	}
+	return out
 }
 
 // lookPath finds name on path, as the person's own shell would, without the

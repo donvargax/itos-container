@@ -27,6 +27,8 @@ type Runner struct {
 	// Egress makes an open run's network and proxy; offline runs never call it.
 	Egress  port.Egress
 	Entropy session.Entropy
+	// Turn is what the caller named for this run: its mounts and the variables it passes.
+	Turn port.Turn
 	// Up bounds devcontainer up alone; zero is budget.UpDuration.
 	Up time.Duration
 	// Check bounds the check alone; zero is budget.CallDuration.
@@ -52,14 +54,18 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 		return refuse(session.IsolationInspection)
 	}
 	// The grant's current bytes, read before anything is created: a source that cannot give a token
-	// now ends the run here.
+	// now ends the run here. The caller's variables come first and the token last, so the token wins
+	// a name they share.
 	var secret []string
+	for _, variable := range r.Turn.Variables {
+		secret = append(secret, variable.Name+"="+variable.Value)
+	}
 	if plan.Token != "" {
 		value, err := r.Files.Token(plan)
 		if err != nil {
 			return refuse(session.CredentialRefused)
 		}
-		secret = []string{port.TokenVariable + "=" + value}
+		secret = append(secret, port.TokenVariable+"="+value)
 	}
 	token, outcome := r.Entropy.Token()
 	if outcome != "" {
@@ -105,7 +111,7 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 		}
 		route = &started
 	}
-	override, err := dir.Write(Compose(project, dir.Environment(), plan.UID+":"+plan.GID, plan.Root, plan.Workspace, route, plan.Token != ""))
+	override, err := dir.Write(Compose(project, dir.Environment(), plan.UID+":"+plan.GID, plan.Root, plan.Workspace, route, plan.Token != "", r.Turn))
 	if err != nil {
 		result.Outcome = session.IntentWrite
 		return result
