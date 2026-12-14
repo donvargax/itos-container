@@ -73,6 +73,7 @@ type world struct {
 	devcontainer        *devcontainerWorld
 	lastArgs            string         // the command line the last plain "runs with" step took
 	slice98World        *slice98World  // the devcontainer CLI run path (slice-98)
+	slice105World       *slice105World // standard input of a run (slice-105)
 	slice111World       *slice111World // the whole approved configuration (slice-111)
 	slice106World       *slice106World // open network on the CLI path (slice-106)
 	slice100World       *slice100World // the Claude token and harness feature (slice-100)

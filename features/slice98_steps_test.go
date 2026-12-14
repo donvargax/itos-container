@@ -18,6 +18,7 @@ import (
 // are in slice98_engine_test.go.
 func (w *world) slice98Steps(sc *godog.ScenarioContext) {
 	w.slice98Steps2(sc)
+	w.slice105Steps(sc)
 	sc.Step(`^a local Engine API fixture that lists and removes containers by label$`, func() error { return w.slice98Fixture(false, false) })
 	sc.Step(`^a local Engine API fixture that lists and removes containers by label and holds an unrelated one$`, func() error { return w.slice98Fixture(true, false) })
 	sc.Step(`^a local Engine API fixture that lists containers by label and fails to remove them$`, func() error { return w.slice98Fixture(false, true) })
@@ -59,6 +60,7 @@ func (w *world) slice98Steps(sc *godog.ScenarioContext) {
 	sc.Step(`^every call after the read had standard input from /dev/null and the environment names "([^"]*)"$`, w.slice98Environment)
 	sc.Step(`^the checkout is unchanged$`, w.slice98Unchanged)
 	sc.Step(`^its standard output is exactly "([^"]*)"$`, func(text string) error {
+		text = strings.ReplaceAll(text, `\n`, "\n") // slice-105 writes its newlines as \n
 		if w.stdout != text {
 			return fmt.Errorf("standard output is %q, not %q\n%s", w.stdout, text, w.report())
 		}

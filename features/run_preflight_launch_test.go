@@ -70,6 +70,10 @@ func (w *world) startRun(env []string, args ...string) (*runProcess, error) {
 	p.cmd.Stdout = &p.out
 	p.cmd.Stderr = &p.err
 	p.cmd.WaitDelay = time.Second
+	if err := w.slice105Attach(p); err != nil {
+		cancel()
+		return nil, err
+	}
 	var release func() <-chan struct{}
 	if len(originalArgs) == 1 && originalArgs[0] == "approve" {
 		// Bare approve is the person's: it runs at a terminal that answers yes, because no
