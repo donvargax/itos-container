@@ -230,6 +230,11 @@ that replaces what was there, so a usage refusal (`run.command-required`, `run.j
 `run.result-unwritable` and nothing starts. Streams are byte for byte what they are without the
 flag, `--result` counts only before the separator, and without it nothing is written.
 
+Pass a fresh path in a caller-private directory for every run, outside the checkout and outside
+every mount the workload can write. run does not enforce this: it follows a symbolic link at the
+path and can truncate the link's target, and a workload that can write the path can replace the
+result.
+
 Terminal state is restored on every return. Losing either terminal stops the owned
 workload through the existing bounded cleanup path. Terminal disconnect,
 observation, resize and restoration failures have separate `run.terminal-*`
