@@ -1630,8 +1630,12 @@ Feature: Review and record approval of exact settings
   # (d) ${localWorkspaceFolderBasename} cannot be made location-free: a configuration using it gets
   # one fingerprint per base name, said in docs/CONFIG.md (ID-APPROVAL-116).
   # Drafter's decisions: the root and the workspace folder are replaced only where they stand as a
-  # whole path: not preceded by a path character (letters, digits, "." "_" "-" "/"), and followed
-  # by "/", the end of the string or a delimiter such as "," ":" ";" space or a quote. So the
+  # whole path: not preceded by a path character (every character except space, tab, newline and
+  # , ; : = " ' ` | & ( ) < >, so letters, digits, "." "_" "-" "+" "~" "/" and non-ASCII text all
+  # continue a name), and followed
+  # by the end of the string, a delimiter such as "," ":" ";" space or a quote, or "/" with a remainder
+  # (up to the next delimiter) that never leaves the root through a parent component. Every other character, such as "+" or
+  # "~", continues the name, so "<root>+secrets" and "<root>/../sibling" stay literal. So the
   # source in the CLI's comma-delimited mount strings ("type=bind,source=<root>/src/lib,target=...")
   # is normalized, while "<root>-other" and a path outside the root stay literal, and a real change
   # beside the path (the target, an option, the subpath) still changes the fingerprint
