@@ -4,7 +4,6 @@ package features
 // and the oracle's location-free settings.
 
 import (
-	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -123,25 +122,58 @@ func slice102Source(value, root, workspace string) string {
 	return slice102Replace(value, workspace, slice102WorkspaceToken)
 }
 
-// slice102MountText reads a mount string as the CSV it is: the source or src field is one whole path
-// however many commas and spaces it holds, every other field is replaced as a text.
-func slice102MountText(text, root, workspace string) string {
-	fields, err := csv.NewReader(strings.NewReader(text)).Read()
-	if err != nil || strings.ContainsAny(text, "\r\n") {
-		return slice102Replace(slice102Replace(text, root, slice102RootToken), workspace, slice102WorkspaceToken)
+// slice102MountFields splits a mount string at the commas outside double quotes, each field as
+// written, and says whether the text is one line whose quotes all close.
+func slice102MountFields(text string) ([]string, bool) {
+	var fields []string
+	quoted, start := false, 0
+	for i := 0; i < len(text); i++ {
+		switch text[i] {
+		case '"':
+			quoted = !quoted
+		case ',':
+			if !quoted {
+				fields = append(fields, text[start:i])
+				start = i + 1
+			}
+		case '\r', '\n':
+			return nil, false
+		}
 	}
-	for i, field := range fields {
-		if key, value, ok := strings.Cut(field, "="); ok && (key == "source" || key == "src") {
-			fields[i] = key + "=" + slice102Source(value, root, workspace)
+	return append(fields, text[start:]), !quoted && text != ""
+}
+
+// slice102MountText reads a mount string as the comma separated fields it is: the source or src
+// field, quoted or not, is one whole path however many commas and spaces it holds, and every other
+// field is replaced as a text. Each field keeps its own spelling, quotes included.
+func slice102MountText(text, root, workspace string) string {
+	plain := func(s string) string {
+		return slice102Replace(slice102Replace(s, root, slice102RootToken), workspace, slice102WorkspaceToken)
+	}
+	fields, ok := slice102MountFields(text)
+	if !ok {
+		return plain(text)
+	}
+	for i, raw := range fields {
+		inner, wrapped := raw, len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"'
+		if wrapped {
+			inner = strings.ReplaceAll(raw[1:len(raw)-1], `""`, `"`)
+		}
+		key, value, found := strings.Cut(inner, "=")
+		if !found || key != "source" && key != "src" || strings.Contains(raw, `"`) && !wrapped {
+			fields[i] = plain(raw)
 			continue
 		}
-		fields[i] = slice102Replace(slice102Replace(field, root, slice102RootToken), workspace, slice102WorkspaceToken)
+		replaced := key + "=" + slice102Source(value, root, workspace)
+		switch {
+		case replaced == inner:
+		case wrapped:
+			fields[i] = `"` + strings.ReplaceAll(replaced, `"`, `""`) + `"`
+		default:
+			fields[i] = replaced
+		}
 	}
-	var out strings.Builder
-	writer := csv.NewWriter(&out)
-	_ = writer.Write(fields)
-	writer.Flush()
-	return strings.TrimSuffix(out.String(), "\n")
+	return strings.Join(fields, ",")
 }
 
 func slice102MountValue(value any, root, workspace string) any {

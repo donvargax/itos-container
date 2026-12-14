@@ -303,3 +303,39 @@ func TestAMountSourceIsOneWholePathToTheEndOfItsField(t *testing.T) {
 		t.Errorf("the quoted field lost its spelling:\n%s", a.Canonical)
 	}
 }
+
+// Each field of a mount string keeps its spelling, quotes included, and a mount the CSV reader cannot
+// split by field, or that is not a string or an object, is replaced as plain text.
+func TestMountTextKeepsItsFieldSpellingAndFallsBackToPlainText(t *testing.T) {
+	codec := JSON{}
+	root := "/work/a/project"
+	for name, tc := range map[string]struct{ mount, want string }{
+		"unquoted":                 {`"type=bind,source={root}/src/lib,target=/opt/lib"`, `"type=bind,source=<root>/src/lib,target=/opt/lib"`},
+		"optional quotes kept":     {`"type=bind,\"source={root}/src/lib\",target=/opt/lib"`, `"type=bind,\"source=<root>/src/lib\",target=/opt/lib"`},
+		"quoted other fields":      {`"\"type=bind\",src={root},\"target=/workspace\""`, `"\"type=bind\",src=<root>,\"target=<workspace>\""`},
+		"quoted outside is kept":   {`"type=bind,\"source={root},x\",target=/t"`, `"type=bind,\"source=` + root + `,x\",target=/t"`},
+		"outside unquoted is kept": {`"type=bind,source=/etc/x,target=/t"`, `"type=bind,source=/etc/x,target=/t"`},
+		"a line break":             {`"type=bind\nsource={root}"`, `"type=bind\nsource=<root>"`},
+		"an empty mount":           {`""`, `""`},
+		"a quote closing early":    {`"\"source={root}/a\"x"`, `"\"source=<root>/a\"x"`},
+		"an open quote":            {`"type=bind,\"source={root}/a,target={root}/b"`, `"type=bind,\"source=<root>/a,target=<root>/b"`},
+		"a number":                 {`5`, `5`},
+		"a nested list":            {`["source={root}/a",{"src":"{root}/b"}]`, `["source=<root>/a",{"src":"<root>/b"}]`},
+	} {
+		configuration := `{"mounts":[` + tc.mount + `],"workspaceFolder":"/workspace"}`
+		var got struct {
+			Devcontainer struct {
+				Configuration struct{ Mounts json.RawMessage }
+			}
+		}
+		c := codec.Candidate(ready(root, "5", configuration), "1000", "2000")
+		if err := json.Unmarshal([]byte(c.Canonical), &got); err != nil {
+			t.Fatal(err)
+		}
+		want := strings.NewReplacer("<root>", "<checkout root>", "<workspace>", "<workspace folder>").Replace(tc.want)
+		text := strings.NewReplacer(`\u003c`, "<", `\u003e`, ">").Replace(string(got.Devcontainer.Configuration.Mounts))
+		if text != "["+want+"]" {
+			t.Errorf("%s: mounts %s, want [%s]", name, text, want)
+		}
+	}
+}
