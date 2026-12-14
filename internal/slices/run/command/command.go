@@ -51,7 +51,11 @@ func (CLI) Help() string {
 		"    Wrapper --json or ITOS_JSON=1 returns one schema-1 refusal object.\n" +
 		"    Arguments after -- belong only to the workload.\n" +
 		"    --mount DIR binds an absolute host directory read-write at its own path; a checkout inside it works there.\n" +
-		"    --env NAME passes NAME from run's environment to the command; neither flag changes the approval.\n" +
+		"    --env NAME sets NAME in the container from run's environment, over the project's remoteEnv.\n" +
+		"    These names are the product's: HOME becomes the container home, PATH replaces the container search path\n" +
+		"    with the host PATH, DOCKER_HOST is the inspected local endpoint, BUILDX_NO_DEFAULT_ATTESTATIONS is always 1,\n" +
+		"    and the proxy names and the approved token variable keep the product's values.\n" +
+		"    Neither flag changes the approval.\n" +
 		"    Run the literal command in one approved offline or allowlist worker.\n" +
 		"    Foreground streams remain separate unless --tty selects terminal stdin and stdout.\n" +
 		"    With --tty, stdout carries the raw merged worker terminal; diagnostics stay on stderr.\n" +
