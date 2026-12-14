@@ -1778,7 +1778,7 @@ Feature: Review and record approval of exact settings
   # source outside the root to begin with is an explicit host mount, unchanged and accepted. No
   # other guard.
   # Red first: today links change nothing, so the last Then of each scenario fails.
-  @wip @slice-102 @ID-APPROVAL-123 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-123 @local-engine-fixture
   Scenario Outline: A link that redirects a bind source needs a new approval wherever the source is written
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And each clone's devcontainer.json and merged configuration bind "<source>", where {root} is that clone's own checkout root
@@ -1806,7 +1806,7 @@ Feature: Review and record approval of exact settings
   # mounted as it is, an explicit host mount beside it is accepted unchanged; a link made after
   # approval stops the run before up, and the person's new yes makes the up receive the resolved
   # location.
-  @wip @slice-102 @ID-APPROVAL-124 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-124 @local-engine-fixture
   Scenario: A run mounts the resolved location the person approved and stops at a link made after
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And a local Engine API fixture that lists and removes containers by label

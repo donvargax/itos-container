@@ -36,13 +36,22 @@ type Feature struct {
 	Digest, Path, Resolved *string
 }
 
+// MountSource is a bind source of the configuration below the checkout root whose links lead
+// somewhere other than where it is written. Source is its path below the root as written;
+// Resolved is where it leads with every link followed: relative to the root when that is below
+// it, the whole path otherwise. A source that leads where it is written has no entry: the path the
+// configuration holds, below the root token, already names it.
+type MountSource struct{ Source, Resolved string }
+
 // Devcontainer is what the approval binds beyond the policy and the manifest:
 // the merged configuration as canonical JSON text, one entry per feature set in
-// canonical order, and the lock file's digest, or nil with no lock file.
+// canonical order, the lock file's digest, or nil with no lock file, and the redirected bind
+// sources in the order of their Source.
 type Devcontainer struct {
 	Configuration string
 	Features      []Feature
 	Lock          *string
+	MountSources  []MountSource
 }
 
 // Devcontainers reads the merged devcontainer configuration through the pinned

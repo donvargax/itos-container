@@ -87,6 +87,8 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 		// The CLI resolves these two against its workspace folder, which is the kept copy.
 		project = Substitute(project, plan.Root)
 	}
+	// A bind source the approval resolved through a link is mounted at the place it approved.
+	project = Redirect(project, plan.Root, plan.MountSources)
 	var route *port.Route
 	if plan.Open {
 		started, err := r.start(ctx, plan, durable, token, label)

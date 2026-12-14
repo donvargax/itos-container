@@ -1,0 +1,107 @@
+//go:build unix
+
+package devcontainer
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/donvargax/itos-container/internal/engine/readiness/port"
+)
+
+func link(t *testing.T, target, name string) {
+	t.Helper()
+	if err := os.Symlink(target, name); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOnlyABindSourceWhoseLinksLeadElsewhereHasAnEntry(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"plain", "src/lib", "src/other", "deep/real"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link(t, "src/lib", filepath.Join(root, "inTree"))
+	link(t, host, filepath.Join(root, "outside"))
+	link(t, "deep", filepath.Join(root, "parent"))
+	link(t, host, filepath.Join(root, "gone"))
+	link(t, filepath.Join(root, "src"), filepath.Join(root, "absolute"))
+	merged := map[string]any{
+		"mounts": []any{
+			"type=bind,source=" + root + "/plain,target=/a",
+			"type=bind,source=" + root + "/inTree,target=/b",
+			map[string]any{"type": "bind", "src": root + "/outside", "target": "/c"},
+			"type=bind,source=" + host + ",target=/explicit",
+			"type=bind,\"source=" + root + "/parent/real\",target=/d",
+			"type=volume,source=named,target=/v",
+			"type=bind,source=" + root + "/../up,target=/e",
+			"type=bind,source=" + root + "/gone/missing/child,target=/f",
+			"type=bind,source=" + root + "/inTree,target=/again",
+			"type=bind,source=" + root + "//outside/./sub/../sub/,target=/spelled",
+			"type=bind,source=" + root + "/,target=/root",
+			"not a mount",
+			"type=bind,\"source=",
+			5,
+		},
+		"workspaceMount": "type=bind,src=" + root + "/absolute,target=/w",
+		"runArgs": []any{
+			"--mount=type=bind,source=" + root + "/outside/sub,target=/g",
+			"--mount", "type=bind,source=" + root + "/src/other,target=/h",
+			"--volume=" + root + "/parent:/i",
+			"-v", root + "/plain:/j",
+			"--mount",
+			"--rm", 7,
+		},
+	}
+	want := []port.MountSource{
+		{Source: "absolute", Resolved: "src"},
+		{Source: "gone/missing/child", Resolved: host + "/missing/child"},
+		{Source: "inTree", Resolved: "src/lib"},
+		{Source: "outside", Resolved: host},
+		{Source: "outside/sub", Resolved: host + "/sub"},
+		{Source: "parent", Resolved: "deep"},
+		{Source: "parent/real", Resolved: "deep/real"},
+	}
+	if got := mountSources(root, merged); !reflect.DeepEqual(got, want) {
+		t.Errorf("mount sources:\n got %v\nwant %v", got, want)
+	}
+	if got := mountSources(filepath.Join(root, "absent"), merged); got != nil {
+		t.Errorf("a root that does not exist has mount sources %v", got)
+	}
+	if got := mountSources(root, map[string]any{}); got != nil {
+		t.Errorf("a configuration with no mount has mount sources %v", got)
+	}
+}
+
+func TestAPathNoParentExistsForIsKeptAsWritten(t *testing.T) {
+	if got := resolve("/absent-slice-102/x/y"); got != "/absent-slice-102/x/y" {
+		t.Errorf("a path with no existing parent resolves to %q", got)
+	}
+}
+
+func TestReadReportsTheBindSourcesTheMergedConfigurationRedirects(t *testing.T) {
+	req := request(t)
+	if err := os.MkdirAll(filepath.Join(req.Root, "src"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link(t, "src", filepath.Join(req.Root, "shared"))
+	c, _ := cli(t, print(`{"mergedConfiguration":{"mounts":["type=bind,source=`+req.Root+`/shared,target=/opt/shared"]}}`))
+	got, issue := c.Read(req)
+	if issue.Kind != port.None {
+		t.Fatalf("issue %+v", issue)
+	}
+	if want := []port.MountSource{{Source: "shared", Resolved: "src"}}; !reflect.DeepEqual(got.MountSources, want) {
+		t.Errorf("mount sources %v, want %v", got.MountSources, want)
+	}
+}

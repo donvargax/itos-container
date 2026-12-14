@@ -321,3 +321,26 @@ func TestPlanRefusesARelativeCheckoutAndAFeatureFolderThatIsNotBelowIt(t *testin
 		}
 	}
 }
+
+// The approval's redirected bind sources reach the plan as they are held, each a clean place: below
+// the checkout, or a whole path outside it.
+func TestPlanCarriesTheApprovedMountSourcesAndRefusesAnyThatIsNotACleanPlace(t *testing.T) {
+	const complete = `{"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace","configuration":{"image":"img"}}`
+	plan, err := Files{}.Plan(complete+`,"devcontainer":{"mountSources":[{"source":"shared","resolved":"src/lib"},{"source":"out","resolved":"/srv/host"}]}}`, "/c")
+	want := []port.MountSource{{Source: "shared", Resolved: "src/lib"}, {Source: "out", Resolved: "/srv/host"}}
+	if err != nil || !reflect.DeepEqual(plan.MountSources, want) {
+		t.Fatalf("mount sources %v, %v; want %v", plan.MountSources, err, want)
+	}
+	for name, entry := range map[string]string{
+		"a source leaving the checkout": `{"source":"../x","resolved":"y"}`,
+		"an absolute source":            `{"source":"/x","resolved":"y"}`,
+		"no source":                     `{"source":"","resolved":"y"}`,
+		"no place":                      `{"source":"x","resolved":""}`,
+		"an unclean place":              `{"source":"x","resolved":"a/../b"}`,
+		"a place leaving the checkout":  `{"source":"x","resolved":"../b"}`,
+	} {
+		if _, err := (Files{}).Plan(complete+`,"devcontainer":{"mountSources":[`+entry+`]}}`, "/c"); err == nil || !strings.Contains(err.Error(), "not a clean place") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

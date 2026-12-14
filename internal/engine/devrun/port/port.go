@@ -58,7 +58,14 @@ type Plan struct {
 	// Additional is the --additional-features value of a run that adds the claude-code feature, named
 	// by its approved digest; "" when the project installs Claude Code or the approval holds no grant.
 	Additional string
+	// MountSources are the approved bind sources whose links lead elsewhere than where they are
+	// written: each Source below the root is mounted at the approved place, Resolved, which is
+	// relative to the root or a whole path.
+	MountSources []MountSource
 }
+
+// MountSource is one bind source below the checkout and where the approval resolved it.
+type MountSource struct{ Source, Resolved string }
 
 // TokenVariable is the environment variable Claude Code reads its setup-token from: set to Reference
 // in the generated configuration's remoteEnv, and to the token's value in the environment of each

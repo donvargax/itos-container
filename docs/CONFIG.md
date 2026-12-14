@@ -337,6 +337,23 @@ record written as schema 1 reads as changed and needs one new terminal yes per p
 `${localWorkspaceFolderBasename}` cannot be made location-free: a configuration that uses it
 gets one fingerprint per workspace base name.
 
+A bind source below the checkout root (in `mounts`, `workspaceMount`, or a `--mount` or
+`--volume` of `runArgs`) is bound by where it resolves with every link followed, so a link
+cannot redirect an approved source to other host files. Every such source is represented in
+the settings, in one of two ways. A source that resolves to the place it is written at needs no
+entry: the path the configuration already holds, `<checkout root>/<source>`, is its binding.
+A source that leads elsewhere, through a link at the source or at any parent, has one entry in
+`devcontainer.mountSources` holding the source relative to the root and its resolved place,
+relative to the root when that is below it and a whole path otherwise. Clones with the same links
+share an approval; a clone whose source leads somewhere else, including another folder of the
+checkout, reads as changed and needs a terminal yes, and `run` mounts the approved place. A source
+outside the root is an explicit host mount: it is bound as written, with no entry. File content
+below a source is not bound. The run changes only the source field of a bind mount the
+configuration file holds, however its `./` and `..` components are spelled; a target, an
+environment value or an option that holds the same text is left as written. A bind source that
+only a feature or the image contributes is bound by its entry but is not in the file, so the CLI
+mounts it as it resolves it at `up`: a limitation, not a refusal.
+
 Doctor reports the engine product without refusing its name, including an empty name
 from distro Moby. Native Linux Docker is the runtime evidence target, not a product-name
 requirement. Product is absent from approval settings and fingerprints; the identity,

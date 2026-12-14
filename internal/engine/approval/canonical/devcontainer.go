@@ -28,6 +28,16 @@ type devcontainer struct {
 	Configuration json.RawMessage `json:"configuration"`
 	Features      []feature       `json:"features"`
 	Lock          *string         `json:"lock"`
+	// MountSources are the bind sources below the root whose links lead elsewhere than where they
+	// are written (slice-102, #181): the source below the root, and where it resolves, below the
+	// root or as a whole path. A source that resolves to where it is written has no entry, since
+	// the configuration's own "<checkout root>/<source>" already binds it.
+	MountSources []mountSource `json:"mountSources,omitempty"`
+}
+
+type mountSource struct {
+	Source   string `json:"source"`
+	Resolved string `json:"resolved"`
 }
 
 // The tokens the bound configuration holds where the checkout's root and the container's workspace
@@ -61,7 +71,12 @@ func member(read *readiness.Devcontainer, root, workspace string) *devcontainer 
 		features = append(features, entry)
 	}
 	slices.SortFunc(features, compareFeatures)
-	return &devcontainer{Configuration: location(read.Configuration, root, workspace), Features: features, Lock: read.Lock}
+	var mounts []mountSource
+	for _, m := range read.MountSources {
+		mounts = append(mounts, mountSource{m.Source, m.Resolved})
+	}
+	slices.SortFunc(mounts, func(a, b mountSource) int { return strings.Compare(a.Source, b.Source) })
+	return &devcontainer{Configuration: location(read.Configuration, root, workspace), Features: features, Lock: read.Lock, MountSources: mounts}
 }
 
 // belowRoot is a folder's path relative to the root, or the path itself where it lies outside it.
@@ -260,6 +275,14 @@ func validDevcontainer(d *devcontainer, schema int) bool {
 	}
 	if !object(d.Configuration) || d.Features == nil || (d.Lock != nil && !sha(*d.Lock)) {
 		return false
+	}
+	if schema == 1 && len(d.MountSources) > 0 {
+		return false
+	}
+	for i, m := range d.MountSources {
+		if !cleanBelow(&m.Source) || filepath.IsAbs(m.Source) || !cleanBelow(&m.Resolved) || m.Source == m.Resolved || (i > 0 && d.MountSources[i-1].Source >= m.Source) {
+			return false
+		}
 	}
 	for i, f := range d.Features {
 		if i > 0 && compareFeatures(d.Features[i-1], f) > 0 {

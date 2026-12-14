@@ -46,8 +46,9 @@ func (Files) Plan(settings, root string) (port.Plan, error) {
 			Configuration   json.RawMessage
 		}
 		Devcontainer struct {
-			Features []approvedFeature
-			Lock     *string
+			Features     []approvedFeature
+			Lock         *string
+			MountSources []struct{ Source, Resolved string }
 		}
 	}
 	if err := json.Unmarshal([]byte(settings), &s); err != nil {
@@ -109,6 +110,13 @@ func (Files) Plan(settings, root string) (port.Plan, error) {
 		}
 		locals = append(locals, port.Local{Relative: relative, Source: source, Digest: *feature.Digest})
 	}
+	var mounts []port.MountSource
+	for _, m := range s.Devcontainer.MountSources {
+		if !filepath.IsLocal(m.Source) || m.Resolved == "" || filepath.Clean(m.Resolved) != m.Resolved || (!filepath.IsAbs(m.Resolved) && !filepath.IsLocal(m.Resolved)) {
+			return port.Plan{}, errors.New("approved settings hold a mount source that is not a clean place")
+		}
+		mounts = append(mounts, port.MountSource{Source: m.Source, Resolved: m.Resolved})
+	}
 	var lock port.Lock
 	if s.Devcontainer.Lock != nil {
 		lock = port.Lock{Source: lockPath(config), Digest: *s.Devcontainer.Lock}
@@ -124,7 +132,7 @@ func (Files) Plan(settings, root string) (port.Plan, error) {
 		return port.Plan{}, err
 	}
 	sum := sha256.Sum256([]byte(settings))
-	return port.Plan{Token: token, Additional: additional, Project: project, Root: root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, Pins: pinsOf(s.Devcontainer.Features, additional != "")}, nil
+	return port.Plan{Token: token, Additional: additional, Project: project, Root: root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, MountSources: mounts, Pins: pinsOf(s.Devcontainer.Features, additional != "")}, nil
 }
 
 // outside is a relative path that leaves its base.
