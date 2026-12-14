@@ -219,3 +219,41 @@ func TestAFeatureFolderNamedWithLeadingDotsRoundTripsButAParentComponentIsRefuse
 		}
 	}
 }
+
+// A path that only starts with the clone's root, or leaves it through a parent component, denotes
+// another host path in each clone, so it stays literal and a different clone changes the approval.
+// Spellings that stay inside the clone, the workspace folder and comma separated fields still share
+// one fingerprint across clones (ID-APPROVAL-115).
+func TestPathsOutsideTheRootStayLiteralAcrossClones(t *testing.T) {
+	codec := JSON{}
+	mount := func(source string) string {
+		return `{"mounts":["type=bind,source=` + source + `,target=/opt/lib"],"workspaceFolder":"/workspace"}`
+	}
+	fingerprint := func(root, source string) string {
+		return codec.Candidate(ready(root, "5", mount(source)), "1000", "2000").Fingerprint
+	}
+	for name, source := range map[string]string{
+		"name continued by a plus":    "{root}+secrets",
+		"name continued by a tilde":   "{root}~old",
+		"parent then sibling":         "{root}/../sibling",
+		"parent at the end":           "{root}/..",
+		"deeper parents leave":        "{root}/src/../../sibling",
+		"parent beside a dot segment": "{root}/./../sibling",
+	} {
+		if fingerprint("/work/a/project", source) == fingerprint("/work/b/project", source) {
+			t.Errorf("%s: two clones share a fingerprint for a path outside the root", name)
+		}
+	}
+	for name, source := range map[string]string{
+		"the root":             "{root}",
+		"a subpath":            "{root}/src/lib",
+		"a subpath with a dot": "{root}/src/./lib",
+		"parent inside":        "{root}/src/../lib",
+		"a trailing slash":     "{root}/",
+		"a hidden name":        "{root}/..cache/tool",
+	} {
+		if a, b := fingerprint("/work/a/project", source), fingerprint("/work/b/project", source); a != b {
+			t.Errorf("%s: two clones differ for a path inside the root", name)
+		}
+	}
+}
