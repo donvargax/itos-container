@@ -77,7 +77,10 @@ func (CLI) Help() string {
 		"    An observed nonzero workload exit wins over a separate cleanup failure.\n" +
 		"    --result <path> writes one schema-1 object before run exits: started (the command was\n" +
 		"    invoked), exit (run's own), command_exit (observed, else null) and problems. A caller reads\n" +
-		"    started to tell a refusal before the command from the command's own exit, including 77.\n"
+		"    started to tell a refusal before the command from the command's own exit, including 77.\n" +
+		"    Pass a fresh path in a caller-private directory for every run, outside the checkout and every\n" +
+		"    mount the workload can write. run does not enforce this: it follows a symbolic link and can\n" +
+		"    truncate its target, and a workload that can write the path can replace the result.\n"
 }
 
 // Run writes the --result file, when asked for, around the run itself. The destination opens
