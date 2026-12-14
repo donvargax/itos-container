@@ -143,9 +143,7 @@ func (Files) Plan(settings, root string) (port.Plan, error) {
 	return port.Plan{Token: token, Additional: additional, Project: project, Root: root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, MountSources: mounts, Inherited: inherited, Pins: pinsOf(s.Devcontainer.Features, additional != "")}, nil
 }
 
-// spelled is a mount with the tokens of the approved settings written out in each text it holds: a
-// token with one "<" stands for the root or the workspace folder, and a text that looks like a token
-// was written with one more "<", which is taken off again so a literal text stays what the file held.
+// spelled is a mount with the tokens of the approved settings written out in each text it holds.
 func spelled(mount any, root, workspace string) any {
 	switch v := mount.(type) {
 	case string:
@@ -160,6 +158,9 @@ func spelled(mount any, root, workspace string) any {
 	return mount
 }
 
+// spelledText reads a run of "<" before a token's name the way the approval writes it: each literal
+// "<" is twice in it and a real token has one more, so an odd run ends in the place the token stands
+// for and an even one is all literal text. The text read is never read again.
 func spelledText(text, root, workspace string) string {
 	var out strings.Builder
 	for i := 0; i < len(text); {
@@ -168,33 +169,31 @@ func spelledText(text, root, workspace string) string {
 			i++
 			continue
 		}
-		brackets := 1
-		for i+brackets < len(text) && text[i+brackets] == '<' {
-			brackets++
+		end := i
+		for end < len(text) && text[end] == '<' {
+			end++
 		}
-		rest := text[i+brackets:]
-		switch {
+		run := end - i
+		name, place := "", ""
+		switch rest := text[end:]; {
 		case strings.HasPrefix(rest, "checkout root>"):
-			out.WriteString(tokenText(brackets, "checkout root>", root))
-			i += brackets + len("checkout root>")
+			name, place = "checkout root>", root
 		case strings.HasPrefix(rest, "workspace folder>"):
-			out.WriteString(tokenText(brackets, "workspace folder>", workspace))
-			i += brackets + len("workspace folder>")
+			name, place = "workspace folder>", workspace
 		default:
-			out.WriteString(text[i : i+brackets])
-			i += brackets
+			out.WriteString(text[i:end])
+			i = end
+			continue
 		}
+		out.WriteString(strings.Repeat("<", run/2))
+		if run%2 == 1 {
+			out.WriteString(place)
+		} else {
+			out.WriteString(name)
+		}
+		i = end + len(name)
 	}
 	return out.String()
-}
-
-// tokenText is the place for a token written with one "<", and the literal text with one "<" fewer
-// for a token written with more.
-func tokenText(brackets int, name, place string) string {
-	if brackets == 1 {
-		return place
-	}
-	return strings.Repeat("<", brackets-1) + name
 }
 
 // outside is a relative path that leaves its base.

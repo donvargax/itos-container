@@ -90,20 +90,24 @@ func TestARecordHoldsMountSourcesOnlyInTheShapeTheProductWritesThem(t *testing.T
 	}
 }
 
-// A text a file holds that looks like a token is written with one more bracket, so it never shares
-// the settings of the location the token stands for, and the real tokens, which have one, are unchanged.
+// Each literal bracket before a token's name, or before a place that becomes a token, is written twice,
+// so the run of a real token is odd and the run before a literal name is even: a literal bracket
+// before the checkout path never shares settings with the text of the token.
 func TestALiteralTokenIsNotTheLocationItLooksLike(t *testing.T) {
 	for in, want := range map[string]string{
 		"/r/x":                     "<checkout root>/x",
 		"<checkout root>/x":        "<<checkout root>/x",
-		"<<checkout root>>":        "<<<checkout root>>",
+		"<<checkout root>>":        "<<<<checkout root>>",
 		"<workspace folder>":       "<<workspace folder>",
 		"a <b and <c":              "a <b and <c",
 		"/r/x <checkout root> /w":  "<checkout root>/x <<checkout root> <workspace folder>",
 		"<checkout":                "<checkout",
 		"<":                        "<",
 		"/r<checkout root>":        "<checkout root><<checkout root>",
-		"<<<workspace folder>/r/y": "<<<<workspace folder><checkout root>/y",
+		"<<<workspace folder>/r/y": "<<<<<<workspace folder><checkout root>/y",
+		"</r/x":                    "<<<checkout root>/x",
+		"<<</r":                    "<<<<<<<checkout root>",
+		"/r<</w":                   "<checkout root><<<<<workspace folder>",
 	} {
 		if got := replacePaths(in, "/r", "/w"); got != want && in != "/r/x <checkout root> /w" {
 			t.Errorf("replacePaths(%q) = %q, want %q", in, got, want)

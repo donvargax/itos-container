@@ -356,12 +356,13 @@ func TestPlanWritesTheTokensOfTheApprovedMergedMountsOut(t *testing.T) {
 	}
 }
 
-// A text that looks like a token was written with one more "<" in the approval: the plan takes it
-// off again and keeps the literal text, whatever the number of brackets, beside a real token.
+// The approval writes each literal "<" before a token's name twice, and a real token has one more, so
+// the plan reads an odd run as literal brackets and the place, an even run as literal text, and a
+// run that names no token as it is. What it reads is never read again.
 func TestPlanKeepsALiteralTokenOfAnApprovedMergedMountAsWritten(t *testing.T) {
 	const complete = `{"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace/p","configuration":{"image":"img"}}`
-	plan, err := Files{}.Plan(complete+`,"devcontainer":{"configuration":{"mounts":["type=bind,source=<checkout root>/s,target=/a/<<checkout root>",{"source":"<<workspace folder>/x","target":"/b/<<<workspace folder>>"},"target=/c/<<x><workspace folder>/<"]}}}`, "/c")
-	want := []any{"type=bind,source=/c/s,target=/a/<checkout root>", map[string]any{"source": "<workspace folder>/x", "target": "/b/<<workspace folder>>"}, "target=/c/<<x>/workspace/p/<"}
+	plan, err := Files{}.Plan(complete+`,"devcontainer":{"configuration":{"mounts":["type=bind,source=<checkout root>/s,target=/a/<<checkout root>",{"source":"<<workspace folder>/x","target":"/b/<<<workspace folder>>"},"target=/c/<<x><workspace folder>/<","t=<<<<checkout root>|<<<checkout root>|<<<<<checkout root>"]}}}`, "/c")
+	want := []any{"type=bind,source=/c/s,target=/a/<checkout root>", map[string]any{"source": "<workspace folder>/x", "target": "/b/</workspace/p>"}, "target=/c/<<x>/workspace/p/<", "t=<<checkout root>|</c|<</c"}
 	if err != nil || !reflect.DeepEqual(plan.Inherited, want) {
 		t.Fatalf("inherited %#v, %v; want %#v", plan.Inherited, err, want)
 	}

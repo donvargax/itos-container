@@ -241,21 +241,6 @@ func sourceToken(source, root, workspace string) string {
 	return replacePaths(source, "", workspace) // a source outside the root keeps the root as written
 }
 
-// literalToken is the length of a text that looks like a token at i, with any number of "<" before the
-// name, and the name's length with its closing bracket: such a text is written with one more "<", so
-// the tokens that stand for a location, which have exactly one, never read as text a file holds.
-func literalToken(text string, i int) (brackets, name int) {
-	for brackets < len(text)-i && text[i+brackets] == '<' {
-		brackets++
-	}
-	for _, token := range []string{rootToken, workspaceToken} {
-		if rest := token[1:]; strings.HasPrefix(text[i+brackets:], rest) {
-			return brackets, len(rest)
-		}
-	}
-	return 0, 0
-}
-
 // replacePaths puts the root's token and the workspace folder's token where each stands as a whole
 // path in the text as written: a token already put never hides a place or makes one, so with the
 // workspace folder /app the path <root>/app keeps its subpath. The root's place wins where two meet.
@@ -270,20 +255,30 @@ func replacePaths(text, root, workspace string) string {
 			out.WriteString(workspaceToken)
 			i += len(workspace)
 		case text[i] == '<':
-			brackets, name := literalToken(text, i)
-			if name == 0 {
-				out.WriteByte('<')
-				i++
-				continue
+			// A run of literal "<" before a token's name, the name of a text that only looks like a
+			// token or a token put here, is written with each "<" twice, so that the run of a real
+			// token, which has one more, is odd and a run before a literal name is even.
+			end := i
+			for end < len(text) && text[end] == '<' {
+				end++
 			}
-			out.WriteString("<" + text[i:i+brackets+name])
-			i += brackets + name
+			out.WriteString(strings.Repeat("<", end-i))
+			if namesAToken(text, end, root, workspace) {
+				out.WriteString(strings.Repeat("<", end-i))
+			}
+			i = end
 		default:
 			out.WriteByte(text[i])
 			i++
 		}
 	}
 	return out.String()
+}
+
+// namesAToken is whether a name of a token, or a place that becomes a token, stands in text at i.
+func namesAToken(text string, i int, root, workspace string) bool {
+	return strings.HasPrefix(text[i:], rootToken[1:]) || strings.HasPrefix(text[i:], workspaceToken[1:]) ||
+		wholePathAt(text, i, root) || wholePathAt(text, i, workspace)
 }
 
 // wholePathAt is whether path stands in text at i as a whole path: not after a path character, and

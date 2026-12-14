@@ -334,9 +334,13 @@ parent component, such as `<root>+secrets` or `<root>/../sibling`, stays as writ
 and its content digest. Two clones of one commit therefore share a fingerprint, so one
 terminal approval of the main clone covers each fresh clone until a setting changes. A
 record written as schema 1 reads as changed and needs one new terminal yes per project.
-A text a file holds that looks like a token, `<checkout root>` or `<workspace folder>` with any
-number of opening brackets, is written with one more `<`, so it never shares settings with the
-location the token stands for. A source in `runArgs` (`--mount`, `--volume` or `-v`, joined by `=`
+A literal `<` in a file's text is written twice where a token's name follows it, either the name
+of a text that only looks like a token (`<checkout root>`, `<workspace folder>`) or a place that
+becomes a token. The one `<` of a real token then makes the run of brackets before a name odd, and a
+literal run before a literal name is even, so a text that looks like a token, a literal bracket
+before the checkout path and the location itself never share settings. A run of brackets that no
+name follows is written as it is. A run is read once, left to right, and what it gives is never read
+again, so the run restores the mounts that only the metadata holds with the same rule. A source in `runArgs` (`--mount`, `--volume` or `-v`, joined by `=`
 or as the next argument) is read as the whole of its field exactly as a mount's is, the text before
 the first colon for a volume, so one that leaves the checkout through `..` stays as written even with
 spaces or parentheses in it.

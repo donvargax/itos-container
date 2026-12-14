@@ -1902,7 +1902,7 @@ Feature: Review and record approval of exact settings
   # literal brackets from the one "<" of a real token, so a mount the metadata holds is mounted at
   # the literal brackets and the clone's own checkout path, and never at the literal token text.
   # Red first: today the run mounts "<checkout root>" as the text of the target.
-  @wip @slice-102 @ID-APPROVAL-133 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-133 @local-engine-fixture
   Scenario Outline: A literal bracket before the checkout path is kept beside the path
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And a local Engine API fixture that lists and removes containers by label

@@ -110,13 +110,22 @@ func slice102Spans(text, path string) [][2]int {
 	}
 }
 
-// slice102Literal is a text that looks like one of the tokens, with any number of "<" before its name.
-var slice102Literal = regexp.MustCompile(`<+(checkout root|workspace folder)>`)
+// slice102Literal is a run of "<" before the name of a token.
+var slice102Literal = regexp.MustCompile(`<+(checkout root>|workspace folder>)`)
 
-// slice102Escape writes a literal token with one more "<", so that no text written as it is stands for
-// a location: the tokens the settings hold for a location have exactly one.
-func slice102Escape(text string) string {
-	return slice102Literal.ReplaceAllStringFunc(text, func(found string) string { return "<" + found })
+// slice102Escape writes each literal "<" before a token's name twice, and so before a token that
+// follows the text, so that the one "<" of a real token makes the run odd and no literal text, whose
+// run is even, stands for a location.
+func slice102Escape(text string, beforeToken bool) string {
+	text = slice102Literal.ReplaceAllStringFunc(text, func(found string) string {
+		run := len(found) - len(strings.TrimLeft(found, "<"))
+		return strings.Repeat("<", run) + found
+	})
+	if beforeToken {
+		trailing := len(text) - len(strings.TrimRight(text, "<"))
+		text += strings.Repeat("<", trailing)
+	}
+	return text
 }
 
 // slice102Both puts each token where its path stands, the places found in the text as written, so a
@@ -147,11 +156,11 @@ func slice102Both(text, root, workspace string) string {
 	var out strings.Builder
 	last := 0
 	for _, p := range places {
-		out.WriteString(slice102Escape(text[last:p.span[0]]))
+		out.WriteString(slice102Escape(text[last:p.span[0]], true))
 		out.WriteString(p.token)
 		last = p.span[1]
 	}
-	out.WriteString(slice102Escape(text[last:]))
+	out.WriteString(slice102Escape(text[last:], false))
 	return out.String()
 }
 
@@ -162,7 +171,7 @@ func slice102Source(value, root, workspace string) string {
 	case value == root:
 		return slice102RootToken
 	case strings.HasPrefix(value, root+"/") && slice102Below(value[len(root):]):
-		return slice102RootToken + slice102Escape(value[len(root):])
+		return slice102RootToken + slice102Escape(value[len(root):], false)
 	}
 	return slice102Both(value, "", workspace) // a source outside the root keeps the root as written
 }
