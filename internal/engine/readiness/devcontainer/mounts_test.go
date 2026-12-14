@@ -105,3 +105,47 @@ func TestReadReportsTheBindSourcesTheMergedConfigurationRedirects(t *testing.T) 
 		t.Errorf("mount sources %v, want %v", got.MountSources, want)
 	}
 }
+
+// A link whose destination does not exist leads to that destination, as the engine will once it
+// does: the missing part below the last place that exists is kept, a relative destination is read
+// from the folder of the link, and links and ".." along the way are followed.
+func TestALinkToAPlaceThatDoesNotExistLeadsToThatPlace(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"real/inner", "other"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link(t, root+"/absent/dir", filepath.Join(root, "absolute"))
+	link(t, "gone/dir", filepath.Join(root, "relative"))
+	link(t, "../other/./gone", filepath.Join(root, "real/inner/up"))
+	link(t, "real", filepath.Join(root, "via"))
+	link(t, "loop", filepath.Join(root, "loop"))
+	link(t, "absolute", filepath.Join(root, "chain"))
+	for in, want := range map[string]string{
+		"absolute":              root + "/absent/dir",
+		"absolute/child/deeper": root + "/absent/dir/child/deeper",
+		"relative":              root + "/gone/dir",
+		"via/inner/up":          root + "/real/other/gone",
+		"chain":                 root + "/absent/dir",
+		"missing/../x":          root + "/x",
+		"real/./inner/..":       root + "/real",
+		"real//inner":           root + "/real/inner",
+		"loop/x":                root + "/loop/x",
+	} {
+		if got := resolve(filepath.Join(root, in)); got != want {
+			t.Errorf("resolve(%s) = %s, want %s", in, got, want)
+		}
+	}
+	if got := resolve(root + "/real/inner/./.."); got != root+"/real" {
+		t.Errorf("dot components of an existing path: %s", got)
+	}
+	merged := map[string]any{"mounts": []any{"type=bind,source=" + root + "/absolute/child,target=/a", "type=bind,source=" + root + "/relative,target=/b"}}
+	want := []port.MountSource{{Source: "absolute/child", Resolved: "absent/dir/child"}, {Source: "relative", Resolved: "gone/dir"}}
+	if got := mountSources(root, merged); !reflect.DeepEqual(got, want) {
+		t.Errorf("mount sources:\n got %v\nwant %v", got, want)
+	}
+}

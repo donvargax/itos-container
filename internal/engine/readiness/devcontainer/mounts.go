@@ -2,6 +2,7 @@ package devcontainer
 
 import (
 	"encoding/csv"
+	"os"
 	"path"
 	"path/filepath"
 	"sort"
@@ -47,18 +48,45 @@ func mountSources(root string, merged map[string]any) []port.MountSource {
 	return out
 }
 
-// resolve is a path with every link followed, through the nearest parent that exists when the
-// path itself does not, and the path itself when none does.
+// resolve is a path with every link followed, one that leads to a place that does not exist
+// included: a link is read as it lies, so its destination is the place and what is missing below
+// the last place that exists is kept as written. A path that loops through too many links is
+// returned as it is.
 func resolve(full string) string {
-	rest := ""
-	for dir := full; dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
-		if resolved, err := filepath.EvalSymlinks(dir); err == nil {
-			return filepath.Join(resolved, rest)
+	parts, current, links := strings.Split(full, "/"), "/", 0
+	for len(parts) > 0 {
+		part := parts[0]
+		parts = parts[1:]
+		switch part {
+		case "", ".":
+			continue
+		case "..":
+			current = filepath.Dir(current)
+			continue
 		}
-		rest = filepath.Join(filepath.Base(dir), rest)
+		next := filepath.Join(current, part)
+		info, err := os.Lstat(next)
+		if err != nil {
+			return filepath.Join(append([]string{next}, parts...)...)
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			current = next
+			continue
+		}
+		destination, err := os.Readlink(next)
+		if links++; err != nil || links > maxLinks {
+			return full
+		}
+		if filepath.IsAbs(destination) {
+			current = "/"
+		}
+		parts = append(strings.Split(destination, "/"), parts...)
 	}
-	return full
+	return current
 }
+
+// maxLinks is the most links a path may pass through, as the system's own limit.
+const maxLinks = 40
 
 // bindSources are the source texts of the configuration's mounts, as written.
 func bindSources(merged map[string]any) []string {

@@ -472,6 +472,9 @@ func slice102MountSources(root string, configuration any) ([]map[string]any, err
 			continue
 		}
 		below = filepath.ToSlash(filepath.Clean(below))
+		if below == "." || below == ".." || strings.HasPrefix(below, "../") {
+			continue // the root itself, or a path that leaves it: an explicit host path, bound as written
+		}
 		resolved := slice102Resolve(filepath.Join(root, below))
 		place := resolved
 		if rel, err := filepath.Rel(real, resolved); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {

@@ -117,6 +117,10 @@ func tokens(value any, root, workspace string) any {
 				v[key] = mountTokens(item, root, workspace)
 				continue
 			}
+			if list, ok := item.([]any); ok && key == "runArgs" {
+				v[key] = runArgsTokens(list, root, workspace)
+				continue
+			}
 			v[key] = tokens(item, root, workspace)
 		}
 	}
@@ -146,6 +150,41 @@ func mountTokens(value any, root, workspace string) any {
 		return tokens(value, root, workspace)
 	}
 	return value
+}
+
+// runArgsTokens is the run arguments with the source of each --mount, --volume and -v, joined by "="
+// or as the next argument, read as a mount's is: one whole path to the end of its field. A volume's
+// source is the text before its first colon.
+func runArgsTokens(list []any, root, workspace string) []any {
+	flagged := func(name string) bool { return name == "--mount" || name == "--volume" || name == "-v" }
+	value := func(flag, text string) string {
+		if flag == "--mount" {
+			return mountText(text, root, workspace)
+		}
+		source, rest, found := strings.Cut(text, ":")
+		if !found {
+			return replacePaths(text, root, workspace)
+		}
+		return sourceToken(source, root, workspace) + ":" + replacePaths(rest, root, workspace)
+	}
+	flag := ""
+	for i, item := range list {
+		text, isText := item.(string)
+		name, rest, joined := strings.Cut(text, "=")
+		switch {
+		case !isText:
+			list[i], flag = tokens(item, root, workspace), ""
+		case flag != "":
+			list[i], flag = value(flag, text), ""
+		case joined && flagged(name):
+			list[i] = name + "=" + value(name, rest)
+		case !joined && flagged(text):
+			flag = text
+		default:
+			list[i] = replacePaths(text, root, workspace)
+		}
+	}
+	return list
 }
 
 // mountText replaces within a mount string field by field, keeping every field's spelling, quotes
@@ -197,9 +236,24 @@ func sourceToken(source, root, workspace string) string {
 	case source == root:
 		return rootToken
 	case root != "" && strings.HasPrefix(source, root+"/") && staysBelowWhole(source[len(root):]):
-		return rootToken + source[len(root):]
+		return rootToken + replacePaths(source[len(root):], "", "")
 	}
 	return replacePaths(source, "", workspace) // a source outside the root keeps the root as written
+}
+
+// literalToken is the length of a text that looks like a token at i, with any number of "<" before the
+// name, and the name's length with its closing bracket: such a text is written with one more "<", so
+// the tokens that stand for a location, which have exactly one, never read as text a file holds.
+func literalToken(text string, i int) (brackets, name int) {
+	for brackets < len(text)-i && text[i+brackets] == '<' {
+		brackets++
+	}
+	for _, token := range []string{rootToken, workspaceToken} {
+		if rest := token[1:]; strings.HasPrefix(text[i+brackets:], rest) {
+			return brackets, len(rest)
+		}
+	}
+	return 0, 0
 }
 
 // replacePaths puts the root's token and the workspace folder's token where each stands as a whole
@@ -215,6 +269,15 @@ func replacePaths(text, root, workspace string) string {
 		case wholePathAt(text, i, workspace):
 			out.WriteString(workspaceToken)
 			i += len(workspace)
+		case text[i] == '<':
+			brackets, name := literalToken(text, i)
+			if name == 0 {
+				out.WriteByte('<')
+				i++
+				continue
+			}
+			out.WriteString("<" + text[i:i+brackets+name])
+			i += brackets + name
 		default:
 			out.WriteByte(text[i])
 			i++

@@ -89,3 +89,71 @@ func TestARecordHoldsMountSourcesOnlyInTheShapeTheProductWritesThem(t *testing.T
 		t.Errorf("a schema 1 record holding mount sources was accepted: %q", failure)
 	}
 }
+
+// A text a file holds that looks like a token is written with one more bracket, so it never shares
+// the settings of the location the token stands for, and the real tokens, which have one, are unchanged.
+func TestALiteralTokenIsNotTheLocationItLooksLike(t *testing.T) {
+	for in, want := range map[string]string{
+		"/r/x":                     "<checkout root>/x",
+		"<checkout root>/x":        "<<checkout root>/x",
+		"<<checkout root>>":        "<<<checkout root>>",
+		"<workspace folder>":       "<<workspace folder>",
+		"a <b and <c":              "a <b and <c",
+		"/r/x <checkout root> /w":  "<checkout root>/x <<checkout root> <workspace folder>",
+		"<checkout":                "<checkout",
+		"<":                        "<",
+		"/r<checkout root>":        "<checkout root><<checkout root>",
+		"<<<workspace folder>/r/y": "<<<<workspace folder><checkout root>/y",
+	} {
+		if got := replacePaths(in, "/r", "/w"); got != want && in != "/r/x <checkout root> /w" {
+			t.Errorf("replacePaths(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := replacePaths("/r/x <checkout root> /w", "/r", "/w"); got != "<checkout root>/x <<checkout root> <workspace folder>" {
+		t.Errorf("a root, a literal and a workspace folder together: %q", got)
+	}
+	if got := sourceToken("/r/<checkout root>/y", "/r", "/w"); got != "<checkout root>/<<checkout root>/y" {
+		t.Errorf("a literal token below the root: %q", got)
+	}
+	a := string(location(`{"containerEnv":{"A":"/r"}}`, "/r", "/w"))
+	b := string(location(`{"containerEnv":{"A":"<checkout root>"}}`, "/r", "/w"))
+	if a == b {
+		t.Errorf("the root and the text of its token share settings: %s", a)
+	}
+}
+
+// A source of a run argument is the whole of its field, the way a mount's is: a space or a
+// parenthesis in it never ends it before a parent component, a quoted field keeps its commas, and
+// the flag's value may be the next argument.
+func TestARunArgumentSourceIsOneWholePathToTheEndOfItsField(t *testing.T) {
+	for _, row := range []struct{ in, want string }{
+		{`["--mount=type=bind,source=/r/a b/../../x,target=/t"]`, `["--mount=type=bind,source=/r/a b/../../x,target=/t"]`},
+		{`["--mount=type=bind,source=/r/a b/c,target=/t"]`, `["--mount=type=bind,source=<checkout root>/a b/c,target=/t"]`},
+		{`["--mount","type=bind,\"source=/r/a,b/../../x\",target=/t"]`, `["--mount","type=bind,\"source=/r/a,b/../../x\",target=/t"]`},
+		{`["--volume=/r/a (b)/../../x:/t"]`, `["--volume=/r/a (b)/../../x:/t"]`},
+		{`["--volume=/r/a (b)/c:/w/d:ro"]`, `["--volume=<checkout root>/a (b)/c:<workspace folder>/d:ro"]`},
+		{`["-v","/r/a b/c:/t"]`, `["-v","<checkout root>/a b/c:/t"]`},
+		{`["-v=/r:/t"]`, `["-v=<checkout root>:/t"]`},
+		{`["--volume=/r/x"]`, `["--volume=<checkout root>/x"]`},
+		{`["--volume", 5, "--mount", "--rm", "--env=A=/r/a b/../../x"]`, `["--volume",5,"--mount","--rm","--env=A=<checkout root>/a b/../../x"]`},
+		{`["--label=/r","--mount"]`, `["--label=<checkout root>","--mount"]`},
+	} {
+		var got map[string]any
+		if err := json.Unmarshal(location(`{"runArgs":`+row.in+`}`, "/r", "/w"), &got); err != nil {
+			t.Fatal(err)
+		}
+		if g, _ := json.Marshal(got["runArgs"]); string(g) != compact(t, row.want) {
+			t.Errorf("%s became %s, want %s", row.in, g, row.want)
+		}
+	}
+}
+
+func compact(t *testing.T, text string) string {
+	t.Helper()
+	var value any
+	if err := json.Unmarshal([]byte(text), &value); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := json.Marshal(value)
+	return string(out)
+}

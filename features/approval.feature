@@ -1938,7 +1938,7 @@ Feature: Review and record approval of exact settings
   # mount's is, so one that leaves the clone through "..", spaces and parentheses included, stays
   # literal and the main clone's approval reads changed.
   # Red first: today each pair of clones shares a fingerprint.
-  @wip @slice-102 @ID-APPROVAL-129 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-129 @local-engine-fixture
   Scenario Outline: A literal location token is not the location it stands for
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And the devcontainer CLI merges "containerEnv" as {"A": "{root}", "B": "{workspace}", "C": "{root}/x"} of each clone, where {root}, {workspace} and {config} are that clone's own checkout root, container workspace folder and configuration file path
@@ -1955,7 +1955,7 @@ Feature: Review and record approval of exact settings
       | A      | "<<checkout root>>"     |
       | B      | "<<workspace folder>>"  |
 
-  @wip @slice-102 @ID-APPROVAL-130 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-130 @local-engine-fixture
   Scenario Outline: A link to a place that does not exist binds the place it names
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And each clone's devcontainer.json and merged configuration bind "mounts: type=bind,source={root}/<source>,target=/opt/shared", where {root} is that clone's own checkout root
@@ -1974,7 +1974,7 @@ Feature: Review and record approval of exact settings
       | shared              | "gone/one"             | "gone/two"             |
       | shared/child/deeper | "{host}/missing/one"   | "{host}/missing/two"   |
 
-  @wip @slice-102 @ID-APPROVAL-131 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-131 @local-engine-fixture
   Scenario Outline: A run argument's bind source is one whole path to the end of its field
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And the devcontainer CLI merges "runArgs" as ["--mount=type=bind,source={root}/src/lib,target=/opt/lib"] of each clone, where {root} is that clone's own checkout root

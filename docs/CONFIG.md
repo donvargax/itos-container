@@ -334,6 +334,12 @@ parent component, such as `<root>+secrets` or `<root>/../sibling`, stays as writ
 and its content digest. Two clones of one commit therefore share a fingerprint, so one
 terminal approval of the main clone covers each fresh clone until a setting changes. A
 record written as schema 1 reads as changed and needs one new terminal yes per project.
+A text a file holds that looks like a token, `<checkout root>` or `<workspace folder>` with any
+number of opening brackets, is written with one more `<`, so it never shares settings with the
+location the token stands for. A source in `runArgs` (`--mount`, `--volume` or `-v`, joined by `=`
+or as the next argument) is read as the whole of its field exactly as a mount's is, the text before
+the first colon for a volume, so one that leaves the checkout through `..` stays as written even with
+spaces or parentheses in it.
 `${localWorkspaceFolderBasename}` cannot be made location-free: a configuration that uses it
 gets one fingerprint per workspace base name.
 
@@ -342,7 +348,8 @@ A bind source below the checkout root (in `mounts`, `workspaceMount`, or a `--mo
 cannot redirect an approved source to other host files. Every such source is represented in
 the settings, in one of two ways. A source that resolves to the place it is written at needs no
 entry: the path the configuration already holds, `<checkout root>/<source>`, is its binding.
-A source that leads elsewhere, through a link at the source or at any parent, has one entry in
+A source that leads elsewhere, through a link at the source or at any parent (a link to a place that
+does not exist leads to that place, the missing part included), has one entry in
 `devcontainer.mountSources` holding the source relative to the root and its resolved place,
 relative to the root when that is below it and a whole path otherwise. Clones with the same links
 share an approval; a clone whose source leads somewhere else, including another folder of the
