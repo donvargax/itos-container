@@ -82,11 +82,11 @@ func TestReplacePathReplacesOnlyWholePaths(t *testing.T) {
 		{"/r /r", "T T"},
 		{"", ""},
 	} {
-		if got := replacePath(tc.in, "/r", "T"); got != tc.want {
-			t.Errorf("replacePath(%q) = %q, want %q", tc.in, got, tc.want)
+		if got := strings.ReplaceAll(replacePaths(tc.in, "/r", ""), rootToken, "T"); got != tc.want {
+			t.Errorf("replacePaths(%q) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
-	if replacePath("/r", "", "T") != "/r" {
+	if replacePaths("/r", "", "") != "/r" {
 		t.Error("an empty path matched")
 	}
 }

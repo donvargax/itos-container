@@ -91,7 +91,7 @@ func location(text, root, workspace string) json.RawMessage {
 func tokens(value any, root, workspace string) any {
 	switch v := value.(type) {
 	case string:
-		return replacePath(replacePath(v, root, rootToken), workspace, workspaceToken)
+		return replacePaths(v, root, workspace)
 	case []any:
 		for i, item := range v {
 			v[i] = tokens(item, root, workspace)
@@ -136,7 +136,7 @@ func mountTokens(value any, root, workspace string) any {
 // mountText replaces within a mount string field by field, keeping every field's spelling, quotes
 // included. A text the CSV reader refuses, or that spans lines, is replaced as plain text.
 func mountText(text, root, workspace string) string {
-	plain := func(s string) string { return replacePath(replacePath(s, root, rootToken), workspace, workspaceToken) }
+	plain := func(s string) string { return replacePaths(s, root, workspace) }
 	reader := csv.NewReader(strings.NewReader(text))
 	reader.LazyQuotes, reader.FieldsPerRecord = true, -1
 	fields, err := reader.Read()
@@ -180,38 +180,44 @@ func mountText(text, root, workspace string) string {
 func sourceToken(source, root, workspace string) string {
 	switch {
 	case source == root:
-		source = rootToken
+		return rootToken
 	case root != "" && strings.HasPrefix(source, root+"/") && staysBelowWhole(source[len(root):]):
-		source = rootToken + source[len(root):]
+		return rootToken + source[len(root):]
 	}
-	return replacePath(source, workspace, workspaceToken)
+	return replacePaths(source, "", workspace) // a source outside the root keeps the root as written
 }
 
-// replacePath puts token where path stands as a whole path: not after a path character, and
-// followed by the end of the text, a delimiter, or "/" with a remainder that stays below it. So
-// "<root>-other", a name the root only starts and a remainder that leaves through a parent
-// component keep their text: they denote other host paths, and a real change beside the path stays.
-func replacePath(text, path, token string) string {
-	if path == "" {
-		return text
-	}
+// replacePaths puts the root's token and the workspace folder's token where each stands as a whole
+// path in the text as written: a token already put never hides a place or makes one, so with the
+// workspace folder /app the path <root>/app keeps its subpath. The root's place wins where two meet.
+func replacePaths(text, root, workspace string) string {
 	var out strings.Builder
-	for {
-		at := strings.Index(text, path)
-		if at < 0 {
-			out.WriteString(text)
-			return out.String()
+	for i := 0; i < len(text); {
+		switch {
+		case wholePathAt(text, i, root):
+			out.WriteString(rootToken)
+			i += len(root)
+		case wholePathAt(text, i, workspace):
+			out.WriteString(workspaceToken)
+			i += len(workspace)
+		default:
+			out.WriteByte(text[i])
+			i++
 		}
-		end := at + len(path)
-		if (at == 0 || !pathCharacter(rune(text[at-1]))) && (end == len(text) || !pathCharacter(rune(text[end])) || text[end] == '/' && staysBelow(text[end:])) {
-			out.WriteString(text[:at])
-			out.WriteString(token)
-			text = text[end:]
-			continue
-		}
-		out.WriteString(text[:at+1])
-		text = text[at+1:]
 	}
+	return out.String()
+}
+
+// wholePathAt is whether path stands in text at i as a whole path: not after a path character, and
+// followed by the end, a delimiter, or "/" with a remainder that stays below it. So "<root>-other", a
+// name the root only starts and a remainder that leaves through a parent component keep their text:
+// they denote other host paths, and a real change beside the path stays.
+func wholePathAt(text string, i int, path string) bool {
+	if path == "" || !strings.HasPrefix(text[i:], path) || i > 0 && pathCharacter(rune(text[i-1])) {
+		return false
+	}
+	end := i + len(path)
+	return end == len(text) || !pathCharacter(rune(text[end])) || text[end] == '/' && staysBelow(text[end:])
 }
 
 // staysBelow is whether the path remainder, up to the next delimiter, never leaves the folder it

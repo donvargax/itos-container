@@ -122,16 +122,15 @@ func slice102Both(text, root, workspace string) string {
 			places = append(places, place{span, slice102RootToken})
 		}
 	}
-	if workspace == "" {
-		return text
-	}
-	for _, span := range slice102Spans(text, workspace) {
-		overlaps := false
-		for _, other := range places {
-			overlaps = overlaps || span[0] < other.span[1] && other.span[0] < span[1]
-		}
-		if !overlaps {
-			places = append(places, place{span, slice102WorkspaceToken})
+	if workspace != "" {
+		for _, span := range slice102Spans(text, workspace) {
+			overlaps := false
+			for _, other := range places {
+				overlaps = overlaps || span[0] < other.span[1] && other.span[0] < span[1]
+			}
+			if !overlaps {
+				places = append(places, place{span, slice102WorkspaceToken})
+			}
 		}
 	}
 	sort.Slice(places, func(i, j int) bool { return places[i].span[0] < places[j].span[0] })

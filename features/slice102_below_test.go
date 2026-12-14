@@ -44,6 +44,15 @@ func TestSlice102MountTextKeepsEachFieldsSpellingQuotesIncluded(t *testing.T) {
 	}
 }
 
+func TestSlice102BothKeepsTheRootAloneWhereThereIsNoWorkspaceFolder(t *testing.T) {
+	if got := slice102Both("source=/r/app,/app", "/r", ""); got != "source="+slice102RootToken+"/app,/app" {
+		t.Errorf("without a workspace folder: %q", got)
+	}
+	if got := slice102Both("source=/r/app,/app", "", "/app"); got != "source=/r/app,"+slice102WorkspaceToken {
+		t.Errorf("without a root: %q", got)
+	}
+}
+
 func TestSlice102BothFindsEachPlaceInTheTextAsWritten(t *testing.T) {
 	for in, want := range map[string]string{
 		"/r/app":             slice102RootToken + "/app",
