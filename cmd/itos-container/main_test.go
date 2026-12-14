@@ -6,8 +6,11 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+
+	devrunport "github.com/donvargax/itos-container/internal/engine/devrun/port"
 )
 
 // The logs are held here: a run is quiet by default, and nothing count
@@ -248,5 +251,15 @@ func TestCommandNameSkipsFlagsAndTheirValues(t *testing.T) {
 		if got := commandName(c.args); got != c.want {
 			t.Errorf("commandName(%q) = %q, want %q", c.args, got, c.want)
 		}
+	}
+}
+
+func TestTurnOfPassesTheMountsAndEachNameThatIsSet(t *testing.T) {
+	env := map[string]string{"A": "1", "EMPTY": ""}
+	lookup := func(name string) (string, bool) { value, ok := env[name]; return value, ok }
+	got := turnOf([]string{"/x", "/y"}, []string{"A", "UNSET", "EMPTY"}, lookup)
+	want := devrunport.Turn{Mounts: []string{"/x", "/y"}, Variables: []devrunport.Variable{{Name: "A", Value: "1"}, {Name: "EMPTY", Value: ""}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("turnOf = %+v, want %+v", got, want)
 	}
 }

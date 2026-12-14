@@ -408,8 +408,15 @@ func (w *world) slice100Steps(sc *godog.ScenarioContext) {
 		env, _ := over["remoteEnv"].(map[string]any)
 		written, _ := project["remoteEnv"].(map[string]any)
 		want := map[string]any{"HOME": env["HOME"], slice100Variable: slice100Reference}
+		if names := w.slice108Names(); len(names) > 0 {
+			// slice-108: a run that passes --env names holds those references, and no token's.
+			want = map[string]any{"HOME": env["HOME"]}
+			for _, name := range names {
+				want[name] = "${localEnv:" + name + "}"
+			}
+		}
 		for key, value := range written {
-			if key != slice100Variable {
+			if _, named := want[key]; key != slice100Variable && !named {
 				want[key] = value
 			}
 		}

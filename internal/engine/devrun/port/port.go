@@ -68,6 +68,19 @@ const (
 	Reference     = "${localEnv:" + TokenVariable + "}"
 )
 
+// Turn is what a caller names on its own command line for one run: absolute host directories bound
+// read-write at the same path in the container, and variables passed from the caller's environment
+// to the command. The names come from the caller, not the checkout, so none of it is approved or
+// fingerprinted. A Variable holds the value only for the exec calls' environment: the generated
+// configuration holds a reference to the name.
+type Turn struct {
+	Mounts    []string
+	Variables []Variable
+}
+
+// Variable is one variable the caller passes: its name and the value in the caller's environment.
+type Variable struct{ Name, Value string }
+
 // Pin is one approved OCI feature: the name the CLI looks it up by in a lock file, the reference
 // at its approved digest, and that digest.
 type Pin struct{ Key, Resolved, Digest string }

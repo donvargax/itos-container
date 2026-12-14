@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -133,6 +134,21 @@ func TestRunGivesTheProgramTheCallsOwnVariables(t *testing.T) {
 	CLI{Getenv: program(t, `echo "[$ONLY_FOR_THIS_CALL]" >&2`)}.Run(context.Background(), port.Call{Env: []string{"ONLY_FOR_THIS_CALL=v"}, Err: &errs})
 	if errs.String() != "[v]\n" {
 		t.Errorf("stderr = %q, want the call's variable", errs.String())
+	}
+}
+
+func TestACallersVariableNeverReplacesTheNamesTheProductOwns(t *testing.T) {
+	var errs bytes.Buffer
+	call := port.Call{Endpoint: "unix:///product.sock", Err: &errs, Env: []string{"HOME=/caller", "PATH=/caller", "DOCKER_HOST=tcp://caller", "BUILDX_NO_DEFAULT_ATTESTATIONS=0", "KEEP=1"}}
+	CLI{Getenv: program(t, `env >&2`)}.Run(context.Background(), call)
+	lines := strings.Split(errs.String(), "\n")
+	for _, want := range []string{"HOME=/home/x", "DOCKER_HOST=unix:///product.sock", "BUILDX_NO_DEFAULT_ATTESTATIONS=1", "KEEP=1"} {
+		if !slices.Contains(lines, want) {
+			t.Errorf("the program's environment lacks %q:\n%s", want, errs.String())
+		}
+	}
+	if strings.Contains(errs.String(), "caller") || strings.Contains(errs.String(), "BUILDX_NO_DEFAULT_ATTESTATIONS=0") {
+		t.Errorf("a caller's value reached the program:\n%s", errs.String())
 	}
 }
 

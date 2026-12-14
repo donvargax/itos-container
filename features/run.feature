@@ -1086,6 +1086,118 @@ Feature: Run invocation refusals
     Then every call after the read was given a generated configuration with none of what the checkout's file was replaced by
     And it exits with code 0
 
+  # slice-108: a caller that resumes a harness session names its per-turn directories and variables
+  # on run's own command line (charter, "A caller's session home is mounted for resume, 2026-12-08").
+  # --mount <absolute host directory>, repeatable, binds that directory read-write at the same
+  # absolute path in the container; --env NAME, repeatable, passes NAME's value from run's own
+  # environment to the command. Both come from the caller's command line, not the checkout, so they
+  # are outside the approval's threat, enter no fingerprint and add no guard: the flags take an
+  # absolute directory and a variable NAME, and nothing else is checked here. Decisions the spec makes:
+  #  - The bind is a "--mount=type=bind,source=D,target=D" entry in runArgs, after the project's and
+  #    the layer's, never in "mounts": the CLI records "mounts" in the features image's label, so a
+  #    per-turn path there would build a new image every turn (layer.go).
+  #  - When the checkout's own path lies in a mounted directory (equal to it or below it), the
+  #    checkout is bound at its own path instead of /workspace and workspaceFolder is that path plus
+  #    the approved folder below it, so the command works at the path the caller wrote in its prompts.
+  #    A mount equal to the checkout is bound once, by workspaceMount, and has no runArgs entry of its
+  #    own: the same target is never bound twice. A checkout under no mount stays at /workspace
+  #    (ID-RUN-31, which already covers it).
+  #  - --env NAME sets remoteEnv NAME to exactly ${localEnv:NAME}, as slice-100 does for the token:
+  #    the value is in the environment of the exec calls and never of up, and in no argument or file.
+  #    It replaces a value the project wrote for that name. A name the product already sets (HOME,
+  #    the proxy names, CLAUDE_CODE_OAUTH_TOKEN) is not decided here: the implementer reports the
+  #    actual conflict and the person decides.
+  # A directory whose name holds a comma is passed to Docker as CSV, so it stays one field: "<bind NAME>"
+  # is the "type=bind,source=D,target=D" of the directory NAME, written with the standard library's CSV
+  # encoding (the comma directory's source and target are quoted, a plain directory's are not).
+  # NEW Given: "synthetic caller directories "<names>" exist under the isolated host state" makes
+  # each an empty directory with an absolute path; "<dir NAME>" in a run's arguments is that path,
+  # "<checkout>" the approval checkout's root and "<checkout parent>" its parent folder.
+  @slice-108 @ID-TURN-01 @local-engine-fixture @linux
+  Scenario: Each mount binds its directory read-write at the same absolute path, after the project's own entries
+    Given an approval checkout and isolated host state
+    And synthetic caller directories "session,one" and "tmp" exist under the isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout's devcontainer.json also sets ""runArgs": ["--init"]"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run --mount <dir session,one> --mount <dir tmp> -- git status"
+    Then every call after the read had in "runArgs" "--mount=<bind session,one>" then "--mount=<bind tmp>" after the project's "--init" and the product's layer
+    And no generated configuration set a "mounts" entry for either directory
+    And no bind of either directory was read-only
+    And it exits with code 0
+
+  @slice-108 @ID-TURN-02 @local-engine-fixture @linux
+  Scenario Outline: A checkout inside a mounted directory is bound and worked in at its own path
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout's devcontainer.json also sets "<project keys>"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run <mounts> -- git status"
+    Then every call after the read was given workspaceMount "type=bind,source=<checkout>,target=<target>" and workspaceFolder "<folder>"
+    And the checkout's path was the target of exactly one bind in each generated configuration, counting its workspaceMount and its runArgs
+    And it exits with code 0
+
+    Examples:
+      | mounts                          | project keys                           | target       | folder              |
+      | --mount <checkout parent>       | "containerEnv": {}                     | <checkout>   | <checkout>          |
+      | --mount <checkout>              | "containerEnv": {}                     | <checkout>   | <checkout>          |
+      | --mount <checkout parent>       | "workspaceFolder": "/workspace/nested" | <checkout>   | <checkout>/nested   |
+
+  @slice-108 @ID-TURN-03 @local-engine-fixture @linux
+  Scenario: A directory beside the checkout, or one that only shares its name prefix, leaves the checkout at /workspace
+    Given an approval checkout and isolated host state
+    And synthetic caller directories "session" exist under the isolated host state
+    And a synthetic caller directory named like the checkout with a suffix exists beside it
+    And a local Engine API fixture that lists and removes containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run --mount <dir session> --mount <checkout sibling> -- git status"
+    Then every call after the read was given workspaceMount "type=bind,source=<checkout>,target=/workspace" and workspaceFolder "/workspace"
+    And it exits with code 0
+
+  @slice-108 @ID-TURN-04 @local-engine-fixture @linux
+  Scenario: Each env name reaches the command as a reference the CLI resolves, with its value only in the exec calls' environment
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout's devcontainer.json also sets ""remoteEnv": {"TURN_A": "a-project-value", "KEEP": "1"}"
+    And a seeded matching approval at generation "1"
+    And run's own environment holds "TURN_A" as a synthetic value and "TURN_B" as another
+    When itos-container runs with "run --env TURN_A --env TURN_B -- git status"
+    Then the generated configuration the devcontainer CLI was given set remoteEnv "TURN_A" to exactly "${localEnv:TURN_A}" and "TURN_B" to exactly "${localEnv:TURN_B}"
+    And its remoteEnv held every other name the project wrote, and "HOME", and no other name
+    And both "exec" calls had in their environment "TURN_A" and "TURN_B" holding the synthetic values, and the "up" call neither
+    And it exits with code 0
+
+  @slice-108 @ID-TURN-05 @local-engine-fixture @linux
+  Scenario: A value passed with --env appears in no argument, file, output or record of the run
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And a seeded matching approval at generation "1"
+    And run's own environment holds "TURN_A" as a synthetic value and "TURN_B" as another
+    When itos-container runs with "run --env TURN_A -- git status"
+    Then no devcontainer call had the value of "TURN_A" in an argument or in its working directory
+    And the generated configuration and every other file in the run's directory did not hold the whole value of "TURN_A" while the calls ran
+    And the run's standard output and error, the control state and the checkout did not hold the whole value of "TURN_A"
+    And it exits with code 0
+
+  # A per-turn path or variable must never need a terminal yes: every turn would wait for the person.
+  @slice-108 @ID-TURN-06 @local-engine-fixture @linux
+  Scenario Outline: Other mounts and variables each turn run under the one approval without asking again
+    Given an approval checkout and isolated host state
+    And synthetic caller directories "one" and "two" exist under the isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And a seeded matching approval at generation "1"
+    And run's own environment holds "TURN_A" as a synthetic value and "TURN_B" as another
+    When itos-container runs with "run <arguments> -- git status"
+    And itos-container runs with "run --mount <dir two> --env TURN_B -- git status"
+    Then both runs exited with code 0 and neither asked for approval
+    And the seeded approval record is unchanged at generation "1"
+
+    Examples:
+      | arguments                      |
+      |                                |
+      | --mount <dir one> --env TURN_A |
+      | --mount <checkout parent>      |
+
   # Old-path scenarios this item supersedes. The fix commit removes each, as AGENTS.md allows for
   # a behavior that no longer exists, and does not touch the dead code (T-121). Replacement noted.
   #   run.feature:   ID-RUN-06 -> RUN-21; ID-RUN-07 -> RUN-27; both ID-RUN-20 (DOCKER_* variables,

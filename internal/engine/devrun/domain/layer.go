@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/csv"
 	"strings"
 
 	"github.com/donvargax/itos-container/internal/engine/devrun/port"
@@ -78,7 +79,10 @@ func replaced(args []any, home string) []any {
 // spellings, replacing any the project wrote, since the proxy is the run's only way out. A run with a
 // token sets remoteEnv's CLAUDE_CODE_OAUTH_TOKEN to the reference ${localEnv:CLAUDE_CODE_OAUTH_TOKEN},
 // replacing the project's own value: the value itself is in the environment of the calls that need it.
-func Compose(project map[string]any, environment, user, checkout, workspace string, route *port.Route, token bool) map[string]any {
+// turn is the caller's own: each of its mounts is bound read-write at its own path after the layer, a
+// checkout that lies in one is bound and worked in at its own path instead of /workspace, and each
+// of its variables is a reference to that name in remoteEnv, set before the product's own entries.
+func Compose(project map[string]any, environment, user, checkout, workspace string, route *port.Route, token bool, turn port.Turn) map[string]any {
 	out := make(map[string]any, len(project)+8)
 	for key, value := range project {
 		out[key] = value
@@ -90,13 +94,29 @@ func Compose(project map[string]any, environment, user, checkout, workspace stri
 	out["containerUser"], out["remoteUser"] = user, user
 	// The CLI's own user image is built on every up and not reproducibly; the user is already given.
 	out["updateRemoteUserUID"] = false
-	out["workspaceMount"] = "type=bind,source=" + checkout + ",target=/workspace"
+	mounts := make([]string, len(turn.Mounts))
+	for i, mount := range turn.Mounts {
+		// Trailing slashes name the same directory: they must not make a second bind of one target.
+		// A path of slashes alone is the root, and an empty path stays empty: the caller's own words.
+		if mounts[i] = strings.TrimRight(mount, "/"); mounts[i] == "" && mount != "" {
+			mounts[i] = "/"
+		}
+	}
+	target := "/workspace"
+	if inside(checkout, mounts) {
+		// The caller's own prompts name paths under the mounted directory: the command works there.
+		target, workspace = checkout, checkout+strings.TrimPrefix(workspace, "/workspace")
+	}
+	out["workspaceMount"] = bind(checkout, target)
 	out["workspaceFolder"] = workspace
 	remoteEnv := map[string]any{}
 	if env, ok := project["remoteEnv"].(map[string]any); ok {
 		for key, value := range env {
 			remoteEnv[key] = value
 		}
+	}
+	for _, variable := range turn.Variables {
+		remoteEnv[variable.Name] = "${localEnv:" + variable.Name + "}"
 	}
 	remoteEnv["HOME"] = home(project)
 	network := "none"
@@ -108,8 +128,39 @@ func Compose(project map[string]any, environment, user, checkout, workspace stri
 		remoteEnv[port.TokenVariable] = port.Reference
 	}
 	out["remoteEnv"] = remoteEnv
-	out["runArgs"] = append(replaced(existing("runArgs"), home(project)), layer(home(project), environment, network)...)
+	args := append(replaced(existing("runArgs"), home(project)), layer(home(project), environment, network)...)
+	for _, mount := range mounts {
+		// A mount equal to the checkout is bound by workspaceMount: one target is never bound twice.
+		if mount != checkout {
+			args = append(args, "--mount="+bind(mount, mount))
+		}
+	}
+	out["runArgs"] = args
 	return out
+}
+
+// bind is a bind mount of the host directory source at target, as the "type=bind,source=...,target=..."
+// that Docker's --mount and the CLI's workspaceMount read as CSV: a field that holds a comma or a quote
+// is quoted, so the directory reaches Docker exactly as the caller wrote it and never adds a field.
+func bind(source, target string) string {
+	var out strings.Builder
+	writer := csv.NewWriter(&out)
+	_ = writer.Write([]string{"type=bind", "source=" + source, "target=" + target}) // a Builder never fails
+	writer.Flush()
+	return strings.TrimSuffix(out.String(), "\n")
+}
+
+// inside is whether the checkout is one of the mounts or lies below one.
+func inside(checkout string, mounts []string) bool {
+	for _, mount := range mounts {
+		if mount == "" {
+			continue
+		}
+		if base := strings.TrimSuffix(mount, "/") + "/"; checkout == mount || strings.HasPrefix(checkout, base) {
+			return true
+		}
+	}
+	return false
 }
 
 // home is the remote user's home: the user the project names (remoteUser, else containerUser)
