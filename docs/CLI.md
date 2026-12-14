@@ -187,12 +187,16 @@ caller that resumes a session across runs name its per-turn directories and vari
 product's own settings. When the checkout is the directory or lies below it, the checkout is bound
 and the command works at its own path instead of `/workspace`, so paths the caller writes in its
 prompts resolve inside the container; below the checkout, the approved folder keeps its place. Each
-`--env NAME` passes NAME's value from run's own environment: the generated configuration holds only
-`${localEnv:NAME}`, the value goes to the `exec` calls' environment alone, never to `up`, a command
-line or a file, and a name that is not set passes nothing. The product's own values (`HOME`, the
-proxy names, the approved token variable, and the CLI's `PATH`, `DOCKER_HOST` and
-`BUILDX_NO_DEFAULT_ATTESTATIONS`) win a name the caller shares with them. Neither flag enters the
-approval, so a new directory or variable never asks for approval again. After `--` every word still
+`--env NAME` sets NAME in the container to `${localEnv:NAME}`, the value in run's own environment, and
+overrides a `remoteEnv` entry of the same name in the project's configuration. The generated
+configuration holds only the reference. For a name the product does not own, the value goes to the
+`exec` calls' environment alone, never to `up`, a command line or a file, and a name that is not set
+passes nothing. These names stay the product's: `HOME` becomes the container's home, the proxy names and
+the approved token variable keep the product's values, `BUILDX_NO_DEFAULT_ATTESTATIONS` is always `1`,
+`DOCKER_HOST` is the inspected local endpoint, and `PATH` replaces the container's search path with the
+host `PATH`. A caller's own value for one of those names is dropped, and the product's values for
+`BUILDX_NO_DEFAULT_ATTESTATIONS`, `DOCKER_HOST` and `PATH` also reach `up`, as they do without the
+flag. Neither flag enters the approval, so a new directory or variable never asks for approval again. After `--` every word still
 belongs to the command.
 
 The names and values a caller gives these flags are the caller's own and are trusted: the host's
