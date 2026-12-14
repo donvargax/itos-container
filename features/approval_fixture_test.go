@@ -344,6 +344,12 @@ func (w *world) approvalEdit(edit string) error {
 		d.cleanup = append(d.cleanup, old.close)
 	case "socket device/inode":
 		return d.engine.replaceSocket()
+	case "the active approval record":
+		// the same settings, but the stored record is no longer one any approval could have written
+		if err := os.WriteFile(w.approval.record, []byte(`{"schema":`), 0600); err != nil {
+			return err
+		}
+		return w.approvalCapture()
 	case "checkout root":
 		old := d.checkout + "-old"
 		if err := os.Rename(d.checkout, old); err != nil {

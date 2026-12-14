@@ -1329,6 +1329,18 @@ Feature: Review and record approval of exact settings
       | the manifest environment     |
       | the selected image config ID |
 
+  # The record that the review compared against can stop being readable while the review is visible,
+  # with the settings unchanged (a hostile workload can write protected state it can reach, or a disk
+  # error can). The yes then reads it again: the existing state failure is reported as the approval
+  # problem, the unreadable record is left as it is, and nothing is published or frozen.
+  @wip @slice-102 @ID-APPROVAL-121 @local-engine-fixture
+  Scenario: Consent cannot replace a record that became unreadable while the review was visible
+    Given an approval checkout and isolated host state
+    And a seeded prior approval at generation "2" with a different application environment and workspace
+    When terminal approve shows its review, the fixture changes "the active approval record", and then answers yes
+    Then it reports terminal approval refusal "approval.state.invalid" with exit 1
+    And the active approval bytes and generation are unchanged
+
   @slice-4 @ID-APPROVAL-15 @local-engine-fixture
   Scenario Outline: Consent cannot follow substituted checkout or engine identities
     Given an approval checkout and isolated host state
