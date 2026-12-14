@@ -141,6 +141,7 @@ func (w *world) slice102LinkSteps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^in each clone shared is a link to "([^"]*)"$`, func(target string) error {
 		s := w.slice102()
+		target = strings.ReplaceAll(target, "{host}", w.slice102Host())
 		for _, root := range []string{s.main, s.clone} {
 			if err := slice102Link(root, target); err != nil {
 				return err
@@ -374,7 +375,7 @@ func slice102Link(root, target string) error {
 
 // slice102Redirect makes the clone's shared another link.
 func (w *world) slice102Redirect(where string) error {
-	target := "src/other"
+	target := strings.ReplaceAll(strings.Trim(where, `"`), "{host}", w.slice102Host())
 	if where == "a host folder outside the checkout" {
 		target = w.slice102Host()
 	}
@@ -471,10 +472,7 @@ func slice102MountSources(root string, configuration any) ([]map[string]any, err
 			continue
 		}
 		below = filepath.ToSlash(filepath.Clean(below))
-		resolved, err := filepath.EvalSymlinks(filepath.Join(root, below))
-		if err != nil {
-			continue
-		}
+		resolved := slice102Resolve(filepath.Join(root, below))
 		place := resolved
 		if rel, err := filepath.Rel(real, resolved); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
 			place = filepath.ToSlash(rel)
@@ -487,4 +485,42 @@ func slice102MountSources(root string, configuration any) ([]map[string]any, err
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i]["source"].(string) < out[j]["source"].(string) })
 	return out, nil
+}
+
+// slice102Resolve is a path with every link followed. A link whose destination does not exist leads to
+// that destination, and what is missing below the last place that exists is kept as written.
+func slice102Resolve(full string) string {
+	for hops := 0; hops < 40; hops++ {
+		if real, err := filepath.EvalSymlinks(full); err == nil {
+			return real
+		}
+		missing, dir := "", full
+		for {
+			if _, err := os.Lstat(dir); err == nil || dir == filepath.Dir(dir) {
+				break
+			}
+			missing = filepath.Join(filepath.Base(dir), missing)
+			dir = filepath.Dir(dir)
+		}
+		info, err := os.Lstat(dir)
+		if err != nil || info.Mode()&os.ModeSymlink == 0 {
+			if real, err := filepath.EvalSymlinks(dir); err == nil {
+				return filepath.Join(real, missing)
+			}
+			return full
+		}
+		destination, err := os.Readlink(dir)
+		if err != nil {
+			return full
+		}
+		if !filepath.IsAbs(destination) {
+			parent, err := filepath.EvalSymlinks(filepath.Dir(dir))
+			if err != nil {
+				return full
+			}
+			destination = filepath.Join(parent, destination)
+		}
+		full = filepath.Join(destination, missing)
+	}
+	return full
 }

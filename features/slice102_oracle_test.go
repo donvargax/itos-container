@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -109,6 +110,15 @@ func slice102Spans(text, path string) [][2]int {
 	}
 }
 
+// slice102Literal is a text that looks like one of the tokens, with any number of "<" before its name.
+var slice102Literal = regexp.MustCompile(`<+(checkout root|workspace folder)>`)
+
+// slice102Escape writes a literal token with one more "<", so that no text written as it is stands for
+// a location: the tokens the settings hold for a location have exactly one.
+func slice102Escape(text string) string {
+	return slice102Literal.ReplaceAllStringFunc(text, func(found string) string { return "<" + found })
+}
+
 // slice102Both puts each token where its path stands, the places found in the text as written, so a
 // token already put never hides or makes a place; the root's place wins where two meet.
 func slice102Both(text, root, workspace string) string {
@@ -137,11 +147,11 @@ func slice102Both(text, root, workspace string) string {
 	var out strings.Builder
 	last := 0
 	for _, p := range places {
-		out.WriteString(text[last:p.span[0]])
+		out.WriteString(slice102Escape(text[last:p.span[0]]))
 		out.WriteString(p.token)
 		last = p.span[1]
 	}
-	out.WriteString(text[last:])
+	out.WriteString(slice102Escape(text[last:]))
 	return out.String()
 }
 
@@ -152,7 +162,7 @@ func slice102Source(value, root, workspace string) string {
 	case value == root:
 		return slice102RootToken
 	case strings.HasPrefix(value, root+"/") && slice102Below(value[len(root):]):
-		return slice102RootToken + value[len(root):]
+		return slice102RootToken + slice102Escape(value[len(root):])
 	}
 	return slice102Both(value, "", workspace) // a source outside the root keeps the root as written
 }
@@ -209,6 +219,44 @@ func slice102MountText(text, root, workspace string) string {
 	return strings.Join(fields, ",")
 }
 
+// slice102RunArgs are the run arguments with the source of each --mount, --volume and -v (joined by
+// "=", or the next argument) read as a mount's is: the whole of its field.
+func slice102RunArgs(arguments []any, root, workspace string) []any {
+	out := make([]any, len(arguments))
+	value := func(flag, text string) string {
+		if flag == "--mount" {
+			return slice102MountText(text, root, workspace)
+		}
+		source, rest, found := strings.Cut(text, ":")
+		if !found {
+			return slice102Both(text, root, workspace)
+		}
+		return slice102Source(source, root, workspace) + ":" + slice102Both(rest, root, workspace)
+	}
+	isFlag := func(name string) bool { return name == "--mount" || name == "--volume" || name == "-v" }
+	flag := ""
+	for i, argument := range arguments {
+		text, ok := argument.(string)
+		name, rest, joined := strings.Cut(text, "=")
+		switch {
+		case !ok:
+			out[i] = slice102Normalize(argument, root, workspace)
+		case flag != "":
+			out[i], flag = value(flag, text), ""
+		case joined && isFlag(name):
+			out[i] = name + "=" + value(name, rest)
+		case !joined && isFlag(text) && i+1 < len(arguments):
+			out[i], flag = text, text
+			if _, next := arguments[i+1].(string); !next {
+				flag = ""
+			}
+		default:
+			out[i] = slice102Both(text, root, workspace)
+		}
+	}
+	return out
+}
+
 func slice102MountValue(value any, root, workspace string) any {
 	switch v := value.(type) {
 	case string:
@@ -248,6 +296,10 @@ func slice102Normalize(value any, root, workspace string) any {
 		for key, item := range v {
 			if key == "mounts" || key == "workspaceMount" {
 				out[key] = slice102MountValue(item, root, workspace)
+				continue
+			}
+			if arguments, ok := item.([]any); ok && key == "runArgs" {
+				out[key] = slice102RunArgs(arguments, root, workspace)
 				continue
 			}
 			out[key] = slice102Normalize(item, root, workspace)
@@ -329,6 +381,38 @@ func (w *world) slice102Edit(edit string) error {
 		return mount(slice102Mount + ",readonly")
 	case edit == "write the main clone's root as the mount's source":
 		return set("mounts", []any{"type=bind,source=" + s.main + "/src/lib,target=/opt/lib"})
+	case strings.HasPrefix(edit, "set containerEnv "):
+		// set containerEnv <member> to "<text>": the clone's own values, one of them the text as written
+		member, text, _ := strings.Cut(strings.TrimPrefix(edit, "set containerEnv "), " to ")
+		var env map[string]any
+		for _, template := range s.templates {
+			if template.member == "containerEnv" {
+				value, err := slice102Decode(w.slice102Expanded(template.value, s.clone))
+				if err != nil {
+					return err
+				}
+				env = value.(map[string]any)
+			}
+		}
+		env[member] = strings.Trim(text, `"`)
+		return set("containerEnv", env)
+	case strings.HasPrefix(edit, "write the runArgs ") && strings.HasSuffix(edit, " in both clones"):
+		// the same arguments in each clone, {root} being that clone's own root
+		text := strings.TrimSuffix(strings.TrimPrefix(edit, "write the runArgs "), " in both clones")
+		for _, root := range []string{s.main, s.clone} {
+			value, err := slice102Decode(w.slice102Expanded(text, root))
+			if err != nil {
+				return err
+			}
+			if s.extra[root] == nil {
+				s.extra[root] = map[string]any{}
+			}
+			s.extra[root]["runArgs"] = value
+		}
+		if err := w.slice102Publish(); err != nil {
+			return err
+		}
+		return w.slice102SeedMain()
 	case strings.HasPrefix(edit, `write "`) && strings.HasSuffix(edit, `" in both clones`):
 		// the same spelling in each clone, so only where it lies decides whether the clones still agree
 		text := strings.TrimSuffix(strings.TrimPrefix(edit, `write "`), `" in both clones`)

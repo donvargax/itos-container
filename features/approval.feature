@@ -1929,6 +1929,69 @@ Feature: Review and record approval of exact settings
       | ["--volume=${localWorkspaceFolder}/shared:/opt/shared:ro","--volume=/etc:/opt/etc:ro"]               | "src/lib"                                    | --volume={the folder shared links to}:/opt/shared:ro                                      | --volume=/etc:/opt/etc:ro                                                       |
       | ["-v=${localWorkspaceFolder}/shared:/opt/shared:slave"]                                                 | a host folder named "slice-102-host:two"     | --mount=type=bind,source={the folder shared links to},target=/opt/shared,bind-propagation=slave |                                                                         |
 
+  # Three more rules of the same guard (#181 reviews). A configuration that holds the text
+  # "<checkout root>" or "<workspace folder>" is not one that holds the root or the workspace
+  # folder: the settings write a literal token with one more "<", so a literal and the location it
+  # looks like never share a fingerprint. A bind source that is a link to a place that does not exist
+  # binds that place, the missing part of it included. And a source in runArgs (--mount, --volume
+  # or -v, joined by "=" or as the next argument) is read as the whole of its field exactly as a
+  # mount's is, so one that leaves the clone through "..", spaces and parentheses included, stays
+  # literal and the main clone's approval reads changed.
+  # Red first: today each pair of clones shares a fingerprint.
+  @wip @slice-102 @ID-APPROVAL-129 @local-engine-fixture
+  Scenario Outline: A literal location token is not the location it stands for
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And the devcontainer CLI merges "containerEnv" as {"A": "{root}", "B": "{workspace}", "C": "{root}/x"} of each clone, where {root}, {workspace} and {config} are that clone's own checkout root, container workspace folder and configuration file path
+    And a seeded matching approval for the main clone
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "set containerEnv <member> to <text>" to the clone alone
+    Then the two fingerprints differ only at "/devcontainer/configuration/containerEnv/<member>"
+    And the clone's approval status named by "--project {main}" is "changed"
+
+    Examples:
+      | member | text                    |
+      | A      | "<checkout root>"       |
+      | B      | "<workspace folder>"    |
+      | C      | "<checkout root>/x"     |
+      | A      | "<<checkout root>>"     |
+      | B      | "<<workspace folder>>"  |
+
+  @wip @slice-102 @ID-APPROVAL-130 @local-engine-fixture
+  Scenario Outline: A link to a place that does not exist binds the place it names
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And each clone's devcontainer.json and merged configuration bind "mounts: type=bind,source={root}/<source>,target=/opt/shared", where {root} is that clone's own checkout root
+    And in each clone shared is a link to <first>
+    And the person approves the main clone at a terminal
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json"
+    Then both inspections report the same fingerprint
+    And the clone's approval status named by "--project {main}" is "matching"
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "make shared a link to <second>" to the clone alone
+    Then the two fingerprints differ only at "/devcontainer/mountSources"
+    And the clone's approval status named by "--project {main}" is "changed"
+
+    Examples:
+      | source              | first                  | second                 |
+      | shared              | "{host}/missing/one"   | "{host}/missing/two"   |
+      | shared              | "gone/one"             | "gone/two"             |
+      | shared/child/deeper | "{host}/missing/one"   | "{host}/missing/two"   |
+
+  @wip @slice-102 @ID-APPROVAL-131 @local-engine-fixture
+  Scenario Outline: A run argument's bind source is one whole path to the end of its field
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And the devcontainer CLI merges "runArgs" as ["--mount=type=bind,source={root}/src/lib,target=/opt/lib"] of each clone, where {root} is that clone's own checkout root
+    And a seeded matching approval for the main clone
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "write the runArgs <arguments> in both clones" to the clone alone
+    Then the two fingerprints differ only at "/devcontainer/configuration/runArgs"
+    And the clone's approval status named by "--project {main}" is "changed"
+
+    Examples:
+      | arguments                                                                    |
+      | ["--mount=type=bind,source={root}/a b/../../x,target=/opt/lib"]               |
+      | ["--volume={root}/a b/../../x:/opt/lib"]                                      |
+      | ["-v={root}/a (b)/../../x:/opt/lib:ro"]                                       |
+      | ["--mount","type=bind,source={root}/a b/../../x,target=/opt/lib"]             |
+      | ["-v","{root}/a b/../../x:/opt/lib"]                                          |
+      | ["--mount=type=bind,\"source={root}/a,b/../../x\",target=/opt/lib"]          |
+
   # --project belongs before the "--" that ends run's own flags: after it, the flag is the command's
   # own argument and reaches the workload unread.
   @slice-102 @ID-APPROVAL-112 @local-engine-fixture
