@@ -121,10 +121,9 @@ func (Files) Plan(settings, root string) (port.Plan, error) {
 	// The mounts the merged configuration holds are the file's and what the image and the features
 	// add; with the root and the workspace folder written out, they are what a mount of a redirected
 	// source that the file does not hold is made from.
-	tokens := strings.NewReplacer("<checkout root>", root, "<workspace folder>", s.Manifest.WorkspaceFolder)
 	var inherited []any
 	for _, mount := range s.Devcontainer.Configuration.Mounts {
-		inherited = append(inherited, spelled(mount, tokens))
+		inherited = append(inherited, spelled(mount, root, s.Manifest.WorkspaceFolder))
 	}
 	var lock port.Lock
 	if s.Devcontainer.Lock != nil {
@@ -144,19 +143,58 @@ func (Files) Plan(settings, root string) (port.Plan, error) {
 	return port.Plan{Token: token, Additional: additional, Project: project, Root: root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, MountSources: mounts, Inherited: inherited, Pins: pinsOf(s.Devcontainer.Features, additional != "")}, nil
 }
 
-// spelled is a mount with the tokens of the approved settings written out in each text it holds.
-func spelled(mount any, tokens *strings.Replacer) any {
+// spelled is a mount with the tokens of the approved settings written out in each text it holds: a
+// token with one "<" stands for the root or the workspace folder, and a text that looks like a token
+// was written with one more "<", which is taken off again so a literal text stays what the file held.
+func spelled(mount any, root, workspace string) any {
 	switch v := mount.(type) {
 	case string:
-		return tokens.Replace(v)
+		return spelledText(v, root, workspace)
 	case map[string]any:
 		out := make(map[string]any, len(v))
 		for key, item := range v {
-			out[key] = spelled(item, tokens)
+			out[key] = spelled(item, root, workspace)
 		}
 		return out
 	}
 	return mount
+}
+
+func spelledText(text, root, workspace string) string {
+	var out strings.Builder
+	for i := 0; i < len(text); {
+		if text[i] != '<' {
+			out.WriteByte(text[i])
+			i++
+			continue
+		}
+		brackets := 1
+		for i+brackets < len(text) && text[i+brackets] == '<' {
+			brackets++
+		}
+		rest := text[i+brackets:]
+		switch {
+		case strings.HasPrefix(rest, "checkout root>"):
+			out.WriteString(tokenText(brackets, "checkout root>", root))
+			i += brackets + len("checkout root>")
+		case strings.HasPrefix(rest, "workspace folder>"):
+			out.WriteString(tokenText(brackets, "workspace folder>", workspace))
+			i += brackets + len("workspace folder>")
+		default:
+			out.WriteString(text[i : i+brackets])
+			i += brackets
+		}
+	}
+	return out.String()
+}
+
+// tokenText is the place for a token written with one "<", and the literal text with one "<" fewer
+// for a token written with more.
+func tokenText(brackets int, name, place string) string {
+	if brackets == 1 {
+		return place
+	}
+	return strings.Repeat("<", brackets-1) + name
 }
 
 // outside is a relative path that leaves its base.

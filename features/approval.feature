@@ -1877,7 +1877,7 @@ Feature: Review and record approval of exact settings
   # approval: a literal "<checkout root>" or "<workspace folder>" stays the text it is, with one
   # more "<" in the approval, while the real location the root stands for becomes the clone's own.
   # Red first: today the run expands the literal token to the checkout's path.
-  @wip @slice-102 @ID-APPROVAL-132 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-132 @local-engine-fixture
   Scenario Outline: A literal location token in a mount the metadata holds is mounted as written
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And a local Engine API fixture that lists and removes containers by label

@@ -355,3 +355,14 @@ func TestPlanWritesTheTokensOfTheApprovedMergedMountsOut(t *testing.T) {
 		t.Fatalf("inherited %#v, %v; want %#v", plan.Inherited, err, want)
 	}
 }
+
+// A text that looks like a token was written with one more "<" in the approval: the plan takes it
+// off again and keeps the literal text, whatever the number of brackets, beside a real token.
+func TestPlanKeepsALiteralTokenOfAnApprovedMergedMountAsWritten(t *testing.T) {
+	const complete = `{"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace/p","configuration":{"image":"img"}}`
+	plan, err := Files{}.Plan(complete+`,"devcontainer":{"configuration":{"mounts":["type=bind,source=<checkout root>/s,target=/a/<<checkout root>",{"source":"<<workspace folder>/x","target":"/b/<<<workspace folder>>"},"target=/c/<<x><workspace folder>/<"]}}}`, "/c")
+	want := []any{"type=bind,source=/c/s,target=/a/<checkout root>", map[string]any{"source": "<workspace folder>/x", "target": "/b/<<workspace folder>>"}, "target=/c/<<x>/workspace/p/<"}
+	if err != nil || !reflect.DeepEqual(plan.Inherited, want) {
+		t.Fatalf("inherited %#v, %v; want %#v", plan.Inherited, err, want)
+	}
+}
