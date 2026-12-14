@@ -43,3 +43,19 @@ func TestSlice102MountTextKeepsEachFieldsSpellingQuotesIncluded(t *testing.T) {
 		}
 	}
 }
+
+func TestSlice102BothFindsEachPlaceInTheTextAsWritten(t *testing.T) {
+	for in, want := range map[string]string{
+		"/r/app":             slice102RootToken + "/app",
+		"/r/app/x":           slice102RootToken + "/app/x",
+		"/app/y":             slice102WorkspaceToken + "/y",
+		"/r/app /app":        slice102RootToken + "/app " + slice102WorkspaceToken,
+		"source=/r/app,/app": "source=" + slice102RootToken + "/app," + slice102WorkspaceToken,
+		"/r-app /rx/app":     "/r-app /rx/app",
+		"/r/../app":          "/r/../app",
+	} {
+		if got := slice102Both(in, "/r", "/app"); got != want {
+			t.Errorf("slice102Both(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

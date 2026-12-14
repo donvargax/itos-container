@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 )
 
@@ -83,31 +84,66 @@ func slice102Below(rest string) bool {
 	return p != ".." && !strings.HasPrefix(p, "../")
 }
 
-// slice102Replace puts token where path stands as a whole path inside a text: not after a path
+// slice102Spans are the places in text where path stands as a whole path: not after a path
 // character, and followed by the end, a delimiter, or a "/" whose remainder up to the next delimiter
-// stays below it.
-func slice102Replace(text, path, token string) string {
-	var out strings.Builder
-	for {
-		at := strings.Index(text, path)
+// stays below it. They are read in the text as written.
+func slice102Spans(text, path string) [][2]int {
+	var spans [][2]int
+	for from := 0; ; {
+		at := strings.Index(text[from:], path)
 		if at < 0 {
-			out.WriteString(text)
-			return out.String()
+			return spans
 		}
+		at += from
 		end := at + len(path)
 		rest := text[end:]
 		if cut := strings.IndexAny(rest, slice102Delimiters); cut >= 0 {
 			rest = rest[:cut]
 		}
 		if (at == 0 || !slice102PathChar(text[at-1])) && (end == len(text) || !slice102PathChar(text[end]) || text[end] == '/' && slice102Below(rest)) {
-			out.WriteString(text[:at])
-			out.WriteString(token)
-			text = text[end:]
+			spans = append(spans, [2]int{at, end})
+			from = end
 			continue
 		}
-		out.WriteString(text[:at+1])
-		text = text[at+1:]
+		from = at + 1
 	}
+}
+
+// slice102Both puts each token where its path stands, the places found in the text as written, so a
+// token already put never hides or makes a place; the root's place wins where two meet.
+func slice102Both(text, root, workspace string) string {
+	type place struct {
+		span  [2]int
+		token string
+	}
+	var places []place
+	if root != "" {
+		for _, span := range slice102Spans(text, root) {
+			places = append(places, place{span, slice102RootToken})
+		}
+	}
+	if workspace == "" {
+		return text
+	}
+	for _, span := range slice102Spans(text, workspace) {
+		overlaps := false
+		for _, other := range places {
+			overlaps = overlaps || span[0] < other.span[1] && other.span[0] < span[1]
+		}
+		if !overlaps {
+			places = append(places, place{span, slice102WorkspaceToken})
+		}
+	}
+	sort.Slice(places, func(i, j int) bool { return places[i].span[0] < places[j].span[0] })
+	var out strings.Builder
+	last := 0
+	for _, p := range places {
+		out.WriteString(text[last:p.span[0]])
+		out.WriteString(p.token)
+		last = p.span[1]
+	}
+	out.WriteString(text[last:])
+	return out.String()
 }
 
 // slice102Source is a mount's source: one whole path to the end of its field, the root's token where
@@ -115,11 +151,11 @@ func slice102Replace(text, path, token string) string {
 func slice102Source(value, root, workspace string) string {
 	switch {
 	case value == root:
-		value = slice102RootToken
+		return slice102RootToken
 	case strings.HasPrefix(value, root+"/") && slice102Below(value[len(root):]):
-		value = slice102RootToken + value[len(root):]
+		return slice102RootToken + value[len(root):]
 	}
-	return slice102Replace(value, workspace, slice102WorkspaceToken)
+	return slice102Both(value, "", workspace) // a source outside the root keeps the root as written
 }
 
 // slice102MountFields splits a mount string at the commas outside double quotes, each field as
@@ -147,9 +183,7 @@ func slice102MountFields(text string) ([]string, bool) {
 // field, quoted or not, is one whole path however many commas and spaces it holds, and every other
 // field is replaced as a text. Each field keeps its own spelling, quotes included.
 func slice102MountText(text, root, workspace string) string {
-	plain := func(s string) string {
-		return slice102Replace(slice102Replace(s, root, slice102RootToken), workspace, slice102WorkspaceToken)
-	}
+	plain := func(s string) string { return slice102Both(s, root, workspace) }
 	fields, ok := slice102MountFields(text)
 	if !ok {
 		return plain(text)
@@ -203,7 +237,7 @@ func slice102MountValue(value any, root, workspace string) any {
 func slice102Normalize(value any, root, workspace string) any {
 	switch v := value.(type) {
 	case string:
-		return slice102Replace(slice102Replace(v, root, slice102RootToken), workspace, slice102WorkspaceToken)
+		return slice102Both(v, root, workspace)
 	case []any:
 		out := make([]any, len(v))
 		for i, item := range v {

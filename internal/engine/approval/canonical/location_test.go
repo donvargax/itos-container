@@ -2,6 +2,7 @@ package canonical
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -336,6 +337,47 @@ func TestMountTextKeepsItsFieldSpellingAndFallsBackToPlainText(t *testing.T) {
 		text := strings.NewReplacer(`\u003c`, "<", `\u003e`, ">").Replace(string(got.Devcontainer.Configuration.Mounts))
 		if text != "["+want+"]" {
 			t.Errorf("%s: mounts %s, want [%s]", name, text, want)
+		}
+	}
+}
+
+// The root and the workspace folder are found in the text as it was written, never in the text the
+// root's token already replaced: with the workspace folder /app, a path {root}/app keeps its subpath.
+func TestAWorkspaceFolderNamedLikeASubpathOfTheRootKeepsTheSubpath(t *testing.T) {
+	codec := JSON{}
+	root := "/work/a/project"
+	configuration := `{"workspaceFolder":"/app","mounts":["type=bind,source={root}/app,target=/app",` +
+		`{"type":"bind","source":"{root}/app","target":"/app/data"}],` +
+		`"containerEnv":{"HERE":"{root}/app/x","THERE":"/app/y","BOTH":"{root}/app /app","PLAIN":"{root}/app"}}`
+	result := ready(root, "5", configuration)
+	result.Manifest.Effective.WorkspaceFolder = "/app"
+	c := codec.Candidate(result, "1000", "2000")
+	var got struct {
+		Devcontainer struct {
+			Configuration struct {
+				WorkspaceFolder string
+				Mounts          []any
+				ContainerEnv    map[string]string
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(c.Canonical), &got); err != nil {
+		t.Fatal(err)
+	}
+	configured := got.Devcontainer.Configuration
+	mount, _ := configured.Mounts[1].(map[string]any)
+	for name, pair := range map[string][2]string{
+		"workspace folder":  {configured.WorkspaceFolder, "<workspace folder>"},
+		"string mount":      {fmt.Sprint(configured.Mounts[0]), "type=bind,source=<checkout root>/app,target=<workspace folder>"},
+		"object source":     {fmt.Sprint(mount["source"]), "<checkout root>/app"},
+		"object target":     {fmt.Sprint(mount["target"]), "<workspace folder>/data"},
+		"subpath of root":   {configured.ContainerEnv["HERE"], "<checkout root>/app/x"},
+		"workspace subpath": {configured.ContainerEnv["THERE"], "<workspace folder>/y"},
+		"both in one text":  {configured.ContainerEnv["BOTH"], "<checkout root>/app <workspace folder>"},
+		"root subpath only": {configured.ContainerEnv["PLAIN"], "<checkout root>/app"},
+	} {
+		if pair[0] != pair[1] {
+			t.Errorf("%s: %q, want %q", name, pair[0], pair[1])
 		}
 	}
 }
