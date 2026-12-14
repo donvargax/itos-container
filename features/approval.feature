@@ -1825,6 +1825,54 @@ Feature: Review and record approval of exact settings
     Then it exits with code 0
     And the devcontainer CLI was called as "up" with the mount sources "{the folder shared links to}" at "/opt/shared" and "{host}" at "/opt/host"
 
+  # The run mounts the approved place in every form the configuration can hold a source (#181).
+  # A --volume cannot name a source that holds a colon, so it is run as the equivalent --mount:
+  # the same target, "ro" as readonly, a propagation as bind-propagation, "rw" as nothing. A bind
+  # source that only the image's metadata or a feature contributes is not in devcontainer.json, and
+  # the CLI keeps the last mount of a target with the configuration's own last, so the run adds a
+  # mount of that target with the approved source and every other field as the merged one holds it.
+  # Red first: today the first Then of the link half fails, as the generated file still mounts the
+  # link.
+  @wip @slice-102 @ID-APPROVAL-125 @local-engine-fixture
+  Scenario Outline: A volume whose approved place holds a colon is mounted through the equivalent mount
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And each clone's devcontainer.json holds the runArg "--volume=${localWorkspaceFolder}/shared:/opt/shared<options>"
+    And a seeded matching approval for the main clone
+    When itos-container runs in the clone with "run --project {main} -- true"
+    Then it exits with code 0
+    And the generated runArgs hold "--volume=${localWorkspaceFolder}/shared:/opt/shared<options>"
+    When in the clone shared is made a link to a host folder whose name holds a colon
+    And approve runs at a terminal in the clone with "approve --project {main}" and receives "y" after the review
+    And itos-container runs in the clone with "run --project {main} -- true"
+    Then it exits with code 0
+    And the generated runArgs hold "--mount=type=bind,source={the folder shared links to},target=/opt/shared<mount options>"
+    And the generated runArgs hold no volume of shared
+
+    Examples:
+      | options     | mount options                       |
+      | :ro         | ,readonly                           |
+      |             |                                     |
+      | :rw         |                                     |
+      | :ro,rshared | ,readonly,bind-propagation=rshared  |
+
+  @wip @slice-102 @ID-APPROVAL-126 @local-engine-fixture
+  Scenario: A source that only the merged metadata holds is mounted at the approved place
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And each clone's devcontainer.json binds "type=bind,source={host},target=/opt/host" and "type=bind,source={host},target=/opt/other", where {host} is a folder outside both clones
+    And each clone's merged configuration also holds the bind mount "type=bind,source={root}/shared,target=/opt/shared,readonly" that devcontainer.json does not
+    And a seeded matching approval for the main clone
+    When itos-container runs in the clone with "run --project {main} -- true"
+    Then it exits with code 0
+    And the generated mounts hold no mount at "/opt/shared"
+    When in the clone shared is made a link to a host folder outside the checkout
+    And approve runs at a terminal in the clone with "approve --project {main}" and receives "y" after the review
+    And itos-container runs in the clone with "run --project {main} -- true"
+    Then it exits with code 0
+    And the generated mounts hold "type=bind,source={the folder shared links to},target=/opt/shared,readonly"
+    And the generated mounts hold "type=bind,source={host},target=/opt/host"
+
   # --project belongs before the "--" that ends run's own flags: after it, the flag is the command's
   # own argument and reaches the workload unread.
   @slice-102 @ID-APPROVAL-112 @local-engine-fixture
