@@ -257,3 +257,49 @@ func TestPathsOutsideTheRootStayLiteralAcrossClones(t *testing.T) {
 		}
 	}
 }
+
+// The source of a mount is one whole path to the end of its field: a string mount's comma separated
+// source or src field, quoted as the mount's CSV may quote it, or an object mount's source or src.
+// Commas, spaces and parentheses inside it do not end the path before a parent component, and a
+// name that merely continues the root stays literal (ID-APPROVAL-115).
+func TestAMountSourceIsOneWholePathToTheEndOfItsField(t *testing.T) {
+	codec := JSON{}
+	text := func(mount string) string { // a string mount, as the merged configuration spells it
+		quoted, _ := json.Marshal(mount)
+		return `{"mounts":[` + string(quoted) + `],"workspaceFolder":"/workspace"}`
+	}
+	object := func(mount string) string { return `{"mounts":[` + mount + `],"workspaceFolder":"/workspace"}` }
+	fingerprint := func(root, configuration string) string {
+		return codec.Candidate(ready(root, "5", configuration), "1000", "2000").Fingerprint
+	}
+	for name, configuration := range map[string]string{
+		"a space before a parent":         text("type=bind,source={root}/a b/../../x,target=/t"),
+		"parentheses before a parent":     text("type=bind,source={root}/a (b)/../../x,target=/t"),
+		"a quoted comma continuing":       text(`type=bind,"source={root},x",target=/t`),
+		"a quoted comma before a parent":  text(`type=bind,"source={root}/a,b/../../x",target=/t`),
+		"src with a space before parent":  text("type=bind,src={root}/a b/../../x,target=/t"),
+		"an object sibling by a comma":    object(`{"type":"bind","source":"{root},sibling","target":"/t"}`),
+		"an object comma before a parent": object(`{"type":"bind","source":"{root}/a,b/../../x","target":"/t"}`),
+		"an object src with a space":      object(`{"src":"{root}/a b/../../x","target":"/t"}`),
+	} {
+		if fingerprint("/work/a/project", configuration) == fingerprint("/work/b/project", configuration) {
+			t.Errorf("%s: two clones share a fingerprint for a source outside the root", name)
+		}
+	}
+	for name, configuration := range map[string]string{
+		"a space below":             text("type=bind,source={root}/a b/c,target=/t"),
+		"parentheses below":         text("type=bind,source={root}/a (b)/c,target=/t"),
+		"a quoted comma below":      text(`type=bind,"source={root}/a,b/c",target=/t`),
+		"an object comma below":     object(`{"type":"bind","source":"{root}/a,b/c","target":"/t"}`),
+		"an object root":            object(`{"type":"bind","source":"{root}","target":"/workspace"}`),
+		"a parent that stays below": text("type=bind,source={root}/a b/../c,target=/t"),
+	} {
+		if a, b := fingerprint("/work/a/project", configuration), fingerprint("/work/b/project", configuration); a != b {
+			t.Errorf("%s: two clones differ for a source inside the root", name)
+		}
+	}
+	a := codec.Candidate(ready("/work/a/project", "5", text(`type=bind,"source={root}/a,b/c",target=/t`)), "1000", "2000")
+	if !strings.Contains(a.Canonical, `\"source=\u003ccheckout root\u003e/a,b/c\"`) {
+		t.Errorf("the quoted field lost its spelling:\n%s", a.Canonical)
+	}
+}

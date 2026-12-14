@@ -4,8 +4,11 @@ package features
 // and the oracle's location-free settings.
 
 import (
+	"encoding/csv"
+	"encoding/json"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -68,12 +71,22 @@ func (w *world) slice102Stdouts() map[string]string {
 	return out
 }
 
-func slice102PathChar(c byte) bool {
-	return c == '.' || c == '_' || c == '-' || c == '/' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+// slice102Delimiters end a path inside a longer text: they separate fields, options and quotes.
+const slice102Delimiters = " \t\r\n,;:=\"'`|&()<>"
+
+func slice102PathChar(c byte) bool { return !strings.ContainsRune(slice102Delimiters, rune(c)) }
+
+// slice102Below is whether the remainder of a path after the root, written from its "/", stays inside
+// the root once its dot segments are resolved. A path that leaves through a parent component does not
+// count even where it comes back in: the clean path is taken relative to the root, so it cannot.
+func slice102Below(rest string) bool {
+	p := path.Clean("." + rest)
+	return p != ".." && !strings.HasPrefix(p, "../")
 }
 
-// slice102Replace puts token where path stands as a whole path: not after a path character, and not
-// followed by one other than "/".
+// slice102Replace puts token where path stands as a whole path inside a text: not after a path
+// character, and followed by the end, a delimiter, or a "/" whose remainder up to the next delimiter
+// stays below it.
 func slice102Replace(text, path, token string) string {
 	var out strings.Builder
 	for {
@@ -83,7 +96,11 @@ func slice102Replace(text, path, token string) string {
 			return out.String()
 		}
 		end := at + len(path)
-		if (at == 0 || !slice102PathChar(text[at-1])) && (end == len(text) || text[end] == '/' || !slice102PathChar(text[end])) {
+		rest := text[end:]
+		if cut := strings.IndexAny(rest, slice102Delimiters); cut >= 0 {
+			rest = rest[:cut]
+		}
+		if (at == 0 || !slice102PathChar(text[at-1])) && (end == len(text) || !slice102PathChar(text[end]) || text[end] == '/' && slice102Below(rest)) {
 			out.WriteString(text[:at])
 			out.WriteString(token)
 			text = text[end:]
@@ -92,6 +109,63 @@ func slice102Replace(text, path, token string) string {
 		out.WriteString(text[:at+1])
 		text = text[at+1:]
 	}
+}
+
+// slice102Source is a mount's source: one whole path to the end of its field, the root's token where
+// it is the root or lies below it, and the text as written otherwise.
+func slice102Source(value, root, workspace string) string {
+	switch {
+	case value == root:
+		value = slice102RootToken
+	case strings.HasPrefix(value, root+"/") && slice102Below(value[len(root):]):
+		value = slice102RootToken + value[len(root):]
+	}
+	return slice102Replace(value, workspace, slice102WorkspaceToken)
+}
+
+// slice102MountText reads a mount string as the CSV it is: the source or src field is one whole path
+// however many commas and spaces it holds, every other field is replaced as a text.
+func slice102MountText(text, root, workspace string) string {
+	fields, err := csv.NewReader(strings.NewReader(text)).Read()
+	if err != nil || strings.ContainsAny(text, "\r\n") {
+		return slice102Replace(slice102Replace(text, root, slice102RootToken), workspace, slice102WorkspaceToken)
+	}
+	for i, field := range fields {
+		if key, value, ok := strings.Cut(field, "="); ok && (key == "source" || key == "src") {
+			fields[i] = key + "=" + slice102Source(value, root, workspace)
+			continue
+		}
+		fields[i] = slice102Replace(slice102Replace(field, root, slice102RootToken), workspace, slice102WorkspaceToken)
+	}
+	var out strings.Builder
+	writer := csv.NewWriter(&out)
+	_ = writer.Write(fields)
+	writer.Flush()
+	return strings.TrimSuffix(out.String(), "\n")
+}
+
+func slice102MountValue(value any, root, workspace string) any {
+	switch v := value.(type) {
+	case string:
+		return slice102MountText(v, root, workspace)
+	case []any:
+		out := make([]any, len(v))
+		for i, item := range v {
+			out[i] = slice102MountValue(item, root, workspace)
+		}
+		return out
+	case map[string]any:
+		out := map[string]any{}
+		for key, item := range v {
+			if source, ok := item.(string); ok && (key == "source" || key == "src") {
+				out[key] = slice102Source(source, root, workspace)
+				continue
+			}
+			out[key] = slice102Normalize(item, root, workspace)
+		}
+		return out
+	}
+	return slice102Normalize(value, root, workspace)
 }
 
 func slice102Normalize(value any, root, workspace string) any {
@@ -107,6 +181,10 @@ func slice102Normalize(value any, root, workspace string) any {
 	case map[string]any:
 		out := map[string]any{}
 		for key, item := range v {
+			if key == "mounts" || key == "workspaceMount" {
+				out[key] = slice102MountValue(item, root, workspace)
+				continue
+			}
 			out[key] = slice102Normalize(item, root, workspace)
 		}
 		return out
@@ -179,6 +257,27 @@ func (w *world) slice102Edit(edit string) error {
 		return mount(slice102Mount + ",readonly")
 	case edit == "write the main clone's root as the mount's source":
 		return set("mounts", []any{"type=bind,source=" + s.main + "/src/lib,target=/opt/lib"})
+	case strings.HasPrefix(edit, `write "`) && strings.HasSuffix(edit, `" in both clones`):
+		// the same spelling in each clone, so only where it lies decides whether the clones still agree
+		text := strings.TrimSuffix(strings.TrimPrefix(edit, `write "`), `" in both clones`)
+		for _, root := range []string{s.main, s.clone} {
+			var value any = w.slice102Expanded(text, root)
+			if strings.HasPrefix(text, "{") {
+				var object map[string]any
+				if err := json.Unmarshal([]byte(value.(string)), &object); err != nil {
+					return err
+				}
+				value = object
+			}
+			if s.extra[root] == nil {
+				s.extra[root] = map[string]any{}
+			}
+			s.extra[root]["mounts"] = []any{value}
+		}
+		if err := w.slice102Publish(); err != nil {
+			return err
+		}
+		return w.slice102SeedMain()
 	case strings.HasPrefix(edit, `write "`) && strings.HasSuffix(edit, `"`):
 		return mount(strings.TrimSuffix(strings.TrimPrefix(edit, `write "`), `"`))
 	case edit == "change a byte of the local feature's install.sh", edit == "move the local feature to another folder in the checkout":
