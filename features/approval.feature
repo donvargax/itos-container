@@ -1765,6 +1765,65 @@ Feature: Review and record approval of exact settings
       | write "{"type":"bind","source":"{root},sibling","target":"/opt/lib"}" in both clones     |
       | write "{"type":"bind","source":"{root}/a,b/../../x","target":"/opt/lib"}" in both clones |
 
+  # A bind source below the checkout follows the checkout's own links (#181, threat model approved
+  # 2026-12-14). Protected: host files outside the checkout. Attacker: a hostile workload or clone
+  # that turns a bind source such as ${localWorkspaceFolder}/shared into a link, so the approved
+  # text mounts other host files, possibly read-write. For every bind source at or below the
+  # checkout root, in mounts, workspaceMount or a --mount or --volume of runArgs, the approval records
+  # where it resolves with every link followed (member /devcontainer/mountSources), and the run
+  # mounts that resolved location. Resolved below the root it is recorded relative to the root, so
+  # clones with the same layout share one approval; resolved elsewhere it is recorded as the
+  # absolute path. Shared as an ordinary folder and shared as a link to src/lib are different
+  # locations, each needing its own approval. File content below a source is not bound, and a
+  # source outside the root to begin with is an explicit host mount, unchanged and accepted. No
+  # other guard.
+  # Red first: today links change nothing, so the last Then of each scenario fails.
+  @wip @slice-102 @ID-APPROVAL-123 @local-engine-fixture
+  Scenario Outline: A link that redirects a bind source needs a new approval wherever the source is written
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And each clone's devcontainer.json and merged configuration bind "<source>", where {root} is that clone's own checkout root
+    And in each clone shared is a link to "src/lib"
+    And a seeded matching approval for the main clone
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json"
+    Then both inspections report the same fingerprint
+    And the clone's approval status named by "--project {main}" is "matching"
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "change a byte of a file in shared" to the clone alone
+    Then both inspections report the same fingerprint
+    And the clone's approval status named by "--project {main}" is "matching"
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "make shared a link to <redirect>" to the clone alone
+    Then the two fingerprints differ only at "/devcontainer/mountSources"
+    And the clone's approval status named by "--project {main}" is "changed"
+
+    Examples:
+      | source                                                                   | redirect                           |
+      | mounts: type=bind,source={root}/shared,target=/opt/shared                 | "src/other"                        |
+      | mounts: {"type":"bind","source":"{root}/shared","target":"/opt/shared"}   | a host folder outside the checkout |
+      | workspaceMount: type=bind,source={root}/shared,target=/workspaces/shared  | a host folder outside the checkout |
+      | runArgs: --mount=type=bind,source={root}/shared,target=/opt/shared        | a host folder outside the checkout |
+      | runArgs: --volume={root}/shared:/opt/shared                                   | "src/other"                        |
+
+  # Run holds the same line. The clone's ordinary shared/ is approved through the main clone and
+  # mounted as it is, an explicit host mount beside it is accepted unchanged; a link made after
+  # approval stops the run before up, and the person's new yes makes the up receive the resolved
+  # location.
+  @wip @slice-102 @ID-APPROVAL-124 @local-engine-fixture
+  Scenario: A run mounts the resolved location the person approved and stops at a link made after
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And each clone's devcontainer.json binds "type=bind,source=${localWorkspaceFolder}/shared,target=/opt/shared" and "type=bind,source={host},target=/opt/host", where {host} is a folder outside both clones
+    And a seeded matching approval for the main clone
+    When itos-container runs in the clone with "run --project {main} -- true"
+    Then it exits with code 0
+    And the devcontainer CLI was called as "up" with the mount sources "<clone root>/shared" at "/opt/shared" and "{host}" at "/opt/host"
+    When in the clone shared is made a link to a host folder outside the checkout
+    And itos-container runs in the clone with "run --project {main} -- true"
+    Then run refuses approval "changed" with exit 77 and names "itos container approve"
+    And its error output says "run approval changed at /devcontainer/mountSources;"
+    And the devcontainer CLI was never called as "up" or "exec" after the link was made
+    When approve runs at a terminal in the clone with "approve --project {main}" and receives "y" after the review
+    And itos-container runs in the clone with "run --project {main} -- true"
+    Then it exits with code 0
+    And the devcontainer CLI was called as "up" with the mount sources "{the folder shared links to}" at "/opt/shared" and "{host}" at "/opt/host"
+
   # --project belongs before the "--" that ends run's own flags: after it, the flag is the command's
   # own argument and reaches the workload unread.
   @slice-102 @ID-APPROVAL-112 @local-engine-fixture
