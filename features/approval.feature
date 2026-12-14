@@ -1712,6 +1712,35 @@ Feature: Review and record approval of exact settings
       | change a byte of the local feature's install.sh                | /devcontainer/features                   |
       | move the local feature to another folder in the checkout       | /devcontainer/features                   |
 
+  # A mount's source is one whole path to the end of its field: a string mount's source or src field
+  # as the CSV it is (a double quoted field keeps its commas), or an object mount's source or src.
+  # Commas, spaces and parentheses inside it never end it before a parent component, and a name that
+  # only continues the root, as "<root>,sibling" in an object, is another path. So the same spelling
+  # in the main clone and in the clone names two different host paths, the fingerprints differ at the
+  # mounts and the named main clone's approval reads changed. "write X in both clones" writes X as the
+  # one mount of each clone, {root} being that clone's own root, and seeds the main clone's approval
+  # again. Controls that stay shared (a source below the root with commas, spaces or parentheses, a
+  # quoted source) are held by the canonical package's unit tests and by the oracle's own.
+  # Red first: today the root is replaced where the scan stops at the first delimiter, so both clones
+  # report one fingerprint and the second Then fails.
+  @wip @slice-102 @ID-APPROVAL-120 @local-engine-fixture
+  Scenario Outline: A mount source that leaves the clone stays literal whatever its fields hold
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And the devcontainer CLI merges "mounts" as ["type=bind,source={root}/src/lib,target=/opt/lib"] of each clone, where {root} is that clone's own checkout root
+    And a seeded matching approval for the main clone
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "<edit>" to the clone alone
+    Then the two fingerprints differ only at "/devcontainer/configuration/mounts"
+    And the clone's approval status named by "--project {main}" is "changed"
+
+    Examples:
+      | edit                                                                                     |
+      | write "type=bind,source={root}/a b/../../x,target=/opt/lib" in both clones               |
+      | write "type=bind,source={root}/a (b)/../../x,target=/opt/lib" in both clones             |
+      | write "type=bind,"source={root},x",target=/opt/lib" in both clones                       |
+      | write "type=bind,"source={root}/a,b/../../x",target=/opt/lib" in both clones             |
+      | write "{"type":"bind","source":"{root},sibling","target":"/opt/lib"}" in both clones     |
+      | write "{"type":"bind","source":"{root}/a,b/../../x","target":"/opt/lib"}" in both clones |
+
   # --project belongs before the "--" that ends run's own flags: after it, the flag is the command's
   # own argument and reaches the workload unread.
   @slice-102 @ID-APPROVAL-112 @local-engine-fixture
