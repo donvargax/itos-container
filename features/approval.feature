@@ -1880,7 +1880,7 @@ Feature: Review and record approval of exact settings
   # main clone, and a run of the clone mounts the place. A link to "src/lib" is below the checkout
   # and mounts that folder of the clone that is run. Only the source field changes: the other fields
   # keep their spelling, quotes included, and a place that needs quoting is quoted.
-  @wip @slice-102 @ID-APPROVAL-127 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-127 @local-engine-fixture
   Scenario Outline: A run mounts the approved place of a source in every shape of mount the file holds
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -1905,7 +1905,7 @@ Feature: Review and record approval of exact settings
       | mounts         | [{"type":"bind","source":"${localWorkspaceFolder}/shared","target":"/opt/shared"}]                         | a host folder named "slice-102-host,two"               | type=bind,"source={the folder shared links to}",target=/opt/shared |
       | workspaceMount | "type=bind,source=${localWorkspaceFolder}/shared,target=/workspaces/shared"                               | "src/lib"                                              | type=bind,source={clone},target=/workspace                  |
 
-  @wip @slice-102 @ID-APPROVAL-128 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-128 @local-engine-fixture
   Scenario Outline: A run mounts the approved place of a source in every spelling of the run arguments
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And a local Engine API fixture that lists and removes containers by label
