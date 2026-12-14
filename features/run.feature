@@ -845,6 +845,79 @@ Feature: Run invocation refusals
       | 42   |
       | 126  |
 
+  # Slice-105: stdin of the run reaches the command. When itos-container's standard input is a pipe
+  # or a regular file, the command's "exec" call (the one after "--", never up and never the check
+  # exec) is given that same stream as its standard input, and its standard output and standard
+  # error pass through as they are written, not when it exits. A terminal, a closed descriptor
+  # and /dev/null keep /dev/null, as slice-98 has it; up and the check exec always read /dev/null.
+  # The run's exit code stays the command's. The handshake has no sleep and no timing guess:
+  # the fake CLI's command exec reads its standard input line by line, writes each line to its
+  # standard output and to its standard error as soon as it reads it, and after the last line
+  # (end of input) waits for a release file beside the call journal before it exits. The harness
+  # reads the run's output pipes while the run is alive and writes the release file only once both
+  # echoes have arrived, so "before the run exited" cannot hold unless the output was passed through
+  # live. A run that buffers until exit never sees the release (the harness gives up at its bounded
+  # deadline and the step fails at the assertion). A run that gives the command no input fails there
+  # without waiting: the fake reads end of input with no line, echoes nothing and exits at once, so
+  # the "showed one and then two" step fails on the assertion, never on a harness timeout. Whether
+  # stdin is passed as the same descriptor or copied is the implementer's call: the command's exec is
+  # judged by the bytes it read, never by the descriptor it held. Only up and the check exec are
+  # judged by their kind: /dev/null.
+  # NEW Given: the devcontainer CLI's command exec echoes each line of its standard input to standard
+  #   output and standard error, then waits for the harness's release before exiting with <code>.
+  # NEW When: itos-container runs with "..." and standard input "<text>" as a pipe | a file. The pipe is a real os.Pipe the harness writes and closes; the file is a regular
+  #   file the run opens read-only.
+  # NEW Then: its output showed "<a>" then "<b>" before the run exited, on standard output and on
+  #   standard error; the command's exec call read "<text>" from its standard input; up and the check
+  #   exec had standard input from /dev/null.
+  @slice-105 @ID-RUN-56 @local-engine-fixture @linux
+  Scenario: A piped standard input reaches the command and its output shows both echoes before the run exits
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the devcontainer CLI's command exec echoes each line of its standard input to standard output and standard error, then waits for the harness's release before exiting with 0
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- cat" and standard input "one\ntwo\n" as a pipe
+    Then its standard output and its error output each showed "one" and then "two" before the run exited
+    And the command's exec call read "one\ntwo\n" from its standard input
+    And the check "exec true" and "up" had standard input from /dev/null
+    And it exits with code 0
+    And its standard output is exactly "one\ntwo\n"
+
+  @slice-105 @ID-RUN-57 @local-engine-fixture @linux
+  Scenario: A redirected file reaches the command and its output shows both echoes before the run exits
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the devcontainer CLI's command exec echoes each line of its standard input to standard output and standard error, then waits for the harness's release before exiting with 0
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- cat" and standard input "one\ntwo\n" as a file
+    Then its standard output and its error output each showed "one" and then "two" before the run exited
+    And the command's exec call read "one\ntwo\n" from its standard input
+    And the check "exec true" and "up" had standard input from /dev/null
+    And it exits with code 0
+    And its standard output is exactly "one\ntwo\n"
+
+  # Invariant, not a scenario (it passes on the tree without the work, so it cannot go red): a
+  # terminal, a closed descriptor 0 and /dev/null keep /dev/null for every call, as ID-RUN-21 has it.
+  # The implementer keeps it as Go regression tests beside the cli adapter and the run domain
+  # (terminal and closed cases), outside this feature file.
+
+  @slice-105 @ID-RUN-59 @local-engine-fixture @linux
+  Scenario Outline: With a piped standard input the run's exit code is still the command's
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the devcontainer CLI's command exec echoes each line of its standard input to standard output and standard error, then waits for the harness's release before exiting with <code>
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- cat" and standard input "one\ntwo\n" as a pipe
+    Then its standard output and its error output each showed "one" and then "two" before the run exited
+    And it exits with code <code>
+    And the engine removed every container labeled with the run's label and no other
+
+    Examples:
+      | code |
+      | 0    |
+      | 42   |
+      | 126  |
+
   # Cleanup on every ending, and a failure of the CLI's own steps.
   @slice-98 @ID-RUN-24 @local-engine-fixture @linux
   Scenario Outline: The container the run labeled is removed on every ending and no other is touched

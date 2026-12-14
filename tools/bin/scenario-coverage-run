@@ -12,7 +12,35 @@ cd -- "$(dirname -- "$0")/../.."
 
 : "${GOCOVERDIR:?scenario-coverage-run: GOCOVERDIR is not set; run it through itos-cc coverage floors}"
 
+# Every covered child test binary reads all counter files in its destination when it exits, so
+# one shared directory makes each exit slower than the last. The harness's per-scenario routing
+# (features/README.md, Product coverage) gives each scenario ID its own folder; use it for this
+# run, then move every file back into GOCOVERDIR unchanged. A caller's own per-ID root is kept.
+per_id=""
+if [ -z "${ITOS_CC_TEST_COVERDIR:-}" ]; then
+	per_id=$(mktemp -d "${GOCOVERDIR%/}.scenarios.XXXXXX")
+	trap 'rm -rf -- "$per_id"' EXIT
+	ITOS_CC_TEST_COVERDIR=$per_id
+	export ITOS_CC_TEST_COVERDIR
+fi
+
 go test ./features -count=1 -timeout=40m -run '^TestFeatures$'
+
+if [ -n "$per_id" ]; then
+	for dir in "$per_id"/*/; do
+		[ -d "$dir" ] || continue
+		for file in "$dir"*; do
+			[ -f "$file" ] || continue
+			# Counter names carry a process id and time, so they never collide. A meta file of the
+			# same name is the same build's; cp -n keeps the first.
+			cp -n -- "$file" "$GOCOVERDIR"/
+			[ -f "$GOCOVERDIR/$(basename -- "$file")" ] || {
+				echo "scenario-coverage-run: $file was not returned to GOCOVERDIR" >&2
+				exit 1
+			}
+		done
+	done
+fi
 
 if [ -n "${ITOS_CONTAINER_ENGINE_COUNTERS:-}" ]; then
 	[ -d "$ITOS_CONTAINER_ENGINE_COUNTERS" ] || {
