@@ -68,6 +68,19 @@ const (
 	Reference     = "${localEnv:" + TokenVariable + "}"
 )
 
+// Turn is what a caller names on its own command line for one run: absolute host directories bound
+// read-write at the same path in the container, and variables passed from the caller's environment
+// to the command. The names come from the caller, not the checkout, so none of it is approved or
+// fingerprinted. A Variable holds the value only for the exec calls' environment: the generated
+// configuration holds a reference to the name.
+type Turn struct {
+	Mounts    []string
+	Variables []Variable
+}
+
+// Variable is one variable the caller passes: its name and the value in the caller's environment.
+type Variable struct{ Name, Value string }
+
 // Pin is one approved OCI feature: the name the CLI looks it up by in a lock file, the reference
 // at its approved digest, and that digest.
 type Pin struct{ Key, Resolved, Digest string }
@@ -114,13 +127,18 @@ type Files interface {
 // Writer receives a process's output; nil discards it.
 type Writer interface{ Write([]byte) (int, error) }
 
+// Reader is where a call's standard input may come from.
+type Reader interface{ Read([]byte) (int, error) }
+
 // Call is one run of the CLI: its arguments after the program name, the engine it
-// is pointed at, and where its output goes. Its standard input is empty.
+// is pointed at, and where its output goes. Its standard input is empty unless In is
+// set, and the CLI adapter takes In only when it is a pipe or a regular file (slice-105).
 type Call struct {
 	Args     []string
 	Endpoint string
 	// Env is NAME=value entries added to the CLI's environment: the one place a token's value goes.
 	Env      []string
+	In       Reader
 	Out, Err Writer
 }
 

@@ -32,6 +32,8 @@ const codeNeedsApproval = 77
 // CLI lets Kong retain the first separator and every subsequent literal word.
 type CLI struct {
 	TTY           bool                   `name:"tty" help:"Attach terminal stdin and stdout to the workload."`
+	Mount         []string               `name:"mount" placeholder:"DIR" sep:"none" help:"Bind this absolute host directory read-write at the same path in the container; repeatable."`
+	Env           []string               `name:"env" placeholder:"NAME" sep:"none" help:"Pass NAME from run's own environment to the command; repeatable."`
 	Terminal      terminal.Provider      `kong:"-"`
 	Context       context.Context        `kong:"-"`
 	Snapshots     approvalport.Snapshots `kong:"-"`
@@ -50,6 +52,12 @@ func (CLI) Help() string {
 	return "\nUse itos container run -- <command> [arguments...].\n\n" +
 		"    Wrapper --json or ITOS_JSON=1 returns one schema-1 refusal object.\n" +
 		"    Arguments after -- belong only to the workload.\n" +
+		"    --mount DIR binds an absolute host directory read-write at its own path; a checkout inside it works there.\n" +
+		"    --env NAME sets NAME in the container from run's environment, over the project's remoteEnv.\n" +
+		"    These names are the product's: HOME becomes the container home, PATH replaces the container search path\n" +
+		"    with the host PATH, DOCKER_HOST is the inspected local endpoint, BUILDX_NO_DEFAULT_ATTESTATIONS is always 1,\n" +
+		"    and the proxy names and the approved token variable keep the product's values.\n" +
+		"    Neither flag changes the approval.\n" +
 		"    Run the literal command in one approved offline or allowlist worker.\n" +
 		"    Foreground streams remain separate unless --tty selects terminal stdin and stdout.\n" +
 		"    With --tty, stdout carries the raw merged worker terminal; diagnostics stay on stderr.\n" +

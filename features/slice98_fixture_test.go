@@ -60,6 +60,8 @@ type slice98Call struct {
 	// slice-100: the SHA-256 of the call's CLAUDE_CODE_OAUTH_TOKEN and the run directory's files.
 	TokenSHA string            `json:"token_sha"`
 	RunDir   map[string]string `json:"run_dir"`
+	// slice-108: the SHA-256 of each environment variable of the call.
+	EnvSHA map[string]string `json:"env_sha"`
 }
 
 // label is the value after --id-label, "" when the call has none.

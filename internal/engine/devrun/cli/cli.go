@@ -1,5 +1,5 @@
 // Package cli runs the devcontainer CLI found on the process's own PATH for a run:
-// built environment, no standard input, and a process group killed with the call.
+// built environment, standard input only when it is a pipe or a file, and a process group killed with the call.
 // Scenarios answer for it with features/testdata/devcontainer, which takes any
 // arguments: try a changed call against the real CLI.
 package cli
@@ -10,6 +10,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/donvargax/itos-container/internal/engine/devrun/port"
@@ -36,8 +38,9 @@ func (c CLI) Run(ctx context.Context, call port.Call) port.Result {
 		return port.Result{Code: -1, Err: port.ErrUnavailable}
 	}
 	cmd := exec.CommandContext(ctx, program, call.Args...) // #nosec G204 -- the person's pinned CLI with arguments the run built.
-	cmd.Dir, cmd.Env = "/", append(environment(getenv, call.Endpoint), call.Env...)
+	cmd.Dir, cmd.Env = "/", append(environment(getenv, call.Endpoint), callerOwn(call.Env)...)
 	cmd.Stdout, cmd.Stderr = writer(call.Out), writer(call.Err)
+	cmd.Stdin = stdin(call.In)
 	confine(cmd)
 	cmd.WaitDelay = 2 * time.Second
 	if err := cmd.Start(); err != nil {
@@ -45,6 +48,21 @@ func (c CLI) Run(ctx context.Context, call port.Call) port.Result {
 	}
 	_ = cmd.Wait()
 	return port.Result{Code: cmd.ProcessState.ExitCode()}
+}
+
+// stdin is the call's input when it is a pipe or a regular file, handed on as the same descriptor so
+// the command reads it as it arrives (slice-105). A terminal, a closed descriptor, /dev/null, no
+// input and any other reader give nil, which the process reads as /dev/null.
+func stdin(in port.Reader) io.Reader {
+	file, ok := in.(*os.File)
+	if !ok || file == nil {
+		return nil
+	}
+	info, err := file.Stat()
+	if err != nil || (info.Mode()&os.ModeNamedPipe == 0 && !info.Mode().IsRegular()) {
+		return nil
+	}
+	return file
 }
 
 func writer(w port.Writer) io.Writer {
@@ -71,6 +89,21 @@ func environment(getenv func(string) string, endpoint string) []string {
 		env = append(env, "DOCKER_HOST="+endpoint)
 	}
 	return env
+}
+
+// owned are the names the product sets for every call. An entry of a call's own environment with one
+// of them is dropped, so a variable a caller passes can never replace what the product gave the CLI.
+var owned = []string{"BUILDX_NO_DEFAULT_ATTESTATIONS", "PATH", "HOME", "DOCKER_HOST"}
+
+// callerOwn is the call's environment entries that do not name a variable the product owns.
+func callerOwn(entries []string) []string {
+	var out []string
+	for _, entry := range entries {
+		if name, _, _ := strings.Cut(entry, "="); !slices.Contains(owned, name) {
+			out = append(out, entry)
+		}
+	}
+	return out
 }
 
 // lookPath finds name on path, as the person's own shell would, without the

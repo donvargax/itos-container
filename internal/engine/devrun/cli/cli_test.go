@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -134,4 +135,77 @@ func TestRunGivesTheProgramTheCallsOwnVariables(t *testing.T) {
 	if errs.String() != "[v]\n" {
 		t.Errorf("stderr = %q, want the call's variable", errs.String())
 	}
+}
+
+func TestACallersVariableNeverReplacesTheNamesTheProductOwns(t *testing.T) {
+	var errs bytes.Buffer
+	call := port.Call{Endpoint: "unix:///product.sock", Err: &errs, Env: []string{"HOME=/caller", "PATH=/caller", "DOCKER_HOST=tcp://caller", "BUILDX_NO_DEFAULT_ATTESTATIONS=0", "KEEP=1"}}
+	CLI{Getenv: program(t, `env >&2`)}.Run(context.Background(), call)
+	lines := strings.Split(errs.String(), "\n")
+	for _, want := range []string{"HOME=/home/x", "DOCKER_HOST=unix:///product.sock", "BUILDX_NO_DEFAULT_ATTESTATIONS=1", "KEEP=1"} {
+		if !slices.Contains(lines, want) {
+			t.Errorf("the program's environment lacks %q:\n%s", want, errs.String())
+		}
+	}
+	if strings.Contains(errs.String(), "caller") || strings.Contains(errs.String(), "BUILDX_NO_DEFAULT_ATTESTATIONS=0") {
+		t.Errorf("a caller's value reached the program:\n%s", errs.String())
+	}
+}
+
+// slice-105: a pipe or a regular file is the command's input as the same descriptor; a terminal,
+// a closed descriptor, /dev/null and any other reader leave /dev/null.
+func TestRunGivesAPipeOrAFileAsStandardInput(t *testing.T) {
+	read := program(t, `cat`)
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pw.WriteString("from a pipe\n"); err != nil {
+		t.Fatal(err)
+	}
+	_ = pw.Close()
+	file, err := os.Open(writeTemp(t, "from a file\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		in   port.Reader
+		want string
+	}{{"pipe", pr, "from a pipe\n"}, {"file", file, "from a file\n"}} {
+		var out bytes.Buffer
+		got := CLI{Getenv: read}.Run(context.Background(), port.Call{In: c.in, Out: &out})
+		if got.Code != 0 || out.String() != c.want {
+			t.Errorf("%s: result %+v, output %q, want %q", c.name, got, out.String(), c.want)
+		}
+	}
+}
+
+func TestRunKeepsDevNullForEveryOtherInput(t *testing.T) {
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed, err := os.Open(writeTemp(t, "never read\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = closed.Close()
+	var nilFile *os.File
+	for name, in := range map[string]port.Reader{"none": nil, "/dev/null": null, "closed": closed, "nil file": nilFile, "other reader": strings.NewReader("never read\n")} {
+		var out bytes.Buffer
+		got := CLI{Getenv: program(t, `cat; echo end`)}.Run(context.Background(), port.Call{In: in, Out: &out})
+		if got.Code != 0 || out.String() != "end\n" {
+			t.Errorf("%s: result %+v, output %q, want only the program's own line", name, got, out.String())
+		}
+	}
+}
+
+func writeTemp(t *testing.T, text string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "stdin")
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }

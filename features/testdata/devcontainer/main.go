@@ -5,6 +5,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
@@ -16,6 +17,7 @@ import (
 	"sort"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // verb is what slice-98's calls do: "up", "check" (the first exec after an up) and "exec".
@@ -24,6 +26,10 @@ type verb struct {
 	Stderr string `json:"stderr"`
 	Code   int    `json:"code"`
 	Hang   bool   `json:"hang"`
+	// Echo (slice-105) makes the call write each line of its standard input to standard output and
+	// standard error as it reads it, record what it read, and, when it read a line, wait for the
+	// harness to create the file "release" beside the fake before it exits with Code.
+	Echo bool `json:"echo"`
 }
 
 type report struct {
@@ -69,6 +75,8 @@ type record struct {
 	// value, and the files of the run directory with their content while the call ran.
 	TokenSHA string            `json:"token_sha,omitempty"`
 	RunDir   map[string]string `json:"run_dir,omitempty"`
+	// slice-108: the SHA-256 of every environment variable as the call saw it, never a value.
+	EnvSHA map[string]string `json:"env_sha,omitempty"`
 }
 
 func main() { os.Exit(run()) }
@@ -87,12 +95,15 @@ func run() int {
 	}
 	var names []string
 	dockerHost, tokenSHA := "", ""
+	envSHA := map[string]string{}
 	for _, kv := range os.Environ() {
 		name, value, _ := strings.Cut(kv, "=")
 		if name == "" {
 			continue
 		}
 		names = append(names, name)
+		sum := sha256.Sum256([]byte(value))
+		envSHA[name] = fmt.Sprintf("%x", sum)
 		if name == "DOCKER_HOST" {
 			dockerHost = value
 		}
@@ -102,7 +113,7 @@ func run() int {
 		}
 	}
 	sort.Strings(names)
-	rec := record{Argv: os.Args[1:], Dir: filepath.ToSlash(wd), Names: names, DockerHost: dockerHost, TokenSHA: tokenSHA}
+	rec := record{Argv: os.Args[1:], Dir: filepath.ToSlash(wd), Names: names, DockerHost: dockerHost, TokenSHA: tokenSHA, EnvSHA: envSHA}
 	name := verbName(dir, os.Args[1:])
 	rec.Verb = name
 	if null, err := os.Stat(os.DevNull); err == nil {
@@ -163,6 +174,9 @@ func run() int {
 		_, _ = os.Stderr.WriteString(v.Stderr)
 		if _, err := os.Stdout.WriteString(v.Stdout); err != nil {
 			return 70
+		}
+		if v.Echo {
+			return echoStdin(dir, v.Code)
 		}
 		if v.Hang {
 			stop := make(chan os.Signal, 1)
@@ -346,4 +360,39 @@ func observeLock(config string) string {
 		return ""
 	}
 	return string(data)
+}
+
+// echoStdin is slice-105's command: it echoes each line of standard input at once, writes what it
+// read to "stdin-read" beside the fake, and, after end of input, waits for "release" if any line
+// came. A call with no input exits at once, so a missing stdin fails the row's assertion and not a
+// timeout.
+func echoStdin(dir string, code int) int {
+	in := bufio.NewReader(os.Stdin)
+	var got []byte
+	lines := 0
+	for {
+		line, err := in.ReadString('\n')
+		if line != "" {
+			got = append(got, line...)
+			lines++
+			_, _ = os.Stdout.WriteString(line)
+			_, _ = os.Stderr.WriteString(line)
+		}
+		if err != nil {
+			break
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "stdin-read"), got, 0o600); err != nil {
+		return 70
+	}
+	if lines == 0 {
+		return code
+	}
+	for i := 0; i < 6000; i++ {
+		if _, err := os.Stat(filepath.Join(dir, "release")); err == nil {
+			return code
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return 71
 }
