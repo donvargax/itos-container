@@ -101,6 +101,12 @@ func Code(err error, classify Classifier) int {
 	return code
 }
 
+// Problems is every problem of err, joined ones each on its own.
+func Problems(err error, classify Classifier) []Problem {
+	problems, _ := report(err, classify)
+	return problems
+}
+
 // Message is err as people read it: each problem's sentence, a line each.
 func Message(err error, classify Classifier) string {
 	problems, _ := report(err, classify)

@@ -94,7 +94,7 @@ The charter determines which slices may be built next.
 | `init` | Prepare non-runnable policy and single-worker manifest examples without overwriting existing files. Output paths remain unspecified. |
 | `doctor` | Inspect the policy file, the restricted manifest, selected local engine, cached images/metadata, checkout layout, identity, preparation and approval. Inspect only; do not execute checkout code or change resources. |
 | `approve` | Show effective permissions, differences from prior approval and applicable weaker-mode warnings; record explicit host-user consent in host-owned state outside the writable checkout. Approval cannot start a session. |
-| `run -- <argv...>` | Require an explicit command, validate matching approval, then bring the project's container up through the pinned devcontainer CLI with a generated configuration outside the checkout (`up` bounded at 600 seconds, exit 75 `run.startup-timeout`), check it with `exec true`, run the command and return its exit code (when the run's standard input is a pipe or a regular file the command reads it, and its standard output and error pass through as they are written; a terminal, a closed descriptor or /dev/null leave standard input as /dev/null, and `up` and the check always read /dev/null); remove the run's labeled container on every ending. A failed `up` or check exits 1 (`run.up-failed`, `run.check-failed`) with the CLI's error output. `--tty` is refused (`run.tty-unsupported`, exit 2). Preserve every argument boundary; use no implicit shell. |
+| `run -- <argv...>` | Require an explicit command, validate matching approval, then bring the project's container up through the pinned devcontainer CLI with a generated configuration outside the checkout (`up` bounded at 600 seconds, exit 75 `run.startup-timeout`), check it with `exec true`, run the command and return its exit code (when the run's standard input is a pipe or a regular file the command reads it, and its standard output and error pass through as they are written; a terminal, a closed descriptor or /dev/null leave standard input as /dev/null, and `up` and the check always read /dev/null); remove the run's labeled container on every ending. A failed `up` or check exits 1 (`run.up-failed`, `run.check-failed`) with the CLI's error output. `--tty` is refused (`run.tty-unsupported`, exit 2). `--result <path>` writes a schema-1 result file (see Implemented run). Preserve every argument boundary; use no implicit shell. |
 | `exec <session> -- <argv...>` | Run an explicit command only in a live owned session, under its frozen policy, identity, mounts and restrictions. Never extend its foreground lifetime. |
 | `status` | Report owned sessions, state, effective policy identity and recovery information without secrets. |
 | `stop <session>` | Stop and remove only the named session's owned resources, preserving checkout edits and project state. Finish interrupted cleanup without pruning foreign resources. |
@@ -241,6 +241,29 @@ terminal: itos container approve`, writes the `run.approval-missing` or
 `run.approval-changed` line on standard error ending `needs approval (exit 77)`, records
 nothing and starts no workload. A workload can exit 77 itself; the standard error line
 tells the two apart. An invalid or unsafe record keeps its exit 1 refusal.
+
+`itos container run --result <path> -- <command> [arguments...]` writes one schema-1 object
+to `<path>` before run exits, so a caller can tell a refusal before the command from the
+command's own exit: both can be 77, and the command owns standard output and standard error.
+The file holds one line, `{"schema":1,"started":false,"exit":77,"command_exit":null,"problems":[{"rule":"run.approval-missing","exit":77,"message":"...","fix":"..."}]}`
+for a run that needed approval, or `{"schema":1,"started":true,"exit":77,"command_exit":77,"problems":[]}`
+for a command that exited 77. `started` is true once run invoked the command's own `exec`
+(after `up` and the check): it says the command may have run, not that its exit was seen.
+`command_exit` is the command's exit when run observed it (`RunResult.Exited`) and `null`
+otherwise, such as after a signal; it is never set when `started` is false. `exit` is run's own
+exit code. `problems` lists run's diagnostics with the rule, exit, message and guidance of the
+lines on standard error, and a refusal before start always has one; after the command started it
+holds run's own trouble, such as `run.cleanup-temporary` (exit 75 beside the command's exit 42
+kept as `exit` 42) or `run.cancelled`. The destination opens first, with ordinary file creation
+that replaces what was there, so a usage refusal (`run.command-required`, `run.json-unsupported`,
+`run.tty-unsupported`) also leaves its result; a destination that cannot be opened is exit 3
+`run.result-unwritable` and nothing starts. Streams are byte for byte what they are without the
+flag, `--result` counts only before the separator, and without it nothing is written.
+
+Pass a fresh path in a caller-private directory for every run, outside the checkout and outside
+every mount the workload can write. run does not enforce this: it follows a symbolic link at the
+path and can truncate the link's target, and a workload that can write the path can replace the
+result.
 
 Terminal state is restored on every return. Losing either terminal stops the owned
 workload through the existing bounded cleanup path. Terminal disconnect,
