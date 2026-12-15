@@ -105,13 +105,13 @@ func (c CLI) Run(ui *cli.UI) int {
 		}
 		return refuse(ui, failure)
 	}
-	code := c.execute(ui, rec)
+	code := c.execute(ctx, ui, rec)
 	rec.write(ui, code)
 	return code
 }
 
 // execute validates before preflight, then delegates the owned foreground lifecycle.
-func (c CLI) execute(ui *cli.UI, rec *record) int {
+func (c CLI) execute(ctx context.Context, ui *cli.UI, rec *record) int {
 	args := c.Args
 	separated := len(args) > 0 && args[0] == "--"
 	if separated {
@@ -128,13 +128,15 @@ func (c CLI) execute(ui *cli.UI, rec *record) int {
 	if c.Approval == nil || c.Snapshots == nil || c.Runner == nil {
 		return rec.fail(ui, errors.New("run assembly is incomplete"), false)
 	}
-	ctx := c.Context
-	if ctx == nil {
-		ctx = context.Background()
+	if interrupted, ok := context.Cause(ctx).(session.Interrupt); ok {
+		return reportRunError(ui, rec, session.RunResult{Signal: interrupted.Signal, Deadline: time.Now().Add(30 * time.Second)}, nil)
 	}
-	if _, ok := context.Cause(ctx).(session.Interrupt); ok {
-		return reportRunError(ui, rec, session.RunResult{Signal: context.Cause(ctx).(session.Interrupt).Signal, Deadline: time.Now().Add(30 * time.Second)}, nil)
-	}
+	return c.foreground(ctx, ui, rec, args)
+}
+
+// foreground owns startup and terminal restoration after invocation checks.
+// The devcontainer CLI currently rejects --tty before reaching this point.
+func (c CLI) foreground(ctx context.Context, ui *cli.UI, rec *record, args []string) int {
 	startup, end := budget.Start(ctx, budget.StartupDuration, "startup")
 	defer end()
 	var lease terminal.Lease
