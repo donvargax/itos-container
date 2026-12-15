@@ -78,16 +78,16 @@ func TestClearLeavesAPipeWritable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reader.Close()
-	defer writer.Close()
+	defer func() {
+		if err := reader.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	file := resultFile{writer}
-	if err := file.Clear(); err != nil {
-		t.Fatal(err)
+	if err = file.Clear(); err == nil {
+		err = file.Write(port.Result{Exit: 3})
 	}
-	if err := file.Write(port.Result{Exit: 3}); err != nil {
-		t.Fatal(err)
-	}
-	if err := file.Close(); err != nil {
+	if err := errors.Join(err, file.Close()); err != nil {
 		t.Fatal(err)
 	}
 	var got wireResult
