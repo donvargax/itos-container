@@ -4,9 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/donvargax/itos-container/internal/cli"
+	af "github.com/donvargax/itos-container/internal/engine/approval/port/porttest"
 	budget "github.com/donvargax/itos-container/internal/engine/budget/domain"
+	session "github.com/donvargax/itos-container/internal/engine/session/port"
 	terminal "github.com/donvargax/itos-container/internal/engine/terminal/port"
 	tf "github.com/donvargax/itos-container/internal/engine/terminal/port/porttest"
+	rf "github.com/donvargax/itos-container/internal/slices/run/port/porttest"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -99,11 +103,80 @@ func TestTerminalAcquisitionFailureClosesLateLeaseBeforeReturn(t *testing.T) {
 	})
 }
 
-// A host signal that lands while the terminal is being acquired keeps the
-// run.cancelled result of every other startup phase: the interrupt cause is
-// reported, not classified as an internal error.
-// interruptingTerminal delivers the host signal as soon as the acquisition
-// begins, then ends with the acquisition lifetime as the joined cleanup does.
+type interruptingTerminal struct {
+	cancel     context.CancelCauseFunc
+	restoreErr error
+}
+
+func (p interruptingTerminal) Acquire(context.Context) (terminal.Lease, error) {
+	p.cancel(session.Interrupt{Signal: "SIGINT"})
+	return nil, &terminal.Failure{Kind: terminal.Cancelled, RestoreErr: p.restoreErr}
+}
+
+// Test the foreground lifecycle directly. The devcontainer CLI rejects --tty
+// at invocation, before any provider is asked for a terminal.
+func TestForegroundRecordsTerminalAcquisitionFailures(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		interrupt  bool
+		restoreErr error
+		code       int
+		rules      []string
+	}{
+		{"unavailable", false, nil, 3, []string{"run.terminal-unavailable"}},
+		{"interrupt", true, nil, 130, []string{"run.cancelled"}},
+		{"rollback", true, errors.New("rollback failed"), 75, []string{"run.cancelled", "run.terminal-restore"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancelCause(t.Context())
+			defer cancel(nil)
+			c := CLI{TTY: true, Terminal: &tf.Fake{Invalid: terminal.AcquisitionFailed}}
+			if tc.interrupt {
+				c.Terminal = interruptingTerminal{cancel, tc.restoreErr}
+			}
+			var out, diagnostics strings.Builder
+			ui := &cli.UI{Stdout: &out, Stderr: &diagnostics, Classify: Classify}
+			rec := &record{}
+			code := c.foreground(ctx, ui, rec, []string{"probe"})
+			if code != tc.code || rec.started || rec.commandExit != nil || len(rec.problems) != len(tc.rules) || out.Len() != 0 {
+				t.Fatalf("exit %d, result %+v, stdout %q", code, rec, out.String())
+			}
+			for i, rule := range tc.rules {
+				if rec.problems[i].Rule != rule {
+					t.Errorf("problem %d = %+v, want %s", i, rec.problems[i], rule)
+				}
+			}
+		})
+	}
+}
+
+func TestForegroundRecordsTerminalRestorationAfterCommandExit(t *testing.T) {
+	for _, tc := range []struct {
+		restoreErr error
+		code       int
+	}{
+		{nil, 0},
+		{errors.New("restore failed"), 75},
+	} {
+		term := &tf.Fake{Size: terminal.Dimensions{Columns: 80, Rows: 24}, RestoreError: tc.restoreErr}
+		runner := &rf.Runner{Result: session.RunResult{Started: true, Exited: true, Result: session.Result{Cleanup: session.Complete}}}
+		c := CLI{TTY: true, Terminal: term, Runner: runner, Approval: startupApprovalFixture(), Snapshots: &af.Snapshots{}}
+		var out, diagnostics strings.Builder
+		ui := &cli.UI{Stdout: &out, Stderr: &diagnostics, Classify: Classify}
+		rec := &record{}
+		code := c.foreground(t.Context(), ui, rec, []string{"probe"})
+		if code != tc.code || !rec.started || rec.commandExit == nil || *rec.commandExit != 0 {
+			t.Fatalf("exit %d, result %+v", code, rec)
+		}
+		if tc.restoreErr == nil && len(rec.problems) != 0 {
+			t.Fatalf("successful restoration reported %+v", rec.problems)
+		}
+		if tc.restoreErr != nil && (len(rec.problems) != 1 || rec.problems[0].Rule != "run.terminal-restore") {
+			t.Fatalf("failed restoration reported %+v", rec.problems)
+		}
+	}
+}
+
 func TestTerminalAcquisitionAndRollbackDiagnostics(t *testing.T) {
 	if l, e := acquireTerminal(context.Background(), nil); l != nil || e == nil {
 		t.Fatal("missing terminal admitted")

@@ -3,6 +3,7 @@ package disk
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -56,6 +57,42 @@ func TestResultIsOneLineOfTheWireFormat(t *testing.T) {
 	want := `{"schema":1,"started":false,"exit":77,"command_exit":null,"problems":[{"rule":"run.approval-missing","exit":77,"message":"a <b> & c","fix":"d"}]}` + "\n"
 	if !bytes.Equal(raw, []byte(want)) {
 		t.Errorf("file = %q, want %q", raw, want)
+	}
+}
+
+func TestClearReportsAClosedResultFile(t *testing.T) {
+	file, err := Results{}.Open(filepath.Join(t.TempDir(), "result.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Clear(); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("Clear on closed file = %v, want closed file error", err)
+	}
+}
+
+func TestClearLeavesAPipeWritable(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+	file := resultFile{writer}
+	if err := file.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Write(port.Result{Exit: 3}); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var got wireResult
+	if err := json.NewDecoder(reader).Decode(&got); err != nil || got.Schema != 1 || got.Exit != 3 {
+		t.Fatalf("pipe result = %+v, error %v", got, err)
 	}
 }
 
