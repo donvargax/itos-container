@@ -452,7 +452,7 @@ func linkAllBut(folder, links string, entries []os.DirEntry, hidden func(os.DirE
 // runWith runs itos-container in the scratch folder with args, split as a
 // scenario wrote them, in the environment env.
 func (w *world) runWith(env []string, args string) error {
-	fields, err := commandWords(w.slice102Expand(args))
+	fields, err := commandWords(w.resultArgs(w.slice102Expand(args)))
 	if err != nil {
 		return err
 	}

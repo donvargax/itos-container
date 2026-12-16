@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -31,6 +32,8 @@ var slice98UnrelatedID = strings.Repeat("a", 64)
 type slice98World struct {
 	before map[string]runEntry // the checkout before the run
 	api    *slice98API
+	// resultDir is slice-107's private folder, which <result> names a file in.
+	resultDir string
 }
 
 // slice98Call is one record of the fake's journal.
@@ -302,6 +305,7 @@ func slice98Under(path, root string) bool {
 // slice98Runs waits for the fake to receive its command, then ends the run the way a person
 // would: with an interrupt.
 func (w *world) slice98Signalled(args string) error {
+	args = w.resultArgs(args)
 	fields, err := commandWords(args)
 	if err != nil {
 		return err
@@ -326,6 +330,11 @@ func (w *world) slice98SignalledBy(fields []string, name string) error {
 		}
 		select {
 		case <-p.done:
+			if slices.ContainsFunc(fields, func(f string) bool { return strings.HasPrefix(f, "--result") }) {
+				// slice-107: a --result run that ends by itself before its command started is
+				// observed as it ended, and the Then asserts the exit the signal should have given.
+				return w.slice98Observed(p)
+			}
 			return fmt.Errorf("the run ended before its command started\n%s", p.err.String())
 		default:
 		}
@@ -342,6 +351,11 @@ func (w *world) slice98SignalledBy(fields []string, name string) error {
 	if err := p.cmd.Process.Signal(signal); err != nil {
 		return err
 	}
+	return w.slice98Observed(p)
+}
+
+// slice98Observed is the finished run's streams and exit, as the Then steps read them.
+func (w *world) slice98Observed(p *runProcess) error {
 	r, err := w.finishRun(p)
 	w.run.results = append(w.run.results, r)
 	w.stdout, w.stderr, w.exit = r.result.stdout, r.result.stderr, r.result.exit

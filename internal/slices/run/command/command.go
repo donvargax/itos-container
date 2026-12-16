@@ -44,6 +44,8 @@ type CLI struct {
 	JSON          bool                   `name:"json" negatable:"" help:"Request JSON (refused by run)."`
 	Args          []string               `arg:"" optional:"" passthrough:"partial" sep:"none" help:"-- followed by a nonempty executable and its arguments."`
 	InheritedJSON bool                   `kong:"-"`
+	Result        string                 `name:"result" help:"Write one schema-1 result object to this file before exiting."`
+	Results       port.Results           `kong:"-"`
 }
 
 // Help describes foreground execution and the wrapper/workload boundary.
@@ -80,11 +82,37 @@ func (CLI) Help() string {
 		"      3  required local environment unavailable\n" +
 		"      75 temporary controller or cleanup failure, or a control-state wait that exceeded the\n" +
 		"         call budget (run.call-timeout; retry the same command)\n" +
-		"    An observed nonzero workload exit wins over a separate cleanup failure.\n"
+		"      3  --result path cannot be opened (run.result-unwritable); nothing started\n" +
+		"    An observed nonzero workload exit wins over a separate cleanup failure.\n" +
+		"    --result <path> writes one schema-1 object before run exits: started (the command was\n" +
+		"    invoked), exit (run's own), command_exit (observed, else null) and problems. A caller reads\n" +
+		"    started to tell a refusal before the command from the command's own exit, including 77.\n" +
+		"    Pass a fresh path in a caller-private directory for every run, outside the checkout and every\n" +
+		"    mount the workload can write. run does not enforce this: it follows a symbolic link and can\n" +
+		"    truncate its target, and a workload that can write the path can replace the result.\n"
 }
 
-// Run validates before preflight, then delegates the owned foreground lifecycle.
+// Run writes the --result file, when asked for, around the run itself. The destination opens
+// first, so a refusal of the invocation also leaves its result.
 func (c CLI) Run(ui *cli.UI) int {
+	ctx := c.Context
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	rec, failure := c.openResult(ctx)
+	if failure != nil {
+		if interrupted, ok := context.Cause(ctx).(session.Interrupt); ok {
+			return reportRunError(ui, nil, session.RunResult{Signal: interrupted.Signal, Deadline: time.Now().Add(30 * time.Second)}, nil)
+		}
+		return refuse(ui, failure)
+	}
+	code := c.execute(ctx, ui, rec)
+	rec.write(ui, code)
+	return code
+}
+
+// execute validates before preflight, then delegates the owned foreground lifecycle.
+func (c CLI) execute(ctx context.Context, ui *cli.UI, rec *record) int {
 	args := c.Args
 	separated := len(args) > 0 && args[0] == "--"
 	if separated {
@@ -93,21 +121,23 @@ func (c CLI) Run(ui *cli.UI) int {
 	withJSON := c.JSON || c.InheritedJSON
 	failure := domain.Refuse(domain.Invocation{JSON: withJSON, Separated: separated, Argv: args})
 	if failure != nil {
-		return ui.Fail(failure, withJSON)
+		return rec.fail(ui, failure, withJSON)
 	}
 	if c.TTY {
-		return ui.Fail(errTTYUnsupported, false)
+		return rec.fail(ui, errTTYUnsupported, false)
 	}
 	if c.Approval == nil || c.Snapshots == nil || c.Runner == nil {
-		return ui.Fail(errors.New("run assembly is incomplete"), false)
+		return rec.fail(ui, errors.New("run assembly is incomplete"), false)
 	}
-	ctx := c.Context
-	if ctx == nil {
-		ctx = context.Background()
+	if interrupted, ok := context.Cause(ctx).(session.Interrupt); ok {
+		return reportRunError(ui, rec, session.RunResult{Signal: interrupted.Signal, Deadline: time.Now().Add(30 * time.Second)}, nil)
 	}
-	if _, ok := context.Cause(ctx).(session.Interrupt); ok {
-		return reportRun(ui, session.RunResult{Signal: context.Cause(ctx).(session.Interrupt).Signal, Deadline: time.Now().Add(30 * time.Second)})
-	}
+	return c.foreground(ctx, ui, rec, args)
+}
+
+// foreground owns startup and terminal restoration after invocation checks.
+// The devcontainer CLI currently rejects --tty before reaching this point.
+func (c CLI) foreground(ctx context.Context, ui *cli.UI, rec *record, args []string) int {
 	startup, end := budget.Start(ctx, budget.StartupDuration, "startup")
 	defer end()
 	var lease terminal.Lease
@@ -122,9 +152,9 @@ func (c CLI) Run(ui *cli.UI) int {
 				if terminalRollbackFailed(err) {
 					result.Restore = session.TerminalRestore
 				}
-				return reportRun(ui, result)
+				return reportRunError(ui, rec, result, nil)
 			}
-			return reportRunError(ui, session.RunResult{}, err)
+			return reportRunError(ui, rec, session.RunResult{}, err)
 		}
 	}
 	result, err := c.run(ctx, startup, ui, args, session.Streams{In: ui.In, Out: ui.Stdout, Err: ui.Stderr, Terminal: lease})
@@ -137,7 +167,7 @@ func (c CLI) Run(ui *cli.UI) int {
 		result.Restore = session.TerminalRestore
 	}
 	c.showReview(ui, err)
-	return reportRunError(ui, result, err)
+	return reportRunError(ui, rec, result, err)
 }
 
 func (c CLI) run(ctx, startup context.Context, ui *cli.UI, args []string, streams session.Streams) (session.RunResult, error) {
@@ -180,10 +210,10 @@ func (c CLI) preflight(startup context.Context, ui *cli.UI) (approvalport.Durabl
 }
 
 func reportRun(ui *cli.UI, result session.RunResult) int {
-	return reportRunError(ui, result, nil)
+	return reportRunError(ui, nil, result, nil)
 }
 
-func reportRunError(ui *cli.UI, result session.RunResult, err error) int {
+func reportRunError(ui *cli.UI, rec *record, result session.RunResult, err error) int {
 	code := 0
 	if err != nil {
 		code = cli.Code(err, ui.Classify)
@@ -225,39 +255,46 @@ func reportRunError(ui *cli.UI, result session.RunResult, err error) int {
 		ctx, cancel = context.WithDeadline(ctx, result.Deadline)
 		defer cancel()
 	}
+	// The failures are fixed here, before the bounded writer starts, so the result file never
+	// reads what an abandoned writer is still changing.
+	var failures []error
+	if err != nil {
+		failures = append(failures, err)
+	}
+	if result.Signal != "" {
+		failures = append(failures, cancelFailure{result.Signal, workloadOutcome(result)})
+	}
+	if result.Stream != "" {
+		failures = append(failures, runFailure{result.Stream, result.Reference, result.SessionID, false})
+	}
+	if result.Outcome != "" {
+		failure := runFailure{result.Outcome, result.Reference, result.SessionID, false}
+		if session.HexID(result.HomeID) && (result.Outcome == session.HomeRefused || result.Outcome == session.HomeUnavailable) {
+			failures = append(failures, homeFailure{failure, result.HomeID})
+		} else if result.MountDiagnostic.Check != "" {
+			failures = append(failures, mountFailure{failure, result.MountDiagnostic})
+		} else if result.Operation != "" {
+			failures = append(failures, operationFailure{failure, result.Operation})
+		} else {
+			failures = append(failures, failure)
+		}
+	}
+	if result.Teardown != "" {
+		failures = append(failures, runFailure{result.Teardown, result.Reference, result.SessionID, false})
+	}
+	if result.Restore != "" {
+		failures = append(failures, runFailure{result.Restore, result.Reference, result.SessionID, false})
+	}
+	if result.Reference != "" && result.Cleanup != session.Complete {
+		failures = append(failures, runFailure{result.Cleanup, result.Reference, result.SessionID, true})
+	}
+	if unknownExit {
+		failures = append(failures, errWorkloadExitUnknown)
+	}
+	rec.observe(ui, result, failures)
 	_, _ = budget.Call(ctx, "diagnostic output", func(context.Context) struct{} {
-		if err != nil {
-			ui.Fail(err, false)
-		}
-		if result.Signal != "" {
-			ui.Fail(cancelFailure{result.Signal, workloadOutcome(result)}, false)
-		}
-		if result.Stream != "" {
-			ui.Fail(runFailure{result.Stream, result.Reference, result.SessionID, false}, false)
-		}
-		if result.Outcome != "" {
-			failure := runFailure{result.Outcome, result.Reference, result.SessionID, false}
-			if session.HexID(result.HomeID) && (result.Outcome == session.HomeRefused || result.Outcome == session.HomeUnavailable) {
-				ui.Fail(homeFailure{failure, result.HomeID}, false)
-			} else if result.MountDiagnostic.Check != "" {
-				ui.Fail(mountFailure{failure, result.MountDiagnostic}, false)
-			} else if result.Operation != "" {
-				ui.Fail(operationFailure{failure, result.Operation}, false)
-			} else {
-				ui.Fail(failure, false)
-			}
-		}
-		if result.Teardown != "" {
-			ui.Fail(runFailure{result.Teardown, result.Reference, result.SessionID, false}, false)
-		}
-		if result.Restore != "" {
-			ui.Fail(runFailure{result.Restore, result.Reference, result.SessionID, false}, false)
-		}
-		if result.Reference != "" && result.Cleanup != session.Complete {
-			ui.Fail(runFailure{result.Cleanup, result.Reference, result.SessionID, true}, false)
-		}
-		if unknownExit {
-			ui.Fail(errWorkloadExitUnknown, false)
+		for _, failure := range failures {
+			ui.Fail(failure, false)
 		}
 		return struct{}{}
 	})
@@ -333,6 +370,12 @@ func Classify(err error) (int, []cli.Problem) {
 			code = 143
 		}
 		return code, []cli.Problem{{Rule: "run.cancelled", Exit: code, Message: "run.cancelled " + cancelled.signal + "; workload outcome " + cancelled.workload, Fix: "Inspect the retained session if cleanup is incomplete."}}
+	}
+	var unwritable resultFailure
+	if errors.As(err, &unwritable) {
+		rule := "run.result-unwritable"
+		fix := "Choose a result path in a directory that exists and can be written."
+		return codeResultUnwritable, []cli.Problem{{Rule: rule, Exit: codeResultUnwritable, Message: rule + ": " + unwritable.Error(), Fix: fix}}
 	}
 	var run runFailure
 	if errors.As(err, &run) {
