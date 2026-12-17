@@ -3072,3 +3072,90 @@ Feature: Review and record approval of exact settings
       | a bare hexadecimal digest without sha256:  |
       | an empty flag value                        |
       | a short digest                             |
+
+  # Host files that a run argument hands the engine (#181, decisions.md:722): --env-file is read by the
+  # engine from the host, so a hostile clone must not point it at another file without a new yes. Its
+  # value is one whole path to the end of its field, joined by "=" or as the next argument, spaces,
+  # parentheses and ".." included, so one that leaves the clone stays as written and the clones differ.
+  # Red first: today the root is replaced up to the first space and the clones share a fingerprint.
+  @wip @slice-102 @ID-APPROVAL-134 @local-engine-fixture
+  Scenario Outline: A run argument's env file is one whole path to the end of its field
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And the devcontainer CLI merges "runArgs" as ["--env-file={root}/ok.env"] of each clone, where {root} is that clone's own checkout root
+    And a seeded matching approval for the main clone
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "write the runArgs <arguments> in both clones" to the clone alone
+    Then the two fingerprints differ only at "/devcontainer/configuration/runArgs"
+    And the clone's approval status named by "--project {main}" is "changed"
+
+    Examples:
+      | arguments                                                    |
+      | ["--env-file={root}/a b/../../secret.env"]                   |
+      | ["--env-file","{root}/a b/../../secret.env"]                 |
+      | ["--env-file={root}/a (b)/../../secret.env"]                 |
+      | ["--env-file","{root}/a (b)/../../secret.env"]               |
+
+  # The env file is bound by where it really is: one below the clone is shared by every clone, a link
+  # to another file makes the approval read changed, and the location is the resolved one.
+  @wip @slice-102 @ID-APPROVAL-135 @local-engine-fixture
+  Scenario Outline: A link from an env file to another place asks for a new approval
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And each clone's devcontainer.json and merged configuration hold "runArgs" as <arguments>, where ${localWorkspaceFolder} is that clone's own checkout root
+    And in each clone shared is a link to <first>
+    And the person approves the main clone at a terminal
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json"
+    Then both inspections report the same fingerprint
+    And the clone's approval status named by "--project {main}" is "matching"
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "make shared a link to <second>" to the clone alone
+    Then the two fingerprints differ only at "/devcontainer/mountSources"
+    And the clone's approval status named by "--project {main}" is "changed"
+
+    Examples:
+      | arguments                                          | first                | second               |
+      | ["--env-file=${localWorkspaceFolder}/shared"]      | "{host}/one"         | "{host}/two"         |
+      | ["--env-file","${localWorkspaceFolder}/shared"]    | "{host}/one"         | "{host}/two"         |
+      | ["--env-file=${localWorkspaceFolder}/shared"]      | "src/lib"            | "src/other"          |
+      | ["--env-file","${localWorkspaceFolder}/shared"]    | "gone/one"           | "gone/two"           |
+
+  # A run gives the engine the approved place of the env file, as it does for a mount, however the
+  # file spells its path, and leaves the other arguments as written.
+  @wip @slice-102 @ID-APPROVAL-136 @local-engine-fixture
+  Scenario Outline: A run gives the engine the approved place of an env file
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And each clone's devcontainer.json and merged configuration hold "runArgs" as <arguments>, where ${localWorkspaceFolder} is that clone's own checkout root
+    And in each clone shared is a link to <link>
+    And the person approves the main clone at a terminal
+    When itos-container runs in the clone with "run --project {main} -- true"
+    Then it exits with code 0
+    And the generated runArgs hold <generated>
+
+    Examples:
+      | arguments                                                         | link                                    | generated                                                |
+      | ["--env-file=${localWorkspaceFolder}/shared","--rm"]              | "src/lib"                               | "--env-file={the folder shared links to}" then "--rm"    |
+      | ["--env-file","${localWorkspaceFolder}/shared"]                   | "src/lib"                               | "--env-file" then "{the folder shared links to}"         |
+      | ["--env-file=${localWorkspaceFolder}/./x/../shared"]              | "src/lib"                               | "--env-file={the folder shared links to}"                |
+      | ["--env-file=${localWorkspaceFolder}/shared"]                     | a host folder named "slice-102-host one" | "--env-file={the folder shared links to}"                |
+      | ["--env-file","${localWorkspaceFolder}/shared"]                   | a host folder named "slice-102-host:one" | "--env-file" then "{the folder shared links to}"         |
+
+  # A volume whose approved place holds a colon is mounted through the equivalent mount (125), which
+  # has no spelling for the SELinux labels z and Z, and the volume itself cannot name the place. The
+  # run refuses it before the engine is called and says how to go on.
+  @wip @slice-102 @ID-APPROVAL-137 @local-engine-fixture
+  Scenario Outline: A volume with an SELinux label whose approved place holds a colon is refused
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And each clone's devcontainer.json holds the runArg "--volume=${localWorkspaceFolder}/shared:/opt/shared<options>"
+    And a seeded matching approval for the main clone
+    When in the clone shared is made a link to a host folder whose name holds a colon
+    And approve runs at a terminal in the clone with "approve --project {main}" and receives "y" after the review
+    And itos-container runs in the clone with "run --project {main} -- true"
+    Then it exits with code 2 and says "run.invalid"
+    And it exits with code 2 and says "rename the folder or drop the option"
+    And the devcontainer CLI was never called as "up" or "exec" after the link was made
+
+    Examples:
+      | options       |
+      | :z            |
+      | :Z            |
+      | :ro,z         |
+      | :rshared,Z    |
