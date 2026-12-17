@@ -81,3 +81,30 @@ func TestHostPlacesAreWhatTheClientAndTheEngineRead(t *testing.T) {
 		t.Error("a flag that holds no input is one of a host place")
 	}
 }
+
+// A path of a socket address is read from %XX in either case of its digits, and a "%" without two
+// digits after it is no path; the permissions of a device are r, w and m, each once; a mount that is no
+// CSV record holds no device.
+func TestHostPlacesReadHexDigitsPermissionsAndMountRecords(t *testing.T) {
+	for raw, want := range map[string]string{"/a%2fb": "/a/b", "/a%2Fb": "/a/b", "%41": "A", "%4a%4A": "JJ", "%aF": "\xaf", "%00": "\x00", "/%65nd": "/end", "": ""} {
+		if got, ok := unescapePath(raw); !ok || got != want {
+			t.Errorf("unescapePath(%q) = %q, %v; want %q", raw, got, ok, want)
+		}
+	}
+	for _, raw := range []string{"%", "%4", "/a%", "/a%4", "%zz", "%4g", "%g4", "%4/", "%@1", "%`1", "%1G", "%1g", "%:1"} {
+		if got, ok := unescapePath(raw); ok {
+			t.Errorf("unescapePath(%q) = %q, want no path", raw, got)
+		}
+	}
+	for text, want := range map[string]bool{"": false, "r": true, "rw": true, "rwm": true, "mwr": true, "rr": false, "x": false, "rx": false, "R": false} {
+		if got := deviceMode(text); got != want {
+			t.Errorf("deviceMode(%q) = %v, want %v", text, got, want)
+		}
+	}
+	if got := volumeDevice(""); got != "" {
+		t.Errorf("an empty mount holds the device %q", got)
+	}
+	if got := volumeDevice("type=volume,volume-opt=device=/h/d"); got != "/h/d" {
+		t.Errorf("volumeDevice = %q", got)
+	}
+}

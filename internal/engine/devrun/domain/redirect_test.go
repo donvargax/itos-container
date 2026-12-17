@@ -341,3 +341,66 @@ func TestRedirectGivesEveryHostPlaceOfARunArgumentItsApprovedPlace(t *testing.T)
 		}
 	}
 }
+
+// A mount field in double quotes holds its commas, and "" in it is one quote: the source of such a
+// field is found whole and written back unquoted when the approved place needs no quotes.
+func TestRedirectReadsAQuotedMountFieldWithADoubledQuoteAndCommas(t *testing.T) {
+	text, start := `"a""b,c",d`, 0
+	if end, value := field(text, start); end != 8 || value != `a"b,c` {
+		t.Errorf("field = %d, %q; want 8, %q", end, value, `a"b,c`)
+	}
+	if end, value := field(`"a"b",d`, 0); end != 5 || value != `a"b` {
+		t.Errorf("a quote that is not doubled and does not end the field: %d, %q", end, value)
+	}
+	sources := []port.MountSource{{Source: `sh"a,b`, Resolved: "/srv/r"}}
+	got := redirect(map[string]any{"mounts": []any{`type=bind,"source=/c/sh""a,b",target=/t`}}, "/c", sources, nil)
+	if want := []any{"type=bind,source=/srv/r,target=/t"}; !reflect.DeepEqual(got["mounts"], want) {
+		t.Errorf("mounts %q, want %q", got["mounts"], want)
+	}
+	quotedPlace := []port.MountSource{{Source: `sh"a,b`, Resolved: `/srv/q"r,s`}}
+	got = redirect(map[string]any{"mounts": []any{`type=bind,"source=/c/sh""a,b",target=/t`}}, "/c", quotedPlace, nil)
+	if want := []any{`type=bind,"source=/srv/q""r,s",target=/t`}; !reflect.DeepEqual(got["mounts"], want) {
+		t.Errorf("mounts %q, want %q", got["mounts"], want)
+	}
+}
+
+// The permissions of a device are r, w and m, each once; a path is cleaned as the docker client
+// cleans it, a ".." above the top of an absolute one dropped and nothing left of a relative one a ".".
+func TestRedirectReadsDevicePermissionsAndCleansPlacesLikeTheClient(t *testing.T) {
+	for text, want := range map[string]bool{"": false, "r": true, "rw": true, "rwm": true, "mwr": true, "rr": false, "x": false, "rx": false, "R": false} {
+		if got := deviceMode(text); got != want {
+			t.Errorf("deviceMode(%q) = %v, want %v", text, got, want)
+		}
+	}
+	for text, want := range map[string]string{
+		"/../x": "/x", "/a/../../x": "/x", "/..": "/", "/": "/", "/a/./b//c": "/a/b/c", "": ".", "a/..": ".", "a/../b": "b", "../b": "../b",
+	} {
+		if got := lexClean(text); got != want {
+			t.Errorf("lexClean(%q) = %q, want %q", text, got, want)
+		}
+	}
+}
+
+// A path in a URL is read from %XX in either case of its digits, and a "%" without two digits after
+// it is no path; a place is written back as %XX in capitals for every byte but a letter, a digit and
+// -._~/ , the edge of each range included.
+func TestRedirectReadsAndWritesThePathOfAURL(t *testing.T) {
+	for raw, want := range map[string]string{"/a%2fb": "/a/b", "/a%2Fb": "/a/b", "%41": "A", "%4a%4A": "JJ", "%aF": "\xaf", "%00": "\x00", "/%65nd": "/end", "": ""} {
+		if got, ok := unescapePath(raw); !ok || got != want {
+			t.Errorf("unescapePath(%q) = %q, %v; want %q", raw, got, ok, want)
+		}
+	}
+	for _, raw := range []string{"%", "%4", "/a%", "/a%4", "%zz", "%4g", "%g4", "%4/", "%@1", "%`1", "%1G", "%1g", "%:1"} {
+		if got, ok := unescapePath(raw); ok {
+			t.Errorf("unescapePath(%q) = %q, want no path", raw, got)
+		}
+	}
+	for place, want := range map[string]string{
+		"azAZ09": "azAZ09", "-._~/": "-._~/", "`{@[:": "%60%7B%40%5B%3A", " ?#%": "%20%3F%23%25", "\xff\x00\n": "%FF%00%0A", "a b/c%d": "a%20b/c%25d", "": "",
+		"/": "/", "0/9:": "0/9%3A", "a`b{c": "a%60b%7Bc", "A@Z[": "A%40Z%5B", "-": "-",
+	} {
+		if got := escapePath(place); got != want {
+			t.Errorf("escapePath(%q) = %q, want %q", place, got, want)
+		}
+	}
+}

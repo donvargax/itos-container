@@ -269,3 +269,24 @@ func TestRunArgumentsHoldTheirHostPlacesAsWholePaths(t *testing.T) {
 		}
 	}
 }
+
+// The device of a local volume's option in a quoted field is written back in quotes with its own
+// quotes doubled, a field whose quotes do not close it cleanly is replaced as plain text, and a socket
+// address with an authority and no path is no place.
+func TestRunArgumentsKeepTheQuotingOfAVolumeDeviceField(t *testing.T) {
+	const root = "/work/a/project"
+	for _, test := range []struct{ in, want string }{
+		{`--mount=type=volume,"volume-opt=device=` + root + `/d e",x=1`, `--mount=type=volume,"volume-opt=device=<checkout root>/d e",x=1`},
+		{`--mount=type=volume,"volume-opt=device=` + root + `/d""e"`, `--mount=type=volume,"volume-opt=device=<checkout root>/d""e"`},
+		{`--mount=type=volume,"volume-opt=device=` + root + `/d"x`, `--mount=type=volume,"volume-opt=device=<checkout root>/d"x`},
+		{`--mount=type=volume,volume-opt=device=` + root + `/d`, `--mount=type=volume,volume-opt=device=<checkout root>/d`},
+		{`--log-opt=syslog-address=unix://host`, `--log-opt=syslog-address=unix://host`},
+		{`--log-opt=syslog-address=unix://host?x=` + root, `--log-opt=syslog-address=unix://host?x=<checkout root>`},
+		{`--log-opt=syslog-address=unix:rel`, `--log-opt=syslog-address=unix:rel`},
+	} {
+		got := runArgsTokens([]any{test.in}, root, "")
+		if !reflect.DeepEqual(got, []any{test.want}) {
+			t.Errorf("%q:\n got %q\nwant %q", test.in, got[0], test.want)
+		}
+	}
+}
