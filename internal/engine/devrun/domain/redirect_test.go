@@ -291,3 +291,53 @@ func TestRedirectGivesAnEnvFileTheApprovedPlaceOfItsSpelling(t *testing.T) {
 		t.Errorf("runArgs %#v, %v; want %#v", got["runArgs"], err, want)
 	}
 }
+
+// Every host place a run argument hands the docker client or the engine is given as the approval
+// resolved it, the rest of the argument as written: a device in the full form with the place in the
+// container and the permissions the client would have read, a socket address with the place escaped for
+// a URL and the scheme as written, a seccomp profile with an "=" where its place holds one, and
+// what names no place or no approved place untouched.
+func TestRedirectGivesEveryHostPlaceOfARunArgumentItsApprovedPlace(t *testing.T) {
+	files := []port.MountSource{
+		{Source: "shared", Resolved: "/srv/p q"}, {Source: "eq", Resolved: "/srv/a=b"}, {Source: "colon", Resolved: "/srv/a:b"},
+		{Source: "src/lib/x", Resolved: "/srv/x"}, {Source: "dev", Resolved: "/dev/sdb"}, {Source: "/dev/../h/x", Resolved: "/srv/hx"},
+		{Source: "/rel", Resolved: "/srv/rel"}, {Source: "sock", Resolved: "/srv/a?b#c%d"},
+	}
+	for _, test := range []struct{ in, want []any }{
+		{[]any{"--label-file=${localWorkspaceFolder}/shared"}, []any{"--label-file=/srv/p q"}},
+		{[]any{"--label-file", "/c/shared", "--env-file=/c/eq"}, []any{"--label-file", "/srv/p q", "--env-file=/srv/a=b"}},
+		{[]any{"--security-opt=seccomp=/c/shared", "--security-opt", "seccomp:/c/shared"}, []any{"--security-opt=seccomp=/srv/p q", "--security-opt", "seccomp:/srv/p q"}},
+		{[]any{"--security-opt=seccomp:/c/eq", "--security-opt", "seccomp:${localWorkspaceFolder}/eq"}, []any{"--security-opt=seccomp=/srv/a=b", "--security-opt", "seccomp=/srv/a=b"}},
+		{[]any{"--security-opt=seccomp=/c/eq"}, []any{"--security-opt=seccomp=/srv/a=b"}},
+		{[]any{"--security-opt=seccomp=unconfined", "--security-opt=apparmor=/c/shared"}, []any{"--security-opt=seccomp=unconfined", "--security-opt=apparmor=/c/shared"}},
+		{[]any{"--device=${localWorkspaceFolder}/shared"}, []any{"--device=/srv/p q:${localWorkspaceFolder}/shared:rwm"}},
+		{[]any{"--device", "/c/src/../shared:rw"}, []any{"--device", "/srv/p q:/c/shared:rw"}},
+		{[]any{"--device=/c/shared:/dev/x"}, []any{"--device=/srv/p q:/dev/x:rwm"}},
+		{[]any{"--device=/c/shared:/dev/./x", "--device=/c/src/../shared:/dev/x"}, []any{"--device=/srv/p q:/dev/x:rwm", "--device=/c/src/../shared:/dev/x"}},
+		{[]any{"--device=/c/shared:/dev/x:rw"}, []any{"--device=/srv/p q:/dev/x:rw"}},
+		{[]any{"--device=/c/colon:/dev/x:rw"}, []any{"--device=/srv/a:b:/dev/x:rw"}},
+		{[]any{"--device=/c/colon"}, []any{"--device=/srv/a:b:/c/colon:rwm"}},
+		{[]any{"--device=/c/dev/..", "--device=${localWorkspaceFolder}", "--device=rel/../rel:/dev/x"}, []any{"--device=/c/dev/..", "--device=${localWorkspaceFolder}", "--device=rel/../rel:/dev/x"}},
+		{[]any{"--device=/c/shared:/in:rw:z", "--device=:/in", "--device=vendor/gpu=0", "--device=/c/plain:/dev/x"}, []any{"--device=/c/shared:/in:rw:z", "--device=:/in", "--device=vendor/gpu=0", "--device=/c/plain:/dev/x"}},
+		{[]any{"--device=/c/../../h/x:/dev/y"}, []any{"--device=/c/../../h/x:/dev/y"}},
+		{[]any{"--device=rel:/dev/r"}, []any{"--device=/srv/rel:/dev/r:rwm"}},
+		{[]any{"--blkio-weight-device=/c/dev:100", "--device-read-bps", "/c/dev:1mb", "--device-read-iops=/c/dev", "--device-write-bps=:1", "--device-write-iops=/c/plain:5"},
+			[]any{"--blkio-weight-device=/dev/sdb:100", "--device-read-bps", "/dev/sdb:1mb", "--device-read-iops=/dev/sdb", "--device-write-bps=:1", "--device-write-iops=/c/plain:5"}},
+		{[]any{"--blkio-weight-device=/dev/../h/x:100"}, []any{"--blkio-weight-device=/srv/hx:100"}},
+		{[]any{"--log-opt=syslog-tls-ca-cert=/c/shared", "--log-opt", "splunk-capath=/c/shared", "--log-opt=tag=/c/shared"}, []any{"--log-opt=syslog-tls-ca-cert=/srv/p q", "--log-opt", "splunk-capath=/srv/p q", "--log-opt=tag=/c/shared"}},
+		{[]any{"--log-opt=syslog-address=unix://${localWorkspaceFolder}/shared?x#y", "--log-opt", "fluentd-address=UNIX:///c/sock"}, []any{"--log-opt=syslog-address=unix:///srv/p%20q", "--log-opt", "fluentd-address=UNIX:///srv/a%3Fb%23c%25d"}},
+		{[]any{"--log-opt=syslog-address=Unixgram:${localWorkspaceFolder}/shared", "--log-opt=syslog-address=unix:/c/sh%61red", "--log-opt=syslog-address=unix://h/c/shared"}, []any{"--log-opt=syslog-address=Unixgram:/srv/p%20q", "--log-opt=syslog-address=unix:/srv/p%20q", "--log-opt=syslog-address=unix://h/srv/p%20q"}},
+		{[]any{"--log-opt=fluentd-address=unix:/c/shared", "--log-opt=syslog-address=tcp://h:1", "--log-opt=syslog-address=unix:/c/%zz", "--log-opt=syslog-address=unix://h", "--log-opt=syslog-address=unix:rel", "--log-opt=syslog-address=unix", "--log-opt=other=unix:/c/shared"},
+			[]any{"--log-opt=fluentd-address=unix:/c/shared", "--log-opt=syslog-address=tcp://h:1", "--log-opt=syslog-address=unix:/c/%zz", "--log-opt=syslog-address=unix://h", "--log-opt=syslog-address=unix:rel", "--log-opt=syslog-address=unix", "--log-opt=other=unix:/c/shared"}},
+		{[]any{"--mount=type=volume,source=v,target=/t,volume-opt=type=none,volume-opt=device=${localWorkspaceFolder}/shared"}, []any{"--mount=type=volume,source=v,target=/t,volume-opt=type=none,volume-opt=device=/srv/p q"}},
+		{[]any{"--mount", `TYPE=Volume,Volume-Driver=local,VOLUME-OPT=device=/c/shared,x=1`}, []any{"--mount", `TYPE=Volume,Volume-Driver=local,VOLUME-OPT=device=/srv/p q,x=1`}},
+		{[]any{"--mount=type=volume,volume-opt=device=/c/shared,volume-opt=type=nfs", "--mount=type=volume,volume-opt=type=cifs,volume-opt=device=/c/shared", "--mount=type=volume,volume-driver=x,volume-opt=device=/c/shared", "--mount=type=bind,source=/c/plain,volume-opt=device=/c/shared", "--mount=type=volume,volume-opt=device=rel", "--mount=type=volume,volume-opt=type=ext4"},
+			[]any{"--mount=type=volume,volume-opt=device=/c/shared,volume-opt=type=nfs", "--mount=type=volume,volume-opt=type=cifs,volume-opt=device=/c/shared", "--mount=type=volume,volume-driver=x,volume-opt=device=/c/shared", "--mount=type=bind,source=/c/plain,volume-opt=device=/c/shared", "--mount=type=volume,volume-opt=device=rel", "--mount=type=volume,volume-opt=type=ext4"}},
+		{[]any{"--label-file", 5, "--device", "--log-opt"}, []any{"--label-file", 5, "--device", "--log-opt"}},
+	} {
+		got, err := Redirect(map[string]any{"runArgs": test.in}, "/c", nil, files, nil)
+		if err != nil || !reflect.DeepEqual(got["runArgs"], test.want) {
+			t.Errorf("%q:\n got %q, %v\nwant %q", test.in, got["runArgs"], err, test.want)
+		}
+	}
+}

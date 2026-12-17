@@ -2,6 +2,7 @@ package canonical
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -239,5 +240,32 @@ func TestARecordHoldsEnvFilesOnlyInTheShapeTheProductWritesThem(t *testing.T) {
 	}
 	if failure := with([]mountSource{{"a", "b"}}, 1); failure != "state.invalid" {
 		t.Errorf("a schema 1 record holding env files was accepted: %q", failure)
+	}
+}
+
+// A host place a run argument hands the docker client or the engine is one whole path to the end of
+// its field, as an env file's is, so a root inside it is a token only where the whole path stays below
+// it: the device before its first colon, a socket address by the path of its URL, the device of a local
+// volume, the profile of a seccomp option in both spellings, the label file; what names no place is read
+// as any text.
+func TestRunArgumentsHoldTheirHostPlacesAsWholePaths(t *testing.T) {
+	const root = "/work/a/project"
+	for _, test := range []struct{ in, want []any }{
+		{[]any{"--label-file=" + root + "/a b/x", "--label-file", root + "/../x y"}, []any{"--label-file=<checkout root>/a b/x", "--label-file", root + "/../x y"}},
+		{[]any{"--security-opt=seccomp=" + root + "/p s.json", "--security-opt", "seccomp:" + root + "/p s.json", "--security-opt=seccomp=unconfined", "--security-opt=apparmor=" + root + "/x"},
+			[]any{"--security-opt=seccomp=<checkout root>/p s.json", "--security-opt", "seccomp:<checkout root>/p s.json", "--security-opt=seccomp=unconfined", "--security-opt=apparmor=<checkout root>/x"}},
+		{[]any{"--device=" + root + "/d x:" + root + "/in:rw", "--device", root + "/d x", "--device=vendor.example/" + root + "=0", "--device=" + root + "/../d:r"},
+			[]any{"--device=<checkout root>/d x:<checkout root>/in:rw", "--device", "<checkout root>/d x", "--device=vendor.example/" + root + "=0", "--device=" + root + "/../d:r"}},
+		{[]any{"--blkio-weight-device=" + root + "/d e:100", "--device-write-iops", root + "/../d:5", "--device-read-bps=" + root},
+			[]any{"--blkio-weight-device=<checkout root>/d e:100", "--device-write-iops", root + "/../d:5", "--device-read-bps=<checkout root>"}},
+		{[]any{"--log-opt=splunk-capath=" + root + "/c a", "--log-opt", "syslog-address=UNIX://" + root + "/s%20x?q=1#f", "--log-opt=syslog-address=unix:" + root + "/s", "--log-opt=fluentd-address=unix:" + root + "/s", "--log-opt=tag=" + root + "/s", "--log-opt=syslog-address=tcp://h"},
+			[]any{"--log-opt=splunk-capath=<checkout root>/c a", "--log-opt", "syslog-address=UNIX://<checkout root>/s%20x?q=1#f", "--log-opt=syslog-address=unix:<checkout root>/s", "--log-opt=fluentd-address=unix:<checkout root>/s", "--log-opt=tag=<checkout root>/s", "--log-opt=syslog-address=tcp://h"}},
+		{[]any{"--mount=type=volume,volume-opt=device=" + root + "/d e,VOLUME-OPT=device=" + root + "/f,volume-opt=device=rel/" + root + ",volume-opt=o=bind", `--mount="type=volume,volume-opt=device=` + root + `/q"`},
+			[]any{"--mount=type=volume,volume-opt=device=<checkout root>/d e,VOLUME-OPT=device=<checkout root>/f,volume-opt=device=rel/" + root + ",volume-opt=o=bind", `--mount="type=volume,volume-opt=device=<checkout root>/q"`}},
+	} {
+		got := runArgsTokens(append([]any{}, test.in...), root, "")
+		if !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%q:\n got %q\nwant %q", test.in, got, test.want)
+		}
 	}
 }

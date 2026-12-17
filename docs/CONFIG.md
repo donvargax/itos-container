@@ -394,6 +394,38 @@ runs. The run gives the engine the resolved place. Clones with the same links sh
 link that leads somewhere else, outside the root or not, reads as changed and needs a terminal yes.
 The content of the file is not bound: an edit of a file at the approved place asks nothing.
 
+The same binding holds for the other host places that a `runArgs` value hands the docker client or the
+engine to read, each by where it really leads, in `devcontainer.envFiles`, with the run giving the
+resolved place: `--label-file`; the profile file of `--security-opt seccomp=PATH` or `seccomp:PATH`
+(`seccomp=unconfined`, `seccomp=builtin` and the other security options name no file); `--device`;
+the five device limits `--blkio-weight-device`, `--device-read-bps`, `--device-read-iops`,
+`--device-write-bps` and `--device-write-iops`; the log options `syslog-tls-ca-cert`,
+`syslog-tls-cert`, `syslog-tls-key` and `splunk-capath`, and the path of a Unix socket in
+`syslog-address` (`unix` or `unixgram`) and `fluentd-address` (`unix`); and the device option of a
+`--mount` of the local volume driver (`volume-opt=device=` with a path from `/`; remote file systems
+such as nfs and cifs, other volume drivers and values that are no path are left as written). `--cidfile`
+is an output and is not bound. Only `runArgs` is read, not the `mounts` property. Notes on each:
+
+- The client cleans a `--device` that holds only a place, or a place and permissions, before the engine
+  reads it, so those are bound by the cleaned place, and a place beside a place in the container by the
+  place as written. The run writes a device it redirects in the full form `host:container:permissions`,
+  with the place in the container the client would have taken (the cleaned written place, or the one
+  written) and the permissions it would have taken (`rwm` when none), so the container side does not
+  change. A resolved place that holds a colon makes a value with extra parts, which the docker client
+  refuses itself; nothing here refuses it first. A device named as `vendor/class=name` (CDI) is no place.
+- The docker client accepts a device limit only for a place below `/dev/` and splits at its first colon.
+  A place that is not below `/dev/` after resolving, or one holding a colon, is refused by the docker
+  client itself at its own check; the run only passes the resolved place and the limit as written.
+  The approval can be reached below `/dev/` without writing there, as in `/dev/../path`.
+- A socket address is read as a URL: the scheme in any case (kept as written), `unix:/path` as well as
+  `unix:///path` for syslog, the path decoded from `%XX`, and anything from `?` or `#` not read. The run
+  writes the resolved place back as an escaped path, every byte but letters, digits and `-._~/` as `%XX`,
+  and drops what followed `?` or `#`.
+- The docker client splits a `--security-opt` at the first `=`, and at the first `:` only when it holds
+  no `=`, so a `seccomp:` profile whose resolved place holds an `=` is written with `seccomp=`.
+- The keys of a `--mount` are read in any case by the docker client; the run keeps the spelling.
+- As for `--env-file`, a relative spelling is read from `/`, and the content of a file is not bound.
+
 Known limit, timing-dependent: the places above are resolved when the approval is inspected and read
 again when `run` compares, and the engine resolves them when the container starts. A hostile workload
 that already runs with write access to a parent folder of a shared path can swap that folder in

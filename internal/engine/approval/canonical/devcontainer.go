@@ -164,18 +164,51 @@ func mountTokens(value any, root, workspace string) any {
 
 // runArgsTokens is the run arguments with the source of each --mount, --volume and -v, joined by "="
 // or as the next argument, read as a mount's is: one whole path to the end of its field. A volume's
-// source is the text before its first colon. The value of an --env-file, a file the engine reads from
-// the host, is one whole path as well.
+// source is the text before its first colon. A host place that the docker client or the engine reads
+// is one whole path as well: the value of --env-file, --label-file, the profile file of --security-opt
+// seccomp, the part of a --device or of a device limit before its first colon, the files and socket
+// addresses of the log options that name one, and the device of a local volume's --mount. A socket
+// address holds its path as a URL does, up to a "?" or "#".
 func runArgsTokens(list []any, root, workspace string) []any {
 	flagged := func(name string) bool {
-		return name == "--mount" || name == "--volume" || name == "-v" || name == "--env-file"
+		switch name {
+		case "--mount", "--volume", "-v", "--env-file", "--label-file", "--security-opt", "--device", "--log-opt":
+			return true
+		}
+		return deviceLimit(name)
 	}
 	value := func(flag, text string) string {
 		switch flag {
 		case "--mount":
 			return mountText(text, root, workspace)
-		case "--env-file":
+		case "--env-file", "--label-file":
 			return sourceToken(text, root, workspace)
+		case "--security-opt":
+			if head, profile, ok := seccompProfile(text); ok {
+				return head + sourceToken(profile, root, workspace)
+			}
+			return replacePaths(text, root, workspace)
+		case "--device":
+			if isCDIDevice(text) {
+				return replacePaths(text, root, workspace)
+			}
+			return devicePlaceToken(text, root, workspace)
+		case "--log-opt":
+			key, option, found := strings.Cut(text, "=")
+			switch {
+			case found && logFileKeys[key]:
+				return key + "=" + sourceToken(option, root, workspace)
+			case found:
+				if head, path, tail, ok := socketAddress(key, option); ok {
+					return key + "=" + head + sourceToken(path, root, workspace) + replacePaths(tail, root, workspace)
+				}
+			}
+			return replacePaths(text, root, workspace)
+		case "--volume", "-v":
+		default:
+			if deviceLimit(flag) {
+				return devicePlaceToken(text, root, workspace)
+			}
 		}
 		source, rest, found := strings.Cut(text, ":")
 		if !found {
@@ -203,6 +236,86 @@ func runArgsTokens(list []any, root, workspace string) []any {
 	return list
 }
 
+// devicePlaceToken is a device value, the host place before its first colon held as one whole path.
+func devicePlaceToken(text, root, workspace string) string {
+	host, rest, found := strings.Cut(text, ":")
+	if !found {
+		return sourceToken(host, root, workspace)
+	}
+	return sourceToken(host, root, workspace) + ":" + replacePaths(rest, root, workspace)
+}
+
+// deviceLimit is whether a flag limits a device: its value is the device's place, a colon and the limit.
+func deviceLimit(name string) bool {
+	switch name {
+	case "--blkio-weight-device", "--device-read-bps", "--device-read-iops", "--device-write-bps", "--device-write-iops":
+		return true
+	}
+	return false
+}
+
+// isCDIDevice is whether a --device value names a device by a vendor and a class ("vendor/class=name")
+// rather than by a place on the host.
+func isCDIDevice(text string) bool {
+	return strings.Contains(text, "=") && !strings.HasPrefix(text, "/")
+}
+
+// seccompProfile is the head ("seccomp=" or "seccomp:") and the profile file of a --security-opt value
+// that names one: the docker client splits at the first "=" and, with none, at the first ":", and
+// reads a file for any seccomp value other than the built-in names.
+func seccompProfile(option string) (head, profile string, ok bool) {
+	key, value, found := strings.Cut(option, "=")
+	head = key + "="
+	if !found {
+		key, value, found = strings.Cut(option, ":")
+		head = key + ":"
+	}
+	if !found || key != "seccomp" || value == "" || value == "unconfined" || value == "builtin" {
+		return "", "", false
+	}
+	return head, value, true
+}
+
+// logFileKeys are the log options whose value is a file the engine reads.
+var logFileKeys = map[string]bool{"syslog-tls-ca-cert": true, "syslog-tls-cert": true, "syslog-tls-key": true, "splunk-capath": true}
+
+// socketAddress splits the value of a log option that may name a Unix socket: its head (the scheme and
+// the authority, "unix://" in the usual form), the raw path as the URL holds it, and the rest from a
+// "?" or "#", which the engine does not read. The engine reads the path of the URL, so the options
+// and schemes are those whose driver does: syslog-address with unix or unixgram, fluentd-address with unix.
+func socketAddress(key, value string) (head, raw, tail string, ok bool) {
+	var schemes []string
+	switch key {
+	case "syslog-address":
+		schemes = []string{"unix", "unixgram"}
+	case "fluentd-address":
+		schemes = []string{"unix"}
+	}
+	for _, scheme := range schemes {
+		// the URL reader folds the case of the scheme, and takes a path after a colon alone as well,
+		// which the syslog driver reads and the fluentd driver, which wants "://", does not
+		if len(value) <= len(scheme) || !strings.EqualFold(value[:len(scheme)], scheme) || value[len(scheme)] != ':' {
+			continue
+		}
+		rest := value[len(scheme)+1:]
+		if cut := strings.IndexAny(rest, "?#"); cut >= 0 {
+			rest, tail = rest[:cut], rest[cut:]
+		}
+		if after, found := strings.CutPrefix(rest, "//"); found {
+			authority := strings.IndexByte(after, '/')
+			if authority < 0 {
+				return "", "", "", false
+			}
+			return value[:len(scheme)+3] + after[:authority], after[authority:], tail, true
+		}
+		if key == "syslog-address" && (strings.HasPrefix(rest, "/")) {
+			return value[:len(scheme)+1], rest, tail, true
+		}
+		return "", "", "", false
+	}
+	return "", "", "", false
+}
+
 // mountText replaces within a mount string field by field, keeping every field's spelling, quotes
 // included. A text the CSV reader refuses, or that spans lines, is replaced as plain text.
 func mountText(text, root, workspace string) string {
@@ -226,6 +339,21 @@ func mountText(text, root, workspace string) string {
 			out.WriteByte(',')
 		}
 		key, value, ok := strings.Cut(field, "=")
+		if device, found := strings.CutPrefix(value, "device="); ok && strings.ToLower(key) == "volume-opt" && found && strings.HasPrefix(device, "/") {
+			// the device of a local volume's option is a place on the host, held whole as a source is
+			replaced := key + "=device=" + sourceToken(device, root, workspace)
+			switch {
+			case replaced == field:
+				out.WriteString(raw)
+			case raw == field:
+				out.WriteString(replaced)
+			case len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"':
+				out.WriteString(`"` + strings.ReplaceAll(replaced, `"`, `""`) + `"`)
+			default:
+				out.WriteString(plain(raw))
+			}
+			continue
+		}
 		if !ok || key != "source" && key != "src" {
 			out.WriteString(plain(raw))
 			continue

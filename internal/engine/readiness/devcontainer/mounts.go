@@ -142,14 +142,17 @@ func bindSources(merged map[string]any) []string {
 	return out
 }
 
-// envFiles are the host files of the --env-file flags of runArgs, joined by "=" or as the next
-// argument, each as the configuration spells it, where the engine really reads it. The engine opens
-// the file as the kernel does, so ".." after a link leaves the folder the link leads to, where a
-// mount's source is cleaned first, and the same text and its cleaned spelling can lead to two files:
-// each spelling has its own entry. A file below the checkout root is held by its spelling after the
-// root, resolved below the root or as a whole path; any other absolute file by its whole spelling. A
-// file that lies where its spelling names has no entry. A relative spelling is read from "/", where
-// the devcontainer CLI runs and hands the argument to docker, so it is held as that absolute path.
+// envFiles are the host places the docker client or the engine reads from a run argument, each as the
+// configuration spells it, where they really are: the files of --env-file, --label-file and the
+// seccomp profile of --security-opt, the device of --device and of the five device limits, the files and
+// socket paths of the log options that name one, and the device of a local volume's --mount, joined by
+// "=" or as the next argument. They are opened as the kernel does, so ".." after a link leaves the
+// folder the link leads to, where a mount's source is cleaned first, and the same text and its cleaned
+// spelling can lead to two files: each spelling has its own entry. A place below the checkout root is
+// held by its spelling after the root, resolved below the root or as a whole path; any other absolute
+// place by its whole spelling. A place that lies where its spelling names has no entry. A relative
+// spelling is read from "/", where the devcontainer CLI runs and hands the argument to docker, so it is
+// held as that absolute path.
 func envFiles(root string, merged map[string]any) []port.MountSource {
 	real, err := filepath.EvalSymlinks(root)
 	if err != nil {
@@ -161,34 +164,33 @@ func envFiles(root string, merged map[string]any) []port.MountSource {
 	for i := 0; i < len(args); i++ {
 		text, _ := args[i].(string)
 		name, value, joined := strings.Cut(text, "=")
-		if !joined && name == "--env-file" && i+1 < len(args) {
+		if !joined && hostPlaceFlag(name) && i+1 < len(args) {
 			value, _ = args[i+1].(string)
 			i++
 		}
-		if name != "--env-file" || value == "" {
-			continue
-		}
-		if !filepath.IsAbs(value) {
-			// the devcontainer CLI runs from "/" and hands the argument to docker, which reads it there
-			value = "/" + value
-		}
-		resolved := resolve(value)
-		source, named := value, path.Clean(value)
-		// below the root by its spelling: the kernel reads a run of slashes as one, so the spelling after
-		// the root starts where the first name does and an outside path never shares its key
-		if below, ok := strings.CutPrefix(value, root+"/"); ok && stays(strings.TrimLeft(below, "/")) {
-			below = strings.TrimLeft(below, "/")
-			source, named = below, path.Clean("./"+below)
-			if rel, err := filepath.Rel(real, resolved); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-				resolved = filepath.ToSlash(rel)
+		for _, value := range hostPlaces(name, value) {
+			if !filepath.IsAbs(value) {
+				// the devcontainer CLI runs from "/" and hands the argument to docker, which reads it there
+				value = "/" + value
 			}
-		}
-		if seen[source] {
-			continue
-		}
-		seen[source] = true
-		if resolved != named {
-			out = append(out, port.MountSource{Source: source, Resolved: resolved})
+			resolved := resolve(value)
+			source, named := value, path.Clean(value)
+			// below the root by its spelling: the kernel reads a run of slashes as one, so the spelling after
+			// the root starts where the first name does and an outside path never shares its key
+			if below, ok := strings.CutPrefix(value, root+"/"); ok && stays(strings.TrimLeft(below, "/")) {
+				below = strings.TrimLeft(below, "/")
+				source, named = below, path.Clean("./"+below)
+				if rel, err := filepath.Rel(real, resolved); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+					resolved = filepath.ToSlash(rel)
+				}
+			}
+			if seen[source] {
+				continue
+			}
+			seen[source] = true
+			if resolved != named {
+				out = append(out, port.MountSource{Source: source, Resolved: resolved})
+			}
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Source < out[j].Source })

@@ -221,3 +221,43 @@ func TestAnEnvFileIsBoundWhereTheEngineReadsItByItsOwnSpelling(t *testing.T) {
 		t.Errorf("a root that does not exist has env files %v", got)
 	}
 }
+
+// A device, a socket address and the device of a local volume are held as the places the engine reads
+// them at: a device alone or with its permissions as the docker client cleans it, beside a place in the
+// container as written, a socket path decoded, and each by where its links lead.
+func TestAHostPlaceOfARunArgumentIsBoundWhereItLeads(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{root + "/src", host + "/a", host + "/b"} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link(t, host+"/a", root+"/shared")
+	link(t, host+"/b", root+"/other")
+	merged := map[string]any{"runArgs": []any{
+		"--device=" + root + "/src/../shared", // cleaned: the folder src/.. is the root, so shared is the link
+		"--device", root + "/shared/../x:r",   // cleaned the same way before the engine reads it
+		"--device=" + root + "/shared/../y:/dev/y",
+		"--device-read-bps=" + root + "/other:1mb",
+		"--log-opt=syslog-address=unix://" + root + "/sh%61red?x#y",
+		"--log-opt", "fluentd-address=UNIX://" + root + "/other",
+		"--mount=type=volume,source=v,volume-opt=device=" + root + "/other",
+		"--security-opt", "seccomp:" + root + "/other",
+		"--device=vendor.example/class=0",
+	}}
+	want := []port.MountSource{
+		{Source: "other", Resolved: host + "/b"},
+		{Source: "shared", Resolved: host + "/a"},
+		{Source: "shared/../y", Resolved: host + "/y"},
+	}
+	if got := envFiles(root, merged); !reflect.DeepEqual(got, want) {
+		t.Errorf("host places:\n got %v\nwant %v", got, want)
+	}
+}

@@ -3202,7 +3202,7 @@ Feature: Review and record approval of exact settings
   # security options, name no file. The output file --cidfile is no input and is left out. Each
   # value is one whole path to the end of its field, joined by "=" or as the next argument, so one that
   # leaves the clone stays as written and the clones differ.
-  @wip @slice-102 @ID-APPROVAL-140 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-140 @local-engine-fixture
   Scenario Outline: A run argument's own host file is one whole path to the end of its field
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And the devcontainer CLI merges "runArgs" as ["<first>"] of each clone, where {root} is that clone's own checkout root
@@ -3223,7 +3223,7 @@ Feature: Review and record approval of exact settings
   # These files are bound by where they really are, as an env file is (135, 138): one below the clone is
   # shared by every clone, a link to another file, inside the checkout or on the host, makes the
   # approval read changed, and the difference is only the place that file leads to.
-  @wip @slice-102 @ID-APPROVAL-141 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-141 @local-engine-fixture
   Scenario Outline: A link from a host file of a run argument to another place asks for a new approval
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And each clone's devcontainer.json and merged configuration hold "runArgs" as <arguments>, where ${localWorkspaceFolder} is that clone's own checkout root
@@ -3247,7 +3247,7 @@ Feature: Review and record approval of exact settings
 
   # A run gives the docker client the approved place, whichever way the value is spelled, and leaves the
   # other arguments and the values that name no file as written.
-  @wip @slice-102 @ID-APPROVAL-142 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-142 @local-engine-fixture
   Scenario Outline: A run gives the approved place of a host file of a run argument
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -3276,7 +3276,7 @@ Feature: Review and record approval of exact settings
   # leaves the approval matching, as it does for an env file (the first argument, a link that stays),
   # while a link of the file under test made to another file asks again. The host files are shared by
   # the clones, so the answer is each clone's approval status.
-  @wip @slice-102 @ID-APPROVAL-143 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-143 @local-engine-fixture
   Scenario Outline: A change of the content of a host file of a run argument keeps the approval
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And the host file "keep.x" is a link to "{host}/kept.x"
@@ -3303,7 +3303,7 @@ Feature: Review and record approval of exact settings
   # engine reads: host, host:container, host:permissions and host:container:permissions, joined by "="
   # or as the next argument. The container place and the permissions are values in the runArgs and
   # change the fingerprint there. A device named by a vendor name (a CDI name) is no place.
-  @wip @slice-102 @ID-APPROVAL-144 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-144 @local-engine-fixture
   Scenario Outline: A link from a device to another place asks for a new approval
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And each clone's devcontainer.json and merged configuration hold "runArgs" as <arguments>, where ${localWorkspaceFolder} is that clone's own checkout root
@@ -3329,7 +3329,7 @@ Feature: Review and record approval of exact settings
   # container is the written host place, cleaned, when the value names none (an explicit place keeps its
   # text, and the host place is read raw), and the permissions are rwm when it names none. A device that
   # is no link, or a vendor name, is left as written.
-  @wip @slice-102 @ID-APPROVAL-145 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-145 @local-engine-fixture
   Scenario Outline: A run gives the device its real place and keeps its place in the container and its permissions
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -3356,7 +3356,7 @@ Feature: Review and record approval of exact settings
   # --device-write-iops. The docker client takes a place only below /dev/ and splits at the first colon,
   # so the cases spell the place "/dev/.." and a host place, which leads out of /dev without writing
   # anything there. The limit is not a place, and a limit of another value differs at runArgs.
-  @wip @slice-102 @ID-APPROVAL-146 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-146 @local-engine-fixture
   Scenario Outline: A link from a device with a limit to another place asks for a new approval
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And each clone's devcontainer.json and merged configuration bind "runArgs: <argument>", where {root} is that clone's own checkout root
@@ -3379,7 +3379,7 @@ Feature: Review and record approval of exact settings
   # A run gives the engine the real place of such a device and the limit as written. A place that does
   # not lie below /dev/ is one the docker client refuses itself, at its own check: the run does not
   # judge it.
-  @wip @slice-102 @ID-APPROVAL-147 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-147 @local-engine-fixture
   Scenario Outline: A run gives the device of a limit its real place and keeps the limit
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -3404,7 +3404,7 @@ Feature: Review and record approval of exact settings
   # kept. They are bound by where they really lead, joined by "=" or as the next argument, a socket
   # address by the path the engine reads from the URL, decoded, without its query or fragment. The other
   # addresses (tcp, udp, tcp+tls, host:port) and the other options name no place.
-  @wip @slice-102 @ID-APPROVAL-148 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-148 @local-engine-fixture
   Scenario Outline: A link from a host place of a log option to another place asks for a new approval
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And each clone's devcontainer.json and merged configuration hold "runArgs" as <arguments>, where ${localWorkspaceFolder} is that clone's own checkout root
@@ -3437,7 +3437,7 @@ Feature: Review and record approval of exact settings
 
   # A run gives the engine the approved place in these options, the URL scheme kept as written and the
   # place written into the URL escaped (a space, "?", "#" and "%" among them), and leaves the addresses and options that name no place as written.
-  @wip @slice-102 @ID-APPROVAL-149 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-149 @local-engine-fixture
   Scenario Outline: A run gives the approved place of a host place of a log option
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -3473,7 +3473,7 @@ Feature: Review and record approval of exact settings
   # whether the type is none with "o=bind" or a file system of a device, is a host place of --mount in
   # runArgs, bound by where it really leads. The remote file systems (nfs, cifs), whose device is no
   # place, the other volume drivers, and a device that names no place are left as written.
-  @wip @slice-102 @ID-APPROVAL-150 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-150 @local-engine-fixture
   Scenario Outline: A link from the device of a local volume to another place asks for a new approval
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And each clone's devcontainer.json and merged configuration hold "runArgs" as <arguments>, where ${localWorkspaceFolder} is that clone's own checkout root
@@ -3498,7 +3498,7 @@ Feature: Review and record approval of exact settings
   # A run gives the engine the approved place in the device option, the other options as written, and
   # leaves the remote file systems, the other volume drivers and the devices that name no place as
   # written.
-  @wip @slice-102 @ID-APPROVAL-151 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-151 @local-engine-fixture
   Scenario Outline: A run gives the approved place of the device of a local volume
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And a local Engine API fixture that lists and removes containers by label
