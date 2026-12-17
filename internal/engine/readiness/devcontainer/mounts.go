@@ -172,22 +172,32 @@ func envFiles(root string, merged map[string]any) []port.MountSource {
 			// the devcontainer CLI runs from "/" and hands the argument to docker, which reads it there
 			value = "/" + value
 		}
-		if seen[value] {
-			continue
-		}
-		seen[value] = true
 		resolved := resolve(value)
 		source, named := value, path.Clean(value)
-		if below, ok := strings.CutPrefix(value, root+"/"); ok && !strings.HasPrefix(path.Clean("./"+below), "..") && path.Clean("./"+below) != "." {
+		// below the root by its spelling: the kernel reads a run of slashes as one, so the spelling after
+		// the root starts where the first name does and an outside path never shares its key
+		if below, ok := strings.CutPrefix(value, root+"/"); ok && stays(strings.TrimLeft(below, "/")) {
+			below = strings.TrimLeft(below, "/")
 			source, named = below, path.Clean("./"+below)
 			if rel, err := filepath.Rel(real, resolved); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 				resolved = filepath.ToSlash(rel)
 			}
 		}
+		if seen[source] {
+			continue
+		}
+		seen[source] = true
 		if resolved != named {
 			out = append(out, port.MountSource{Source: source, Resolved: resolved})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Source < out[j].Source })
 	return out
+}
+
+// stays is whether a spelling after the root names a place below it once cleaned: not the root itself
+// and not through a ".." component, where a name that only starts with two dots is a name like any.
+func stays(below string) bool {
+	cleaned := path.Clean("./" + below)
+	return cleaned != "." && cleaned != ".." && !strings.HasPrefix(cleaned, "../")
 }

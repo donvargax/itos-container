@@ -185,10 +185,13 @@ func TestAnEnvFileIsBoundWhereTheEngineReadsItByItsOwnSpelling(t *testing.T) {
 	link(t, host+"/deep", root+"/shared")
 	link(t, "src/lib", root+"/in")
 	link(t, host+"/other/real.env", host+"/ext.env")
+	link(t, "src/real.env", root+"/..local.env")
 	merged := map[string]any{
 		"mounts": []any{"type=bind,source=" + root + "/config,target=/c"},
 		"runArgs": []any{
 			"--env-file=" + root + "/out.env",
+			"--env-file=" + root + "//out.env",
+			"--env-file=" + root + "/..local.env",
 			"--env-file", root + "/plain/a.env",
 			"--env-file=" + root + "/shared/../config",
 			"--env-file", root + "/config",
@@ -202,6 +205,7 @@ func TestAnEnvFileIsBoundWhereTheEngineReadsItByItsOwnSpelling(t *testing.T) {
 		},
 	}
 	want := []port.MountSource{
+		{Source: "..local.env", Resolved: "src/real.env"},
 		{Source: host + "/ext.env", Resolved: host + "/other/real.env"},
 		{Source: "in/../c.env", Resolved: "src/c.env"},
 		{Source: "out.env", Resolved: host + "/secret.env"},

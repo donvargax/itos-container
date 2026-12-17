@@ -508,3 +508,20 @@ func TestOnlyTheCommandIsGivenTheRunsStandardInput(t *testing.T) {
 		}
 	}
 }
+
+// A volume the approved configuration cannot give the engine ends the run before the engine is called,
+// as a configuration the run cannot use, with the way on written for the person; the directory made for
+// the run is removed.
+func TestAVolumeThatCannotBeWrittenEndsTheRunBeforeUpWithTheWayOn(t *testing.T) {
+	r := newRig()
+	r.files.PlanValue.Project = map[string]any{"image": "x", "runArgs": []any{"--volume=${localWorkspaceFolder}/shared:/opt/shared:z"}}
+	r.files.PlanValue.MountSources = []port.MountSource{{Source: "shared", Resolved: "/srv/a:b"}}
+	var errs bytes.Buffer
+	got := r.run(context.Background(), session.Streams{Err: &errs}, "git")
+	if got.Outcome != session.ConfigurationInvalid || len(r.cli.Calls) != 0 || !strings.Contains(errs.String(), "rename the folder or drop the option") {
+		t.Errorf("outcome %q, %d calls, error output %q", got.Outcome, len(r.cli.Calls), errs.String())
+	}
+	if got.Cleanup != session.Complete {
+		t.Errorf("cleanup %q, want %q", got.Cleanup, session.Complete)
+	}
+}

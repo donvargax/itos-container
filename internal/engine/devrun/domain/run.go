@@ -99,7 +99,7 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 		if streams.Err != nil {
 			_, _ = streams.Err.Write([]byte(err.Error() + "\n"))
 		}
-		result.Outcome = session.Invalid
+		result.Outcome = session.ConfigurationInvalid
 		return result
 	}
 	var route *port.Route

@@ -278,14 +278,14 @@ func TestRedirectGivesAnEnvFileTheApprovedPlaceOfItsSpelling(t *testing.T) {
 	files := []port.MountSource{
 		{Source: "shared", Resolved: "src/lib"}, {Source: "out", Resolved: "/srv/o p"},
 		{Source: "shared/../config", Resolved: "/srv/one/config"}, {Source: "config", Resolved: "/srv/two/config"},
-		{Source: "/h/link.env", Resolved: "/srv/real.env"}, {Source: "/rel.env", Resolved: "/srv/rel.env"},
+		{Source: "/h/link.env", Resolved: "/srv/real.env"}, {Source: "/rel.env", Resolved: "/srv/rel.env"}, {Source: "..local.env", Resolved: "src/real.env"},
 		{Source: "/c/plain/../../esc.env", Resolved: "/srv/esc.env"},
 	}
 	got, err := Redirect(map[string]any{"runArgs": []any{
-		"--env-file=/c/shared", "--env-file", "${localWorkspaceFolder}/out", "--env-file=/c/shared/../config", "--env-file", "${localWorkspaceFolder}/config",
+		"--env-file=/c/shared", "--env-file=/c//shared", "--env-file=/c/..local.env", "--env-file", "${localWorkspaceFolder}//out", "--env-file=/c/shared/../config", "--env-file", "${localWorkspaceFolder}/config",
 		"--env-file=/h/link.env", "--env-file=rel.env", "--env-file=/c/plain/../../esc.env", "--env-file=/c/plain", "--env-file", "--rm", "--env=A=/c/shared", "--env-file", 5,
 	}}, "/c", mounts, files, nil)
-	want := []any{"--env-file=/c/src/lib", "--env-file", "/srv/o p", "--env-file=/srv/one/config", "--env-file", "/srv/two/config",
+	want := []any{"--env-file=/c/src/lib", "--env-file=/c/src/lib", "--env-file=/c/src/real.env", "--env-file", "/srv/o p", "--env-file=/srv/one/config", "--env-file", "/srv/two/config",
 		"--env-file=/srv/real.env", "--env-file=/srv/rel.env", "--env-file=/srv/esc.env", "--env-file=/c/plain", "--env-file", "--rm", "--env=A=/c/shared", "--env-file", 5}
 	if err != nil || !reflect.DeepEqual(got["runArgs"], want) {
 		t.Errorf("runArgs %#v, %v; want %#v", got["runArgs"], err, want)

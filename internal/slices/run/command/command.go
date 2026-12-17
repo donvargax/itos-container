@@ -393,7 +393,7 @@ func Classify(err error) (int, []cli.Problem) {
 		switch run.outcome {
 		case session.HomeRefused, session.Refused, session.Unsafe, session.RegistrationOwnership, session.MountRefused:
 			code, cause = 1, "ownership"
-		case session.Invalid:
+		case session.Invalid, session.ConfigurationInvalid:
 			code, cause = 2, "configuration"
 		case session.IdentityFailed, session.RegistrationInternal, session.Internal:
 			code, cause = 70, "internal"

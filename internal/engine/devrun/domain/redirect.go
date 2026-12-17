@@ -61,8 +61,8 @@ func Redirect(project map[string]any, root string, sources, envFiles []port.Moun
 		case !strings.HasPrefix(value, "/"):
 			full = "/" + value
 		}
-		if rest, ok := strings.CutPrefix(full, root+"/"); ok && files[rest] != "" {
-			return files[rest]
+		if rest, ok := strings.CutPrefix(full, root+"/"); ok && files[strings.TrimLeft(rest, "/")] != "" {
+			return files[strings.TrimLeft(rest, "/")]
 		}
 		return files[full]
 	}
