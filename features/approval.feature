@@ -3195,3 +3195,303 @@ Feature: Review and record approval of exact settings
     Then it exits with code 0
     And the generated runArgs hold "--env-file={host}/config" then "--env-file=${localWorkspaceFolder}/config"
     And the generated mounts hold "type=bind,source=${localWorkspaceFolder}/config,target=/opt/config"
+
+  # The other host files and places a run argument hands the engine or the docker client (#181), bound
+  # as --env-file is. --label-file and the profile file of --security-opt seccomp=PATH or seccomp:PATH
+  # are read by the docker client; the values seccomp=unconfined and seccomp=builtin, and the other
+  # security options, name no file. The output file --cidfile is no input and is left out. Each
+  # value is one whole path to the end of its field, joined by "=" or as the next argument, so one that
+  # leaves the clone stays as written and the clones differ.
+  @wip @slice-102 @ID-APPROVAL-140 @local-engine-fixture
+  Scenario Outline: A run argument's own host file is one whole path to the end of its field
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And the devcontainer CLI merges "runArgs" as ["<first>"] of each clone, where {root} is that clone's own checkout root
+    And a seeded matching approval for the main clone
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "write the runArgs <arguments> in both clones" to the clone alone
+    Then the two fingerprints differ only at "/devcontainer/configuration/runArgs"
+    And the clone's approval status named by "--project {main}" is "changed"
+
+    Examples:
+      | first                                 | arguments                                                     |
+      | --label-file={root}/ok.x              | ["--label-file={root}/a b/../../secret.x"]                    |
+      | --label-file={root}/ok.x              | ["--label-file","{root}/a (b)/../../secret.x"]                |
+      | --security-opt=seccomp={root}/ok.x    | ["--security-opt=seccomp={root}/a b/../../secret.x"]          |
+      | --security-opt=seccomp={root}/ok.x    | ["--security-opt","seccomp={root}/a (b)/../../secret.x"]      |
+      | --security-opt=seccomp:{root}/ok.x    | ["--security-opt=seccomp:{root}/a b/../../secret.x"]          |
+      | --security-opt=seccomp:{root}/ok.x    | ["--security-opt","seccomp:{root}/a (b)/../../secret.x"]      |
+
+  # These files are bound by where they really are, as an env file is (135, 138): one below the clone is
+  # shared by every clone, a link to another file, inside the checkout or on the host, makes the
+  # approval read changed, and the difference is only the place that file leads to.
+  @wip @slice-102 @ID-APPROVAL-141 @local-engine-fixture
+  Scenario Outline: A link from a host file of a run argument to another place asks for a new approval
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And each clone's devcontainer.json and merged configuration hold "runArgs" as <arguments>, where ${localWorkspaceFolder} is that clone's own checkout root
+    And in each clone shared is a link to <first>
+    And the person approves the main clone at a terminal
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json"
+    Then both inspections report the same fingerprint
+    And the clone's approval status named by "--project {main}" is "matching"
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "make shared a link to <second>" to the clone alone
+    Then the two fingerprints differ only at "/devcontainer/envFiles"
+    And the clone's approval status named by "--project {main}" is "changed"
+
+    Examples:
+      | arguments                                                    | first        | second       |
+      | ["--label-file=${localWorkspaceFolder}/shared"]              | "{host}/one" | "{host}/two" |
+      | ["--label-file","${localWorkspaceFolder}/shared"]            | "src/lib"    | "src/other"  |
+      | ["--security-opt=seccomp=${localWorkspaceFolder}/shared"]    | "{host}/one" | "{host}/two" |
+      | ["--security-opt","seccomp=${localWorkspaceFolder}/shared"]  | "src/lib"    | "src/other"  |
+      | ["--security-opt=seccomp:${localWorkspaceFolder}/shared"]    | "{host}/one" | "{host}/two" |
+      | ["--security-opt","seccomp:${localWorkspaceFolder}/shared"]  | "gone/one"   | "gone/two"   |
+
+  # A run gives the docker client the approved place, whichever way the value is spelled, and leaves the
+  # other arguments and the values that name no file as written.
+  @wip @slice-102 @ID-APPROVAL-142 @local-engine-fixture
+  Scenario Outline: A run gives the approved place of a host file of a run argument
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And each clone's devcontainer.json and merged configuration hold "runArgs" as <arguments>, where ${localWorkspaceFolder} is that clone's own checkout root
+    And in each clone shared is a link to <link>
+    And the person approves the main clone at a terminal
+    When itos-container runs in the clone with "run --project {main} -- true"
+    Then it exits with code 0
+    And the generated runArgs hold <generated>
+
+    Examples:
+      | arguments                                                                     | link         | generated                                                                          |
+      | ["--label-file=${localWorkspaceFolder}/shared","--rm"]                        | "src/lib"    | "--label-file={the folder shared links to}" then "--rm"                            |
+      | ["--label-file","${localWorkspaceFolder}/shared"]                             | "src/lib"    | "--label-file" then "{the folder shared links to}"                                 |
+      | ["--security-opt=seccomp=${localWorkspaceFolder}/shared","--rm"]              | "src/lib"    | "--security-opt=seccomp={the folder shared links to}" then "--rm"                  |
+      | ["--security-opt","seccomp=${localWorkspaceFolder}/shared"]                   | "{host}/one" | "--security-opt" then "seccomp={the folder shared links to}"                       |
+      | ["--security-opt=seccomp:${localWorkspaceFolder}/shared"]                     | "src/lib"    | "--security-opt=seccomp:{the folder shared links to}"                              |
+      | ["--security-opt","seccomp:${localWorkspaceFolder}/shared"]                   | "{host}/one" | "--security-opt" then "seccomp:{the folder shared links to}"                       |
+      | ["--security-opt=seccomp=unconfined","--security-opt","no-new-privileges","--security-opt=seccomp=${localWorkspaceFolder}/shared"] | "src/lib" | "--security-opt=seccomp=unconfined" then "--security-opt" then "no-new-privileges" then "--security-opt=seccomp={the folder shared links to}" |
+      | ["--security-opt=seccomp=builtin","--security-opt=apparmor=docker-default","--security-opt=seccomp:${localWorkspaceFolder}/shared"] | "src/lib" | "--security-opt=seccomp=builtin" then "--security-opt=apparmor=docker-default" then "--security-opt=seccomp:{the folder shared links to}" |
+
+  # The content of the file is not bound: an edit of it, by the person or by a workload, in place
+  # leaves the approval matching, as it does for an env file, while a link made to another file asks
+  # again.
+  @wip @slice-102 @ID-APPROVAL-143 @local-engine-fixture
+  Scenario Outline: A change of the content of a host file of a run argument keeps the approval
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And each clone's devcontainer.json and merged configuration bind "runArgs: <argument>", where {root} is that clone's own checkout root
+    And the host file "link.x" is a link to "{host}/one.x"
+    And the person approves the main clone at a terminal
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "write other content to the host file "one.x"" to the clone alone
+    Then both inspections report the same fingerprint
+    And the clone's approval status named by "--project {main}" is "matching"
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "make the host file "link.x" a link to "{host}/two.x"" to the clone alone
+    Then the two fingerprints differ only at "/devcontainer/envFiles"
+    And the clone's approval status named by "--project {main}" is "changed"
+
+    Examples:
+      | argument                                        |
+      | --env-file={host}/link.x                        |
+      | --label-file={host}/one.x                       |
+      | --security-opt=seccomp={host}/one.x             |
+      | --security-opt=seccomp:{host}/one.x             |
+      | --log-opt=syslog-tls-ca-cert={host}/link.x      |
+      | --log-opt=splunk-capath={host}/link.x           |
+
+  # A device is a host place too, and the engine takes it as the kernel does, through links. The place on
+  # the host is bound by where it really leads, as the first part of its value, in any of the forms the
+  # engine reads: host, host:container, host:permissions and host:container:permissions, joined by "="
+  # or as the next argument. The container place and the permissions are values in the runArgs and
+  # change the fingerprint there. A device named by a vendor name (a CDI name) is no place.
+  @wip @slice-102 @ID-APPROVAL-144 @local-engine-fixture
+  Scenario Outline: A link from a device to another place asks for a new approval
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And each clone's devcontainer.json and merged configuration hold "runArgs" as <arguments>, where ${localWorkspaceFolder} is that clone's own checkout root
+    And in each clone shared is a link to <first>
+    And the person approves the main clone at a terminal
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json"
+    Then both inspections report the same fingerprint
+    And the clone's approval status named by "--project {main}" is "matching"
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "make shared a link to <second>" to the clone alone
+    Then the two fingerprints differ only at "/devcontainer/envFiles"
+    And the clone's approval status named by "--project {main}" is "changed"
+
+    Examples:
+      | arguments                                                      | first        | second       |
+      | ["--device=${localWorkspaceFolder}/shared"]                    | "{host}/one" | "{host}/two" |
+      | ["--device","${localWorkspaceFolder}/shared"]                  | "src/lib"    | "src/other"  |
+      | ["--device=${localWorkspaceFolder}/shared:/dev/xvdc"]          | "{host}/one" | "{host}/two" |
+      | ["--device=${localWorkspaceFolder}/shared:r"]                  | "{host}/one" | "{host}/two" |
+      | ["--device","${localWorkspaceFolder}/shared:/dev/xvdc:rw"]     | "gone/one"   | "gone/two"   |
+
+  # A run gives the engine the real place of the device, with the place the device has in the container
+  # and its permissions as the engine would have taken them from the value as written: the place in the
+  # container is the written host place, cleaned, when the value names none (an explicit place keeps its
+  # text, and the host place is read raw), and the permissions are rwm when it names none. A device that
+  # is no link, or a vendor name, is left as written.
+  @wip @slice-102 @ID-APPROVAL-145 @local-engine-fixture
+  Scenario Outline: A run gives the device its real place and keeps its place in the container and its permissions
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And each clone's devcontainer.json and merged configuration hold "runArgs" as <arguments>, where ${localWorkspaceFolder} is that clone's own checkout root
+    And in each clone shared is a link to <link>
+    And the person approves the main clone at a terminal
+    When itos-container runs in the clone with "run --project {main} -- true"
+    Then it exits with code 0
+    And the generated runArgs hold <generated>
+
+    Examples:
+      | arguments                                                          | link         | generated                                                                          |
+      | ["--device=${localWorkspaceFolder}/shared"]                        | "{host}/one" | "--device={the folder shared links to}:${localWorkspaceFolder}/shared:rwm"         |
+      | ["--device","${localWorkspaceFolder}/shared"]                      | "{host}/one" | "--device" then "{the folder shared links to}:${localWorkspaceFolder}/shared:rwm"  |
+      | ["--device=${localWorkspaceFolder}/src/../shared"]                 | "{host}/one" | "--device={the folder shared links to}:${localWorkspaceFolder}/shared:rwm"         |
+      | ["--device=${localWorkspaceFolder}/src/../shared:/dev/xvdc"]       | "{host}/one" | "--device={the folder shared links to}:/dev/xvdc:rwm"                              |
+      | ["--device=${localWorkspaceFolder}/shared:r"]                      | "{host}/one" | "--device={the folder shared links to}:${localWorkspaceFolder}/shared:r"           |
+      | ["--device=${localWorkspaceFolder}/shared:/dev/xvdc:rw","--rm"]    | "src/lib"    | "--device={the folder shared links to}:/dev/xvdc:rw" then "--rm"                   |
+      | ["--device=${localWorkspaceFolder}/plain:/dev/xvdc:rw","--device=${localWorkspaceFolder}/shared"] | "{host}/one" | "--device=${localWorkspaceFolder}/plain:/dev/xvdc:rw" then "--device={the folder shared links to}:${localWorkspaceFolder}/shared:rwm" |
+      | ["--device=vendor.example/gpu=0","--device=${localWorkspaceFolder}/shared"]                      | "{host}/one" | "--device=vendor.example/gpu=0" then "--device={the folder shared links to}:${localWorkspaceFolder}/shared:rwm" |
+
+  # The devices a limit names are host places in the same way, each value being the place, a colon and
+  # the limit: --blkio-weight-device, --device-read-bps, --device-read-iops, --device-write-bps and
+  # --device-write-iops. The docker client takes a place only below /dev/ and splits at the first colon,
+  # so the cases spell the place "/dev/.." and a host place, which leads out of /dev without writing
+  # anything there. The limit is not a place, and a limit of another value differs at runArgs.
+  @wip @slice-102 @ID-APPROVAL-146 @local-engine-fixture
+  Scenario Outline: A link from a device with a limit to another place asks for a new approval
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And each clone's devcontainer.json and merged configuration bind "runArgs: <argument>", where {root} is that clone's own checkout root
+    And the host file "limit.dev" is a link to <first>
+    And the person approves the main clone at a terminal
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json"
+    Then both inspections report the same fingerprint
+    And the clone's approval status named by "--project {main}" is "matching"
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "make the host file "limit.dev" a link to <second>" to the clone alone
+    Then the two fingerprints differ only at "/devcontainer/envFiles"
+    And the clone's approval status named by "--project {main}" is "changed"
+
+    Examples:
+      | argument                                             | first             | second            |
+      | --blkio-weight-device=/dev/..{host}/limit.dev:100    | "{host}/one.dev"  | "{host}/two.dev"  |
+      | --device-read-bps=/dev/..{host}/limit.dev:1mb        | "{host}/one.dev"  | "{host}/two.dev"  |
+      | --device-read-iops=/dev/..{host}/limit.dev:100       | "{host}/one.dev"  | "{host}/two.dev"  |
+      | --device-write-bps=/dev/..{host}/limit.dev:1mb       | "{host}/one.dev"  | "{host}/two.dev"  |
+      | --device-write-iops=/dev/..{host}/limit.dev:100      | "{host}/one.dev"  | "{host}/two.dev"  |
+
+  # A run gives the engine the real place of such a device and the limit as written. A place that does
+  # not lie below /dev/ is one the docker client refuses itself, at its own check: the run does not
+  # judge it.
+  @wip @slice-102 @ID-APPROVAL-147 @local-engine-fixture
+  Scenario Outline: A run gives the device of a limit its real place and keeps the limit
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And each clone's devcontainer.json and merged configuration bind "runArgs: <argument>", where {root} is that clone's own checkout root
+    And the host file "limit.dev" is a link to "{host}/one.dev"
+    And the person approves the main clone at a terminal
+    When itos-container runs in the clone with "run --project {main} -- true"
+    Then it exits with code 0
+    And the generated runArgs hold <generated>
+
+    Examples:
+      | argument                                             | generated                                            |
+      | --blkio-weight-device=/dev/..{host}/limit.dev:100    | "--blkio-weight-device={host}/one.dev:100"           |
+      | --device-read-bps=/dev/..{host}/limit.dev:1mb        | "--device-read-bps={host}/one.dev:1mb"               |
+      | --device-read-iops=/dev/..{host}/limit.dev:100       | "--device-read-iops={host}/one.dev:100"              |
+      | --device-write-bps=/dev/..{host}/limit.dev:1mb       | "--device-write-bps={host}/one.dev:1mb"              |
+      | --device-write-iops=/dev/..{host}/limit.dev:100      | "--device-write-iops={host}/one.dev:100"             |
+
+  # The log driver options that name a host place, which the engine reads for the driver: the files
+  # syslog-tls-ca-cert, syslog-tls-cert, syslog-tls-key and splunk-capath, and the path of a Unix socket
+  # in syslog-address (unix:// or unixgram://) and in fluentd-address (unix://), whose URL syntax is
+  # kept. They are bound by where they really lead, joined by "=" or as the next argument. The other
+  # addresses (tcp, udp, tcp+tls, host:port) and the other options name no place.
+  @wip @slice-102 @ID-APPROVAL-148 @local-engine-fixture
+  Scenario Outline: A link from a host place of a log option to another place asks for a new approval
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And each clone's devcontainer.json and merged configuration hold "runArgs" as <arguments>, where ${localWorkspaceFolder} is that clone's own checkout root
+    And in each clone shared is a link to <first>
+    And the person approves the main clone at a terminal
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json"
+    Then both inspections report the same fingerprint
+    And the clone's approval status named by "--project {main}" is "matching"
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "make shared a link to <second>" to the clone alone
+    Then the two fingerprints differ only at "/devcontainer/envFiles"
+    And the clone's approval status named by "--project {main}" is "changed"
+
+    Examples:
+      | arguments                                                                | first        | second       |
+      | ["--log-opt=syslog-tls-ca-cert=${localWorkspaceFolder}/shared"]          | "{host}/one" | "{host}/two" |
+      | ["--log-opt","syslog-tls-cert=${localWorkspaceFolder}/shared"]           | "src/lib"    | "src/other"  |
+      | ["--log-opt=syslog-tls-key=${localWorkspaceFolder}/shared"]              | "{host}/one" | "{host}/two" |
+      | ["--log-opt","splunk-capath=${localWorkspaceFolder}/shared"]             | "gone/one"   | "gone/two"   |
+      | ["--log-opt=syslog-address=unix://${localWorkspaceFolder}/shared"]       | "{host}/one" | "{host}/two" |
+      | ["--log-opt","syslog-address=unixgram://${localWorkspaceFolder}/shared"] | "src/lib"    | "src/other"  |
+      | ["--log-opt=fluentd-address=unix://${localWorkspaceFolder}/shared"]      | "{host}/one" | "{host}/two" |
+      | ["--log-opt","fluentd-address=unix://${localWorkspaceFolder}/shared"]    | "gone/one"   | "gone/two"   |
+
+  # A run gives the engine the approved place in these options, the URL scheme kept as written, and
+  # leaves the addresses and options that name no place as written.
+  @wip @slice-102 @ID-APPROVAL-149 @local-engine-fixture
+  Scenario Outline: A run gives the approved place of a host place of a log option
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And each clone's devcontainer.json and merged configuration hold "runArgs" as <arguments>, where ${localWorkspaceFolder} is that clone's own checkout root
+    And in each clone shared is a link to <link>
+    And the person approves the main clone at a terminal
+    When itos-container runs in the clone with "run --project {main} -- true"
+    Then it exits with code 0
+    And the generated runArgs hold <generated>
+
+    Examples:
+      | arguments                                                                | link         | generated                                                                  |
+      | ["--log-opt=syslog-tls-ca-cert=${localWorkspaceFolder}/shared"]          | "{host}/one" | "--log-opt=syslog-tls-ca-cert={the folder shared links to}"                |
+      | ["--log-opt","syslog-tls-cert=${localWorkspaceFolder}/shared"]           | "src/lib"    | "--log-opt" then "syslog-tls-cert={the folder shared links to}"            |
+      | ["--log-opt=syslog-tls-key=${localWorkspaceFolder}/shared"]              | "{host}/one" | "--log-opt=syslog-tls-key={the folder shared links to}"                    |
+      | ["--log-opt","splunk-capath=${localWorkspaceFolder}/shared"]             | "{host}/one" | "--log-opt" then "splunk-capath={the folder shared links to}"              |
+      | ["--log-opt=syslog-address=unix://${localWorkspaceFolder}/shared"]       | "{host}/one" | "--log-opt=syslog-address=unix://{the folder shared links to}"             |
+      | ["--log-opt","syslog-address=unixgram://${localWorkspaceFolder}/shared"] | "src/lib"    | "--log-opt" then "syslog-address=unixgram://{the folder shared links to}"  |
+      | ["--log-opt=fluentd-address=unix://${localWorkspaceFolder}/shared"]      | "{host}/one" | "--log-opt=fluentd-address=unix://{the folder shared links to}"            |
+      | ["--log-opt","fluentd-address=unix://${localWorkspaceFolder}/shared"]    | "gone/one"   | "--log-opt" then "fluentd-address=unix://{the folder shared links to}"     |
+      | ["--log-opt=syslog-address=tcp://logs.example:514","--log-opt=fluentd-address=localhost:24224","--log-opt=splunk-capath=${localWorkspaceFolder}/shared"] | "{host}/one" | "--log-opt=syslog-address=tcp://logs.example:514" then "--log-opt=fluentd-address=localhost:24224" then "--log-opt=splunk-capath={the folder shared links to}" |
+      | ["--log-opt=syslog-address=udp://logs.example:514","--log-opt=tag=x","--log-opt=syslog-address=unix://${localWorkspaceFolder}/shared"] | "{host}/one" | "--log-opt=syslog-address=udp://logs.example:514" then "--log-opt=tag=x" then "--log-opt=syslog-address=unix://{the folder shared links to}" |
+
+  # A volume of the local driver that mounts a host place through its device option, "volume-opt=device=",
+  # whether the type is none with "o=bind" or a file system of a device, is a host place of --mount in
+  # runArgs, bound by where it really leads. The remote file systems (nfs, cifs), whose device is no
+  # place, the other volume drivers, and a device that names no place are left as written.
+  @wip @slice-102 @ID-APPROVAL-150 @local-engine-fixture
+  Scenario Outline: A link from the device of a local volume to another place asks for a new approval
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And each clone's devcontainer.json and merged configuration hold "runArgs" as <arguments>, where ${localWorkspaceFolder} is that clone's own checkout root
+    And in each clone shared is a link to <first>
+    And the person approves the main clone at a terminal
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json"
+    Then both inspections report the same fingerprint
+    And the clone's approval status named by "--project {main}" is "matching"
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "make shared a link to <second>" to the clone alone
+    Then the two fingerprints differ only at "/devcontainer/envFiles"
+    And the clone's approval status named by "--project {main}" is "changed"
+
+    Examples:
+      | arguments                                                                                                                              | first        | second       |
+      | ["--mount=type=volume,source=v,target=/opt/v,volume-opt=type=none,volume-opt=o=bind,volume-opt=device=${localWorkspaceFolder}/shared"] | "{host}/one" | "{host}/two" |
+      | ["--mount","type=volume,source=v,target=/opt/v,volume-driver=local,volume-opt=type=none,volume-opt=o=bind,volume-opt=device=${localWorkspaceFolder}/shared"] | "src/lib" | "src/other" |
+      | ["--mount=type=volume,source=v,target=/opt/v,volume-opt=type=ext4,volume-opt=device=${localWorkspaceFolder}/shared"]                   | "gone/one"   | "gone/two"   |
+      | ["--mount=type=volume,source=v,target=/opt/v,volume-opt=device=${localWorkspaceFolder}/shared,volume-opt=type=none,volume-opt=o=bind"] | "{host}/one" | "{host}/two" |
+
+  # A run gives the engine the approved place in the device option, the other options as written, and
+  # leaves the remote file systems, the other volume drivers and the devices that name no place as
+  # written.
+  @wip @slice-102 @ID-APPROVAL-151 @local-engine-fixture
+  Scenario Outline: A run gives the approved place of the device of a local volume
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And each clone's devcontainer.json and merged configuration hold "runArgs" as <arguments>, where ${localWorkspaceFolder} is that clone's own checkout root
+    And in each clone shared is a link to <link>
+    And the person approves the main clone at a terminal
+    When itos-container runs in the clone with "run --project {main} -- true"
+    Then it exits with code 0
+    And the generated runArgs hold <generated>
+
+    Examples:
+      | arguments                                                                                                              | link         | generated                                                                                                     |
+      | ["--mount=type=volume,source=v,target=/opt/v,volume-opt=type=none,volume-opt=o=bind,volume-opt=device=${localWorkspaceFolder}/shared"] | "{host}/one" | "--mount=type=volume,source=v,target=/opt/v,volume-opt=type=none,volume-opt=o=bind,volume-opt=device={the folder shared links to}" |
+      | ["--mount","type=volume,source=v,target=/opt/v,volume-driver=local,volume-opt=type=ext4,volume-opt=device=${localWorkspaceFolder}/shared"] | "src/lib" | "--mount" then "type=volume,source=v,target=/opt/v,volume-driver=local,volume-opt=type=ext4,volume-opt=device={the folder shared links to}" |
+      | ["--mount=type=volume,source=v,target=/opt/v,volume-opt=type=nfs,volume-opt=o=addr=nas.example,volume-opt=device=:/export","--mount=type=volume,source=w,target=/opt/w,volume-opt=type=none,volume-opt=o=bind,volume-opt=device=${localWorkspaceFolder}/shared"] | "{host}/one" | "--mount=type=volume,source=v,target=/opt/v,volume-opt=type=nfs,volume-opt=o=addr=nas.example,volume-opt=device=:/export" then "--mount=type=volume,source=w,target=/opt/w,volume-opt=type=none,volume-opt=o=bind,volume-opt=device={the folder shared links to}" |
+      | ["--mount=type=volume,source=v,target=/opt/v,volume-opt=type=cifs,volume-opt=device=//nas.example/share","--mount=type=volume,source=w,target=/opt/w,volume-opt=type=none,volume-opt=o=bind,volume-opt=device=${localWorkspaceFolder}/shared"] | "{host}/one" | "--mount=type=volume,source=v,target=/opt/v,volume-opt=type=cifs,volume-opt=device=//nas.example/share" then "--mount=type=volume,source=w,target=/opt/w,volume-opt=type=none,volume-opt=o=bind,volume-opt=device={the folder shared links to}" |
+      | ["--mount=type=volume,source=v,target=/opt/v,volume-driver=other,volume-opt=device=${localWorkspaceFolder}/shared","--mount=type=volume,source=w,target=/opt/w,volume-opt=type=none,volume-opt=o=bind,volume-opt=device=${localWorkspaceFolder}/shared"] | "{host}/one" | "--mount=type=volume,source=v,target=/opt/v,volume-driver=other,volume-opt=device=${localWorkspaceFolder}/shared" then "--mount=type=volume,source=w,target=/opt/w,volume-opt=type=none,volume-opt=o=bind,volume-opt=device={the folder shared links to}" |
