@@ -18,7 +18,10 @@ import (
 )
 
 // JSON is stateless; encoding never reads checkout files or host environment.
-type JSON struct{}
+// JSON is the canonical codec. Selected, when set, is the key of the checkout the caller selected
+// independently of the settings: a schema-2 record holds no checkout, so a frozen record is held
+// to that key. Left empty it holds none (a recovery reads sessions of any project).
+type JSON struct{ Selected string }
 
 type host struct {
 	UID string `json:"uid"`
@@ -72,12 +75,14 @@ type image struct {
 	Architecture string `json:"architecture"`
 }
 type settings struct {
-	Home        *home                  `json:"home,omitempty"`
-	Schema      int                    `json:"schema"`
-	Profile     string                 `json:"profile"`
-	Proxy       *proxy                 `json:"proxy,omitempty"`
-	Host        host                   `json:"host"`
-	Checkout    checkout               `json:"checkout"`
+	Home    *home  `json:"home,omitempty"`
+	Schema  int    `json:"schema"`
+	Profile string `json:"profile"`
+	Proxy   *proxy `json:"proxy,omitempty"`
+	Host    host   `json:"host"`
+	// Checkout is a schema 1 member: where the approved checkout was. Schema 2 holds none, so
+	// two clones of one project share a fingerprint (slice-102); the project key still names it.
+	Checkout    *checkout              `json:"checkout,omitempty"`
 	Engine      engine                 `json:"engine"`
 	Policy      policy                 `json:"policy"`
 	Manifest    manifest               `json:"manifest"`
@@ -148,17 +153,20 @@ func canonical(v any) []byte {
 	return result
 }
 func digest(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }
-func project(s settings) string {
-	return digest(canonical(map[string]any{"schema": 1, "uid": s.Host.UID, "checkout": s.Checkout}))
+
+// project is the key of the main clone a caller names, or of the checkout itself: the bytes of
+// schema 1's key, which settings schema 2 keeps.
+func project(uid string, c checkout) string {
+	return digest(canonical(map[string]any{"schema": 1, "uid": uid, "checkout": c}))
 }
 
 // Project uses the same identity binding without loading mutable requests.
 func (JSON) Project(c readiness.CheckoutIdentity, uid string) string {
-	return project(settings{Host: host{UID: uid}, Checkout: checkout{c.Root, c.Device, c.Inode, c.GitDevice, c.GitInode}})
+	return project(uid, checkout{c.Root, c.Device, c.Inode, c.GitDevice, c.GitInode})
 }
-func candidate(s settings) port.Candidate {
+func candidate(s settings, key, root string) port.Candidate {
 	data := canonical(s)
-	return port.Candidate{UID: s.Host.UID, GID: s.Host.GID, Root: s.Checkout.Root, Project: project(s), Fingerprint: "sha256:" + digest(data), Canonical: string(data)}
+	return port.Candidate{UID: s.Host.UID, GID: s.Host.GID, Root: root, Project: key, Fingerprint: "sha256:" + digest(data), Canonical: string(data)}
 }
 
 // Candidate fills every canonical member, including all effective defaults.
@@ -168,7 +176,7 @@ func (JSON) Candidate(r readiness.Result, uid, gid string) port.Candidate {
 	if env == nil {
 		env = map[string]string{}
 	}
-	s := settings{Schema: 1, Profile: "offline-v1", Host: host{uid, gid}, Checkout: checkout{c.Root, c.Device, c.Inode, c.GitDevice, c.GitInode}, Engine: engine{e.Endpoint, e.ID, e.OS, e.Architecture}, Policy: policy{r.Policy.Policy.Version, r.Policy.Policy.Manifest, network{Mode: r.Policy.Policy.Network.Mode}}, Manifest: manifest{m.Name, m.Image, m.WorkspaceFolder, env, uid, uid, configuration(m.Configuration)}, Image: image{i.Reference, i.ID, i.OS, i.Architecture}}
+	s := settings{Schema: 2, Profile: "offline-v1", Host: host{uid, gid}, Engine: engine{e.Endpoint, e.ID, e.OS, e.Architecture}, Policy: policy{r.Policy.Policy.Version, r.Policy.Policy.Manifest, network{Mode: r.Policy.Policy.Network.Mode}}, Manifest: manifest{m.Name, m.Image, m.WorkspaceFolder, env, uid, uid, configuration(m.Configuration)}, Image: image{i.Reference, i.ID, i.OS, i.Architecture}}
 	if s.Policy.Network.Mode == "allowlist" {
 		s.Profile = "allowlist-v1"
 		s.Policy.Network.Allow = r.Policy.Policy.Network.Allow
@@ -198,8 +206,12 @@ func (JSON) Candidate(r readiness.Result, uid, gid string) port.Candidate {
 		s.Home = &h
 		s.Profile = strings.TrimSuffix(s.Profile, "-v1") + "-home-v1"
 	}
-	s.Devcontainer = member(r.Devcontainer)
-	return candidate(s)
+	s.Devcontainer = member(r.Devcontainer, c.Root, m.WorkspaceFolder)
+	named := checkout{c.Root, c.Device, c.Inode, c.GitDevice, c.GitInode}
+	if r.Project != nil {
+		named = checkout{r.Project.Root, r.Project.Device, r.Project.Inode, r.Project.GitDevice, r.Project.GitInode}
+	}
+	return candidate(s, project(uid, named), c.Root)
 }
 
 // Encode emits compact recursively sorted maps, default HTML escaping, no LF.
@@ -236,10 +248,16 @@ func (JSON) Decode(current port.Candidate, data []byte) (port.Record, port.Failu
 	if json.Unmarshal([]byte(current.Canonical), &expected) != nil {
 		return invalid()
 	}
-	if !valid(s) || s.Host.UID != current.UID || s.Checkout != expected.Checkout {
+	if !valid(s) || s.Host.UID != current.UID {
 		return invalid()
 	}
-	c := candidate(s)
+	// A schema 1 record names its checkout, and that must be the project's; a schema 2 record is
+	// held by its project key alone.
+	key, root := record.Project, current.Root
+	if s.Checkout != nil {
+		key, root = project(s.Host.UID, *s.Checkout), s.Checkout.Root
+	}
+	c := candidate(s, key, root)
 	if record.Project != c.Project || record.Project != current.Project || record.Fingerprint != c.Fingerprint {
 		return invalid()
 	}
@@ -277,12 +295,23 @@ func sha(s string) bool {
 	return strings.HasPrefix(s, "sha256:") && len(s) == 71 && strings.Trim(s[7:], "0123456789abcdef") == ""
 }
 func valid(s settings) bool {
-	return s.Schema == 1 && validProfile(s) && validDevcontainer(s.Devcontainer) && decimal(s.Host.UID) && s.Host.UID != "0" && decimal(s.Host.GID) &&
-		s.Checkout.Root != "" && decimal(s.Checkout.Device) && decimal(s.Checkout.Inode) && decimal(s.Checkout.GitDevice) && decimal(s.Checkout.GitInode) &&
+	return validCheckout(s) && validProfile(s) && validDevcontainer(s.Devcontainer, s.Schema) && decimal(s.Host.UID) && s.Host.UID != "0" && decimal(s.Host.GID) &&
 		s.Engine.Endpoint != "" && s.Engine.ID != "" && s.Engine.OS == "linux" && (s.Engine.Architecture == "amd64" || s.Engine.Architecture == "arm64") &&
 		s.Policy.Manifest != "" &&
 		s.Manifest.ContainerUser == s.Host.UID && s.Manifest.RemoteUser == s.Host.UID && (s.Manifest.Configuration == nil || object(s.Manifest.Configuration)) && s.Manifest.Env != nil && s.Manifest.Workspace != "" &&
 		s.Manifest.Image == s.Image.Reference && sha(s.Image.ID) && s.Image.OS == "linux" && s.Image.Architecture == s.Engine.Architecture
+}
+
+// validCheckout is the schema's own rule: schema 1 names its checkout and schema 2 holds none.
+func validCheckout(s settings) bool {
+	switch s.Schema {
+	case 1:
+		c := s.Checkout
+		return c != nil && c.Root != "" && decimal(c.Device) && decimal(c.Inode) && decimal(c.GitDevice) && decimal(c.GitInode)
+	case 2:
+		return s.Checkout == nil
+	}
+	return false
 }
 
 func validProfile(s settings) bool {

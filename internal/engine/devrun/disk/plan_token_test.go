@@ -13,7 +13,7 @@ func planSettings(credentials, features string) string {
 func TestAPlanWithAClaudeGrantNamesItsSourceAndTheFeatureItAdds(t *testing.T) {
 	grants := `[{"kind":"github-token","source":"/g","target":"/t"},{"kind":"claude-token","source":"/home/p/claude-token","target":"/t"}]`
 	features := `[{"id":"` + claudeID + `","type":"oci","digest":"` + claudeDigest + `"}]`
-	plan, err := Files{}.Plan(planSettings(grants, features))
+	plan, err := Files{}.plan(planSettings(grants, features))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,13 +30,13 @@ func TestAPlanWithAClaudeGrantNamesItsSourceAndTheFeatureItAdds(t *testing.T) {
 
 func TestAPlanWithAGrantWhoseApprovalHoldsNoFeatureIsAnError(t *testing.T) {
 	grants := `[{"kind":"claude-token","source":"/home/p/claude-token","target":"/t"}]`
-	if plan, err := (Files{}).Plan(planSettings(grants, `[]`)); err == nil || !strings.Contains(err.Error(), "claude") {
+	if plan, err := (Files{}).plan(planSettings(grants, `[]`)); err == nil || !strings.Contains(err.Error(), "claude") {
 		t.Errorf("plan %+v, error %v; want an error naming the missing feature", plan, err)
 	}
 }
 
 func TestAPlanWithNoClaudeGrantHasNoTokenAndAddsNothing(t *testing.T) {
-	plan, err := Files{}.Plan(planSettings(`[{"kind":"github-token","source":"/g","target":"/t"}]`, `[]`))
+	plan, err := Files{}.plan(planSettings(`[{"kind":"github-token","source":"/g","target":"/t"}]`, `[]`))
 	if err != nil || plan.Token != "" || plan.Additional != "" {
 		t.Errorf("plan %+v, error %v; want no token and no added feature", plan, err)
 	}

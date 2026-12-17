@@ -101,7 +101,7 @@ func TestHomeOfflineApprovalPreservesSupportedPolicyVersions(t *testing.T) {
 				s.Profile = "offline-home-v1"
 				s.Home = &home{Storage: "volume", Target: "/home/itos", Lifetime: "project", Mode: "0700"}
 			}
-			c := candidate(s)
+			c := candidate(s, base.Project, base.Root)
 			record := port.Record{Candidate: c, Generation: "1"}
 			got, failure := codec.Decode(c, codec.Encode(record))
 			if version >= 1 && version <= 3 {
@@ -135,7 +135,9 @@ func testRejectsSelfConsistentInvalidSettings(t *testing.T, change func(*setting
 		Settings: current.Canonical, Fingerprint: current.Fingerprint,
 		Project: current.Project, Generation: record.Generation,
 	}
-	if got, failure := codec.FrozenRecord(frozen); failure != "" || got != record {
+	frozenRecord := record
+	frozenRecord.Root = "" // schema 2 settings hold no checkout, so a frozen record has no root
+	if got, failure := codec.FrozenRecord(frozen); failure != "" || got != frozenRecord {
 		t.Fatalf("valid frozen record decoded as %#v, failure %q", got, failure)
 	}
 
@@ -145,7 +147,7 @@ func testRejectsSelfConsistentInvalidSettings(t *testing.T, change func(*setting
 	}
 	change(&s)
 	// Recompute the fingerprint so a digest mismatch cannot mask invalid settings.
-	changed := port.Record{Candidate: candidate(s), Generation: record.Generation}
+	changed := port.Record{Candidate: candidate(s, current.Project, current.Root), Generation: record.Generation}
 	if changed.UID != current.UID || changed.GID != current.GID || changed.Root != current.Root || changed.Project != current.Project {
 		t.Fatal("invalid-settings fixture changed the host or project identity")
 	}
@@ -175,7 +177,7 @@ func TestFrozenRecordAcceptsOnlyMatchingAmd64OrArm64Platforms(t *testing.T) {
 	} {
 		s := base
 		s.Engine.Architecture, s.Image.Architecture = tc.engine, tc.image
-		changed := candidate(s)
+		changed := candidate(s, current.Project, current.Root)
 		frozen := port.Frozen{Settings: changed.Canonical, Fingerprint: changed.Fingerprint, Project: changed.Project, Generation: "1"}
 		got, failure := codec.FrozenRecord(frozen)
 		if tc.valid != (failure == "") || (tc.valid && got.Canonical != changed.Canonical) {

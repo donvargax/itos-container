@@ -69,7 +69,7 @@ func (w *world) slice98Overrides() ([]map[string]any, error) {
 // slice98WorkspaceLayout reads the layout the approval validated: the checkout bound at /workspace and
 // the working directory the approval records.
 func (w *world) slice98WorkspaceLayout(mount, folder string) error {
-	checkout, _ := object(w.approval.settings["checkout"])["root"].(string)
+	checkout, _ := w.approval.checkout["root"].(string)
 	mount = strings.ReplaceAll(mount, "<the approved checkout>", checkout)
 	// slice-108's rows name the checkout, and the directories they mount, as placeholders.
 	mount, folder = w.slice108Text(mount), w.slice108Text(folder)

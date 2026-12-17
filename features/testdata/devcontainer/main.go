@@ -45,6 +45,9 @@ type report struct {
 	// AddedSets are the feature sets the read adds when it was given --additional-features, as the
 	// real CLI lists them in featuresConfiguration and not in the merged configuration (slice-100).
 	AddedSets []any `json:"added_sets,omitempty"`
+	// Stdouts answers a configuration read of the named --workspace-folder with its own output
+	// instead of Stdout (slice-102: two clones of one project report their own locations).
+	Stdouts map[string]string `json:"stdouts,omitempty"`
 }
 
 // record is one call. The fields after DockerHost are slice-98's: which verb it was, whether
@@ -189,6 +192,13 @@ func run() int {
 	// Only the configuration read answers with the report's output; up, the check and the command say nothing unless a verb is scripted.
 	if name == "read-configuration" {
 		stdout := r.Stdout
+		for i, a := range os.Args[1:] {
+			if a == "--workspace-folder" && i+2 < len(os.Args) {
+				if own, ok := r.Stdouts[os.Args[i+2]]; ok {
+					stdout = own
+				}
+			}
+		}
 		if len(r.AddedSets) > 0 && slices.Contains(os.Args[1:], "--additional-features") {
 			stdout = addSets(stdout, r.AddedSets)
 		}

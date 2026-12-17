@@ -10,7 +10,7 @@ import (
 func TestPlanStopsWhenTwoOCIFeaturesPinToOneKey(t *testing.T) {
 	const digest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	plan := func(features, approved string) error {
-		_, err := Files{}.Plan(`{"checkout":{"root":"/c"},"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace","configuration":{"image":"img","features":` + features + `}},"devcontainer":{"features":[` + approved + `]}}`)
+		_, err := Files{}.plan(`{"checkout":{"root":"/c"},"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace","configuration":{"image":"img","features":` + features + `}},"devcontainer":{"features":[` + approved + `]}}`)
 		return err
 	}
 	oci := func(id string) string { return `{"id":"` + id + `","type":"oci","digest":"` + digest + `"}` }

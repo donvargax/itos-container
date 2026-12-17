@@ -13,6 +13,7 @@ import (
 // Files is an in-memory port.Files.
 type Files struct {
 	PlanValue              port.Plan
+	RootSeen               string
 	PlanErr                error
 	CreateErr, WriteErr    error
 	SocketsErr             error
@@ -35,8 +36,8 @@ func (f *Files) Token(port.Plan) (string, error) {
 	return f.TokenValue, f.TokenErr
 }
 
-func (f *Files) Plan(settings string) (port.Plan, error) {
-	f.SettingsSeen = settings
+func (f *Files) Plan(settings, root string) (port.Plan, error) {
+	f.SettingsSeen, f.RootSeen = settings, root
 	return f.PlanValue, f.PlanErr
 }
 

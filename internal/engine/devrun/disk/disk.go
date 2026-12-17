@@ -29,12 +29,11 @@ type Files struct {
 
 var _ port.Files = Files{}
 
-// Plan reads what the approved settings give a run: the checkout, the engine, the host user, the
+// Plan reads what the approved settings give a run, placed in the checkout the run inspected: the engine, the host user, the
 // whole approved configuration and the approved local feature folders.
-func (Files) Plan(settings string) (port.Plan, error) {
+func (Files) Plan(settings, root string) (port.Plan, error) {
 	var s struct {
-		Checkout struct{ Root string }
-		Policy   struct {
+		Policy struct {
 			Manifest string
 			Network  struct{ Mode string }
 		}
@@ -47,14 +46,17 @@ func (Files) Plan(settings string) (port.Plan, error) {
 			Configuration   json.RawMessage
 		}
 		Devcontainer struct {
-			Features []approvedFeature
-			Lock     *string
+			Features      []approvedFeature
+			Lock          *string
+			MountSources  []struct{ Source, Resolved string }
+			EnvFiles      []struct{ Source, Resolved string }
+			Configuration struct{ Mounts []any }
 		}
 	}
 	if err := json.Unmarshal([]byte(settings), &s); err != nil {
 		return port.Plan{}, err
 	}
-	if !filepath.IsAbs(s.Checkout.Root) || s.Policy.Manifest == "" || s.Engine.Endpoint == "" {
+	if !filepath.IsAbs(root) || s.Policy.Manifest == "" || s.Engine.Endpoint == "" {
 		return port.Plan{}, errors.New("approved settings lack the checkout, the manifest or the engine")
 	}
 	if !numeric(s.Host.UID.String()) || !numeric(s.Host.GID.String()) {
@@ -77,12 +79,12 @@ func (Files) Plan(settings string) (port.Plan, error) {
 	if err := pinFeatures(project, s.Devcontainer.Features); err != nil {
 		return port.Plan{}, err
 	}
-	config := filepath.Join(s.Checkout.Root, s.Policy.Manifest)
+	config := filepath.Join(root, s.Policy.Manifest)
 	// The CLI accepts a local feature only below the .devcontainer folder of its workspace, so a
 	// configuration in that folder, at any depth, keeps its place in the copy and a feature may lie
 	// anywhere in the folder. A configuration elsewhere is copied to the folder's top.
 	bound, configDir := filepath.Dir(config), "."
-	devcontainer := filepath.Join(s.Checkout.Root, ".devcontainer")
+	devcontainer := filepath.Join(root, ".devcontainer")
 	if inside, err := filepath.Rel(devcontainer, config); err == nil && !outside(inside) {
 		bound, configDir = devcontainer, filepath.Dir(inside)
 	}
@@ -94,7 +96,12 @@ func (Files) Plan(settings string) (port.Plan, error) {
 		if feature.Path == nil || feature.Digest == nil {
 			return port.Plan{}, errors.New("approved settings hold a local feature with no folder or digest")
 		}
-		relative, err := filepath.Rel(bound, *feature.Path)
+		// The approval holds the folder below the checkout; the run's own checkout is where it lies.
+		source := filepath.Join(root, *feature.Path)
+		if !filepath.IsLocal(*feature.Path) {
+			return port.Plan{}, errors.New("approved settings hold a local feature outside the checkout")
+		}
+		relative, err := filepath.Rel(bound, source)
 		if err != nil || relative == "." || outside(relative) {
 			return port.Plan{}, errors.New("approved settings hold a local feature outside the configuration's folder")
 		}
@@ -103,7 +110,28 @@ func (Files) Plan(settings string) (port.Plan, error) {
 		if relative == configDir || strings.HasPrefix(configDir, relative+string(filepath.Separator)) {
 			return port.Plan{}, errors.New("approved settings hold a local feature that is or holds the configuration's folder")
 		}
-		locals = append(locals, port.Local{Relative: relative, Source: *feature.Path, Digest: *feature.Digest})
+		locals = append(locals, port.Local{Relative: relative, Source: source, Digest: *feature.Digest})
+	}
+	var mounts []port.MountSource
+	for _, m := range s.Devcontainer.MountSources {
+		if !filepath.IsLocal(m.Source) || m.Resolved == "" || filepath.Clean(m.Resolved) != m.Resolved || (!filepath.IsAbs(m.Resolved) && !filepath.IsLocal(m.Resolved)) {
+			return port.Plan{}, errors.New("approved settings hold a mount source that is not a clean place")
+		}
+		mounts = append(mounts, port.MountSource{Source: m.Source, Resolved: m.Resolved})
+	}
+	var envFiles []port.MountSource
+	for _, f := range s.Devcontainer.EnvFiles {
+		if f.Source == "" || f.Resolved == "" || filepath.Clean(f.Resolved) != f.Resolved || (!filepath.IsAbs(f.Resolved) && !filepath.IsLocal(f.Resolved)) {
+			return port.Plan{}, errors.New("approved settings hold an env file that is not a clean place")
+		}
+		envFiles = append(envFiles, port.MountSource{Source: f.Source, Resolved: f.Resolved})
+	}
+	// The mounts the merged configuration holds are the file's and what the image and the features
+	// add; with the root and the workspace folder written out, they are what a mount of a redirected
+	// source that the file does not hold is made from.
+	var inherited []any
+	for _, mount := range s.Devcontainer.Configuration.Mounts {
+		inherited = append(inherited, spelled(mount, root, s.Manifest.WorkspaceFolder))
 	}
 	var lock port.Lock
 	if s.Devcontainer.Lock != nil {
@@ -120,7 +148,60 @@ func (Files) Plan(settings string) (port.Plan, error) {
 		return port.Plan{}, err
 	}
 	sum := sha256.Sum256([]byte(settings))
-	return port.Plan{Token: token, Additional: additional, Project: project, Root: s.Checkout.Root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, Pins: pinsOf(s.Devcontainer.Features, additional != "")}, nil
+	return port.Plan{Token: token, Additional: additional, Project: project, Root: root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, MountSources: mounts, EnvFiles: envFiles, Inherited: inherited, Pins: pinsOf(s.Devcontainer.Features, additional != "")}, nil
+}
+
+// spelled is a mount with the tokens of the approved settings written out in each text it holds.
+func spelled(mount any, root, workspace string) any {
+	switch v := mount.(type) {
+	case string:
+		return spelledText(v, root, workspace)
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for key, item := range v {
+			out[key] = spelled(item, root, workspace)
+		}
+		return out
+	}
+	return mount
+}
+
+// spelledText reads a run of "<" before a token's name the way the approval writes it: each literal
+// "<" is twice in it and a real token has one more, so an odd run ends in the place the token stands
+// for and an even one is all literal text. The text read is never read again.
+func spelledText(text, root, workspace string) string {
+	var out strings.Builder
+	for i := 0; i < len(text); {
+		if text[i] != '<' {
+			out.WriteByte(text[i])
+			i++
+			continue
+		}
+		end := i
+		for end < len(text) && text[end] == '<' {
+			end++
+		}
+		run := end - i
+		name, place := "", ""
+		switch rest := text[end:]; {
+		case strings.HasPrefix(rest, "checkout root>"):
+			name, place = "checkout root>", root
+		case strings.HasPrefix(rest, "workspace folder>"):
+			name, place = "workspace folder>", workspace
+		default:
+			out.WriteString(text[i:end])
+			i = end
+			continue
+		}
+		out.WriteString(strings.Repeat("<", run/2))
+		if run%2 == 1 {
+			out.WriteString(place)
+		} else {
+			out.WriteString(name)
+		}
+		i = end + len(name)
+	}
+	return out.String()
 }
 
 // outside is a relative path that leaves its base.

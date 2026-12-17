@@ -40,6 +40,7 @@ type CLI struct {
 	Approval      port.Approval          `kong:"-"`
 	Consent       port.Consent           `kong:"-"`
 	Runner        port.Runner            `kong:"-"`
+	Project       string                 `name:"project" help:"Absolute path of the main clone whose approval this checkout uses."`
 	JSON          bool                   `name:"json" negatable:"" help:"Request JSON (refused by run)."`
 	Args          []string               `arg:"" optional:"" passthrough:"partial" sep:"none" help:"-- followed by a nonempty executable and its arguments."`
 	InheritedJSON bool                   `kong:"-"`
@@ -392,7 +393,7 @@ func Classify(err error) (int, []cli.Problem) {
 		switch run.outcome {
 		case session.HomeRefused, session.Refused, session.Unsafe, session.RegistrationOwnership, session.MountRefused:
 			code, cause = 1, "ownership"
-		case session.Invalid:
+		case session.Invalid, session.ConfigurationInvalid:
 			code, cause = 2, "configuration"
 		case session.IdentityFailed, session.RegistrationInternal, session.Internal:
 			code, cause = 70, "internal"

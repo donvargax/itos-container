@@ -24,6 +24,7 @@ func TestForegroundExitPrecedenceAndSeparateDiagnostics(t *testing.T) {
 			{session.Refused, 1, "ownership"},
 			{session.Unsafe, 1, "ownership"},
 			{session.Invalid, 2, "configuration"},
+			{session.ConfigurationInvalid, 2, "configuration"},
 			{session.EnvironmentMissing, 3, "environment"},
 			{session.IdentityFailed, 70, "internal"},
 			{session.Outcome("private-unclassified-failure"), 70, "internal"},

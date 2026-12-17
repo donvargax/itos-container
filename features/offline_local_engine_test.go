@@ -326,8 +326,13 @@ func (a *localOfflineAPI) record(token, stage, id string) error {
 		return err
 	}
 	var r map[string]any
-	if json.Unmarshal(data, &r) != nil || len(r) != 15 || r["schema"] != float64(2) || r["stage"] != stage || r["container_id"] != id || r["fingerprint"] != a.w.approval.fingerprint || r["image_id"] != doctorImageID {
+	if json.Unmarshal(data, &r) != nil || len(r) != 16 || r["schema"] != float64(2) || r["stage"] != stage || r["container_id"] != id || r["fingerprint"] != a.w.approval.fingerprint || r["image_id"] != doctorImageID {
 		return fmt.Errorf("wrong protected intent")
+	}
+	// The run's record keeps the inspected checkout, which the approval and its snapshot do not hold.
+	identity := a.w.approval.checkout
+	if !reflect.DeepEqual(r["checkout"], map[string]any{"Root": identity["root"], "Device": identity["device"], "Inode": identity["inode"], "GitDevice": identity["git_device"], "GitInode": identity["git_inode"]}) {
+		return fmt.Errorf("wrong protected checkout identity")
 	}
 	anchor := object(r["anchor"])
 	wantStage := "owned"

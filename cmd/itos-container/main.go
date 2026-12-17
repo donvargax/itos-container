@@ -157,9 +157,13 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 	case "count":
 		return c.Count.Run(ui)
 	case "doctor":
+		named, err := projectIdentity(c.Doctor.Project)
+		if err != nil {
+			return ui.Usage(commandName(args), err, wantsJSON(args))
+		}
 		c.Doctor.Policies = doctorPolicies()
 		c.Doctor.Manifests = inspection.Manifests{Files: manifestdisk.Files{}, Parser: jsonc.Parser{}, References: reference.References{}}
-		service, presentation := approvalServices(command, in, stdout, stderr)
+		service, presentation := approvalServices(command, in, stdout, stderr, named)
 		c.Doctor.Readiness = service.Readiness
 		c.Doctor.Approval = service
 		c.Doctor.Sockets = doctorSockets(service.Readiness.(inspection.Readiness).Input)
@@ -177,7 +181,11 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 		})
 		return c.Doctor.Run(ui)
 	case "approve":
-		service, presentation := approvalServices(command, in, stdout, stderr)
+		named, err := projectIdentity(c.Approve.Project)
+		if err != nil {
+			return ui.Usage(commandName(args), err, wantsJSON(args))
+		}
+		service, presentation := approvalServices(command, in, stdout, stderr, named)
 		c.Approve.Service = service
 		c.Approve.Presentation = presentation
 		return c.Approve.Run(ui)
@@ -185,10 +193,15 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 		input, _ := in.(*os.File)
 		output, _ := stdout.(*os.File)
 		c.Run.Terminal = terminalnative.NewPair(input, output, runtime.GOOS)
-		service, presentation := approvalServices(command, in, stdout, stderr)
+		named, err := projectIdentity(c.Run.Project)
+		if err != nil {
+			return ui.Usage(commandName(args), err, wantsJSON(args))
+		}
+		service, presentation := approvalServices(command, in, stdout, stderr, named)
+		codec := approvalcanonical.JSON{Selected: selectedProject(service, named)}
 		c.Run.Consent = runConsent{UI: presentation, service: service}
-		c.Run.Approval = approvaldomain.Preflight{Service: service, Local: service.Readiness.(approvalport.StagedReadiness), Canonical: approvalcanonical.JSON{}}
-		c.Run.Snapshots = approvaldisk.Snapshots{Store: service.Store.(approvaldisk.Store), Records: approvalcanonical.JSON{}}
+		c.Run.Approval = approvaldomain.Preflight{Service: service, Local: service.Readiness.(approvalport.StagedReadiness), Canonical: codec}
+		c.Run.Snapshots = approvaldisk.Snapshots{Store: service.Store.(approvaldisk.Store), Records: codec}
 		c.Run.Runner = devrundomain.Runner{Files: devrundisk.Files{Root: controlState(service), Digest: readinessdevcontainer.FolderDigest}, CLI: devruncli.CLI{}, Engine: devrundocker.Engine{Coverage: ownCoverage() != ""}, Egress: devrundocker.Egress{Executable: ownExecutable(), Coverage: ownCoverage()}, Entropy: sessionentropy.Random{}, Turn: turnOf(c.Run.Mount, c.Run.Env, os.LookupEnv)}
 		interrupts, release := signals.Capture(context.Background(), c.Run.TTY)
 		defer release()
@@ -340,7 +353,7 @@ func loggerFor(w io.Writer, isTerminal func(int) bool) *slog.Logger {
 
 // approvalServices assembles shared inspection and approval adapters. Construction
 // defers policy, engine and approval inspection until the command requests it.
-func approvalServices(command string, in io.Reader, out, errout io.Writer) (approvaldomain.Service, approvalpresentation.UI) {
+func approvalServices(command string, in io.Reader, out, errout io.Writer, project ...*readinessport.CheckoutIdentity) (approvaldomain.Service, approvalpresentation.UI) {
 	checkout := &readinessdisk.Checkout{}
 	root := os.Getenv("ITOS_ROOT")
 	if root == "" {
@@ -357,7 +370,7 @@ func approvalServices(command string, in io.Reader, out, errout io.Writer) (appr
 		Checkout: checkout, Policy: policyyaml.Source{Files: disk.Files{OpenRoot: checkout.OpenRoot}}, Names: policyidna.Names{},
 		Files: manifestdisk.Files{OpenRoot: checkout.OpenRoot}, Parser: jsonc.Parser{}, References: reference.References{}, Engine: docker.Engine{},
 		Digests: readinessreference.Digests{}, Devcontainers: readinessdevcontainer.CLI{},
-	}, Input: readinessport.Input{Root: root, OS: runtime.GOOS, Architecture: runtime.GOARCH,
+	}, Input: readinessport.Input{Root: root, Project: namedProject(project), OS: runtime.GOOS, Architecture: runtime.GOARCH,
 		Host: os.Getenv("DOCKER_HOST"), Context: os.Getenv("DOCKER_CONTEXT"), TLSVerify: os.Getenv("DOCKER_TLS_VERIFY"), CertPath: os.Getenv("DOCKER_CERT_PATH"), APIVersion: os.Getenv("DOCKER_API_VERSION"),
 	}}
 	codec := approvalcanonical.JSON{}

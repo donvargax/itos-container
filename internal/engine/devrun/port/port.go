@@ -58,7 +58,21 @@ type Plan struct {
 	// Additional is the --additional-features value of a run that adds the claude-code feature, named
 	// by its approved digest; "" when the project installs Claude Code or the approval holds no grant.
 	Additional string
+	// MountSources are the approved bind sources whose links lead elsewhere than where they are
+	// written: each Source below the root is mounted at the approved place, Resolved, which is
+	// relative to the root or a whole path.
+	MountSources []MountSource
+	// EnvFiles are the approved host files of the --env-file flags whose real place is not the one their
+	// spelling names: each Source is a spelling below the root, or a whole path, and Resolved is where it
+	// is read, relative to the root or a whole path.
+	EnvFiles []MountSource
+	// Inherited are the mounts of the approved merged configuration, with the root and the workspace
+	// folder written out: what the image's metadata and the features contribute beside the file's.
+	Inherited []any
 }
+
+// MountSource is one bind source below the checkout and where the approval resolved it.
+type MountSource struct{ Source, Resolved string }
 
 // TokenVariable is the environment variable Claude Code reads its setup-token from: set to Reference
 // in the generated configuration's remoteEnv, and to the token's value in the environment of each
@@ -110,7 +124,7 @@ type Dir interface {
 // Files reads the approved settings and the project's configuration, and makes the
 // run's directory.
 type Files interface {
-	Plan(settings string) (Plan, error)
+	Plan(settings, root string) (Plan, error)
 	Create(token string) (Dir, error)
 	// Prepare is the folders the CLI is given. A plan with local features gets a copy of
 	// them kept for its approval and checked against the approved digests before each use;

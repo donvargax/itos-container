@@ -254,7 +254,7 @@ func (s *isolationWorld) mountAnchor(run *isolationRun, r offlineRequest) error 
 	labels := object(object(r.Observation["Config"])["Labels"])
 	token, _ := labels["io.itos-container.intent"].(string)
 	session, _ := anchor["session"].(string)
-	checkout := object(a.settings["checkout"])
+	checkout := a.checkout
 	if !offlineHex(token) || !offlineHex(session) || session != run.sessionID || r.Record.Mode != 0600 || r.Record.UID != a.uid || r.Record.Inode == "" ||
 		record["schema"] != float64(2) || record["stage"] != "owned" || record["container_id"] != run.id || r.Observation["Id"] != run.id ||
 		record["name"] != "itos-container-"+token || record["project"] != a.project || record["fingerprint"] != a.fingerprint ||

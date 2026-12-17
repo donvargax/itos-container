@@ -38,7 +38,10 @@ func TestForegroundInterruptContract(t *testing.T) {
 	defer cancel(nil)
 	runner := session.Runner{Store: store, Entropy: sf.Entropy{Value: strings.Repeat("1", 64)}, Workspace: sf.MountWorkspace(b),
 		Engine: interruptContractEngine{worker, phase, cancel}}
-	approval := &rf.Approval{View: ap.View{Status: "matching", Inspection: af.Ready(),
+	inspection, checkout := af.Ready(), b.Checkout
+	inspection.Checkout = &checkout                          // the run freezes the checkout identity the preflight inspected
+	store.Codec.(*sf.Codec).Value.Frozen.Checkout = checkout // and the stored snapshot binds the same one
+	approval := &rf.Approval{View: ap.View{Status: "matching", Inspection: inspection,
 		Candidate: ap.Candidate{Project: b.Frozen.Project, Fingerprint: b.Frozen.Fingerprint, Canonical: b.Frozen.Settings},
 		Record:    ap.Record{Generation: b.Frozen.Generation}}}
 	var stdout, stderr bytes.Buffer

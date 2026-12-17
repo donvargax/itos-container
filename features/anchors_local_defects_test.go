@@ -168,8 +168,9 @@ func (w *world) anchorRecoverySafeSeed() error {
 	object(settings["host"])["uid"], object(settings["host"])["gid"] = uid, gid
 	object(settings["manifest"])["containerUser"], object(settings["manifest"])["remoteUser"] = uid, uid
 	object(settings["engine"])["id"] = w.doctor.engine.info["ID"]
-	checkout := object(settings["checkout"])
+	checkout := approvalClone(w.approval.checkout)
 	checkout["inode"] = fmt.Sprint(checkout["inode"]) + "1"
+	r["checkout"] = map[string]any{"Root": checkout["root"], "Device": checkout["device"], "Inode": checkout["inode"], "GitDevice": checkout["git_device"], "GitInode": checkout["git_inode"]}
 	project := approvalHash(map[string]any{"schema": 1, "uid": uid, "checkout": checkout})
 	fingerprint := "sha256:" + approvalHash(settings)
 	root := filepath.Join(w.doctor.env["XDG_STATE_HOME"], "itos-container")

@@ -74,24 +74,15 @@ func (w *world) anchorRecoveryAdd(phase, worker, volume, completion, exit string
 	if completion == "durable" {
 		r["stage"] = "absent"
 	}
-	var frozen struct {
-		Settings struct {
-			Checkout struct{ Device, Inode string }
-		}
-	}
-	data, err := os.ReadFile(w.sessionSnapshotPath())
-	if err != nil {
-		return err
-	}
-	if err = json.Unmarshal(data, &frozen); err != nil {
-		return err
-	}
+	// the anchor binds the identity the run inspected; the location-free snapshot no longer holds it
+	identity := w.approval.checkout
+	var err error
 	stage := "owned"
 	if completion == "durable" {
 		stage = "absent"
 	}
 	r["schema"] = 2
-	r["anchor"] = map[string]any{"session": w.recoveryLocal.id, "name": a.name, "source": "/proc/2147483647/fd/17", "device": frozen.Settings.Checkout.Device, "inode": frozen.Settings.Checkout.Inode, "created": "2026-11-07T17:00:00Z", "stage": stage}
+	r["anchor"] = map[string]any{"session": w.recoveryLocal.id, "name": a.name, "source": "/proc/2147483647/fd/17", "device": identity["device"], "inode": identity["inode"], "created": "2026-11-07T17:00:00Z", "stage": stage}
 	a.intent = r
 	if err = os.WriteFile(w.sessionRecordPath(), approvalJSON(r), 0600); err != nil {
 		return err

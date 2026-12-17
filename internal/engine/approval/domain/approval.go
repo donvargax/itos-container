@@ -119,7 +119,9 @@ func (s Service) Approve(review port.View) port.View {
 		credentials.Warnings = fresh.Inspection.Credentials.Warnings
 		review.Inspection.Credentials = &credentials
 	}
-	if fresh.Candidate.Canonical != review.Candidate.Canonical || fresh.Socket != review.Socket || !fresh.Inspection.Ready {
+	// The settings hold no checkout, so the same review is also held to the project it was shown for
+	// and to the inspected checkout's own identity: a checkout swapped in before the yes is a change.
+	if fresh.Candidate.Canonical != review.Candidate.Canonical || fresh.Candidate.Project != review.Candidate.Project || !sameCheckout(fresh.Inspection.Checkout, review.Inspection.Checkout) || fresh.Socket != review.Socket || !fresh.Inspection.Ready {
 		review.Failure = "approve.changed"
 		review.Candidate = port.Candidate{}
 		return review
@@ -143,4 +145,12 @@ func (s Service) Approve(review port.View) port.View {
 // Freeze is the run-facing selection of the inspected active generation.
 func (s Service) Freeze(view port.View) (port.Frozen, port.Failure) {
 	return Select(s.Store, view.Candidate, view.Record.Generation)
+}
+
+// sameCheckout compares two inspected checkout identities, both absent counting as equal.
+func sameCheckout(a, b *readiness.CheckoutIdentity) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 	"github.com/donvargax/itos-container/internal/engine/session/port"
 	f "github.com/donvargax/itos-container/internal/engine/session/port/porttest"
 )
@@ -75,5 +76,22 @@ func TestAnchorTransitionCannotDropOrReplaceOwnedIdentity(t *testing.T) {
 				t.Fatal("completion replaced original anchor authority", next)
 			}
 		})
+	}
+}
+
+// A binding with no checkout takes the run's own, in the binding and its frozen copy; one that holds a
+// checkout, as a schema-1 snapshot gives, keeps it and its frozen copy.
+func TestLocatedGivesACheckoutOnlyToABindingWithNone(t *testing.T) {
+	run := readiness.CheckoutIdentity{Root: "/run", Device: "1", Inode: "2"}
+	own := readiness.CheckoutIdentity{Root: "/own", Device: "3", Inode: "4"}
+	got := port.Binding{}.Located(run)
+	if got.Checkout != run || got.Frozen.Checkout != run {
+		t.Errorf("zero binding located at %#v and %#v, want %#v", got.Checkout, got.Frozen.Checkout, run)
+	}
+	b := port.Binding{Checkout: own}
+	b.Frozen.Checkout = own
+	got = b.Located(run)
+	if got.Checkout != own || got.Frozen.Checkout != own {
+		t.Errorf("held checkout replaced by %#v and %#v, want %#v", got.Checkout, got.Frozen.Checkout, own)
 	}
 }

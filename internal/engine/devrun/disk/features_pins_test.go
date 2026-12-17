@@ -121,7 +121,7 @@ func TestPlanListsTheApprovedOCIFeaturesNamedByATag(t *testing.T) {
 }
 
 func TestPlanCarriesThePinsOfAFeatureTheConfigurationDoesNotList(t *testing.T) {
-	plan, err := Files{}.Plan(`{"checkout":{"root":"/c"},"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace","configuration":{"image":"img"}},"devcontainer":{"features":[{"id":"` + pinKey + `","type":"oci","digest":"` + pinDigest + `"}]}}`)
+	plan, err := Files{}.plan(`{"checkout":{"root":"/c"},"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace","configuration":{"image":"img"}},"devcontainer":{"features":[{"id":"` + pinKey + `","type":"oci","digest":"` + pinDigest + `"}]}}`)
 	if err != nil || len(plan.Pins) != 1 || plan.Pins[0] != pinned {
 		t.Errorf("pins %+v, %v", plan.Pins, err)
 	}

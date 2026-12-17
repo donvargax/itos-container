@@ -326,6 +326,113 @@ policy version, so changing 1 to 2 offline still needs one new approval. Reorder
 or equivalently respelling names keeps the same fingerprint; adding, removing or
 changing a name does not. Stored records must satisfy their profile's exact shape.
 
+Canonical settings are schema 2 and say nothing about where the checkout lies: no checkout
+member, no `mergedConfiguration.configFilePath`, and the checkout root and the container
+workspace folder are replaced at path boundaries by two fixed tokens, `<checkout root>` and
+`<workspace folder>`. A path that only continues the root's name or leaves it through a
+parent component, such as `<root>+secrets` or `<root>/../sibling`, stays as written. A local feature is bound by its path relative to the checkout root
+and its content digest. Two clones of one commit therefore share a fingerprint, so one
+terminal approval of the main clone covers each fresh clone until a setting changes. A
+record written as schema 1 reads as changed and needs one new terminal yes per project.
+A literal `<` in a file's text is written twice where a token's name follows it, either the name
+of a text that only looks like a token (`<checkout root>`, `<workspace folder>`) or a place that
+becomes a token. The one `<` of a real token then makes the run of brackets before a name odd, and a
+literal run before a literal name is even, so a text that looks like a token, a literal bracket
+before the checkout path and the location itself never share settings. A run of brackets that no
+name follows is written as it is. A run is read once, left to right, and what it gives is never read
+again, so the run restores the mounts that only the metadata holds with the same rule. A source in `runArgs` (`--mount`, `--volume` or `-v`, joined by `=`
+or as the next argument) is read as the whole of its field exactly as a mount's is, the text before
+the first colon for a volume, so one that leaves the checkout through `..` stays as written even with
+spaces or parentheses in it.
+`${localWorkspaceFolderBasename}` cannot be made location-free: a configuration that uses it
+gets one fingerprint per workspace base name.
+
+A bind source below the checkout root (in `mounts`, `workspaceMount`, or a `--mount` or
+`--volume` of `runArgs`) is bound by where it resolves with every link followed, so a link
+cannot redirect an approved source to other host files. Every such source is represented in
+the settings, in one of two ways. A source that resolves to the place it is written at needs no
+entry: the path the configuration already holds, `<checkout root>/<source>`, is its binding.
+A source that leads elsewhere, through a link at the source or at any parent (a link to a place that
+does not exist leads to that place, the missing part included), has one entry in
+`devcontainer.mountSources` holding the source relative to the root and its resolved place,
+relative to the root when that is below it and a whole path otherwise. Clones with the same links
+share an approval; a clone whose source leads somewhere else, including another folder of the
+checkout, reads as changed and needs a terminal yes, and `run` mounts the approved place. A source
+outside the root is an explicit host mount: it is bound as written, with no entry. File content
+below a source is not bound. The run changes only the source field of a bind mount, however its `./` and `..` components
+are spelled; a target, an environment value or an option that holds the same text is left as
+written. Two forms cannot name the approved place and are written as the equivalent one: an
+object mount whose place needs CSV quoting (the CLI builds an object's text without quotes)
+becomes a string, and a `--volume` or `-v` whose place holds a colon becomes a `--mount` with
+the same target and the options a mount has (`ro` as `readonly`, a propagation as
+`bind-propagation`, `cached`, `consistent` and `delegated` as `consistency`). A bind source that
+only the image's metadata or a feature contributes is not in the file. The CLI keeps the last
+mount of each target and the generated configuration is its last entry, so the run adds a string
+mount of that target with the approved source and the merged mount's other fields as they are.
+Measured with CLI 0.86.0 by `read-configuration --include-merged-configuration` on an image whose
+`devcontainer.metadata` label held two mounts, with and without `--override-config`: a mount of
+the configuration at a metadata mount's target replaced it, including with a quoted source that
+holds a comma, and a metadata mount of another target stayed. That measures the merge only; the
+`up` call, which passes a string mount to the engine as written, was read in the CLI's code and
+not run here.
+
+A `--volume` or `-v` whose approved place holds a colon cannot name it, since a volume names its
+source before the first colon and has no way to escape one, so it is written as the equivalent
+`--mount`. `--mount` has no relabel option, so such a volume that carries the SELinux label `z` or
+`Z` is refused before the engine is called (`itos-container run` exits 2 and says to rename the
+folder or drop the option). Any other option a `--mount` cannot spell leaves the volume as written.
+
+The file of an `--env-file` in `runArgs`, joined by `=` or as the next argument, is bound the same
+way, by where the engine really reads it, and its value is one whole path to the end of its field,
+spaces, parentheses and `..` included, so a path that leaves the checkout is kept as written. The
+engine opens it as the kernel does, so `..` after a link leaves the folder the link leads to, where
+a mount's source is cleaned first: each spelling therefore has its own entry in
+`devcontainer.envFiles`, held by the spelling after the root (`shared/../config` and `config` are
+two entries), or by the whole path for a file outside the root, and an entry exists only where the
+file does not lie where the spelling names it. A relative spelling is read from `/`, where the CLI
+runs. The run gives the engine the resolved place. Clones with the same links share an approval; a
+link that leads somewhere else, outside the root or not, reads as changed and needs a terminal yes.
+The content of the file is not bound: an edit of a file at the approved place asks nothing.
+
+The same binding holds for the other host places that a `runArgs` value hands the docker client or the
+engine to read, each by where it really leads, in `devcontainer.envFiles`, with the run giving the
+resolved place: `--label-file`; the profile file of `--security-opt seccomp=PATH` or `seccomp:PATH`
+(`seccomp=unconfined`, `seccomp=builtin` and the other security options name no file); `--device`;
+the five device limits `--blkio-weight-device`, `--device-read-bps`, `--device-read-iops`,
+`--device-write-bps` and `--device-write-iops`; the log options `syslog-tls-ca-cert`,
+`syslog-tls-cert`, `syslog-tls-key` and `splunk-capath`, and the path of a Unix socket in
+`syslog-address` (`unix` or `unixgram`) and `fluentd-address` (`unix`); and the device option of a
+`--mount` of the local volume driver (`volume-opt=device=` with a path from `/`; remote file systems
+such as nfs and cifs, other volume drivers and values that are no path are left as written). `--cidfile`
+is an output and is not bound. Only `runArgs` is read, not the `mounts` property. Notes on each:
+
+- The client cleans a `--device` that holds only a place, or a place and permissions, before the engine
+  reads it, so those are bound by the cleaned place, and a place beside a place in the container by the
+  place as written. The run writes a device it redirects in the full form `host:container:permissions`,
+  with the place in the container the client would have taken (the cleaned written place, or the one
+  written) and the permissions it would have taken (`rwm` when none), so the container side does not
+  change. A resolved place that holds a colon makes a value with extra parts, which the docker client
+  refuses itself; nothing here refuses it first. A device named as `vendor/class=name` (CDI) is no place.
+- The docker client accepts a device limit only for a place below `/dev/` and splits at its first colon.
+  A place that is not below `/dev/` after resolving, or one holding a colon, is refused by the docker
+  client itself at its own check; the run only passes the resolved place and the limit as written.
+  The approval can be reached below `/dev/` without writing there, as in `/dev/../path`.
+- A socket address is read as a URL: the scheme in any case (kept as written), `unix:/path` as well as
+  `unix:///path` for syslog, the path decoded from `%XX`, and anything from `?` or `#` not read. The run
+  writes the resolved place back as an escaped path, every byte but letters, digits and `-._~/` as `%XX`,
+  and drops what followed `?` or `#`.
+- The docker client splits a `--security-opt` at the first `=`, and at the first `:` only when it holds
+  no `=`, so a `seccomp:` profile whose resolved place holds an `=` is written with `seccomp=`.
+- The keys of a `--mount` are read in any case by the docker client; the run keeps the spelling.
+- As for `--env-file`, a relative spelling is read from `/`, and the content of a file is not bound.
+
+Known limit, timing-dependent: the places above are resolved when the approval is inspected and read
+again when `run` compares, and the engine resolves them when the container starts. A hostile workload
+that already runs with write access to a parent folder of a shared path can swap that folder in
+between, for example while another container of the same project is starting and shares that folder.
+The window between the readiness compare and the engine's mount is not closed here; the deferred work
+is tracked in [#182](https://github.com/donvargax/itos-container/issues/182).
+
 Doctor reports the engine product without refusing its name, including an empty name
 from distro Moby. Native Linux Docker is the runtime evidence target, not a product-name
 requirement. Product is absent from approval settings and fingerprints; the identity,

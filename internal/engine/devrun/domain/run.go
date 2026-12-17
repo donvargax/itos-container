@@ -43,7 +43,7 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 	refuse := func(outcome session.Outcome) session.RunResult {
 		return session.RunResult{Result: session.Result{Outcome: outcome}}
 	}
-	plan, err := r.Files.Plan(durable.Frozen.Settings)
+	plan, err := r.Files.Plan(durable.Frozen.Settings, durable.Frozen.Checkout.Root)
 	if err != nil {
 		return refuse(session.Invalid)
 	}
@@ -92,6 +92,15 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 	if folders.Workspace != plan.Root {
 		// The CLI resolves these two against its workspace folder, which is the kept copy.
 		project = Substitute(project, plan.Root)
+	}
+	// A bind source the approval resolved through a link is mounted at the place it approved.
+	project, err = Redirect(project, plan.Root, plan.MountSources, plan.EnvFiles, plan.Inherited)
+	if err != nil {
+		if streams.Err != nil {
+			_, _ = streams.Err.Write([]byte(err.Error() + "\n"))
+		}
+		result.Outcome = session.ConfigurationInvalid
+		return result
 	}
 	var route *port.Route
 	if plan.Open {

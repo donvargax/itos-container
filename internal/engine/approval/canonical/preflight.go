@@ -43,7 +43,15 @@ func (j JSON) FrozenRecord(f port.Frozen) (port.Record, port.Failure) {
 		// Run cannot seed a Codex home yet, so no frozen input may carry one.
 		return port.Record{}, "state.invalid"
 	}
-	c := candidate(s)
+	key := f.Project
+	if j.Selected != "" && s.Checkout == nil && f.Project != j.Selected {
+		// Schema 2 holds no checkout to derive the key from: it is the one the caller selected.
+		return port.Record{}, "state.invalid"
+	}
+	if s.Checkout != nil {
+		key = project(s.Host.UID, *s.Checkout)
+	}
+	c := candidate(s, key, f.Checkout.Root)
 	if c.Canonical != f.Settings || c.Project != f.Project || c.Fingerprint != f.Fingerprint {
 		return port.Record{}, "state.invalid"
 	}

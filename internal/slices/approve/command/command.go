@@ -12,6 +12,7 @@ import (
 // CLI offers terminal review or exact optional fingerprint consent.
 type CLI struct {
 	JSON         bool                  `name:"json" negatable:"" env:"ITOS_JSON" help:"Print one JSON object; never prompt."`
+	Project      string                `help:"The absolute path of the main clone whose approval this checkout uses; a caller that runs each command in a fresh clone names it."`
 	Fingerprint  *string               `help:"Approve these exact current settings without a terminal, only for offline grants without credentials."`
 	Service      port.Service          `kong:"-"`
 	Presentation approval.Presentation `kong:"-"`

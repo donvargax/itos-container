@@ -309,6 +309,15 @@ settings. Its schema-1 JSON adds `approval` with `status` (`missing`, `matching`
 or invalid state is a typed refusal. File-only modes do not inspect identity/state
 or emit a fingerprint.
 
+`doctor`, `approve` and `run` take `--project <absolute path of the main clone>`, for a caller
+that runs each command in a fresh clone of one project. The path must pass the same pin and
+inspection as the command's own checkout, or the command exits 2 with
+"--project must be the absolute path of a checkout". On `run` it goes before the separator;
+after it, it belongs to the workload. The approval record stays under the named clone, and
+a clone whose settings equal it, apart from where the clone lies, uses that approval with no
+prompt. Without `--project` a checkout uses only its own approval. `approve` also refuses
+(`approve.changed`) when the checkout or project key differs from the one it reviewed.
+
 Bare `itos container approve` requires terminal stdin and stdout and plain output.
 It shows all settings, the profile restrictions and changes since the last approval,
 then asks y/N. Only a complete y/yes line consents; other input or EOF declines.

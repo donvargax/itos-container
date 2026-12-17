@@ -82,6 +82,9 @@ func PreflightObserved(ctx context.Context, a port.Approval, snapshots approval.
 	if ctx.Err() != nil {
 		return approval.Durable{}, context.Cause(ctx)
 	}
+	if view.Inspection.Checkout != nil {
+		frozen.Checkout = *view.Inspection.Checkout
+	}
 	if unresolvedByApproval(failure) {
 		view.Failure = failure
 		return approval.Durable{}, Prerequisite{view}

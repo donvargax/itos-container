@@ -165,7 +165,7 @@ func TestHomeCompletionFailureKeepsPendingAuthority(t *testing.T) {
 }
 
 func TestHomeClaimsReadOriginalAuthorityWithoutReleasingIt(t *testing.T) {
-	for _, fault := range []string{"valid", "bad claim", "relative state root", "no codecs", "no locations", "no original reader", "read failure", "intent missing", "intent malformed", "snapshot missing", "snapshot malformed", "wrong binding", "invalid anchor", "swapped generation id", "overlap", "inspect failure", "registry absent", "sessions failure", "public malformed", "public changed", "wrong session", "replaced directory"} {
+	for _, fault := range []string{"valid", "bad claim", "another project", "session not an ID", "relative state root", "unclean state root", "no codecs", "no locations", "no original reader", "read failure", "intent missing", "intent malformed", "snapshot missing", "snapshot malformed", "wrong binding", "invalid anchor", "swapped generation id", "overlap", "inspect failure", "registry absent", "sessions failure", "public malformed", "public changed", "wrong session", "replaced directory"} {
 		t.Run(fault, func(t *testing.T) {
 			h, s, _, codec := homeDiskState()
 			b := codec.Value
@@ -188,6 +188,16 @@ func TestHomeClaimsReadOriginalAuthorityWithoutReleasingIt(t *testing.T) {
 				want = sp.HomeInUse
 			case "bad claim":
 				claim.Intent = "not a reference"
+				want = sp.Invalid
+			case "another project":
+				// a well formed reference to a project other than the scope's, from a real session
+				claim.Intent = sp.Reference(strings.Repeat("9", 64), token)
+				want = sp.Invalid
+			case "session not an ID":
+				claim.Session = "not-a-session-id"
+				want = sp.Invalid
+			case "unclean state root":
+				claim.StateRoot = h.StateRoot + "/."
 				want = sp.Invalid
 			case "relative state root":
 				claim.StateRoot = strings.TrimPrefix(h.StateRoot, "/")

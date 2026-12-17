@@ -33,6 +33,10 @@ type approvalWorld struct {
 	firstBytes                               []byte
 	literal                                  string
 	home                                     map[string]any
+	checkout                                 map[string]any // the run's own checkout identity, which settings schema 2 no longer holds
+	legacy                                   bool           // slice-102: the oracle calculates canonical settings schema 1, as a record written before it
+	projectRoot                              string         // slice-102: the named main clone, when the run's own checkout is another
+	extra                                    []string       // slice-102: arguments that follow "approve"
 }
 
 func approvalJSON(value any) []byte { b, _ := json.Marshal(value); return b }
@@ -103,6 +107,7 @@ func (w *world) approvalOracle() error {
 		"policy":   map[string]any{"version": 1, "manifest": path, "network": map[string]any{"mode": "offline"}},
 		"manifest": map[string]any{"name": name, "image": d.manifest["image"], "workspaceFolder": workspace, "containerEnv": env, "containerUser": a.uid, "remoteUser": a.uid, "configuration": approvalClone(d.manifest)},
 		"image":    map[string]any{"reference": d.manifest["image"], "id": imageID, "os": "linux", "architecture": imageArchitecture}}
+	a.checkout = approvalClone(checkout)
 	// The merged devcontainer configuration, its feature digests and its lock file
 	// (slice-97), calculated from the fake CLI's report and the fixture's files.
 	member, err := w.devcontainerMember()
@@ -135,6 +140,18 @@ func (w *world) approvalOracle() error {
 		// The harness-home profiles name the home object in the profile.
 		a.settings["profile"] = strings.TrimSuffix(a.settings["profile"].(string), "-v1") + "-home-v1"
 		a.settings["home"] = approvalClone(map[string]any{"home": a.home})["home"]
+	}
+	if !a.legacy {
+		// slice-102: the project key keeps its mechanics and names the main clone; the
+		// fingerprint holds no location of the clone that is run.
+		if err := w.slice102Settings(); err != nil {
+			return err
+		}
+		if a.projectRoot != "" {
+			if checkout, err = doctorCheckoutIdentity(a.projectRoot); err != nil {
+				return err
+			}
+		}
 	}
 	a.fingerprint = "sha256:" + approvalHash(a.settings)
 	a.project = approvalHash(map[string]any{"schema": 1, "uid": a.uid, "checkout": checkout})
@@ -327,6 +344,12 @@ func (w *world) approvalEdit(edit string) error {
 		d.cleanup = append(d.cleanup, old.close)
 	case "socket device/inode":
 		return d.engine.replaceSocket()
+	case "the active approval record":
+		// the same settings, but the stored record is no longer one any approval could have written
+		if err := os.WriteFile(w.approval.record, []byte(`{"schema":`), 0600); err != nil {
+			return err
+		}
+		return w.approvalCapture()
 	case "checkout root":
 		old := d.checkout + "-old"
 		if err := os.Rename(d.checkout, old); err != nil {

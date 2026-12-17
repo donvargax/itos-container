@@ -12,6 +12,7 @@ import (
 func (w *world) approvalSteps(sc *godog.ScenarioContext) {
 	w.approvalNetworkSteps(sc)
 	w.devcontainerSteps(sc)
+	w.slice102Steps(sc)
 	sc.Step(`^an approval checkout and isolated host state$`, w.approvalCheckout)
 	sc.Step(`^a seeded matching approval at generation "([^"]*)"$`, func(g string) error {
 		if err := w.approvalSeed(g, false); err != nil {
@@ -274,6 +275,7 @@ func (w *world) approvalExact(mode string) error {
 }
 func (w *world) approvalMode(mode string) ([]string, []string) {
 	env, args := w.env(), []string{"approve"}
+	args = append(args, w.approval.extra...) // slice-102: --project <main clone>
 	if w.approval.location == "unset XDG_STATE_HOME" {
 		var clean []string
 		for _, value := range env {

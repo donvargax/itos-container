@@ -13,6 +13,7 @@ import (
 	budget "github.com/donvargax/itos-container/internal/engine/budget/domain"
 	"github.com/donvargax/itos-container/internal/engine/devrun/port"
 	"github.com/donvargax/itos-container/internal/engine/devrun/port/porttest"
+	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 	session "github.com/donvargax/itos-container/internal/engine/session/port"
 )
 
@@ -42,7 +43,7 @@ func newRig() *rig {
 }
 
 func (r *rig) run(ctx context.Context, streams session.Streams, argv ...string) session.RunResult {
-	return r.runner.Run(ctx, approval.Durable{Frozen: approval.Frozen{Settings: "settings"}}, argv, streams)
+	return r.runner.Run(ctx, approval.Durable{Frozen: approval.Frozen{Settings: "settings", Checkout: readiness.CheckoutIdentity{Root: "/checkout"}}}, argv, streams)
 }
 
 func options(override string) []string {
@@ -75,7 +76,7 @@ func TestRunCallsUpTheCheckAndTheCommandInOrder(t *testing.T) {
 			t.Errorf("call %d = %v at %q, want %v", i, call.Args, call.Endpoint, want[i])
 		}
 	}
-	if r.files.SettingsSeen != "settings" || r.files.DirToken != "0123456789abcdef0123456789abcdef" {
+	if r.files.SettingsSeen != "settings" || r.files.RootSeen != "/checkout" || r.files.DirToken != "0123456789abcdef0123456789abcdef" {
 		t.Errorf("settings %q, token %q", r.files.SettingsSeen, r.files.DirToken)
 	}
 	if out.String() != "out" || errs.String() != "err" {
@@ -505,5 +506,22 @@ func TestOnlyTheCommandIsGivenTheRunsStandardInput(t *testing.T) {
 		if r.cli.Calls[i].In != want {
 			t.Errorf("call %d was given input %v, want %v", i, r.cli.Calls[i].In, want)
 		}
+	}
+}
+
+// A volume the approved configuration cannot give the engine ends the run before the engine is called,
+// as a configuration the run cannot use, with the way on written for the person; the directory made for
+// the run is removed.
+func TestAVolumeThatCannotBeWrittenEndsTheRunBeforeUpWithTheWayOn(t *testing.T) {
+	r := newRig()
+	r.files.PlanValue.Project = map[string]any{"image": "x", "runArgs": []any{"--volume=${localWorkspaceFolder}/shared:/opt/shared:z"}}
+	r.files.PlanValue.MountSources = []port.MountSource{{Source: "shared", Resolved: "/srv/a:b"}}
+	var errs bytes.Buffer
+	got := r.run(context.Background(), session.Streams{Err: &errs}, "git")
+	if got.Outcome != session.ConfigurationInvalid || len(r.cli.Calls) != 0 || !strings.Contains(errs.String(), "rename the folder or drop the option") {
+		t.Errorf("outcome %q, %d calls, error output %q", got.Outcome, len(r.cli.Calls), errs.String())
+	}
+	if got.Cleanup != session.Complete {
+		t.Errorf("cleanup %q, want %q", got.Cleanup, session.Complete)
 	}
 }
