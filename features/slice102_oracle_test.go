@@ -236,8 +236,15 @@ func slice102RunArgs(arguments []any, root, workspace string) []any {
 		switch flag {
 		case "--mount":
 			return slice102MountText(text, root, workspace)
-		case "--env-file":
+		case "--env-file", "--label-file":
 			return slice102Source(text, root, workspace)
+		case "--security-opt":
+			for _, prefix := range []string{"seccomp=", "seccomp:"} {
+				if profile, found := strings.CutPrefix(text, prefix); found && profile != "unconfined" && profile != "builtin" {
+					return prefix + slice102Source(profile, root, workspace)
+				}
+			}
+			return slice102Both(text, root, workspace)
 		}
 		source, rest, found := strings.Cut(text, ":")
 		if !found {
@@ -246,7 +253,7 @@ func slice102RunArgs(arguments []any, root, workspace string) []any {
 		return slice102Source(source, root, workspace) + ":" + slice102Both(rest, root, workspace)
 	}
 	isFlag := func(name string) bool {
-		return name == "--mount" || name == "--volume" || name == "-v" || name == "--env-file"
+		return name == "--mount" || name == "--volume" || name == "-v" || name == "--env-file" || name == "--label-file" || name == "--security-opt"
 	}
 	flag := ""
 	for i, argument := range arguments {
@@ -463,6 +470,9 @@ func (w *world) slice102Edit(edit string) error {
 			return werr
 		}
 		return w.slice102Publish()
+	case strings.HasPrefix(edit, "write other content to the host file "):
+		name := strings.Trim(strings.TrimPrefix(edit, "write other content to the host file "), `"`)
+		return os.WriteFile(filepath.Join(w.slice102Host(), name), []byte("other content\n"), 0o600)
 	case strings.HasPrefix(edit, "make the host file ") && strings.Contains(edit, " a link to "):
 		name, target, _ := strings.Cut(strings.TrimPrefix(edit, "make the host file "), " a link to ")
 		return w.slice102HostLink(strings.Trim(name, `"`), strings.Trim(target, `"`))

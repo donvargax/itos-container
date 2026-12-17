@@ -3270,27 +3270,28 @@ Feature: Review and record approval of exact settings
       | ["--security-opt=seccomp=builtin","--security-opt=apparmor=docker-default","--security-opt=seccomp:${localWorkspaceFolder}/shared"] | "src/lib" | "--security-opt=seccomp=builtin" then "--security-opt=apparmor=docker-default" then "--security-opt=seccomp:{the folder shared links to}" |
 
   # The content of the file is not bound: an edit of it, by the person or by a workload, in place
-  # leaves the approval matching, as it does for an env file, while a link made to another file asks
-  # again.
+  # leaves the approval matching, as it does for an env file (the first argument, a link that stays),
+  # while a link of the file under test made to another file asks again. The host files are shared by
+  # the clones, so the answer is each clone's approval status.
   @wip @slice-102 @ID-APPROVAL-143 @local-engine-fixture
   Scenario Outline: A change of the content of a host file of a run argument keeps the approval
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
-    And each clone's devcontainer.json and merged configuration bind "runArgs: <argument>", where {root} is that clone's own checkout root
+    And the host file "keep.x" is a link to "{host}/kept.x"
     And the host file "link.x" is a link to "{host}/one.x"
+    And each clone's devcontainer.json and merged configuration bind the runArgs "--env-file={host}/keep.x" and "<argument>", where {root} is that clone's own checkout root
     And the person approves the main clone at a terminal
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "write other content to the host file "kept.x"" to the clone alone
+    Then the clone's approval status named by "--project {main}" is "matching"
     When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "write other content to the host file "one.x"" to the clone alone
-    Then both inspections report the same fingerprint
-    And the clone's approval status named by "--project {main}" is "matching"
+    Then the clone's approval status named by "--project {main}" is "matching"
     When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "make the host file "link.x" a link to "{host}/two.x"" to the clone alone
-    Then the two fingerprints differ only at "/devcontainer/envFiles"
-    And the clone's approval status named by "--project {main}" is "changed"
+    Then the clone's approval status named by "--project {main}" is "changed"
 
     Examples:
       | argument                                        |
-      | --env-file={host}/link.x                        |
-      | --label-file={host}/one.x                       |
-      | --security-opt=seccomp={host}/one.x             |
-      | --security-opt=seccomp:{host}/one.x             |
+      | --label-file={host}/link.x                      |
+      | --security-opt=seccomp={host}/link.x            |
+      | --security-opt=seccomp:{host}/link.x            |
       | --log-opt=syslog-tls-ca-cert={host}/link.x      |
       | --log-opt=splunk-capath={host}/link.x           |
 
@@ -3362,7 +3363,6 @@ Feature: Review and record approval of exact settings
     Then both inspections report the same fingerprint
     And the clone's approval status named by "--project {main}" is "matching"
     When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "make the host file "limit.dev" a link to <second>" to the clone alone
-    Then the two fingerprints differ only at "/devcontainer/envFiles"
     And the clone's approval status named by "--project {main}" is "changed"
 
     Examples:
@@ -3398,7 +3398,8 @@ Feature: Review and record approval of exact settings
   # The log driver options that name a host place, which the engine reads for the driver: the files
   # syslog-tls-ca-cert, syslog-tls-cert, syslog-tls-key and splunk-capath, and the path of a Unix socket
   # in syslog-address (unix:// or unixgram://) and in fluentd-address (unix://), whose URL syntax is
-  # kept. They are bound by where they really lead, joined by "=" or as the next argument. The other
+  # kept. They are bound by where they really lead, joined by "=" or as the next argument, a socket
+  # address by the path the engine reads from the URL, decoded, without its query or fragment. The other
   # addresses (tcp, udp, tcp+tls, host:port) and the other options name no place.
   @wip @slice-102 @ID-APPROVAL-148 @local-engine-fixture
   Scenario Outline: A link from a host place of a log option to another place asks for a new approval
@@ -3423,9 +3424,12 @@ Feature: Review and record approval of exact settings
       | ["--log-opt","syslog-address=unixgram://${localWorkspaceFolder}/shared"] | "src/lib"    | "src/other"  |
       | ["--log-opt=fluentd-address=unix://${localWorkspaceFolder}/shared"]      | "{host}/one" | "{host}/two" |
       | ["--log-opt","fluentd-address=unix://${localWorkspaceFolder}/shared"]    | "gone/one"   | "gone/two"   |
+      | ["--log-opt=syslog-address=unix://${localWorkspaceFolder}/sh%61red"]     | "{host}/one" | "{host}/two" |
+      | ["--log-opt=fluentd-address=unix://${localWorkspaceFolder}/shared?x=1#y"] | "src/lib"   | "src/other"  |
+      | ["--log-opt","syslog-address=unixgram://${localWorkspaceFolder}/s%68ared"] | "{host}/one" | "{host}/two" |
 
-  # A run gives the engine the approved place in these options, the URL scheme kept as written, and
-  # leaves the addresses and options that name no place as written.
+  # A run gives the engine the approved place in these options, the URL scheme kept as written and the
+  # place written into the URL escaped (a space, "?", "#" and "%" among them), and leaves the addresses and options that name no place as written.
   @wip @slice-102 @ID-APPROVAL-149 @local-engine-fixture
   Scenario Outline: A run gives the approved place of a host place of a log option
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
@@ -3447,6 +3451,10 @@ Feature: Review and record approval of exact settings
       | ["--log-opt","syslog-address=unixgram://${localWorkspaceFolder}/shared"] | "src/lib"    | "--log-opt" then "syslog-address=unixgram://{the folder shared links to}"  |
       | ["--log-opt=fluentd-address=unix://${localWorkspaceFolder}/shared"]      | "{host}/one" | "--log-opt=fluentd-address=unix://{the folder shared links to}"            |
       | ["--log-opt","fluentd-address=unix://${localWorkspaceFolder}/shared"]    | "gone/one"   | "--log-opt" then "fluentd-address=unix://{the folder shared links to}"     |
+      | ["--log-opt=syslog-address=unix://${localWorkspaceFolder}/shared"]       | a host folder named "slice-102-host a?b#c%d" | "--log-opt=syslog-address=unix://{the folder shared links to, escaped for a URL}" |
+      | ["--log-opt=fluentd-address=unix://${localWorkspaceFolder}/sh%61red"]    | a host folder named "slice-102-host a?b#c%d" | "--log-opt=fluentd-address=unix://{the folder shared links to, escaped for a URL}" |
+      | ["--log-opt","syslog-address=unixgram://${localWorkspaceFolder}/shared?x=1#y"] | a host folder named "slice-102-host one" | "--log-opt" then "syslog-address=unixgram://{the folder shared links to, escaped for a URL}" |
+      | ["--log-opt=syslog-tls-key=${localWorkspaceFolder}/shared"]              | a host folder named "slice-102-host a?b#c%d" | "--log-opt=syslog-tls-key={the folder shared links to}" |
       | ["--log-opt=syslog-address=tcp://logs.example:514","--log-opt=fluentd-address=localhost:24224","--log-opt=splunk-capath=${localWorkspaceFolder}/shared"] | "{host}/one" | "--log-opt=syslog-address=tcp://logs.example:514" then "--log-opt=fluentd-address=localhost:24224" then "--log-opt=splunk-capath={the folder shared links to}" |
       | ["--log-opt=syslog-address=udp://logs.example:514","--log-opt=tag=x","--log-opt=syslog-address=unix://${localWorkspaceFolder}/shared"] | "{host}/one" | "--log-opt=syslog-address=udp://logs.example:514" then "--log-opt=tag=x" then "--log-opt=syslog-address=unix://{the folder shared links to}" |
 

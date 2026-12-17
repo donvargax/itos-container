@@ -30,6 +30,9 @@ func (w *world) slice102LinkSteps(sc *godog.ScenarioContext) {
 		}
 		return w.slice102Bind([]slice102Bind{{member, value}})
 	})
+	sc.Step(`^each clone's devcontainer\.json and merged configuration bind the runArgs "([^"]*)" and "([^"]*)", where \{root\} is that clone's own checkout root$`, func(first, second string) error {
+		return w.slice102Bind([]slice102Bind{{"runArgs", first}, {"runArgs", second}})
+	})
 	sc.Step(`^each clone's devcontainer\.json binds "([^"]*)" and "([^"]*)", where \{host\} is a folder outside both clones$`, func(first, second string) error {
 		return w.slice102Bind([]slice102Bind{{"mounts", first}, {"mounts", second}})
 	})
@@ -98,18 +101,26 @@ func (w *world) slice102LinkSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the generated (mounts|runArgs|workspaceMount) holds? "(.*?)"(?: then "(.*)")?$`, func(member, want, next string) error {
+	sc.Step(`^the generated (mounts|runArgs|workspaceMount) holds? "(.*)"$`, func(member, text string) error {
 		held, err := w.slice102Generated(member)
 		if err != nil {
 			return err
 		}
-		want, next = w.slice102Place(want), w.slice102Place(next)
-		for i, item := range held {
-			if slice102Same(item, want) && (next == "" || i+1 < len(held) && slice102Same(held[i+1], next)) {
-				return nil
-			}
+		// "a" then "b" then "c": the items one after another
+		var want []string
+		for _, item := range strings.Split(text, `" then "`) {
+			want = append(want, w.slice102Place(item))
 		}
-		return fmt.Errorf("the generated %s %q do not hold %q followed by %q", member, held, want, next)
+	next:
+		for i := range held {
+			for k, item := range want {
+				if i+k >= len(held) || !slice102Same(held[i+k], item) {
+					continue next
+				}
+			}
+			return nil
+		}
+		return fmt.Errorf("the generated %s %q do not hold %q one after another", member, held, want)
 	})
 	sc.Step(`^each clone's devcontainer\.json and merged configuration hold "([^"]*)" as (.*), where \$\{localWorkspaceFolder\} is that clone's own checkout root$`, func(member, text string) error {
 		return w.slice102BindValue(member, text)
@@ -210,6 +221,11 @@ func (w *world) slice102LinkSteps(sc *godog.ScenarioContext) {
 // slice102Place is a text of a step with the host folder and the folder shared links to written out.
 func (w *world) slice102Place(text string) string {
 	s := w.slice102()
+	if strings.Contains(text, "{the folder shared links to, escaped for a URL}") {
+		if place, err := filepath.EvalSymlinks(filepath.Join(s.clone, "shared")); err == nil {
+			text = strings.ReplaceAll(text, "{the folder shared links to, escaped for a URL}", slice102Escaped(place))
+		}
+	}
 	if strings.Contains(text, "{the folder shared links to}") {
 		if place, err := filepath.EvalSymlinks(filepath.Join(s.clone, "shared")); err == nil {
 			text = strings.ReplaceAll(text, "{the folder shared links to}", place)
@@ -542,4 +558,19 @@ func (w *world) slice102HostLink(name, target string) error {
 		return err
 	}
 	return os.Symlink(strings.ReplaceAll(target, "{host}", host), link)
+}
+
+// slice102Escaped is a place written in a URL: every byte but a letter, a digit and "-._~/" in percent
+// form, as the one way a place with a space, "?", "#" or "%" stands in the path of a URL.
+func slice102Escaped(place string) string {
+	var out strings.Builder
+	for i := 0; i < len(place); i++ {
+		c := place[i]
+		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("-._~/", c) >= 0 {
+			out.WriteByte(c)
+			continue
+		}
+		fmt.Fprintf(&out, "%%%02X", c)
+	}
+	return out.String()
 }
