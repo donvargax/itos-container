@@ -149,6 +149,9 @@ func (w *world) slice102LinkSteps(sc *godog.ScenarioContext) {
 		}
 		return w.slice102Publish()
 	})
+	sc.Step(`^the host file "([^"]*)" is a link to "([^"]*)"$`, func(name, target string) error {
+		return w.slice102HostLink(name, target)
+	})
 	sc.Step(`^in the clone shared is made a link to a host folder outside the checkout$`, func() error {
 		s := w.slice102()
 		calls, err := w.slice98After()
@@ -526,4 +529,17 @@ func slice102Resolve(full string) string {
 		full = filepath.Join(destination, missing)
 	}
 	return full
+}
+
+// slice102HostLink makes a file of the host folder, which lies outside both clones, a link to target.
+func (w *world) slice102HostLink(name, target string) error {
+	host := w.slice102Host()
+	if err := os.MkdirAll(host, 0o700); err != nil {
+		return err
+	}
+	link := filepath.Join(host, name)
+	if err := os.RemoveAll(link); err != nil {
+		return err
+	}
+	return os.Symlink(strings.ReplaceAll(target, "{host}", host), link)
 }

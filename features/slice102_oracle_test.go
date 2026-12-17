@@ -233,8 +233,11 @@ func slice102MountText(text, root, workspace string) string {
 func slice102RunArgs(arguments []any, root, workspace string) []any {
 	out := make([]any, len(arguments))
 	value := func(flag, text string) string {
-		if flag == "--mount" {
+		switch flag {
+		case "--mount":
 			return slice102MountText(text, root, workspace)
+		case "--env-file":
+			return slice102Source(text, root, workspace)
 		}
 		source, rest, found := strings.Cut(text, ":")
 		if !found {
@@ -242,7 +245,9 @@ func slice102RunArgs(arguments []any, root, workspace string) []any {
 		}
 		return slice102Source(source, root, workspace) + ":" + slice102Both(rest, root, workspace)
 	}
-	isFlag := func(name string) bool { return name == "--mount" || name == "--volume" || name == "-v" }
+	isFlag := func(name string) bool {
+		return name == "--mount" || name == "--volume" || name == "-v" || name == "--env-file"
+	}
 	flag := ""
 	for i, argument := range arguments {
 		text, ok := argument.(string)
@@ -458,6 +463,9 @@ func (w *world) slice102Edit(edit string) error {
 			return werr
 		}
 		return w.slice102Publish()
+	case strings.HasPrefix(edit, "make the host file ") && strings.Contains(edit, " a link to "):
+		name, target, _ := strings.Cut(strings.TrimPrefix(edit, "make the host file "), " a link to ")
+		return w.slice102HostLink(strings.Trim(name, `"`), strings.Trim(target, `"`))
 	case strings.HasPrefix(edit, "make shared a link to "):
 		return w.slice102Redirect(strings.Trim(strings.TrimPrefix(edit, "make shared a link to "), `"`))
 	case edit == "change a byte of the local feature's install.sh", edit == "move the local feature to another folder in the checkout":

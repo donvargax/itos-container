@@ -3073,7 +3073,7 @@ Feature: Review and record approval of exact settings
       | an empty flag value                        |
       | a short digest                             |
 
-  # Host files that a run argument hands the engine (#181, decisions.md:722): --env-file is read by the
+  # Host files that a run argument hands the engine (#181): --env-file is read by the
   # engine from the host, so a hostile clone must not point it at another file without a new yes. Its
   # value is one whole path to the end of its field, joined by "=" or as the next argument, spaces,
   # parentheses and ".." included, so one that leaves the clone stays as written and the clones differ.
@@ -3106,7 +3106,7 @@ Feature: Review and record approval of exact settings
     Then both inspections report the same fingerprint
     And the clone's approval status named by "--project {main}" is "matching"
     When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "make shared a link to <second>" to the clone alone
-    Then the two fingerprints differ only at "/devcontainer/mountSources"
+    Then the two fingerprints differ only at "/devcontainer/envFiles"
     And the clone's approval status named by "--project {main}" is "changed"
 
     Examples:
@@ -3159,3 +3159,38 @@ Feature: Review and record approval of exact settings
       | :Z            |
       | :ro,z         |
       | :rshared,Z    |
+
+  # An absolute env file is bound by where it really lies too, whatever the checkout holds: a link on
+  # the host that leads to another file asks again.
+  @wip @slice-102 @ID-APPROVAL-138 @local-engine-fixture
+  Scenario Outline: An env file outside the checkout that is a link is bound by where it leads
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And each clone's devcontainer.json and merged configuration bind "runArgs: --env-file={host}/link.env", where {root} is that clone's own checkout root
+    And the host file "link.env" is a link to <first>
+    And the person approves the main clone at a terminal
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json"
+    Then both inspections report the same fingerprint
+    And the clone's approval status named by "--project {main}" is "matching"
+    When doctor inspects the main clone and the clone with "doctor --project {main} --json" after the edit "make the host file "link.env" a link to <second>" to the clone alone
+    Then the clone's approval status named by "--project {main}" is "changed"
+
+    Examples:
+      | first             | second            |
+      | "{host}/one.env"  | "{host}/two.env"  |
+      | "{host}/three.env" | "{host}/two.env"  |
+
+  # The engine opens an env file as the kernel does, so ".." after a link leaves the folder the link leads
+  # to, while a mount's source is cleaned first: "shared/../config" and "config" are two files that
+  # the run gives their own places, and a mount of "config" takes neither's.
+  @wip @slice-102 @ID-APPROVAL-139 @local-engine-fixture
+  Scenario: Two spellings of one env file are two files, and a mount of the same name is another
+    Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And each clone's devcontainer.json and merged configuration hold "runArgs" as ["--env-file=${localWorkspaceFolder}/shared/../config","--env-file=${localWorkspaceFolder}/config"], where ${localWorkspaceFolder} is that clone's own checkout root
+    And each clone's devcontainer.json and merged configuration hold "mounts" as ["type=bind,source=${localWorkspaceFolder}/config,target=/opt/config"], where ${localWorkspaceFolder} is that clone's own checkout root
+    And in each clone shared is a link to a host folder named "slice-102-host/sub"
+    And the person approves the main clone at a terminal
+    When itos-container runs in the clone with "run --project {main} -- true"
+    Then it exits with code 0
+    And the generated runArgs hold "--env-file={host}/config" then "--env-file=${localWorkspaceFolder}/config"
+    And the generated mounts hold "type=bind,source=${localWorkspaceFolder}/config,target=/opt/config"
