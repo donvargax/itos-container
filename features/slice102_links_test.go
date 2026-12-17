@@ -109,7 +109,9 @@ func (w *world) slice102LinkSteps(sc *godog.ScenarioContext) {
 		// "a" then "b" then "c": the items one after another
 		var want []string
 		for _, item := range strings.Split(text, `" then "`) {
-			want = append(want, w.slice102Place(item))
+			if item != "" { // an empty item, as an example may leave one, names nothing to follow
+				want = append(want, w.slice102Place(item))
+			}
 		}
 	next:
 		for i := range held {
@@ -221,13 +223,9 @@ func (w *world) slice102LinkSteps(sc *godog.ScenarioContext) {
 // slice102Place is a text of a step with the host folder and the folder shared links to written out.
 func (w *world) slice102Place(text string) string {
 	s := w.slice102()
-	if strings.Contains(text, "{the folder shared links to, escaped for a URL}") {
-		if place, err := filepath.EvalSymlinks(filepath.Join(s.clone, "shared")); err == nil {
+	if strings.Contains(text, "{the folder shared links to") {
+		if place, err := slice102LinkPlace(s.clone); err == nil {
 			text = strings.ReplaceAll(text, "{the folder shared links to, escaped for a URL}", slice102Escaped(place))
-		}
-	}
-	if strings.Contains(text, "{the folder shared links to}") {
-		if place, err := filepath.EvalSymlinks(filepath.Join(s.clone, "shared")); err == nil {
 			text = strings.ReplaceAll(text, "{the folder shared links to}", place)
 		}
 	}
@@ -573,4 +571,25 @@ func slice102Escaped(place string) string {
 		fmt.Fprintf(&out, "%%%02X", c)
 	}
 	return out.String()
+}
+
+// slice102LinkPlace is where shared of a clone leads: the resolved folder, or where its link names when
+// that does not exist yet.
+func slice102LinkPlace(clone string) (string, error) {
+	link := filepath.Join(clone, "shared")
+	if place, err := filepath.EvalSymlinks(link); err == nil {
+		return place, nil
+	}
+	target, err := os.Readlink(link)
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsAbs(target) {
+		parent, err := filepath.EvalSymlinks(clone)
+		if err != nil {
+			return "", err
+		}
+		target = filepath.Join(parent, target)
+	}
+	return filepath.Clean(target), nil
 }

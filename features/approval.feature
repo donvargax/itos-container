@@ -3266,6 +3266,9 @@ Feature: Review and record approval of exact settings
       | ["--security-opt","seccomp=${localWorkspaceFolder}/shared"]                   | "{host}/one" | "--security-opt" then "seccomp={the folder shared links to}"                       |
       | ["--security-opt=seccomp:${localWorkspaceFolder}/shared"]                     | "src/lib"    | "--security-opt=seccomp:{the folder shared links to}"                              |
       | ["--security-opt","seccomp:${localWorkspaceFolder}/shared"]                   | "{host}/one" | "--security-opt" then "seccomp:{the folder shared links to}"                       |
+      | ["--security-opt=seccomp:${localWorkspaceFolder}/shared"]                     | a host folder named "slice-102-host=one" | "--security-opt=seccomp={the folder shared links to}"                  |
+      | ["--security-opt","seccomp:${localWorkspaceFolder}/shared"]                   | a host folder named "slice-102-host=one" | "--security-opt" then "seccomp={the folder shared links to}"           |
+      | ["--security-opt=seccomp=${localWorkspaceFolder}/shared"]                     | a host folder named "slice-102-host=one" | "--security-opt=seccomp={the folder shared links to}"                  |
       | ["--security-opt=seccomp=unconfined","--security-opt","no-new-privileges","--security-opt=seccomp=${localWorkspaceFolder}/shared"] | "src/lib" | "--security-opt=seccomp=unconfined" then "--security-opt" then "no-new-privileges" then "--security-opt=seccomp={the folder shared links to}" |
       | ["--security-opt=seccomp=builtin","--security-opt=apparmor=docker-default","--security-opt=seccomp:${localWorkspaceFolder}/shared"] | "src/lib" | "--security-opt=seccomp=builtin" then "--security-opt=apparmor=docker-default" then "--security-opt=seccomp:{the folder shared links to}" |
 
@@ -3427,6 +3430,10 @@ Feature: Review and record approval of exact settings
       | ["--log-opt=syslog-address=unix://${localWorkspaceFolder}/sh%61red"]     | "{host}/one" | "{host}/two" |
       | ["--log-opt=fluentd-address=unix://${localWorkspaceFolder}/shared?x=1#y"] | "src/lib"   | "src/other"  |
       | ["--log-opt","syslog-address=unixgram://${localWorkspaceFolder}/s%68ared"] | "{host}/one" | "{host}/two" |
+      | ["--log-opt=syslog-address=UNIX://${localWorkspaceFolder}/shared"]       | "{host}/one" | "{host}/two" |
+      | ["--log-opt","syslog-address=Unixgram:${localWorkspaceFolder}/shared"]   | "src/lib"    | "src/other"  |
+      | ["--log-opt=syslog-address=unix:${localWorkspaceFolder}/shared"]         | "{host}/one" | "{host}/two" |
+      | ["--log-opt=fluentd-address=UNIX://${localWorkspaceFolder}/shared"]      | "{host}/one" | "{host}/two" |
 
   # A run gives the engine the approved place in these options, the URL scheme kept as written and the
   # place written into the URL escaped (a space, "?", "#" and "%" among them), and leaves the addresses and options that name no place as written.
@@ -3455,6 +3462,10 @@ Feature: Review and record approval of exact settings
       | ["--log-opt=fluentd-address=unix://${localWorkspaceFolder}/sh%61red"]    | a host folder named "slice-102-host a?b#c%d" | "--log-opt=fluentd-address=unix://{the folder shared links to, escaped for a URL}" |
       | ["--log-opt","syslog-address=unixgram://${localWorkspaceFolder}/shared?x=1#y"] | a host folder named "slice-102-host one" | "--log-opt" then "syslog-address=unixgram://{the folder shared links to, escaped for a URL}" |
       | ["--log-opt=syslog-tls-key=${localWorkspaceFolder}/shared"]              | a host folder named "slice-102-host a?b#c%d" | "--log-opt=syslog-tls-key={the folder shared links to}" |
+      | ["--log-opt=syslog-address=UNIX://${localWorkspaceFolder}/shared"]       | "{host}/one" | "--log-opt=syslog-address=UNIX://{the folder shared links to}" |
+      | ["--log-opt","syslog-address=Unixgram:${localWorkspaceFolder}/shared"]   | "src/lib"    | "--log-opt" then "syslog-address=Unixgram:{the folder shared links to}" |
+      | ["--log-opt=syslog-address=unix:${localWorkspaceFolder}/shared"]         | a host folder named "slice-102-host a?b#c%d" | "--log-opt=syslog-address=unix:{the folder shared links to, escaped for a URL}" |
+      | ["--log-opt=fluentd-address=Unix://${localWorkspaceFolder}/shared"]      | "{host}/one" | "--log-opt=fluentd-address=Unix://{the folder shared links to}" |
       | ["--log-opt=syslog-address=tcp://logs.example:514","--log-opt=fluentd-address=localhost:24224","--log-opt=splunk-capath=${localWorkspaceFolder}/shared"] | "{host}/one" | "--log-opt=syslog-address=tcp://logs.example:514" then "--log-opt=fluentd-address=localhost:24224" then "--log-opt=splunk-capath={the folder shared links to}" |
       | ["--log-opt=syslog-address=udp://logs.example:514","--log-opt=tag=x","--log-opt=syslog-address=unix://${localWorkspaceFolder}/shared"] | "{host}/one" | "--log-opt=syslog-address=udp://logs.example:514" then "--log-opt=tag=x" then "--log-opt=syslog-address=unix://{the folder shared links to}" |
 
@@ -3481,6 +3492,8 @@ Feature: Review and record approval of exact settings
       | ["--mount","type=volume,source=v,target=/opt/v,volume-driver=local,volume-opt=type=none,volume-opt=o=bind,volume-opt=device=${localWorkspaceFolder}/shared"] | "src/lib" | "src/other" |
       | ["--mount=type=volume,source=v,target=/opt/v,volume-opt=type=ext4,volume-opt=device=${localWorkspaceFolder}/shared"]                   | "gone/one"   | "gone/two"   |
       | ["--mount=type=volume,source=v,target=/opt/v,volume-opt=device=${localWorkspaceFolder}/shared,volume-opt=type=none,volume-opt=o=bind"] | "{host}/one" | "{host}/two" |
+      | ["--mount=type=volume,source=v,target=/opt/v,VOLUME-OPT=type=none,VOLUME-OPT=o=bind,VOLUME-OPT=device=${localWorkspaceFolder}/shared"] | "{host}/one" | "{host}/two" |
+      | ["--mount=TYPE=volume,source=v,target=/opt/v,Volume-Driver=local,Volume-Opt=device=${localWorkspaceFolder}/shared,Volume-Opt=type=ext4"] | "src/lib" | "src/other" |
 
   # A run gives the engine the approved place in the device option, the other options as written, and
   # leaves the remote file systems, the other volume drivers and the devices that name no place as
@@ -3503,3 +3516,6 @@ Feature: Review and record approval of exact settings
       | ["--mount=type=volume,source=v,target=/opt/v,volume-opt=type=nfs,volume-opt=o=addr=nas.example,volume-opt=device=:/export","--mount=type=volume,source=w,target=/opt/w,volume-opt=type=none,volume-opt=o=bind,volume-opt=device=${localWorkspaceFolder}/shared"] | "{host}/one" | "--mount=type=volume,source=v,target=/opt/v,volume-opt=type=nfs,volume-opt=o=addr=nas.example,volume-opt=device=:/export" then "--mount=type=volume,source=w,target=/opt/w,volume-opt=type=none,volume-opt=o=bind,volume-opt=device={the folder shared links to}" |
       | ["--mount=type=volume,source=v,target=/opt/v,volume-opt=type=cifs,volume-opt=device=//nas.example/share","--mount=type=volume,source=w,target=/opt/w,volume-opt=type=none,volume-opt=o=bind,volume-opt=device=${localWorkspaceFolder}/shared"] | "{host}/one" | "--mount=type=volume,source=v,target=/opt/v,volume-opt=type=cifs,volume-opt=device=//nas.example/share" then "--mount=type=volume,source=w,target=/opt/w,volume-opt=type=none,volume-opt=o=bind,volume-opt=device={the folder shared links to}" |
       | ["--mount=type=volume,source=v,target=/opt/v,volume-driver=other,volume-opt=device=${localWorkspaceFolder}/shared","--mount=type=volume,source=w,target=/opt/w,volume-opt=type=none,volume-opt=o=bind,volume-opt=device=${localWorkspaceFolder}/shared"] | "{host}/one" | "--mount=type=volume,source=v,target=/opt/v,volume-driver=other,volume-opt=device=${localWorkspaceFolder}/shared" then "--mount=type=volume,source=w,target=/opt/w,volume-opt=type=none,volume-opt=o=bind,volume-opt=device={the folder shared links to}" |
+      | ["--mount=type=volume,source=v,target=/opt/v,VOLUME-OPT=type=none,VOLUME-OPT=o=bind,VOLUME-OPT=device=${localWorkspaceFolder}/shared"] | "{host}/one" | "--mount=type=volume,source=v,target=/opt/v,VOLUME-OPT=type=none,VOLUME-OPT=o=bind,VOLUME-OPT=device={the folder shared links to}" |
+      | ["--mount=TYPE=volume,source=v,target=/opt/v,Volume-Driver=local,Volume-Opt=device=${localWorkspaceFolder}/shared,Volume-Opt=type=ext4"] | "src/lib" | "--mount=TYPE=volume,source=v,target=/opt/v,Volume-Driver=local,Volume-Opt=device={the folder shared links to},Volume-Opt=type=ext4" |
+      | ["--mount=type=volume,source=v,target=/opt/v,VOLUME-OPT=type=nfs,VOLUME-OPT=device=:/export","--mount=type=volume,source=w,target=/opt/w,volume-opt=type=none,volume-opt=o=bind,VOLUME-OPT=device=${localWorkspaceFolder}/shared"] | "{host}/one" | "--mount=type=volume,source=v,target=/opt/v,VOLUME-OPT=type=nfs,VOLUME-OPT=device=:/export" then "--mount=type=volume,source=w,target=/opt/w,volume-opt=type=none,volume-opt=o=bind,VOLUME-OPT=device={the folder shared links to}" |
