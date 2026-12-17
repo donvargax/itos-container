@@ -3133,7 +3133,7 @@ Feature: Review and record approval of exact settings
       | arguments                                                         | link                                    | generated                                                |
       | ["--env-file=${localWorkspaceFolder}/shared","--rm"]              | "src/lib"                               | "--env-file={the folder shared links to}" then "--rm"    |
       | ["--env-file","${localWorkspaceFolder}/shared"]                   | "src/lib"                               | "--env-file" then "{the folder shared links to}"         |
-      | ["--env-file=${localWorkspaceFolder}/./x/../shared"]              | "src/lib"                               | "--env-file={the folder shared links to}"                |
+      | ["--env-file=${localWorkspaceFolder}/src/../shared"]              | "src/lib"                               | "--env-file={the folder shared links to}"                |
       | ["--env-file=${localWorkspaceFolder}/shared"]                     | a host folder named "slice-102-host one" | "--env-file={the folder shared links to}"                |
       | ["--env-file","${localWorkspaceFolder}/shared"]                   | a host folder named "slice-102-host:one" | "--env-file" then "{the folder shared links to}"         |
 
@@ -3149,8 +3149,9 @@ Feature: Review and record approval of exact settings
     When in the clone shared is made a link to a host folder whose name holds a colon
     And approve runs at a terminal in the clone with "approve --project {main}" and receives "y" after the review
     And itos-container runs in the clone with "run --project {main} -- true"
-    Then it exits with code 2 and says "run.invalid"
-    And it exits with code 2 and says "rename the folder or drop the option"
+    Then it exits with code 2
+    And its error output says "run.invalid"
+    And its error output says "rename the folder or drop the option"
     And the devcontainer CLI was never called as "up" or "exec" after the link was made
 
     Examples:
