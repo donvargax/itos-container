@@ -161,3 +161,83 @@ func compact(t *testing.T, text string) string {
 	out, _ := json.Marshal(value)
 	return string(out)
 }
+
+// An env file that lies where its spelling names has no entry; one that leads elsewhere has one under
+// its own spelling, with ".." kept, and clones with the same links share the fingerprint while another
+// place, or another spelling of the same name, does not.
+func TestAnEnvFileIsBoundByItsOwnSpellingAndWhereItLeads(t *testing.T) {
+	codec := JSON{}
+	candidate := func(root string, files ...readiness.MountSource) port.Candidate {
+		r := ready(root, "5", sharedMount)
+		r.Devcontainer.EnvFiles = files
+		return codec.Candidate(r, "1000", "2000")
+	}
+	plain := candidate("/work/a/project")
+	if strings.Contains(plain.Canonical, "envFiles") {
+		t.Fatalf("an env file where its spelling names it has an entry:\n%s", plain.Canonical)
+	}
+	one := readiness.MountSource{Source: "shared/../config", Resolved: "/srv/one/config"}
+	a, b := candidate("/work/a/project", one), candidate("/work/b/project", one)
+	if a.Fingerprint != b.Fingerprint || !strings.Contains(a.Canonical, `"envFiles":[{"resolved":"/srv/one/config","source":"shared/../config"}]`) {
+		t.Errorf("clones with one link share no entry:\n%s\n%s", a.Canonical, b.Canonical)
+	}
+	for name, other := range map[string]port.Candidate{
+		"no entry":         plain,
+		"another place":    candidate("/work/a/project", readiness.MountSource{Source: "shared/../config", Resolved: "/srv/two/config"}),
+		"another spelling": candidate("/work/a/project", readiness.MountSource{Source: "config", Resolved: "/srv/one/config"}),
+		"a mount's entry": func() port.Candidate {
+			r := ready("/work/a/project", "5", sharedMount)
+			r.Devcontainer.MountSources = []readiness.MountSource{one}
+			return codec.Candidate(r, "1000", "2000")
+		}(),
+	} {
+		if other.Fingerprint == a.Fingerprint {
+			t.Errorf("%s keeps the fingerprint of the entry for shared/../config", name)
+		}
+	}
+	two := candidate("/work/a/project", readiness.MountSource{Source: "z", Resolved: "q"}, readiness.MountSource{Source: "/h/a", Resolved: "/q"})
+	if !strings.Contains(two.Canonical, `[{"resolved":"/q","source":"/h/a"},{"resolved":"q","source":"z"}]`) {
+		t.Errorf("the entries are not in the order of their source:\n%s", two.Canonical)
+	}
+}
+
+func TestARecordHoldsEnvFilesOnlyInTheShapeTheProductWritesThem(t *testing.T) {
+	codec := JSON{}
+	current := codec.Candidate(ready("/work/a/project", "5", sharedMount), "1000", "2000")
+	with := func(files []mountSource, schema int) string {
+		var s settings
+		if err := json.Unmarshal([]byte(current.Canonical), &s); err != nil {
+			t.Fatal(err)
+		}
+		s.Schema = schema
+		root := ""
+		if schema == 1 {
+			s.Checkout = &checkout{"/work/a/project", "5", "51", "5", "52"}
+			root = s.Checkout.Root
+		}
+		s.Devcontainer.EnvFiles = files
+		built := candidate(s, current.Project, root)
+		_, failure := codec.Decode(built, codec.Encode(port.Record{Candidate: built, Generation: "1"}))
+		return string(failure)
+	}
+	if failure := with([]mountSource{{"/h/link.env", "/srv/real.env"}, {"a/../b", "c"}, {"shared", "/srv/host"}}, 2); failure != "" {
+		t.Errorf("entries in the product's shape were refused: %q", failure)
+	}
+	for name, files := range map[string][]mountSource{
+		"the source is its own place": {{"a", "a"}},
+		"a source leaving the root":   {{"../a", "b"}},
+		"an empty source":             {{"", "c"}},
+		"an unclean place":            {{"a", "b/../c"}},
+		"a place leaving the root":    {{"a", "../c"}},
+		"an empty place":              {{"a", ""}},
+		"entries out of order":        {{"b", "x"}, {"a", "y"}},
+		"one source twice":            {{"a", "x"}, {"a", "y"}},
+	} {
+		if failure := with(files, 2); failure != "state.invalid" {
+			t.Errorf("%s was accepted: %q", name, failure)
+		}
+	}
+	if failure := with([]mountSource{{"a", "b"}}, 1); failure != "state.invalid" {
+		t.Errorf("a schema 1 record holding env files was accepted: %q", failure)
+	}
+}

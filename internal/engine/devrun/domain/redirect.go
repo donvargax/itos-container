@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/donvargax/itos-container/internal/engine/devrun/port"
@@ -12,7 +13,7 @@ const workspaceVariable = "${localWorkspaceFolder}"
 // Redirect is the project with the source of each bind mount the approval resolved through a link
 // written as the place it approved. It reads the same shapes the inspection did: an entry of mounts
 // (a string of comma-delimited fields, or an object), workspaceMount, and the --mount, --volume and
-// -v flags of runArgs, joined by "=" or with the value as the next argument. Only a source that is
+// -v flags of runArgs and the value of its --env-file, joined by "=" or with the value as the next argument. Only a source that is
 // the whole of a bind mount's source field and names an approved entry is changed, whether it
 // starts with the variable ${localWorkspaceFolder} or with the root and however its "." and ".."
 // components are spelled; every other field, argument and key stays as written. Sources the
@@ -21,17 +22,18 @@ const workspaceVariable = "${localWorkspaceFolder}"
 // Two forms cannot hold the approved place and are written as the equivalent one that can: an object
 // mount whose place needs quoting (the CLI builds its text without quotes) becomes a string, and a
 // --volume whose place holds a colon becomes a --mount, with the options of the volume that a mount
-// holds too. A volume with an option a mount has no spelling for (such as the SELinux labels z and Z)
-// stays as written.
+// holds too. A volume with the SELinux label z or Z cannot be written either way and is refused with
+// an error that names the way on; one with any other option a mount has no spelling for stays as
+// written.
 //
 // inherited are the mounts of the approved merged configuration, which the CLI re-merges from the
 // image's metadata and the features at every up and keeps the last mount of each target, the
 // configuration's own last. One of them that holds a redirected source and whose target the
 // project's mounts do not hold is added as a string with only its source changed, so it replaces
 // the inherited one that follows the link.
-func Redirect(project map[string]any, root string, sources []port.MountSource, inherited []any) map[string]any {
-	if len(sources) == 0 {
-		return project
+func Redirect(project map[string]any, root string, sources, envFiles []port.MountSource, inherited []any) (map[string]any, error) {
+	if len(sources) == 0 && len(envFiles) == 0 {
+		return project, nil
 	}
 	places := make(map[string]string, len(sources))
 	for _, source := range sources {
@@ -40,6 +42,29 @@ func Redirect(project map[string]any, root string, sources []port.MountSource, i
 			place = root + "/" + place
 		}
 		places[source.Source] = place
+	}
+	files := make(map[string]string, len(envFiles))
+	for _, file := range envFiles {
+		place := file.Resolved
+		if !strings.HasPrefix(place, "/") {
+			place = root + "/" + place
+		}
+		files[file.Source] = place
+	}
+	// file is the approved place of an --env-file value as the configuration writes it, or "" when none:
+	// held by its spelling after the root, or by the whole path, which a relative spelling reads from "/".
+	file := func(value string) string {
+		full := value
+		switch {
+		case strings.HasPrefix(value, workspaceVariable+"/"):
+			full = root + value[len(workspaceVariable):]
+		case !strings.HasPrefix(value, "/"):
+			full = "/" + value
+		}
+		if rest, ok := strings.CutPrefix(full, root+"/"); ok && files[rest] != "" {
+			return files[rest]
+		}
+		return files[full]
 	}
 	// place is the approved place of a source as the configuration writes it, or "" when none.
 	place := func(source string) string {
@@ -79,9 +104,13 @@ func Redirect(project map[string]any, root string, sources []port.MountSource, i
 		out["workspaceMount"], _ = redirectFields(text, place)
 	}
 	if list, ok := project["runArgs"].([]any); ok {
-		out["runArgs"] = redirectArgs(list, place)
+		args, err := redirectArgs(list, place, file)
+		if err != nil {
+			return nil, err
+		}
+		out["runArgs"] = args
 	}
-	return out
+	return out, nil
 }
 
 // redirectMount is a mount of mounts with its source redirected, and whether it was.
@@ -143,13 +172,13 @@ func targetOf(value any) string {
 }
 
 // redirectArgs is runArgs with the source of each --mount, --volume and -v redirected.
-func redirectArgs(list []any, place func(string) string) []any {
+func redirectArgs(list []any, place, file func(string) string) ([]any, error) {
 	args := append([]any{}, list...)
 	for i := 0; i < len(args); i++ {
 		text, _ := args[i].(string)
 		name, value, joined := strings.Cut(text, "=")
 		at := i
-		if !joined && (name == "--mount" || name == "--volume" || name == "-v") && i+1 < len(args) {
+		if !joined && (name == "--mount" || name == "--volume" || name == "-v" || name == "--env-file") && i+1 < len(args) {
 			next, isText := args[i+1].(string)
 			if !isText {
 				continue
@@ -158,12 +187,20 @@ func redirectArgs(list []any, place func(string) string) []any {
 			i++
 		}
 		switch name {
+		case "--env-file":
+			if to := file(value); to != "" {
+				args[at] = joinedName(name, to, joined)
+			}
 		case "--mount":
 			if changed, ok := redirectFields(value, place); ok {
 				args[at] = joinedName(name, changed, joined)
 			}
 		case "--volume", "-v":
-			if changed, ok := redirectVolume(value, place); ok {
+			changed, ok, err := redirectVolume(value, place)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
 				if strings.HasPrefix(changed, "type=bind,") {
 					// the volume became a mount, whose flag is the one before its value or its own name
 					if joined {
@@ -177,7 +214,7 @@ func redirectArgs(list []any, place func(string) string) []any {
 			}
 		}
 	}
-	return args
+	return args, nil
 }
 
 func joinedName(name, value string, joined bool) string {
@@ -190,14 +227,14 @@ func joinedName(name, value string, joined bool) string {
 // redirectVolume is a --volume value, source:target and options, with its source redirected. Where
 // the approved place holds a colon the value cannot name it, so it is written as the equivalent
 // mount, or left alone when an option has no spelling in a mount.
-func redirectVolume(value string, place func(string) string) (string, bool) {
+func redirectVolume(value string, place func(string) string) (string, bool, error) {
 	source, rest, found := strings.Cut(value, ":")
 	to := place(source)
 	if to == "" || !found {
-		return value, false
+		return value, false, nil
 	}
 	if !strings.Contains(to, ":") {
-		return to + ":" + rest, true
+		return to + ":" + rest, true, nil
 	}
 	target, options, _ := strings.Cut(rest, ":")
 	parts := []string{"type=bind", quoted("source=" + to), quoted("target=" + target)}
@@ -210,11 +247,13 @@ func redirectVolume(value string, place func(string) string) (string, bool) {
 			parts = append(parts, "bind-propagation="+option)
 		case "cached", "consistent", "delegated":
 			parts = append(parts, "consistency="+option)
+		case "z", "Z":
+			return "", false, fmt.Errorf("the approved place %q of the volume %q holds a colon, which a volume cannot name and a mount cannot label with the SELinux option %s; rename the folder or drop the option", to, value, option)
 		default:
-			return value, false
+			return value, false, nil
 		}
 	}
-	return strings.Join(parts, ","), true
+	return strings.Join(parts, ","), true, nil
 }
 
 // redirectFields is a comma-delimited mount with the source or src field redirected. Each field

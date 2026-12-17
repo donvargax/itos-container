@@ -94,7 +94,14 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 		project = Substitute(project, plan.Root)
 	}
 	// A bind source the approval resolved through a link is mounted at the place it approved.
-	project = Redirect(project, plan.Root, plan.MountSources, plan.Inherited)
+	project, err = Redirect(project, plan.Root, plan.MountSources, plan.EnvFiles, plan.Inherited)
+	if err != nil {
+		if streams.Err != nil {
+			_, _ = streams.Err.Write([]byte(err.Error() + "\n"))
+		}
+		result.Outcome = session.Invalid
+		return result
+	}
 	var route *port.Route
 	if plan.Open {
 		started, err := r.start(ctx, plan, durable, token, label)

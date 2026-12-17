@@ -376,13 +376,30 @@ holds a comma, and a metadata mount of another target stayed. That measures the 
 `up` call, which passes a string mount to the engine as written, was read in the CLI's code and
 not run here.
 
-Remaining limitation: a `--volume` or `-v` whose approved place holds a colon and that carries an
-option a `--mount` cannot spell, such as the SELinux labels `z` and `Z`, is left as written, and
-the engine then follows the link for that volume. A volume names its source before the first
-colon and has no way to escape one, and `--mount` has no relabel option, so the combination cannot
-be represented; nothing is refused or changed for it, and no one has accepted it. Workarounds: write
-the mount with `--mount` (or in `mounts`) when no relabel is needed, or keep the resolved source
-free of a colon. The window between the readiness compare and the engine's mount also remains.
+A `--volume` or `-v` whose approved place holds a colon cannot name it, since a volume names its
+source before the first colon and has no way to escape one, so it is written as the equivalent
+`--mount`. `--mount` has no relabel option, so such a volume that carries the SELinux label `z` or
+`Z` is refused before the engine is called (`itos-container run` exits 2 and says to rename the
+folder or drop the option). Any other option a `--mount` cannot spell leaves the volume as written.
+
+The file of an `--env-file` in `runArgs`, joined by `=` or as the next argument, is bound the same
+way, by where the engine really reads it, and its value is one whole path to the end of its field,
+spaces, parentheses and `..` included, so a path that leaves the checkout is kept as written. The
+engine opens it as the kernel does, so `..` after a link leaves the folder the link leads to, where
+a mount's source is cleaned first: each spelling therefore has its own entry in
+`devcontainer.envFiles`, held by the spelling after the root (`shared/../config` and `config` are
+two entries), or by the whole path for a file outside the root, and an entry exists only where the
+file does not lie where the spelling names it. A relative spelling is read from `/`, where the CLI
+runs. The run gives the engine the resolved place. Clones with the same links share an approval; a
+link that leads somewhere else, outside the root or not, reads as changed and needs a terminal yes.
+The content of the file is not bound: an edit of a file at the approved place asks nothing.
+
+Known limit, timing-dependent: the places above are resolved when the approval is inspected and read
+again when `run` compares, and the engine resolves them when the container starts. A hostile workload
+that already runs with write access to a parent folder of a shared path can swap that folder in
+between, for example while another container of the same project is starting and shares that folder.
+The window between the readiness compare and the engine's mount is not closed here; the deferred work
+is tracked in [#182](https://github.com/donvargax/itos-container/issues/182).
 
 Doctor reports the engine product without refusing its name, including an empty name
 from distro Moby. Native Linux Docker is the runtime evidence target, not a product-name

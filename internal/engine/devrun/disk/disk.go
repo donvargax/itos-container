@@ -49,6 +49,7 @@ func (Files) Plan(settings, root string) (port.Plan, error) {
 			Features      []approvedFeature
 			Lock          *string
 			MountSources  []struct{ Source, Resolved string }
+			EnvFiles      []struct{ Source, Resolved string }
 			Configuration struct{ Mounts []any }
 		}
 	}
@@ -118,6 +119,13 @@ func (Files) Plan(settings, root string) (port.Plan, error) {
 		}
 		mounts = append(mounts, port.MountSource{Source: m.Source, Resolved: m.Resolved})
 	}
+	var envFiles []port.MountSource
+	for _, f := range s.Devcontainer.EnvFiles {
+		if f.Source == "" || f.Resolved == "" || filepath.Clean(f.Resolved) != f.Resolved || (!filepath.IsAbs(f.Resolved) && !filepath.IsLocal(f.Resolved)) {
+			return port.Plan{}, errors.New("approved settings hold an env file that is not a clean place")
+		}
+		envFiles = append(envFiles, port.MountSource{Source: f.Source, Resolved: f.Resolved})
+	}
 	// The mounts the merged configuration holds are the file's and what the image and the features
 	// add; with the root and the workspace folder written out, they are what a mount of a redirected
 	// source that the file does not hold is made from.
@@ -140,7 +148,7 @@ func (Files) Plan(settings, root string) (port.Plan, error) {
 		return port.Plan{}, err
 	}
 	sum := sha256.Sum256([]byte(settings))
-	return port.Plan{Token: token, Additional: additional, Project: project, Root: root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, MountSources: mounts, Inherited: inherited, Pins: pinsOf(s.Devcontainer.Features, additional != "")}, nil
+	return port.Plan{Token: token, Additional: additional, Project: project, Root: root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, MountSources: mounts, EnvFiles: envFiles, Inherited: inherited, Pins: pinsOf(s.Devcontainer.Features, additional != "")}, nil
 }
 
 // spelled is a mount with the tokens of the approved settings written out in each text it holds.

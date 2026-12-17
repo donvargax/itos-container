@@ -367,3 +367,24 @@ func TestPlanKeepsALiteralTokenOfAnApprovedMergedMountAsWritten(t *testing.T) {
 		t.Fatalf("inherited %#v, %v; want %#v", plan.Inherited, err, want)
 	}
 }
+
+// The approved env files reach the plan as they are held, each a clean place and its spelling kept as
+// written, and one that is not a clean place refuses the run.
+func TestPlanCarriesTheApprovedEnvFilesAndRefusesAnyThatIsNotACleanPlace(t *testing.T) {
+	const complete = `{"policy":{"manifest":".devcontainer/devcontainer.json"},"engine":{"endpoint":"e"},"host":{"uid":"1","gid":"2"},"manifest":{"image":"img","workspaceFolder":"/workspace","configuration":{"image":"img"}}`
+	plan, err := Files{}.Plan(complete+`,"devcontainer":{"envFiles":[{"source":"shared/../config","resolved":"/srv/one"},{"source":"/h/link.env","resolved":"src/real.env"}]}}`, "/c")
+	want := []port.MountSource{{Source: "shared/../config", Resolved: "/srv/one"}, {Source: "/h/link.env", Resolved: "src/real.env"}}
+	if err != nil || !reflect.DeepEqual(plan.EnvFiles, want) {
+		t.Fatalf("env files %v, %v; want %v", plan.EnvFiles, err, want)
+	}
+	for name, entry := range map[string]string{
+		"no source":                    `{"source":"","resolved":"y"}`,
+		"no place":                     `{"source":"x","resolved":""}`,
+		"an unclean place":             `{"source":"x","resolved":"a/../b"}`,
+		"a place leaving the checkout": `{"source":"x","resolved":"../b"}`,
+	} {
+		if _, err := (Files{}).Plan(complete+`,"devcontainer":{"envFiles":[`+entry+`]}}`, "/c"); err == nil || !strings.Contains(err.Error(), "not a clean place") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

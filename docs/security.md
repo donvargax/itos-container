@@ -92,6 +92,11 @@ approval flow with temporary host state and a synthetic Engine API. The host ide
 the effective UID, root is refused, and the worker uses the effective host UID/GID.
 Checkout policy and manifest files remain requests, never approval records.
 
+A shared folder's real location is approved, not its content; swapping a parent folder of a shared
+path between inspection and a container start is a known timing-dependent limit, tracked in
+[#182](https://github.com/donvargax/itos-container/issues/182) and described in
+[CONFIG.md](CONFIG.md).
+
 Bare `itos container approve` at a terminal displays the effective settings and,
 on re-approval, changes since the last approval, then asks y/N. A yes records those
 settings; unchanged approved settings need no further prompt. A person never types

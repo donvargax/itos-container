@@ -160,3 +160,60 @@ func TestAMountTextWithNoFieldsHoldsNoBindSource(t *testing.T) {
 		t.Errorf("sources %v, want none", got)
 	}
 }
+
+// The file of an --env-file, joined by "=" or as the next argument, is bound where the engine reads it,
+// by its own spelling: ".." after a link leaves the folder the link leads to (where a mount's source
+// is cleaned first), so "shared/../config" and "config" are two files with two entries, a mount never
+// takes the place of a file, a link out of the checkout and an absolute file that is a link lead to
+// their real place, and a relative spelling is read from "/". A file that lies where its spelling
+// names has no entry.
+func TestAnEnvFileIsBoundWhereTheEngineReadsItByItsOwnSpelling(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{root + "/plain", root + "/src/lib", host + "/deep", host + "/other"} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link(t, host+"/secret.env", root+"/out.env")
+	link(t, host+"/deep", root+"/shared")
+	link(t, "src/lib", root+"/in")
+	link(t, host+"/other/real.env", host+"/ext.env")
+	merged := map[string]any{
+		"mounts": []any{"type=bind,source=" + root + "/config,target=/c"},
+		"runArgs": []any{
+			"--env-file=" + root + "/out.env",
+			"--env-file", root + "/plain/a.env",
+			"--env-file=" + root + "/shared/../config",
+			"--env-file", root + "/config",
+			"--env-file=" + root + "/in/../c.env",
+			"--env-file", host + "/ext.env",
+			"--env-file=" + host + "/deep/plain.env",
+			"--env-file=" + root + "/plain/../../escape.env",
+			"--env-file=relative.env",
+			"--env-file", "--rm",
+			"--env-file",
+		},
+	}
+	want := []port.MountSource{
+		{Source: host + "/ext.env", Resolved: host + "/other/real.env"},
+		{Source: "in/../c.env", Resolved: "src/c.env"},
+		{Source: "out.env", Resolved: host + "/secret.env"},
+		{Source: "shared/../config", Resolved: host + "/config"},
+	}
+	if got := envFiles(root, merged); !reflect.DeepEqual(got, want) {
+		t.Errorf("env files:\n got %v\nwant %v", got, want)
+	}
+	if got := mountSources(root, merged); got != nil {
+		t.Errorf("a mount that lies where it is written, beside the env files, has mount sources %v", got)
+	}
+	if got := envFiles(filepath.Join(root, "absent"), merged); got != nil {
+		t.Errorf("a root that does not exist has env files %v", got)
+	}
+}

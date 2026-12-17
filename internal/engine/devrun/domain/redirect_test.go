@@ -3,6 +3,7 @@ package domain
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/donvargax/itos-container/internal/engine/devrun/port"
@@ -71,17 +72,17 @@ func TestRedirectChangesOnlyTheSourceOfABindMount(t *testing.T) {
 		},
 		"workspaceMount": "type=bind,source=/c/src/lib,target=/c/shared",
 	}
-	got := Redirect(project, "/c", sources, nil)
+	got := redirect(project, "/c", sources, nil)
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("redirected:\n got %#v\nwant %#v", got, want)
 	}
 	if project["mounts"].([]any)[0] != "type=bind,source=${localWorkspaceFolder}/shared,target=/c/shared" || project["runArgs"].([]any)[4] != "--mount=type=bind,source=/c/shared,target=/c/shared" {
 		t.Error("the approved project was changed in place")
 	}
-	if same := Redirect(project, "/c", nil, nil); !reflect.DeepEqual(same, project) {
+	if same := redirect(project, "/c", nil, nil); !reflect.DeepEqual(same, project) {
 		t.Errorf("no entries changed the project: %v", same)
 	}
-	if kept := Redirect(map[string]any{"image": "x"}, "/c", sources, nil); !reflect.DeepEqual(kept, map[string]any{"image": "x"}) {
+	if kept := redirect(map[string]any{"image": "x"}, "/c", sources, nil); !reflect.DeepEqual(kept, map[string]any{"image": "x"}) {
 		t.Errorf("a project with no mount changed: %v", kept)
 	}
 }
@@ -160,12 +161,11 @@ func TestRedirectRunsAVolumeWhosePlaceHoldsAColonAsAMount(t *testing.T) {
 		{[]any{"--volume", "/c/shared:/t:ro,rshared"}, []any{"--mount", "type=bind,source=/srv/a:b,target=/t,readonly,bind-propagation=rshared"}},
 		{[]any{"--volume=/c/shared:/t:cached"}, []any{"--mount=type=bind,source=/srv/a:b,target=/t,consistency=cached"}},
 		{[]any{"--volume=/c/comma:/t:slave"}, []any{`--mount=type=bind,"source=/srv/a:b,c",target=/t,bind-propagation=slave`}},
-		{[]any{"--volume=/c/shared:/t:z"}, []any{"--volume=/c/shared:/t:z"}},
-		{[]any{"--volume=/c/shared:/t:ro,Z"}, []any{"--volume=/c/shared:/t:ro,Z"}},
+		{[]any{"--volume=/c/shared:/t:unknown"}, []any{"--volume=/c/shared:/t:unknown"}},
 		{[]any{"--volume=/c/plain:/t:ro"}, []any{"--volume=/srv/plain:/t:ro"}},
 		{[]any{"--volume=/c/shared"}, []any{"--volume=/c/shared"}},
 	} {
-		got := Redirect(map[string]any{"runArgs": row.args}, "/c", sources, nil)["runArgs"]
+		got := redirect(map[string]any{"runArgs": row.args}, "/c", sources, nil)["runArgs"]
 		if !reflect.DeepEqual(got, row.want) {
 			t.Errorf("%v became %v, want %v", row.args, got, row.want)
 		}
@@ -176,7 +176,7 @@ func TestRedirectRunsAVolumeWhosePlaceHoldsAColonAsAMount(t *testing.T) {
 // written as the string of fields; one that does not stays an object.
 func TestRedirectWritesAnObjectMountWhoseSourceNeedsQuotingAsAString(t *testing.T) {
 	sources := []port.MountSource{{Source: "comma", Resolved: "/srv/a,b"}, {Source: "plain", Resolved: "/srv/p"}, {Source: "quote", Resolved: `/srv/a"b`}}
-	got := Redirect(map[string]any{"mounts": []any{
+	got := redirect(map[string]any{"mounts": []any{
 		map[string]any{"type": "bind", "source": "/c/comma", "target": "/t"},
 		map[string]any{"type": "bind", "src": "/c/quote", "target": "/u"},
 		map[string]any{"type": "bind", "source": "/c/plain", "target": "/v"},
@@ -201,15 +201,15 @@ func TestRedirectAddsAnInheritedMountOfARedirectedSourceOnceByTarget(t *testing.
 		"type=volume,target=/v",
 	}
 	project := map[string]any{"image": "x", "mounts": []any{"type=bind,source=/c/shared,target=/opt/file"}}
-	got := Redirect(project, "/c", sources, inherited)["mounts"]
+	got := redirect(project, "/c", sources, inherited)["mounts"]
 	want := []any{"type=bind,source=/c/src/lib,target=/opt/file", "type=bind,source=/c/src/lib,target=/opt/shared,readonly", `type=bind,"source=/srv/m,x",target=/opt/meta`}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("mounts %#v, want %#v", got, want)
 	}
-	if only := Redirect(map[string]any{"image": "x"}, "/c", sources, inherited)["mounts"]; len(only.([]any)) != 3 {
+	if only := redirect(map[string]any{"image": "x"}, "/c", sources, inherited)["mounts"]; len(only.([]any)) != 3 {
 		t.Errorf("a project with no mounts of its own: %#v", only)
 	}
-	if same := Redirect(project, "/c", sources, []any{"type=bind,source=/c/plain,target=/p", 4}); !reflect.DeepEqual(same["mounts"], []any{"type=bind,source=/c/src/lib,target=/opt/file"}) {
+	if same := redirect(project, "/c", sources, []any{"type=bind,source=/c/plain,target=/p", 4}); !reflect.DeepEqual(same["mounts"], []any{"type=bind,source=/c/src/lib,target=/opt/file"}) {
 		t.Errorf("a mount with no redirected source was added: %#v", same["mounts"])
 	}
 }
@@ -231,5 +231,63 @@ func TestTargetOfAMountIsTheNameTheCLIKnowsItBy(t *testing.T) {
 	}
 	if got := asText(map[string]any{"type": "bind", "src": "/a", "target": "/t"}); got != "type=bind,source=/a,target=/t" {
 		t.Errorf("an object with src: %v", got)
+	}
+}
+
+// redirect is Redirect where the project is expected to be redirected, never refused.
+func redirect(project map[string]any, root string, sources []port.MountSource, inherited []any) map[string]any {
+	got, err := Redirect(project, root, sources, nil, inherited)
+	if err != nil {
+		panic(err)
+	}
+	return got
+}
+
+// A volume with the SELinux label z or Z whose approved place holds a colon can be written neither as a
+// volume nor as a mount, so it is refused with the way on; the label of a place without a colon is
+// kept, and so is any volume that no redirect touches.
+func TestRedirectRefusesAColonPlaceForAVolumeWithASELinuxLabel(t *testing.T) {
+	sources := []port.MountSource{{Source: "shared", Resolved: "/srv/a:b"}, {Source: "plain", Resolved: "/srv/plain"}}
+	for _, args := range [][]any{
+		{"--volume=/c/shared:/t:z"}, {"-v", "/c/shared:/t:ro,Z"}, {"--volume", "/c/shared:/t:rshared,z"}, {"-v=/c/shared:/t:Z"},
+	} {
+		got, err := Redirect(map[string]any{"runArgs": args}, "/c", sources, nil, nil)
+		if err == nil || got != nil || !strings.Contains(err.Error(), "rename the folder or drop the option") || !strings.Contains(err.Error(), "/srv/a:b") {
+			t.Errorf("%v: %v, %v", args, got, err)
+		}
+	}
+	for args, want := range map[string][]any{
+		"--volume=/c/plain:/t:z":   {"--volume=/srv/plain:/t:z"},
+		"--volume=/c/other:/t:Z":   {"--volume=/c/other:/t:Z"},
+		"--volume=/c/shared:/t:ro": {"--mount=type=bind,source=/srv/a:b,target=/t,readonly"},
+	} {
+		got, err := Redirect(map[string]any{"runArgs": []any{args}}, "/c", sources, nil, nil)
+		if err != nil || !reflect.DeepEqual(got["runArgs"], want) {
+			t.Errorf("%s: %v, %v; want %v", args, got["runArgs"], err, want)
+		}
+	}
+}
+
+// The value of an --env-file, joined by "=" or as the next argument, is the whole of a host path and
+// is replaced by the approved place of its own spelling: "shared/../config" and "config" are two
+// files, a whole path outside the root is held by itself, and a relative spelling is the path from "/"
+// the devcontainer CLI reads it at. A mount's entries never name a file, and the other arguments stay
+// as written.
+func TestRedirectGivesAnEnvFileTheApprovedPlaceOfItsSpelling(t *testing.T) {
+	mounts := []port.MountSource{{Source: "config", Resolved: "/srv/mount"}}
+	files := []port.MountSource{
+		{Source: "shared", Resolved: "src/lib"}, {Source: "out", Resolved: "/srv/o p"},
+		{Source: "shared/../config", Resolved: "/srv/one/config"}, {Source: "config", Resolved: "/srv/two/config"},
+		{Source: "/h/link.env", Resolved: "/srv/real.env"}, {Source: "/rel.env", Resolved: "/srv/rel.env"},
+		{Source: "/c/plain/../../esc.env", Resolved: "/srv/esc.env"},
+	}
+	got, err := Redirect(map[string]any{"runArgs": []any{
+		"--env-file=/c/shared", "--env-file", "${localWorkspaceFolder}/out", "--env-file=/c/shared/../config", "--env-file", "${localWorkspaceFolder}/config",
+		"--env-file=/h/link.env", "--env-file=rel.env", "--env-file=/c/plain/../../esc.env", "--env-file=/c/plain", "--env-file", "--rm", "--env=A=/c/shared", "--env-file", 5,
+	}}, "/c", mounts, files, nil)
+	want := []any{"--env-file=/c/src/lib", "--env-file", "/srv/o p", "--env-file=/srv/one/config", "--env-file", "/srv/two/config",
+		"--env-file=/srv/real.env", "--env-file=/srv/rel.env", "--env-file=/srv/esc.env", "--env-file=/c/plain", "--env-file", "--rm", "--env=A=/c/shared", "--env-file", 5}
+	if err != nil || !reflect.DeepEqual(got["runArgs"], want) {
+		t.Errorf("runArgs %#v, %v; want %#v", got["runArgs"], err, want)
 	}
 }

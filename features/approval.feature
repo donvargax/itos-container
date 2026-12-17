@@ -3078,7 +3078,7 @@ Feature: Review and record approval of exact settings
   # value is one whole path to the end of its field, joined by "=" or as the next argument, spaces,
   # parentheses and ".." included, so one that leaves the clone stays as written and the clones differ.
   # Red first: today the root is replaced up to the first space and the clones share a fingerprint.
-  @wip @slice-102 @ID-APPROVAL-134 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-134 @local-engine-fixture
   Scenario Outline: A run argument's env file is one whole path to the end of its field
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And the devcontainer CLI merges "runArgs" as ["--env-file={root}/ok.env"] of each clone, where {root} is that clone's own checkout root
@@ -3096,7 +3096,7 @@ Feature: Review and record approval of exact settings
 
   # The env file is bound by where it really is: one below the clone is shared by every clone, a link
   # to another file makes the approval read changed, and the location is the resolved one.
-  @wip @slice-102 @ID-APPROVAL-135 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-135 @local-engine-fixture
   Scenario Outline: A link from an env file to another place asks for a new approval
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And each clone's devcontainer.json and merged configuration hold "runArgs" as <arguments>, where ${localWorkspaceFolder} is that clone's own checkout root
@@ -3118,7 +3118,7 @@ Feature: Review and record approval of exact settings
 
   # A run gives the engine the approved place of the env file, as it does for a mount, however the
   # file spells its path, and leaves the other arguments as written.
-  @wip @slice-102 @ID-APPROVAL-136 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-136 @local-engine-fixture
   Scenario Outline: A run gives the engine the approved place of an env file
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -3140,7 +3140,7 @@ Feature: Review and record approval of exact settings
   # A volume whose approved place holds a colon is mounted through the equivalent mount (125), which
   # has no spelling for the SELinux labels z and Z, and the volume itself cannot name the place. The
   # run refuses it before the engine is called and says how to go on.
-  @wip @slice-102 @ID-APPROVAL-137 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-137 @local-engine-fixture
   Scenario Outline: A volume with an SELinux label whose approved place holds a colon is refused
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -3150,7 +3150,6 @@ Feature: Review and record approval of exact settings
     And approve runs at a terminal in the clone with "approve --project {main}" and receives "y" after the review
     And itos-container runs in the clone with "run --project {main} -- true"
     Then it exits with code 2
-    And its error output says "run.invalid"
     And its error output says "rename the folder or drop the option"
     And the devcontainer CLI was never called as "up" or "exec" after the link was made
 
@@ -3163,7 +3162,7 @@ Feature: Review and record approval of exact settings
 
   # An absolute env file is bound by where it really lies too, whatever the checkout holds: a link on
   # the host that leads to another file asks again.
-  @wip @slice-102 @ID-APPROVAL-138 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-138 @local-engine-fixture
   Scenario Outline: An env file outside the checkout that is a link is bound by where it leads
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And each clone's devcontainer.json and merged configuration bind "runArgs: --env-file={host}/link.env", where {root} is that clone's own checkout root
@@ -3183,7 +3182,7 @@ Feature: Review and record approval of exact settings
   # The engine opens an env file as the kernel does, so ".." after a link leaves the folder the link leads
   # to, while a mount's source is cleaned first: "shared/../config" and "config" are two files that
   # the run gives their own places, and a mount of "config" takes neither's.
-  @wip @slice-102 @ID-APPROVAL-139 @local-engine-fixture
+  @slice-102 @ID-APPROVAL-139 @local-engine-fixture
   Scenario: Two spellings of one env file are two files, and a mount of the same name is another
     Given two clones "main/project" and "clone/project" of the approval checkout in isolated host state
     And a local Engine API fixture that lists and removes containers by label

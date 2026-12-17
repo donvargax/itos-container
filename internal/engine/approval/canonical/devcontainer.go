@@ -33,6 +33,11 @@ type devcontainer struct {
 	// root or as a whole path. A source that resolves to where it is written has no entry, since
 	// the configuration's own "<checkout root>/<source>" already binds it.
 	MountSources []mountSource `json:"mountSources,omitempty"`
+	// EnvFiles are the host files that an --env-file names whose real place is not the one the spelling
+	// names (#181): each as the configuration spells it, below the root or as a whole path, and where
+	// the engine reads it. The spelling is kept as written, ".." included, for it may lead elsewhere
+	// than its cleaned form does.
+	EnvFiles []mountSource `json:"envFiles,omitempty"`
 }
 
 type mountSource struct {
@@ -76,7 +81,12 @@ func member(read *readiness.Devcontainer, root, workspace string) *devcontainer 
 		mounts = append(mounts, mountSource{m.Source, m.Resolved})
 	}
 	slices.SortFunc(mounts, func(a, b mountSource) int { return strings.Compare(a.Source, b.Source) })
-	return &devcontainer{Configuration: location(read.Configuration, root, workspace), Features: features, Lock: read.Lock, MountSources: mounts}
+	var files []mountSource
+	for _, m := range read.EnvFiles {
+		files = append(files, mountSource{m.Source, m.Resolved})
+	}
+	slices.SortFunc(files, func(a, b mountSource) int { return strings.Compare(a.Source, b.Source) })
+	return &devcontainer{Configuration: location(read.Configuration, root, workspace), Features: features, Lock: read.Lock, MountSources: mounts, EnvFiles: files}
 }
 
 // belowRoot is a folder's path relative to the root, or the path itself where it lies outside it.
@@ -154,12 +164,18 @@ func mountTokens(value any, root, workspace string) any {
 
 // runArgsTokens is the run arguments with the source of each --mount, --volume and -v, joined by "="
 // or as the next argument, read as a mount's is: one whole path to the end of its field. A volume's
-// source is the text before its first colon.
+// source is the text before its first colon. The value of an --env-file, a file the engine reads from
+// the host, is one whole path as well.
 func runArgsTokens(list []any, root, workspace string) []any {
-	flagged := func(name string) bool { return name == "--mount" || name == "--volume" || name == "-v" }
+	flagged := func(name string) bool {
+		return name == "--mount" || name == "--volume" || name == "-v" || name == "--env-file"
+	}
 	value := func(flag, text string) string {
-		if flag == "--mount" {
+		switch flag {
+		case "--mount":
 			return mountText(text, root, workspace)
+		case "--env-file":
+			return sourceToken(text, root, workspace)
 		}
 		source, rest, found := strings.Cut(text, ":")
 		if !found {
@@ -334,8 +350,15 @@ func validDevcontainer(d *devcontainer, schema int) bool {
 	if !object(d.Configuration) || d.Features == nil || (d.Lock != nil && !sha(*d.Lock)) {
 		return false
 	}
-	if schema == 1 && len(d.MountSources) > 0 {
+	if schema == 1 && len(d.MountSources)+len(d.EnvFiles) > 0 {
 		return false
+	}
+	for i, f := range d.EnvFiles {
+		// the spelling is kept as written, ".." included, so only where it starts is held to the root
+		cleaned := filepath.Clean(f.Source)
+		if f.Source == "" || (!filepath.IsAbs(f.Source) && !cleanBelow(&cleaned)) || !cleanBelow(&f.Resolved) || f.Source == f.Resolved || (i > 0 && d.EnvFiles[i-1].Source >= f.Source) {
+			return false
+		}
 	}
 	for i, m := range d.MountSources {
 		if !cleanBelow(&m.Source) || filepath.IsAbs(m.Source) || !cleanBelow(&m.Resolved) || m.Source == m.Resolved || (i > 0 && d.MountSources[i-1].Source >= m.Source) {

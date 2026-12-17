@@ -52,6 +52,9 @@ type Devcontainer struct {
 	Features      []Feature
 	Lock          *string
 	MountSources  []MountSource
+	// EnvFiles are the host files that an --env-file of runArgs names, each as the configuration spells
+	// it and where the engine really reads it, where that is not the place the spelling names.
+	EnvFiles []MountSource
 }
 
 // Devcontainers reads the merged devcontainer configuration through the pinned

@@ -62,6 +62,10 @@ type Plan struct {
 	// written: each Source below the root is mounted at the approved place, Resolved, which is
 	// relative to the root or a whole path.
 	MountSources []MountSource
+	// EnvFiles are the approved host files of the --env-file flags whose real place is not the one their
+	// spelling names: each Source is a spelling below the root, or a whole path, and Resolved is where it
+	// is read, relative to the root or a whole path.
+	EnvFiles []MountSource
 	// Inherited are the mounts of the approved merged configuration, with the root and the workspace
 	// folder written out: what the image's metadata and the features contribute beside the file's.
 	Inherited []any

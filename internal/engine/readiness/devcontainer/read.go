@@ -90,7 +90,7 @@ func (c CLI) Read(request port.DevcontainerRequest) (port.Devcontainer, port.Iss
 		return refuse(failure, request.Manifest)
 	}
 	configuration, _ := json.Marshal(merged) // decoded from JSON, so it always encodes
-	return port.Devcontainer{Configuration: string(configuration), Features: features, Lock: lock, MountSources: mountSources(request.Root, merged)}, port.Issue{}
+	return port.Devcontainer{Configuration: string(configuration), Features: features, Lock: lock, MountSources: mountSources(request.Root, merged), EnvFiles: envFiles(request.Root, merged)}, port.Issue{}
 }
 
 // lookPath finds name on path, as the person's own shell would, without the
