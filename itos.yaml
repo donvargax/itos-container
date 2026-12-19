@@ -4,8 +4,8 @@ version: 1
 
 # The source project's pin and checksum, copied with its workflow action.
 pin:
-  version: "8.50.3"
-  checksums: "411485317a2542c6c3c9a160cd30d146a32d48ccfbe3a7710174a78b63d89474" # SHA-256 of checksums.txt
+  version: "8.50.4"
+  checksums: "af530c64d16194c5237451aee3f88f345b42576100339bbc7551220052b2b29a" # SHA-256 of checksums.txt
 
 ledger:
   files: "tasks/phase-{group}.yaml"
