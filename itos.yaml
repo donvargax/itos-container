@@ -45,19 +45,10 @@ commits:
       validate_for: all
       read_at: commit
       in_place_of: { Task: [test, docs, chore] }
-  # The code under test, for the moves check below: the module files and every Go file of
-  # cmd and internal but the _test.go ones. The globs have no negation, so "not _test.go" is
-  # spelt as: the name does not end in t, or in t but not st, in st but not est, and so on.
+  # The code under test, for the moves check below: the module files and the product
+  # directories, their tests included.
   path_sets:
-    product:
-      - "go.mod"
-      - "go.sum"
-      - "{cmd,internal}/**/*{a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,u,v,w,x,y,z,A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z,0,1,2,3,4,5,6,7,8,9,_,-,.}.go"
-      - "{cmd,internal}/**/*{a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,t,u,v,w,x,y,z,A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z,0,1,2,3,4,5,6,7,8,9,_,-,.}t.go"
-      - "{cmd,internal}/**/*{a,b,c,d,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z,0,1,2,3,4,5,6,7,8,9,_,-,.}st.go"
-      - "{cmd,internal}/**/*{a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,u,v,w,x,y,z,A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z,0,1,2,3,4,5,6,7,8,9,_,-,.}est.go"
-      - "{cmd,internal}/**/*{a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z,0,1,2,3,4,5,6,7,8,9,-,.}test.go"
-      - "{cmd,internal}/**/{t,st,est,test}.go"
+    product: ["go.mod", "go.sum", "{cmd,internal}/**"]
   scopes:
     docs: { only: ["**/*.md", "docs/**", "tasks/**"] }
 

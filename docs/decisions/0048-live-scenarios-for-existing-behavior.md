@@ -18,9 +18,9 @@ This supersedes, for such commits only, the statement in
 `@wip`.
 
 The product paths, `commits.path_sets.product` in `itos.yaml`, are `go.mod`, `go.sum` and
-every Go file under `cmd/` and `internal/` but the `_test.go` ones, test support packages
-included. itos's globs have no negation or character class, so the exclusion is spelt out
-letter by letter.
+everything under `cmd/` and `internal/`, tests included. So the commit that adds the live
+IDs changes `features/` and no product directory. A test helper it needs under `cmd/` or
+`internal/` goes in its own `test` commit before it, which adds no scenario.
 
 The route is for existing behaviour only. A change in behaviour, engine dispatch included,
 stays red first: its steps in a `test` commit while the scenarios are `@wip`, the red run
@@ -31,5 +31,3 @@ recorded, then the `feat` or `fix`. A live scenario still may not change or be l
 
 The check judges one commit's paths. It does not show that the behaviour existed before the
 branch, so a reviewer checks that the named scenarios pass on the tree they are added to.
-A non-Go file under `cmd/` or `internal/` is not in the path set; there is none today, and
-adding an embedded one changes a Go file.
