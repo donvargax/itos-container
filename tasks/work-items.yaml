@@ -4161,3 +4161,20 @@ items:
       contents and an outside target's path. This refactor adds no guard or new approval
       requirement.
     refs: [features/approval.feature, features/offline.feature]
+  - id: slice-116
+    title: Run a two-prompt ACP session over the live standard streams of one container command
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      A chat client starts an agent once and exchanges messages before closing stdin. Exercise
+      initialize, session/new and two successive session/prompt requests on one process and session.
+      Check that each response streams before the next request is sent, with diagnostics separate.
+      Cover Codex via its ACP adapter and OpenCode via opencode acp alongside their headless turns.
+      The delivery items are slice-109 and slice-40. Real pipes stream today. A Linux Node child
+      launched with stdio pipe receives a socket pair, which the slice-105 adapter currently treats
+      as closed input. Verify the actual caller path. Use synthetic endpoints in scenarios and
+      record the versions, commands and results of the real runs.
+    refs: [features/run.feature, docs/CLI.md]
