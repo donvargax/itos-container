@@ -621,6 +621,9 @@ configuration; nothing is written to the checkout. If a lifecycle hook leaves fi
 home's `~/.gemini/antigravity-cli`, the run fails its check and deletes nothing. The person's smoke
 record is [slice-118-agy-smoke.md](proof/slice-118-agy-smoke.md).
 
+The `agy` download is the Linux x64 archive and supports Linux amd64 only. ARM support is out of
+scope.
+
 The `agy` install downloads with network access while the image is built, even in offline mode.
 Offline mode applies to the running workload, so `agy` cannot reach Google there. See
 [Network during image builds](#network-during-image-builds) for what you need to trust.
