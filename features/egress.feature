@@ -769,3 +769,49 @@ Feature: Run through the approved egress proxy
     And the whole Engine API journal holds no request to create, start or connect anything
     And no proxy image or executable inspection was attempted
     And the active approval bytes and generation are unchanged
+
+  # Stop releases a recorded allowlist session through the engine and the
+  # protected records alone: no controller and no launch is involved.
+  @T-121 @ID-EGRESS-39 @local-engine-fixture @linux
+  Scenario: Stop releases an allowlist session's proxy and networks
+    Given original protected egress and offline sessions with phase "running with controller absent"
+    And the current policy and approval no longer describe either original session
+    And the absent controller had recorded every egress resource as its own
+    When stop is invoked twice for the egress session and status follows
+    Then both stops succeed and the second changes no engine resource
+    And the proxy was killed, its stopped log read and only then removed before both networks and the anchor
+    And status reports the egress session stopped with cleanup complete and the offline session untouched
+
+  @T-121 @ID-EGRESS-40 @local-engine-fixture @linux
+  Scenario: A failed proxy removal stays retryable
+    Given original protected egress and offline sessions with phase "running with controller absent"
+    And the current policy and approval no longer describe either original session
+    And the absent controller had recorded every egress resource as its own
+    And the engine refuses to remove the proxy once
+    When stop is invoked twice for the egress session and status follows
+    Then the first stop fails, the second completes the release and status says so
+    And the proxy was killed, its stopped log read and only then removed before both networks and the anchor
+
+  @T-121 @ID-EGRESS-41 @local-engine-fixture @linux
+  Scenario: Stop removes no egress resource it cannot prove it owns
+    Given original protected egress and offline sessions with phase "running with controller absent"
+    And the current policy and approval no longer describe either original session
+    And the absent controller had recorded every egress resource as its own
+    And the proxy was replaced by another owner's container
+    When stop is invoked twice for the egress session and status follows
+    Then both stops fail, status leaves the cleanup unknown and no egress resource is removed
+
+  @T-121 @ID-EGRESS-42 @local-engine-fixture @linux
+  Scenario Outline: Stop finds by name a resource its controller never recorded
+    Given original protected egress and offline sessions with phase "running with controller absent"
+    And the current policy and approval no longer describe either original session
+    And the controller died with the <last> created but only intended, before any worker
+    When stop is invoked twice for the egress session and status follows
+    Then both stops succeed and the second changes no engine resource
+    And the never-started resources are adopted and removed: "<removed>"
+    And status reports the egress session stopped with cleanup complete and the offline session untouched
+
+    Examples:
+      | last           | removed                         |
+      | egress network | egress, internal, anchor        |
+      | proxy          | proxy, egress, internal, anchor |

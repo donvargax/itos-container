@@ -122,6 +122,7 @@ func (w *world) egressSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the terminal review describes allowlist-v1 without a temporary run refusal before exactly one y/N prompt$`, w.egressRunnableReview)
 	w.egressExecutableSteps(sc)
 	w.egressStatusSteps(sc)
+	w.egressStopSteps(sc)
 	w.egressNativeSteps(sc)
 }
 

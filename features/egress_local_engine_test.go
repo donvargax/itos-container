@@ -49,6 +49,8 @@ type localEgressAPI struct {
 	exited      map[string]chan struct{}
 	events      []egressEvent
 	problem     error
+	// refuseRemoval names a container whose next removal the engine fails.
+	refuseRemoval string
 }
 
 func (w *world) localEgressFixture() error {
@@ -116,7 +118,11 @@ func (a *localEgressAPI) intent(token string) (map[string]any, error) {
 	if err = json.Unmarshal(data, &record); err != nil {
 		return nil, err
 	}
-	if record["fingerprint"] != a.w.approval.fingerprint || record["project"] != a.w.approval.project || record["name"] != "itos-container-"+token {
+	fingerprint := a.w.approval.fingerprint
+	if status := a.w.egress.status; status != nil && token == status.egress.token {
+		fingerprint = status.egress.fingerprint
+	}
+	if record["fingerprint"] != fingerprint || record["project"] != a.w.approval.project || record["name"] != "itos-container-"+token {
 		return nil, fmt.Errorf("protected intent names another approval or session")
 	}
 	return record, nil
@@ -317,6 +323,12 @@ func (a *localEgressAPI) container(out http.ResponseWriter, r *http.Request, par
 			a.fail(out, "%s removed while running", role)
 			return true
 		}
+		if a.refuseRemoval == id {
+			a.refuseRemoval = ""
+			out.WriteHeader(http.StatusInternalServerError)
+			_, _ = out.Write([]byte(`{"message":"fixture failure"}`))
+			return true
+		}
 		if err := a.recorded(token, role+"=owned"); err != nil {
 			a.fail(out, "%s removal: %v", role, err)
 			return true
@@ -334,7 +346,7 @@ func (a *localEgressAPI) container(out http.ResponseWriter, r *http.Request, par
 		a.finish(id)
 		out.WriteHeader(http.StatusNoContent)
 	case action == "json" && r.Method == "GET":
-		note("inspect", role)
+		note("inspect", role+"="+parts[0])
 		reply := approvalClone(container)
 		_ = json.NewEncoder(out).Encode(reply)
 	case action == "attach" && r.Method == "POST" && role == "worker":
@@ -418,6 +430,16 @@ func (a *localEgressAPI) container(out http.ResponseWriter, r *http.Request, par
 		a.fail(out, "forbidden container request %s %s", r.Method, r.URL.Path)
 	}
 	return true
+}
+
+// holds is whether the fixture has this container ID. A nil fixture holds none.
+func (a *localEgressAPI) holds(id string) bool {
+	if a == nil {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.containers[id] != nil
 }
 
 func (a *localEgressAPI) running(role string) bool {

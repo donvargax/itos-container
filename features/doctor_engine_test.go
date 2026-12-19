@@ -193,9 +193,10 @@ func (a *doctorAPI) serveEngine(response http.ResponseWriter, r *http.Request) {
 	out := response
 	// An allowlist fixture owns its networks, proxy and both image responses.
 	// But the CLI path's cleanup list and removal are the CLI fixture's: this one would read the list as
-	// the ID "json", and it holds none of the containers the CLI made.
+	// the ID "json", and it holds none of the containers the CLI made. It removes those it does hold.
 	asked := doctorRequestPath(r.URL.Path)
-	cleanup := cli != nil && (asked == "/containers/json" || r.Method == http.MethodDelete && strings.HasPrefix(asked, "/containers/"))
+	cleanup := cli != nil && (asked == "/containers/json" ||
+		r.Method == http.MethodDelete && strings.HasPrefix(asked, "/containers/") && !egress.holds(strings.TrimPrefix(asked, "/containers/")))
 	if egress != nil && !cleanup && egress.serve(out, r) {
 		return
 	}
