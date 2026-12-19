@@ -336,16 +336,6 @@ func (w *world) runUnchangedRecords() error {
 	}
 	return w.approvalRecordUnchanged()
 }
-func (w *world) runNoEffects() error {
-	for _, o := range w.run.results {
-		for i, r := range o.journal {
-			if !doctorAllowedAfter(o.journal[:i], r, w.doctor.image, true) {
-				return fmt.Errorf("forbidden request %v", r)
-			}
-		}
-	}
-	return w.doctorNoMarker()
-}
 func (w *world) runSnapshotDefect(defect string) error {
 	w.runFixture()
 	path := w.runSnapshotPath()

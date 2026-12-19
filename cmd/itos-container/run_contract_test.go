@@ -4,6 +4,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strconv"
+	"strings"
+	"testing"
+
 	"github.com/donvargax/itos-container/internal/engine/approval/canonical"
 	"github.com/donvargax/itos-container/internal/engine/approval/disk"
 	approval "github.com/donvargax/itos-container/internal/engine/approval/domain"
@@ -13,15 +21,7 @@ import (
 	policy "github.com/donvargax/itos-container/internal/engine/policy/port"
 	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 	command "github.com/donvargax/itos-container/internal/slices/run/command"
-	rundomain "github.com/donvargax/itos-container/internal/slices/run/domain"
 	rp "github.com/donvargax/itos-container/internal/slices/run/port"
-	"os"
-	"path/filepath"
-	"reflect"
-	"runtime"
-	"strconv"
-	"strings"
-	"testing"
 )
 
 type runContractInput struct {
@@ -112,7 +112,7 @@ func TestRunPreflightContractProbe(t *testing.T) {
 		memory := &af.Store{}
 		snapshot := &af.Snapshots{}
 		service := approval.Service{Readiness: input, Host: &af.Host{UID: uid, GID: gid, Stamp: "socket"}, Codec: canonical.JSON{}, Store: memory}
-		h, err := rundomain.Preflight(approval.Preflight{Service: service, Local: input, Canonical: canonical.JSON{}}, snapshot)
+		h, err := selectApproval(approval.Preflight{Service: service, Local: input, Canonical: canonical.JSON{}}, snapshot)
 		result := contractResult(h, err, input)
 		out["identity"] = result
 		out["snapshot_count"] = len(snapshot.Values)
@@ -248,7 +248,7 @@ func runContractBackend(t *testing.T, kind, condition, backend string) map[strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, e := rundomain.Preflight(wrapped, publisher)
+	h, e := selectApproval(wrapped, publisher)
 	first := contractResult(h, e, input)
 	observe := func(result *runContractResult) {
 		generation := result.Handoff.Frozen.Generation
@@ -311,7 +311,7 @@ func runContractBackend(t *testing.T, kind, condition, backend string) map[strin
 		replace()
 		input.result = readyB
 	}
-	secondH, secondErr := rundomain.Preflight(preflight, publisher)
+	secondH, secondErr := selectApproval(preflight, publisher)
 	second := contractResult(secondH, secondErr, input)
 	observe(&second)
 	if bytes := secondH.Frozen.Bytes(); len(bytes) > 0 {

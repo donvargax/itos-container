@@ -29,9 +29,6 @@ type Provider struct {
 	active          *lease
 }
 
-// New binds a file and an explicit operating-system value.
-func New(file *os.File, osName string) *Provider { return &Provider{file: file, osName: osName} }
-
 // NewPair binds only the supplied descriptors; it never opens /dev/tty.
 func NewPair(input, output *os.File, osName string) *Provider {
 	return &Provider{file: input, Output: output, osName: osName, pair: true}

@@ -192,7 +192,15 @@ func (a *doctorAPI) serveEngine(response http.ResponseWriter, r *http.Request) {
 	a.mu.Unlock()
 	out := response
 	// An allowlist fixture owns its networks, proxy and both image responses.
-	if egress != nil && egress.serve(out, r) {
+	// But the CLI path's cleanup list and removal are the CLI fixture's: this one would read the list as
+	// the ID "json", and it holds none of the containers the CLI made.
+	asked := doctorRequestPath(r.URL.Path)
+	cleanup := cli != nil && (asked == "/containers/json" || r.Method == http.MethodDelete && strings.HasPrefix(asked, "/containers/"))
+	if egress != nil && !cleanup && egress.serve(out, r) {
+		return
+	}
+	// The CLI path's list and removal come before the older fixture, which would read "json" as an ID.
+	if cli != nil && offline != nil && cli.serve(out, r) {
 		return
 	}
 	if offline != nil && offline.serve(out, r) {

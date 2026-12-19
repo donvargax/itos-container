@@ -12,7 +12,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/donvargax/itos-container/internal/cli"
 	canonical "github.com/donvargax/itos-container/internal/engine/approval/canonical"
 	ap "github.com/donvargax/itos-container/internal/engine/approval/port"
 	af "github.com/donvargax/itos-container/internal/engine/approval/port/porttest"
@@ -25,8 +24,6 @@ import (
 	sp "github.com/donvargax/itos-container/internal/engine/session/port"
 	sf "github.com/donvargax/itos-container/internal/engine/session/port/porttest"
 	"github.com/donvargax/itos-container/internal/engine/session/presentation"
-	runcommand "github.com/donvargax/itos-container/internal/slices/run/command"
-	runfake "github.com/donvargax/itos-container/internal/slices/run/port/porttest"
 	status "github.com/donvargax/itos-container/internal/slices/status/command"
 	stop "github.com/donvargax/itos-container/internal/slices/stop/command"
 )
@@ -40,7 +37,6 @@ func TestPublicRecoveryFakeBackend(t *testing.T) {
 	t.Run("empty-and-partial", publicFakeDiscovery)
 	t.Run("protected-material", publicFakeMaterial)
 	t.Run("ownership", publicFakeOwnership)
-	t.Run("registration", publicFakeRegistration)
 	t.Run("deadlines", publicFakeDeadlines)
 }
 
@@ -195,89 +191,6 @@ func publicFakeDeadlines(t *testing.T) {
 			}
 		}
 	})
-}
-
-func publicFakeRegistration(t *testing.T) {
-	for _, fault := range []string{"", "entropy", "occupied", "write", "file fsync", "atomic publication", "parent fsync", "lock object durability"} {
-		t.Run(fault, func(t *testing.T) {
-			m := publicMemoryFixture(t)
-			id := strings.Repeat("a", 64)
-			m.files.Fault = fault
-			entropy := &publicMemoryEntropy{}
-			if fault == "entropy" {
-				entropy.Failure = sp.IdentityFailed
-			}
-			if fault == "occupied" {
-				m.files.Sessions[m.index().Project+"/"+id] = &af.SessionFiles{Data: []byte("existing")}
-			}
-			m.e.WaitFailure = ""
-			runner := domain.Runner{Store: m.registry.Store, Registry: m.registry, Engine: m.e, Workspace: sf.MountWorkspace(m.b), Entropy: entropy}
-			created := 0
-			m.e.After = func(event string) {
-				if event != "create" {
-					return
-				}
-				created++
-				if len(m.files.Sessions) != created || len(m.storage.Directories["intents/"+m.c.Project].Files) != created {
-					t.Fatal("create preceded registration/intent")
-				}
-				for _, files := range m.files.Sessions {
-					p, f := m.registry.Codec.DecodePublic(files.Data)
-					if f != "" || p.ID == strings.TrimSuffix(strings.Split(p.Intent, "/")[2], ".json") {
-						t.Fatal("public ID reused operation token")
-					}
-				}
-				last := m.files.Events[len(m.files.Events)-1]
-				if last.Operation != "parent fsync" || last.Failed {
-					t.Fatal("create preceded durable registration")
-				}
-			}
-			invoke := func() (int, string) {
-				var out, errout bytes.Buffer
-				approval := &runfake.Approval{View: ap.View{Inspection: af.Ready(), Candidate: m.c, Record: ap.Record{Candidate: m.c, Generation: "1"}, Status: "matching"}}
-				code := (runcommand.CLI{Approval: approval, Snapshots: &af.Snapshots{}, Runner: runner, Args: []string{"--", "probe"}}).Run(&cli.UI{Stdout: &out, Stderr: &errout, Classify: runcommand.Classify})
-				return code, errout.String()
-			}
-			code, diagnostic := invoke()
-			if fault == "" {
-				m.e.CreateID = strings.Repeat("d", 64)
-				second, _ := invoke()
-				r := publicMemoryCommand(t, m.service(), "status", "", 0)
-				if code != 0 || second != 0 || created != 2 || len(r.Sessions) != 2 || entropy.Draws != 4 {
-					t.Fatal(code, second, diagnostic, r)
-				}
-				for _, e := range r.Sessions {
-					if e.Cleanup != "complete" || e.Project != m.c.Project || e.Fingerprint != m.c.Fingerprint {
-						t.Fatal(e)
-					}
-				}
-				return
-			}
-			want, cause := 75, "temporary"
-			if fault == "occupied" {
-				want, cause = 1, "ownership"
-			}
-			if fault == "entropy" {
-				want, cause = 70, "internal"
-			}
-			if code != want || created != 0 || !strings.Contains(diagnostic, "run.session-registration-"+cause) || strings.Contains(diagnostic, "itos container stop ") || entropy.Draws > 2 {
-				t.Fatal(code, diagnostic, entropy.Draws)
-			}
-			if fault == "occupied" && string(m.files.Sessions[m.index().Project+"/"+id].Data) != "existing" {
-				t.Fatal("occupied ID replaced")
-			}
-		})
-	}
-}
-
-type publicMemoryEntropy struct {
-	Draws   int
-	Failure sp.Outcome
-}
-
-func (e *publicMemoryEntropy) Token() (string, sp.Outcome) {
-	e.Draws++
-	return strings.Repeat(string("abcdef"[e.Draws-1]), 64), e.Failure
 }
 
 // keyedCheckout is a checkout identity as the project key's independent calculation spells it:

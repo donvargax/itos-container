@@ -2,13 +2,14 @@ package main
 
 import (
 	"encoding/json"
-	"github.com/donvargax/itos-container/internal/engine/approval/canonical"
-	"github.com/donvargax/itos-container/internal/engine/approval/disk"
 	"os"
 	"runtime"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/donvargax/itos-container/internal/engine/approval/canonical"
+	"github.com/donvargax/itos-container/internal/engine/approval/disk"
 
 	"github.com/donvargax/itos-container/internal/engine/approval/domain"
 	"github.com/donvargax/itos-container/internal/engine/approval/port"

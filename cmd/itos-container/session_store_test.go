@@ -183,7 +183,7 @@ func TestSessionStoreCredentialWarningPublication(t *testing.T) {
 					for _, reopen := range []struct {
 						name string
 						open func(context.Context, string) (sp.Intent, sp.Outcome)
-					}{{"Open", test.store.Open}, {"OpenCleanup", test.store.OpenCleanup}} {
+					}{{"Open", test.store.Open}} {
 						intent, failure := reopen.open(t.Context(), ref)
 						if failure != "" {
 							t.Fatalf("%s refused: %s", reopen.name, failure)

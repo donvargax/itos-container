@@ -2,6 +2,7 @@ package disk
 
 import (
 	"bytes"
+	"context"
 	"strings"
 	"testing"
 
@@ -43,7 +44,7 @@ func TestOpeningMissingIntentDoesNotCreateStorage(t *testing.T) {
 				before := len(storage.Directories)
 				open := store.Open
 				if operation == "cleanup" {
-					open = store.OpenCleanup
+					open = func(ctx context.Context, ref string) (sp.Intent, sp.Outcome) { return store.open(ctx, ref, false) }
 				}
 				entry, failure := open(t.Context(), sp.Reference(b.Frozen.Project, strings.Repeat("1", 64)))
 				if entry != nil {
@@ -84,7 +85,7 @@ func TestIntentReadFailurePreservesCauseEvidenceAndRetry(t *testing.T) {
 				directory.ReadFailure = tc.failure
 				open := store.Open
 				if operation == "cleanup" {
-					open = store.OpenCleanup
+					open = func(ctx context.Context, ref string) (sp.Intent, sp.Outcome) { return store.open(ctx, ref, false) }
 				}
 				ref := sp.Reference(b.Frozen.Project, token)
 				entry, failure := open(t.Context(), ref)

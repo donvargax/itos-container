@@ -29,16 +29,6 @@ type Anchor struct {
 	Stage   string `json:"stage"`
 }
 
-type MountSource struct{ Path, Device, Inode string }
-
-// AnchorWorkspace keeps its source open until Close. Mounted observes the
-// worker's mounted root using only the PID from a fresh full-ID inspection.
-type AnchorWorkspace interface {
-	Workspace
-	Source() (MountSource, Outcome)
-	Mounted(int) (MountSource, Outcome)
-}
-
 type AnchorObservation struct {
 	Name, Created, Driver, Scope, Source, Type, Options string
 	Token, Project, Fingerprint, Session, Device, Inode string
@@ -46,7 +36,6 @@ type AnchorObservation struct {
 }
 
 type AnchorConnection interface {
-	AllocateAnchor(context.Context, Record) Outcome
 	InspectAnchor(context.Context, string) (AnchorObservation, Inspection)
 	RemoveAnchor(context.Context, string)
 }

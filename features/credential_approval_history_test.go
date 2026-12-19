@@ -135,12 +135,6 @@ func (w *world) credentialApprovalHistorySteps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^neither status reads current grants or repairs protected records$`, w.credentialApprovalStatusUnchanged)
 
-	sc.Step(`^run makes no engine connection and publishes no approval snapshot or session$`, func() error {
-		if w.doctor.engine.listener.connections.Load() != 0 {
-			return fmt.Errorf("run contacted engine")
-		}
-		return w.credentialApprovalNoPublication()
-	})
 }
 
 func (w *world) credentialApprovalSession(network string) error {

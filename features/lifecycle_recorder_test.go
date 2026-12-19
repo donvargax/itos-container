@@ -43,11 +43,6 @@ type lifecycleFaults struct {
 	waits         map[*http.Request]context.CancelFunc
 }
 
-func newLifecycleFaults(mode, barrier string, delay time.Duration) *lifecycleFaults {
-	return &lifecycleFaults{mode: mode, barrier: barrier, delay: delay,
-		ready: make(chan struct{}), release: make(chan struct{}), waits: map[*http.Request]context.CancelFunc{}}
-}
-
 func (f *lifecycleFaults) request(r *http.Request) (*http.Request, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(r.Context())
 	r = r.WithContext(ctx)
@@ -62,15 +57,6 @@ func (f *lifecycleFaults) request(r *http.Request) (*http.Request, context.Cance
 		f.mu.Lock()
 		delete(f.waits, r)
 		f.mu.Unlock()
-	}
-}
-
-func (f *lifecycleFaults) disconnect() {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.lost = true
-	for _, cancel := range f.waits {
-		cancel()
 	}
 }
 

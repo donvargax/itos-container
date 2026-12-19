@@ -23,11 +23,9 @@ type homeWorld struct {
 }
 
 func (w *world) homeSteps(sc *godog.ScenarioContext) {
-	w.homeNativeSteps(sc)
 	w.homeApprovalSteps(sc)
 	w.homeLocalSteps(sc)
 	w.homeOpenCodeSteps(sc)
-	w.homeOpenCodeNativeSteps(sc)
 	w.homeCodexSteps(sc)
 	sc.Step(`^a home policy fixture using version (\d+) and no credential grants$`, func(version int) error {
 		w.home = &homeWorld{version: version}

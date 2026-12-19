@@ -1,8 +1,10 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
+	sp "github.com/donvargax/itos-container/internal/engine/session/port"
 	sf "github.com/donvargax/itos-container/internal/engine/session/port/porttest"
 )
 
@@ -16,15 +18,10 @@ func TestHomeAdapterContracts(t *testing.T) {
 			})
 			t.Run("engine", func(t *testing.T) {
 				f := newHomeLocalFixture(t, "1000", "1000")
-				sf.HomeEngineContract(t, f.runEngine(), f.m.b, homeFixtureCodec{}.Scope(f.m.b), func(id string) {
-					name := f.engine.Workers[id]
-					root := f.engine.Roots[name]
-					root.Mode = 0755
-					f.engine.Roots[name] = root
-				})
-			})
-			t.Run("run sets a drifted top directory back", func(t *testing.T) {
-				homeDriftRepair(t, "0755")
+				id := strings.Repeat("a", 64)
+				reference := sp.HomeReference{Scope: homeFixtureCodec{}.Scope(f.m.b), ID: id, Name: "itos-container-home-" + id, Created: "2026-11-16T00:00:00Z"}
+				f.engine.Seed(reference, reference.Created)
+				sf.HomeEngineContract(t, f.runEngine(), f.m.b, reference)
 			})
 		})
 	}

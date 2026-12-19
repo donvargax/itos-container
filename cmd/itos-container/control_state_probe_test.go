@@ -3,13 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
-	approvalhost "github.com/donvargax/itos-container/internal/engine/approval/host"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	approvalhost "github.com/donvargax/itos-container/internal/engine/approval/host"
 
 	"github.com/alecthomas/kong"
 	"github.com/donvargax/itos-container/internal/cli"
@@ -25,7 +26,6 @@ import (
 	"github.com/donvargax/itos-container/internal/engine/session/presentation"
 	"github.com/donvargax/itos-container/internal/slices/doctor/inspection"
 	runcommand "github.com/donvargax/itos-container/internal/slices/run/command"
-	"github.com/donvargax/itos-container/internal/slices/run/signals"
 )
 
 // The standalone test executable is the sole entry point for this fixture.
@@ -124,17 +124,17 @@ func controlStateCommand(args []string, in io.Reader, out, errout io.Writer, hom
 		command.Approve.Service, command.Approve.Presentation = service, view
 		return command.Approve.Run(ui)
 	}
-	runner, recovery := sessionServices(service)
-	store := runner.Store.(sessiondisk.Store)
-	store.Host = host
-	registry := runner.Registry.(sessiondisk.Registry)
-	registry.Store = store
-	runner.Store, runner.Registry, recovery.Registry = store, registry, registry
+	recovery := sessionServices(service)
+	registry := recovery.Registry.(sessiondisk.Registry)
+	registry.Store.Host = host
+	recovery.Registry = registry
 	switch name {
 	case "run":
 		command.Run.Approval = approval.Preflight{Service: service, Local: service.Readiness.(ap.StagedReadiness), Canonical: canonical.JSON{}}
 		command.Run.Snapshots = approvaldisk.Snapshots{Store: service.Store.(approvaldisk.Store), Records: canonical.JSON{}}
-		command.Run.Runner = signals.Runner{Next: controlPreflightRunner{run: runner.Run}}
+		command.Run.Runner = controlPreflightRunner{run: func(context.Context, ap.Durable, []string, sp.Streams) sp.RunResult {
+			return sp.RunResult{Cleanup: sp.Complete, Exited: true}
+		}}
 		return command.Run.Run(ui)
 	case "status":
 		command.Status.Service, command.Status.Presentation = recovery, presentation.UI{Out: out, Err: errout}

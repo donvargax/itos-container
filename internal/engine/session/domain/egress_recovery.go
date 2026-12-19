@@ -187,14 +187,3 @@ func releaseSessionResources(ctx context.Context, i port.Intent, c port.RunConne
 	}
 	return releaseAnchor(ctx, i, c)
 }
-func recoveryCleanup(r port.RecoveryResult, report *port.RefusalReport) port.Outcome {
-	outcome := port.Complete
-	for _, f := range r.Failures {
-		if f.Outcome == port.RefusalLogGap {
-			*report = port.RefusalReport{Outcome: f.Outcome, Gaps: append([]port.RefusalGap(nil), f.Gaps...)}
-		} else if outcome == port.Complete {
-			outcome = f.Outcome
-		}
-	}
-	return outcome
-}

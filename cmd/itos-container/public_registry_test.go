@@ -34,10 +34,10 @@ func TestPublicRegistryContracts(t *testing.T) {
 	}
 }
 
-func TestPublicRegistryLaunchContracts(t *testing.T) {
+func TestPublicRegistryRecoveryContracts(t *testing.T) {
 	for _, backend := range []string{"memory", "disk"} {
 		t.Run(backend, func(t *testing.T) {
-			sf.RegistryLaunchContract(t, func() (sp.Registry, sp.Store, ap.Durable, func()) {
+			sf.RegistryRecoveryContract(t, func() (sp.Registry, sp.Store, ap.Durable, func()) {
 				if backend == "memory" {
 					b, store, _ := sf.Fixture()
 					return &sf.Registry{Store: store, Project: b.Frozen.Project}, store, ap.Durable{Frozen: b.Frozen}, func() { store.Root += "-replaced" }

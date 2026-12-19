@@ -94,6 +94,35 @@ func (w *world) recoveryStateSteps(sc *godog.ScenarioContext) {
 		return nil
 	})
 	sc.Step(`^recovery inspection leaves every record and resource unchanged$`, w.recoveryUnchanged)
+	sc.Step(`^the engine refuses its removal with an error body holding a synthetic marker$`, func() {
+		w.recoveryLocal.failRemove = true
+		w.recoveryLocal.markers = []string{"slice-11-engine-body-marker"}
+	})
+	sc.Step(`^JSON status and JSON stop run while removal fails and a second stop follows once it succeeds$`, func() error {
+		for _, args := range [][]string{{"status", "--json"}, {"stop", "--json", w.recoveryLocal.id}} {
+			if err := w.recoveryInvocation(args...); err != nil {
+				return err
+			}
+		}
+		w.recoveryLocal.failRemove = false
+		return w.recoveryInvocation("stop", "--json", w.recoveryLocal.id)
+	})
+	sc.Step(`^the failed stop exits 75 and no output holds the marker$`, func() error {
+		results := w.recoveryLocal.results
+		if len(results) != 3 || results[1].exit != 75 {
+			return fmt.Errorf("removal fault was not reported: %+v", results)
+		}
+		for _, r := range results {
+			if err := w.recoveryNoMarkers(r.stdout + r.stderr); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	sc.Step(`^the retried stop reports the session stopped with cleanup complete$`, func() error {
+		_, err := w.recoveryLocalEntry(w.recoveryLocal.results[2], "stopped", "absent", "complete", "0")
+		return err
+	})
 	sc.Step(`^a recovery fixture with an owned "([^"]*)" worker and observed workload exit "([^"]*)"$`, func(resource, exit string) error {
 		phase := "failed"
 		if resource == "durable absent" {

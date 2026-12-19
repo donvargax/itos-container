@@ -49,17 +49,6 @@ func (w *world) controlPublicationSteps(sc *godog.ScenarioContext) {
 		return errors.Join(f.err, f.p.approvalConsented(), f.p.approvalStored("5"), f.locationDurable(f.p, f.traces), f.retainedBootstrap())
 	})
 	sc.Step(`^safe independent control-state projects with "([^"]*)" and one preexisting matching approval$`, w.controlSafe)
-	sc.Step(`^an unrelated W worker stays active while fresh approval processes use distinct XDG state homes and different child HOME values$`, func() {
-		f := w.control
-		f.startWorker()
-		p := f.p
-		for _, project := range []*world{p, f.workers.worlds["W"]} {
-			f.p = project
-			f.tracedApproval()
-			f.results = append(f.results, doctorResult{exit: project.exit, stdout: project.stdout, stderr: project.stderr})
-		}
-		f.p = p
-	})
 	sc.Step(`^both selected locations have durable bindings in the same effective-user catalog before successful approval results$`, func() error {
 		f := w.control
 		if f.err != nil {
@@ -78,10 +67,6 @@ func (w *world) controlPublicationSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^both approvals match their independent candidates while the preexisting approval keeps its generation bytes inode and mtime$`, func() error {
 		f := w.control
 		return errors.Join(f.p.approvalStored("1"), f.workers.worlds["W"].approvalStored("1"), f.workers.worlds["W"].approvalRecordUnchanged())
-	})
-	sc.Step(`^W retains its original full ID activity and ownership through both publications$`, func() error {
-		f := w.control
-		return errors.Join(f.workers.live(f.workers.first), f.workers.first.unchanged(), f.inspectionOnly())
 	})
 	sc.Step(`^all approval processes exit and a fresh doctor selects an empty third state root using the HOME fallback$`, func() {
 		f := w.control

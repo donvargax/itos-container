@@ -12,14 +12,14 @@ import (
 	sessiondocker "github.com/donvargax/itos-container/internal/engine/session/docker"
 )
 
-func TestEgressRuntimeAssemblyBindsExecutableAndBothRefusalLogs(t *testing.T) {
+func TestEgressRuntimeAssemblyBindsExecutableAndRefusalLog(t *testing.T) {
 	service, _ := approvalServices("run", nil, io.Discard, io.Discard)
-	runner, recovery := sessionServices(service)
-	engine, ok := runner.Engine.(sessiondocker.Engine)
+	recovery := sessionServices(service)
+	engine, ok := recovery.Engine.(sessiondocker.Engine)
 	if !ok || !filepath.IsAbs(engine.Executable) {
 		t.Fatal("missing controller executable")
 	}
-	for _, log := range []any{runner.Refusals, recovery.Refusals} {
+	for _, log := range []any{recovery.Refusals} {
 		real, ok := log.(sessiondisk.RefusalLog)
 		if !ok || real.Store.Codec == nil {
 			t.Fatal("missing real refusal log/store")

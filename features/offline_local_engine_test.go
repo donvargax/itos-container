@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -40,6 +41,11 @@ func (w *world) localOfflineFixture() {
 	a := &localOfflineAPI{w: w, resources: map[string]map[string]any{}, volumes: map[string]map[string]any{}, allocated: map[string]map[string]any{}, created: map[string]map[string]any{}, attached: map[string]net.Conn{}, started: map[string]bool{}, removed: map[string]bool{}, expected: map[int][]string{}}
 	w.doctor.engine.mu.Lock()
 	w.doctor.engine.offline = a
+	// run goes through the devcontainer CLI: its fake records the calls, and its API half answers
+	// the list and the removal by label.
+	if w.doctor.engine.cli == nil {
+		w.doctor.engine.cli = &slice98API{w: w, removed: map[string]bool{}}
+	}
 	w.doctor.engine.mu.Unlock()
 	w.doctor.cleanup = append(w.doctor.cleanup, func() {
 		a.mu.Lock()
@@ -351,55 +357,31 @@ func (w *world) localOfflineSuccess() error {
 	}
 	return w.localOfflineOwned()
 }
+
+// localOfflineOwned is that run brought one labeled container up, ran the command in it and
+// removed it, and nothing else.
 func (w *world) localOfflineOwned() error {
-	a := w.doctor.engine.offline
-	if a == nil {
-		return fmt.Errorf("missing local foreground fixture")
+	calls, err := w.slice98After()
+	if err != nil {
+		return err
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.problem != nil {
-		return a.problem
+	var verbs []string
+	for _, c := range calls {
+		verbs = append(verbs, c.Verb)
 	}
-	if len(a.created) == 0 || len(a.resources) != 0 || len(a.volumes) != 0 {
-		return fmt.Errorf("no worker or incomplete owned cleanup")
+	if !slices.Contains(verbs, "up") || !slices.Contains(verbs, "exec") {
+		return fmt.Errorf("the devcontainer CLI did not bring a worker up and run the command: %v", verbs)
 	}
-	for id, r := range a.created {
-		token, _ := object(object(r["Config"])["Labels"])["io.itos-container.intent"].(string)
-		if !a.started[id] || !a.removed[id] {
-			return fmt.Errorf("worker was not started and removed")
-		}
-		if err := a.record(token, "absent", id); err != nil {
-			return err
+	// Runs side by side share the journal, so each run's own container is looked for.
+	removed := map[string]bool{}
+	for _, r := range w.doctor.engine.requests() {
+		if id, ok := strings.CutPrefix(doctorRequestPath(r.Path), "/containers/"); ok && r.Method == "DELETE" {
+			removed[id] = true
 		}
 	}
-	if len(a.allocated) != len(a.created) {
-		return fmt.Errorf("run allocated unrelated volumes")
-	}
-	for _, resource := range a.created {
-		token := fmt.Sprint(object(object(resource["Config"])["Labels"])["io.itos-container.intent"])
-		v := a.allocated["itos-container-anchor-"+token]
-		labels, opts := object(v["Labels"]), object(v["Options"])
-		if v == nil || v["Driver"] != "local" || len(labels) != 7 || labels["io.itos-container.intent"] != token || labels["io.itos-container.project"] != w.approval.project || labels["io.itos-container.fingerprint"] != w.approval.fingerprint || labels["io.itos-container.kind"] != "checkout-anchor" || len(opts) != 3 || opts["type"] != "none" || opts["o"] != "bind" {
-			return fmt.Errorf("run lost independently observed anchor ownership")
-		}
-	}
-	requests := w.doctor.engine.requests()
-	for i, r := range requests {
-		p := doctorRequestPath(r.Path)
-		if strings.HasPrefix(p, "/volumes/") {
-			name := strings.TrimPrefix(p, "/volumes/")
-			if (r.Method == "POST" && name == "create" && r.Query == "") || (a.allocated[name] != nil && (r.Method == "GET" && r.Query == "" || r.Method == "DELETE" && (r.Query == "" || r.Query == "force=false"))) {
-				continue
-			}
-			return fmt.Errorf("unowned volume operation")
-		}
-		if doctorAllowedAfter(requests[:i], r, w.doctor.image, true) || (w.run != nil && w.run.firstImage != "" && doctorAllowedAfter(requests[:i], r, w.run.firstImage, true)) || (r.Method == "GET" && p == "/images/"+doctorImageID+"/json") || (r.Method == "POST" && p == "/containers/create") {
-			continue
-		}
-		parts := strings.Split(strings.TrimPrefix(p, "/containers/"), "/")
-		if !strings.HasPrefix(p, "/containers/") || a.created[parts[0]] == nil {
-			return fmt.Errorf("unowned engine effect: %v", r)
+	for _, c := range calls {
+		if c.Verb == "up" && !removed[slice98ID(c.label())] {
+			return fmt.Errorf("the container of %s was not removed", c.label())
 		}
 	}
 	return w.doctorNoMarker()

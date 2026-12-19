@@ -563,25 +563,6 @@ Feature: Refuse checkout files that share writable host inodes
       | doctor  |
       | run     |
 
-  # Pause the successful local foreground API's attach response after it has
-  # observed durable ownership of the full worker ID, before returning the 101
-  # upgrade to run. Add the alias then resume. The API would accept Start; it
-  # must record a forbidden attempt rather than enforce the product's decision.
-  # Cleanup uses original protected ownership, not another checkout admission.
-  @slice-20 @ID-HARDLINK-08 @linux @local-engine-fixture
-  Scenario: A late hard link prevents start without stranding the owned worker
-    Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture
-    And a seeded matching approval at generation "1"
-    And an independent hard-link fixture file at "src/file.txt" with mode "0600"
-    And the hard-link fixture files are checkpointed
-    When run reaches owned attachment and the hard-link fixture links "src/file.txt" outside before releasing attachment
-    Then run refuses with "run.ownership-refused" and exit 1 without any worker start request
-    And the hard-link action reached attachment after durable full-ID ownership
-    And the unstarted full-ID worker is removed with confirmed absence and completed protected cleanup
-    And the hard-link checkout and outside file are unchanged apart from the fixture's added alias
-    And the original approval and unrelated resources are unchanged
-
   # Runtime evidence only in guarded CI, using README.md's cached native fixture
   # and request recorder. All native phrases here are NEW, reusing the existing
   # offline runtime fixture infrastructure. Seed consent independently before

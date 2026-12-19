@@ -27,19 +27,6 @@ type Registry struct {
 	LockReleased                            <-chan struct{}
 }
 
-type boundRegistry struct {
-	*Registry
-	frozen approval.Durable
-}
-
-func (s *Registry) ForRun(d approval.Durable) port.Registry { return boundRegistry{s, d} }
-func (s boundRegistry) Open(ctx context.Context, id string, readOnly bool) (port.Session, port.Outcome) {
-	if s.frozen.Frozen.Project != s.Project {
-		return nil, port.Refused
-	}
-	return s.Registry.Open(ctx, id, readOnly)
-}
-
 func copyPublic(r port.PublicRecord) port.PublicRecord {
 	if r.WorkloadExit != nil {
 		n := *r.WorkloadExit
@@ -195,14 +182,6 @@ func (s *memorySession) Validate() port.Outcome {
 	}
 	return s.intent.Validate()
 }
-func (s *memorySession) ValidateLaunch() port.Outcome {
-	if f := s.Validate(); f != "" {
-		return f
-	}
-	i := *s.intent
-	i.fresh = true
-	return i.Validate()
-}
 func (s *memorySession) Save(r port.PublicRecord) port.Outcome {
 	if s.registry.BeforeSave != nil {
 		s.registry.BeforeSave(copyPublic(r))
@@ -330,9 +309,9 @@ func RegistryContract(t Reporter, open func() (port.Registry, port.Store, approv
 	}
 }
 
-// RegistryLaunchContract separates fresh launch identity from protected cleanup
-// authority on both a held session and a freshly opened recovery handle.
-func RegistryLaunchContract(t Reporter, open func() (port.Registry, port.Store, approval.Durable, func())) {
+// RegistryRecoveryContract holds protected cleanup authority apart from the mutable checkout,
+// on a freshly opened recovery handle of either kind.
+func RegistryRecoveryContract(t Reporter, open func() (port.Registry, port.Store, approval.Durable, func())) {
 	t.Helper()
 	registry, store, frozen, replaceCheckout := open()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -350,36 +329,16 @@ func RegistryLaunchContract(t Reporter, open func() (port.Registry, port.Store, 
 		return
 	}
 	i.Close()
-	s, f := registry.Open(ctx, id, false)
-	if f != "" {
-		t.Errorf("open: %s", f)
-		return
-	}
-	if f := s.ValidateLaunch(); f != "" {
-		t.Errorf("approved launch refused: %s", f)
-	}
 	replaceCheckout()
-	for attempt := range 2 {
-		if attempt != 0 {
-			s, f = registry.Open(ctx, id, true)
-			if f != "" {
-				t.Errorf("checkout replacement vetoed recovery: %s", f)
-				return
-			}
+	for _, readOnly := range []bool{false, true} {
+		s, f := registry.Open(ctx, id, readOnly)
+		if f != "" {
+			t.Errorf("checkout replacement vetoed recovery: %s", f)
+			return
 		}
 		before := s.Record()
-		if f := s.ValidateLaunch(); f != port.Refused {
-			t.Errorf("substituted checkout authorized launch: %s", f)
-		}
 		if f := s.Validate(); f != "" || s.Record() != before {
-			t.Errorf("launch refusal changed protected recovery authority: %s", f)
-		}
-		// Validation cannot retain a project-wide lock across engine calls.
-		i, f := store.OpenCleanup(ctx, before.Intent)
-		if f != "" {
-			t.Errorf("launch validation retained intent authority: %s", f)
-		} else {
-			i.Close()
+			t.Errorf("checkout replacement changed protected recovery authority: %s", f)
 		}
 		s.Close()
 	}

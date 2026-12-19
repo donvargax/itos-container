@@ -64,13 +64,11 @@ func (w *world) runPreflightSteps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^the protected run snapshot is exactly the independently calculated approval at generation "([^"]*)"$`, w.runSnapshot)
 	sc.Step(`^the snapshot resolves both manifest users to the effective UID and binds the effective GID$`, func() error { return w.runSnapshot(w.approval.generation) })
-	sc.Step(`^only the protected run snapshot subtree was added without chown or checkout changes$`, func() error { return w.runSameTree(true) })
 	sc.Step(`^run is invoked, the fixture changes "([^"]*)", and run is invoked again$`, w.runTwice)
 	sc.Step(`^the first run published the exact protected snapshot for generation "([^"]*)"$`, func(g string) error { return w.runObservedSnapshot(0, g) })
 	sc.Step(`^the second run reports "([^"]*)" with exit (\d+) and journal "([^"]*)"$`, w.runSecondProblem)
 	sc.Step(`^the first snapshot and active approval were not rewritten by either run$`, w.runUnchangedRecords)
 	sc.Step(`^the second run published no snapshot and made no startup handoff$`, func() error { return w.runSameTree(false) })
-	sc.Step(`^neither run attempted engine mutation, image acquisition or helper execution$`, w.runNoEffects)
 	sc.Step(`^the run snapshot path has "([^"]*)"$`, w.runSnapshotDefect)
 	sc.Step(`^two runs for the same approval execute "([^"]*)" and a third run follows$`, w.runThree)
 	sc.Step(`^all three runs observe the same exact protected snapshot for generation "([^"]*)"$`, func(g string) error {

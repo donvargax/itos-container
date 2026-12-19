@@ -355,3 +355,7 @@ func TestInspectedImageNamesOnlyAPlainImageInspection(t *testing.T) {
 		})
 	}
 }
+
+func socketPath(selection, checkout string) (string, port.Failure) {
+	return selectedSocketPath(selection, checkout, false)
+}

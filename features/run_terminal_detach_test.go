@@ -4,10 +4,6 @@ import (
 	"errors"
 	"io"
 	"net"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
-	"strings"
 	"testing"
 	"time"
 
@@ -15,46 +11,6 @@ import (
 )
 
 const fixtureTerminalDetachKeys = "ctrl-^,ctrl-_,ctrl-^,ctrl-_,ctrl-^,ctrl-_,ctrl-^,ctrl-_"
-
-func TestOfflineRecorderTerminalAttachQuery(t *testing.T) {
-	workerID := strings.Repeat("a", 64)
-	pinned := "&detachKeys=" + url.QueryEscape(fixtureTerminalDetachKeys)
-	for _, tc := range []struct {
-		name          string
-		terminal, tty bool
-		query         string
-		want          bool
-	}{
-		{"terminal attach", true, true, pinned, true},
-		{"plain attach", false, false, "", true},
-		{"nonterminal fixture", false, true, pinned, false},
-		{"nonterminal worker", true, false, pinned, false},
-		{"different keys", true, true, "&detachKeys=ctrl-p,ctrl-q", false},
-		{"duplicate keys", true, true, pinned + pinned, false},
-		{"unknown option", true, true, pinned + "&unknown=1", false},
-		{"invalid stream flag", true, true, pinned + "&logs=invalid", false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			w, engine := createRecorderWorld(t, "plain")
-			api := w.offline.api
-			api.created, api.terminal = []string{workerID}, tc.terminal
-			w.session.token = strings.Repeat("b", 64)
-			engine.workers[workerID] = map[string]any{
-				"Id": workerID, "Name": "/itos-container-" + w.session.token, "Image": w.doctor.imageID,
-				"Config": map[string]any{"Labels": w.sessionLabels(), "Tty": tc.tty},
-			}
-			path := "/containers/" + workerID + "/attach"
-			req := httptest.NewRequest(http.MethodPost, path+"?stream=1&stdin=1&stdout=1&stderr=1"+tc.query, nil)
-			got := api.allowed(req, &offlineRequest{Method: req.Method, Path: path})
-			if api.problem != nil {
-				t.Fatal(api.problem)
-			}
-			if got != tc.want {
-				t.Errorf("recorder allowed attach = %t, want %t", got, tc.want)
-			}
-		})
-	}
-}
 
 // The recorder's TTY escape model must match the daemon's copyEscapable: an
 // absent detachKeys keeps Docker's default ctrl-p,ctrl-q, which is swallowed

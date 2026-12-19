@@ -11,18 +11,10 @@ import (
 	"testing"
 	"time"
 
-	approval "github.com/donvargax/itos-container/internal/engine/approval/port"
 	session "github.com/donvargax/itos-container/internal/engine/session/port"
 	terminal "github.com/donvargax/itos-container/internal/engine/terminal/port"
 	tf "github.com/donvargax/itos-container/internal/engine/terminal/port/porttest"
 )
-
-type signalCheck func(context.Context)
-
-func (check signalCheck) Run(ctx context.Context, _ approval.Durable, _ []string, _ session.Streams) session.RunResult {
-	check(ctx)
-	return session.RunResult{}
-}
 
 // A terminal run must keep consuming hangup signals after its lease has
 // reported the disconnect and stopped its own subscription, without turning
@@ -34,8 +26,9 @@ func TestCaptureConsumesHangupForTerminalRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer lease.Close()
-	runner := Runner{Next: signalCheck(func(ctx context.Context) { checkTerminalSignals(t, ctx) })}
-	runner.Run(t.Context(), approval.Durable{}, nil, session.Streams{Terminal: lease})
+	ctx, release := Capture(t.Context(), lease != nil)
+	defer release()
+	checkTerminalSignals(t, ctx)
 }
 
 func checkTerminalSignals(t *testing.T, ctx context.Context) {

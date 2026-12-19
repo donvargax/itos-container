@@ -176,7 +176,7 @@ func (c CLI) run(ctx, startup context.Context, ui *cli.UI, args []string, stream
 	var refusal domain.ApprovalRefusal
 	if errors.As(err, &refusal) && refusal.View != nil && c.Consent != nil {
 		var end func()
-		startup, frozen, end, err = c.consent(ctx, ui, refusal)
+		frozen, end, err = c.consent(ctx, ui, refusal)
 		defer end()
 	}
 	if err != nil {
@@ -196,7 +196,7 @@ func (c CLI) run(ctx, startup context.Context, ui *cli.UI, args []string, stream
 	if interrupted, ok := context.Cause(ctx).(session.Interrupt); ok {
 		return session.RunResult{Signal: interrupted.Signal}, nil
 	}
-	return c.Runner.Run(budget.WithStartup(ctx, startup), frozen, args, streams), nil
+	return c.Runner.Run(ctx, frozen, args, streams), nil
 }
 
 // preflight selects the approval, printing the scan-cap warning as soon as the
@@ -207,10 +207,6 @@ func (c CLI) preflight(startup context.Context, ui *cli.UI) (approvalport.Durabl
 			ui.Line(line)
 		}
 	})
-}
-
-func reportRun(ui *cli.UI, result session.RunResult) int {
-	return reportRunError(ui, nil, result, nil)
 }
 
 func reportRunError(ui *cli.UI, rec *record, result session.RunResult, err error) int {
@@ -540,10 +536,10 @@ func (c CLI) complete(startup context.Context, err error) error {
 // exact candidate as approve does; it then goes on as if the approval had matched,
 // under a startup budget of its own, since the person's reading time is not run's.
 // Otherwise it stops with exit 77 and Run prints the review without a prompt.
-func (c CLI) consent(ctx context.Context, ui *cli.UI, refusal domain.ApprovalRefusal) (context.Context, approvalport.Durable, func(), error) {
+func (c CLI) consent(ctx context.Context, ui *cli.UI, refusal domain.ApprovalRefusal) (approvalport.Durable, func(), error) {
 	none := func() {}
 	if c.TTY || !c.Consent.Terminal() {
-		return ctx, approvalport.Durable{}, none, domain.NeedsApproval{ApprovalRefusal: refusal}
+		return approvalport.Durable{}, none, domain.NeedsApproval{ApprovalRefusal: refusal}
 	}
 	// run captures SIGINT and SIGTERM, so a signal does not end the blocked read:
 	// the wait for the answer ends with the invocation instead.
@@ -551,10 +547,10 @@ func (c CLI) consent(ctx context.Context, ui *cli.UI, refusal domain.ApprovalRef
 	go func() { answer <- c.Consent.Review(*refusal.View) }()
 	select {
 	case <-ctx.Done():
-		return ctx, approvalport.Durable{}, none, context.Cause(ctx)
+		return approvalport.Durable{}, none, context.Cause(ctx)
 	case yes := <-answer:
 		if !yes {
-			return ctx, approvalport.Durable{}, none, domain.ApprovalDeclined{}
+			return approvalport.Durable{}, none, domain.ApprovalDeclined{}
 		}
 	}
 	startup, end := budget.Start(ctx, budget.StartupDuration, "startup")
@@ -563,10 +559,10 @@ func (c CLI) consent(ctx context.Context, ui *cli.UI, refusal domain.ApprovalRef
 		err = domain.Prerequisite{View: published}
 	}
 	if err != nil {
-		return startup, approvalport.Durable{}, end, err
+		return approvalport.Durable{}, end, err
 	}
 	frozen, err := c.preflight(startup, ui)
-	return startup, frozen, end, err
+	return frozen, end, err
 }
 
 // await ends run's wait for inspect with startup: run captures SIGINT and SIGTERM,

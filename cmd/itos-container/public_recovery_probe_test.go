@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,16 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/donvargax/itos-container/internal/cli"
-	canonical "github.com/donvargax/itos-container/internal/engine/approval/canonical"
 	approvaldisk "github.com/donvargax/itos-container/internal/engine/approval/disk"
-	approval "github.com/donvargax/itos-container/internal/engine/approval/domain"
-	ap "github.com/donvargax/itos-container/internal/engine/approval/port"
 	sessiondisk "github.com/donvargax/itos-container/internal/engine/session/disk"
-	"github.com/donvargax/itos-container/internal/engine/session/entropy"
 	sp "github.com/donvargax/itos-container/internal/engine/session/port"
 	"github.com/donvargax/itos-container/internal/engine/session/presentation"
-	runcommand "github.com/donvargax/itos-container/internal/slices/run/command"
 	statuscommand "github.com/donvargax/itos-container/internal/slices/status/command"
 	stopcommand "github.com/donvargax/itos-container/internal/slices/stop/command"
 )
@@ -63,13 +56,10 @@ func TestPublicRecoveryCommand(t *testing.T) {
 		service.Host = host
 		service = coordinatedApproval(service, host)
 	}
-	runner, recovery := sessionServices(service)
-	if request.LocalMount != "" {
-		runner.Workspace = &sessiondisk.Workspace{ProcessOpen: localProcessOpen, MountStat: localMountStat(request.LocalMount)}
-	}
-	registry := runner.Registry.(sessiondisk.Registry)
+	recovery := sessionServices(service)
+	registry := recovery.Registry.(sessiondisk.Registry)
 	publicStorage := registry.Storage.(approvaldisk.Registry)
-	store := runner.Store.(sessiondisk.Store)
+	store := registry.Store
 	store.Host = service.Host
 	intentStorage := store.Storage.(approvaldisk.Storage)
 	ioFault := publicProbeIO(request.Fault)
@@ -95,34 +85,16 @@ func TestPublicRecoveryCommand(t *testing.T) {
 	}
 	store.Storage = intentStorage
 	registry.Store, registry.Storage = store, publicStorage
-	if request.Boundary == "reservation before registration" {
-		registry.Storage = reservationBarrierStorage{RegistryStorage: publicStorage, barrier: &publicBarrier{request: request}}
-	}
-	runner.Store, runner.Registry = store, registry
 	recovery.Registry = registry
-	if request.Fault == "entropy unavailable" {
-		runner.Entropy = entropy.Random{Read: func([]byte) (int, error) { return 0, errors.New("fixture entropy failure") }}
-	}
-	if request.Fault == "occupied public ID" {
-		runner.Entropy = entropy.Random{Read: func(data []byte) (int, error) { id, err := hex.DecodeString(request.ID); return copy(data, id), err }}
-	}
 	if request.Fault == "unclassified adapter failure" {
 		recovery.Engine = publicUnknownEngine{}
 	}
-	if request.Boundary != "" || request.Fault == "session reopen deadline" {
-		barrier := &publicBarrier{request: request}
-		runner.Registry = &publicBarrierRegistry{Registry: registry, barrier: barrier}
-		runner.Engine = publicBarrierEngine{RunEngine: runner.Engine, barrier: barrier}
-	}
 	var code int
-	ui := &cli.UI{Stdout: out, Stderr: errout, Classify: runcommand.Classify}
 	switch request.Args[0] {
 	case "status":
 		code = (statuscommand.CLI{Service: recovery, Presentation: presentation.UI{Out: out, Err: errout}, JSON: true}).Run()
 	case "stop":
 		code = (stopcommand.CLI{Service: recovery, Presentation: presentation.UI{Out: out, Err: errout}, JSON: true, Args: request.Args[1:]}).Run()
-	case "run":
-		code = (runcommand.CLI{Approval: approval.Preflight{Service: service, Local: service.Readiness.(ap.StagedReadiness), Canonical: canonical.JSON{}}, Snapshots: approvaldisk.Snapshots{Store: service.Store.(approvaldisk.Store), Records: canonical.JSON{}}, Runner: runner, Args: append([]string{"--"}, request.Args[1:]...)}).Run(ui)
 	default:
 		t.Fatal("unknown recovery probe action")
 	}
@@ -130,16 +102,6 @@ func TestPublicRecoveryCommand(t *testing.T) {
 }
 
 type publicUnknownEngine struct{}
-
-type reservationBarrierStorage struct {
-	ap.RegistryStorage
-	barrier *publicBarrier
-}
-
-func (s reservationBarrierStorage) Register(ctx context.Context, c ap.Candidate, id string, data []byte) (ap.ControllerLease, ap.Failure) {
-	s.barrier.wait(ctx, "reservation before registration")
-	return s.RegistryStorage.Register(ctx, c, id, data)
-}
 
 func (publicUnknownEngine) OpenRun(context.Context, sp.Binding) (sp.RunConnection, sp.Outcome) {
 	return nil, "unclassified fixture failure"
@@ -242,60 +204,4 @@ func (b *publicBarrier) wait(ctx context.Context, boundary string) {
 		case <-timer.C:
 		}
 	}
-}
-
-type publicBarrierRegistry struct {
-	sp.Registry
-	barrier *publicBarrier
-	opened  int
-}
-
-func (r *publicBarrierRegistry) ForRun(frozen ap.Durable) sp.Registry {
-	if original, ok := r.Registry.(sp.RunRegistry); ok {
-		r.Registry = original.ForRun(frozen)
-	}
-	return r
-}
-
-func (r *publicBarrierRegistry) Open(ctx context.Context, id string, readOnly bool) (sp.Session, sp.Outcome) {
-	r.opened++
-	if r.opened == 1 {
-		r.barrier.wait(ctx, "before create")
-	}
-	if r.opened == 2 {
-		r.barrier.wait(ctx, "created before start")
-		if r.barrier.request.Fault == "session reopen deadline" {
-			// Exercise the real registry's expired-context path after create;
-			// later cleanup opens retain their fresh teardown context.
-			expired, end := context.WithDeadline(ctx, time.Now().Add(-time.Second))
-			defer end()
-			return r.Registry.Open(expired, id, readOnly)
-		}
-	}
-	return r.Registry.Open(ctx, id, readOnly)
-}
-
-type publicBarrierEngine struct {
-	sp.RunEngine
-	barrier *publicBarrier
-}
-
-func (e publicBarrierEngine) OpenRun(ctx context.Context, b sp.Binding) (sp.RunConnection, sp.Outcome) {
-	c, f := e.RunEngine.OpenRun(ctx, b)
-	if f != "" {
-		return nil, f
-	}
-	return publicBarrierConnection{RunConnection: c, barrier: e.barrier}, ""
-}
-
-type publicBarrierConnection struct {
-	sp.RunConnection
-	barrier *publicBarrier
-}
-
-func (c publicBarrierConnection) Wait(ctx context.Context, id string) (int, sp.Outcome) {
-	c.barrier.wait(ctx, "foreground wait")
-	exit, f := c.RunConnection.Wait(ctx, id)
-	c.barrier.wait(ctx, "observed exit before cleanup")
-	return exit, f
 }

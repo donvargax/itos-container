@@ -1,18 +1,12 @@
 package main
 
 import (
-	"archive/tar"
-	"bytes"
-	"encoding/base64"
 	"encoding/json"
-	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -25,7 +19,6 @@ import (
 	sf "github.com/donvargax/itos-container/internal/engine/session/port/porttest"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/mount"
-	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/api/types/volume"
 )
 
@@ -37,7 +30,6 @@ type homeSDKFixture struct {
 	workers  map[string]container.InspectResponse
 	anchors  map[string]volume.Volume
 	streams  map[string]net.Conn
-	created  []container.InspectResponse
 	// imageEnv adds synthetic image defaults and inspected records every worker
 	// inspection reply, as altered by the launch fixture's defect.
 	imageEnv  []string
@@ -118,33 +110,6 @@ func (a *homeSDKFixture) serve(w http.ResponseWriter, r *http.Request) {
 		write(map[string]string{"ID": f.engine.DaemonID})
 	case strings.HasPrefix(path, "/images/"):
 		write(map[string]any{"Id": f.m.b.ImageID, "Config": map[string]any{"Env": append([]string{"HOME=/image-home", "TMPDIR=/image-temp", "XDG_CONFIG_HOME=/image-config", "XDG_DATA_HOME=/image-data", "XDG_STATE_HOME=/image-state", "XDG_CACHE_HOME=/image-cache"}, a.imageEnv...)}})
-	case path == "/volumes/create":
-		var v volume.Volume
-		var body struct {
-			Name, Driver       string
-			Labels, DriverOpts map[string]string
-		}
-		if json.NewDecoder(r.Body).Decode(&body) != nil {
-			w.WriteHeader(400)
-			return
-		}
-		v = volume.Volume{Name: body.Name, Driver: body.Driver, Scope: "local", Labels: body.Labels, Options: body.DriverOpts, CreatedAt: "2026-11-16T01:00:00Z"}
-		if body.Labels["io.itos-container.kind"] == "harness-home" {
-			a.event("allocate")
-			if _, exists := f.engine.Homes[v.Name]; exists {
-				a.t.Error("occupied home reached VolumeCreate")
-			}
-			f.engine.Homes[v.Name] = sp.HomeObservation{Name: v.Name, Created: v.CreatedAt, Driver: v.Driver, Scope: v.Scope, Token: body.Labels["io.itos-container.token"], Key: body.Labels["io.itos-container.scope"], ExactLabels: len(body.Labels) == 3, EmptyOptions: len(body.DriverOpts) == 0}
-			f.engine.Roots[v.Name] = sf.HomeRoot{UID: "0", GID: "0", Mode: 0755, Directory: true}
-			if f.engine.HomeFault == "create" {
-				w.WriteHeader(500)
-				return
-			}
-		} else {
-			a.anchors[v.Name] = v
-		}
-		w.WriteHeader(201)
-		write(v)
 	case strings.HasPrefix(path, "/volumes/"):
 		name := strings.TrimPrefix(path, "/volumes/")
 		if v, exists := a.anchors[name]; exists {
@@ -169,7 +134,6 @@ func (a *homeSDKFixture) serve(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			delete(f.engine.Homes, name)
-			delete(f.engine.Roots, name)
 			w.WriteHeader(204)
 			return
 		}
@@ -192,29 +156,6 @@ func (a *homeSDKFixture) serve(w http.ResponseWriter, r *http.Request) {
 			options["device"] = "/outside"
 		}
 		write(volume.Volume{Name: o.Name, CreatedAt: o.Created, Driver: o.Driver, Scope: o.Scope, Labels: labels, Options: options})
-	case path == "/containers/create":
-		var body struct {
-			container.Config
-			HostConfig *container.HostConfig
-		}
-		if json.NewDecoder(r.Body).Decode(&body) != nil || body.HostConfig == nil {
-			w.WriteHeader(400)
-			return
-		}
-		id := fmt.Sprintf("%064x", len(a.created)+100)
-		value := container.InspectResponse{ID: id, Name: "/" + r.URL.Query().Get("name"), Image: body.Image, Config: &body.Config, HostConfig: body.HostConfig, State: &container.State{Status: "created"}, NetworkSettings: &container.NetworkSettings{Networks: map[string]*network.EndpointSettings{"none": {}}}}
-		for _, m := range body.HostConfig.Mounts {
-			value.Mounts = append(value.Mounts, container.MountPoint{Type: m.Type, Name: m.Source, Driver: "local", Destination: m.Target, RW: !m.ReadOnly})
-			if m.Target == "/home/itos" {
-				f.engine.Workers[id] = m.Source
-			}
-		}
-		a.workers[id] = value
-		a.created = append(a.created, value)
-		f.engine.Events = append(f.engine.Events, "create")
-		f.engine.Resources[id] = sp.Observation{ID: id, Name: strings.TrimPrefix(value.Name, "/"), ImageID: value.Image, Token: body.Labels["io.itos-container.intent"], Project: body.Labels["io.itos-container.project"], Fingerprint: body.Labels["io.itos-container.fingerprint"], StatePresent: true, Status: "created"}
-		w.WriteHeader(201)
-		write(map[string]string{"Id": id})
 	case strings.HasPrefix(path, "/containers/"):
 		id, operation, _ := strings.Cut(strings.TrimPrefix(path, "/containers/"), "/")
 		value, exists := a.workers[id]
@@ -241,70 +182,6 @@ func (a *homeSDKFixture) serve(w http.ResponseWriter, r *http.Request) {
 			}
 			a.inspected = append(a.inspected, observed)
 			write(observed)
-		case "archive":
-			name := f.engine.Workers[id]
-			if r.Method == "PUT" {
-				root := f.engine.Roots[name]
-				a.event("initialize")
-				if r.Context().Err() != nil {
-					return
-				}
-				if f.engine.HomeFault == "initialize" {
-					w.WriteHeader(500)
-					return
-				}
-				archive := tar.NewReader(r.Body)
-				header, err := archive.Next()
-				if _, extra := archive.Next(); err == nil && extra != io.EOF {
-					a.t.Error("initialization archive holds more than one entry")
-				}
-				if err != nil || header.Typeflag != tar.TypeDir || (header.Name != "." && header.Name != "/") || r.URL.Query().Get("path") != "/home/itos" || r.URL.Query().Get("copyUIDGID") != "true" {
-					a.t.Error("unsafe initialization archive", header, r.URL)
-					w.WriteHeader(400)
-					return
-				}
-				// Moby skips an existing directory's dot entry. A successful
-				// copy reply alone does not prove the metadata was applied.
-				if header.Name == "." || f.engine.HomeFault == "ignore copy" {
-					w.WriteHeader(200)
-					return
-				}
-				root.UID, root.GID, root.Mode, root.Directory = strconv.Itoa(header.Uid), strconv.Itoa(header.Gid), int(header.Mode), true
-				f.engine.Roots[name] = root
-				w.WriteHeader(200)
-				return
-			}
-			a.event("root")
-			// The hook above may change the root, as a workload would between checks.
-			root := f.engine.Roots[name]
-			if f.engine.HomeFault == "root unavailable" {
-				w.WriteHeader(500)
-				return
-			}
-			mode := os.FileMode(root.Mode & 0777)
-			for bit, flag := range map[int]os.FileMode{04000: os.ModeSetuid, 02000: os.ModeSetgid, 01000: os.ModeSticky} {
-				if root.Mode&bit != 0 {
-					mode |= flag
-				}
-			}
-			kind := byte(tar.TypeReg)
-			if root.Directory {
-				mode |= os.ModeDir
-				kind = tar.TypeDir
-			}
-			stat, _ := json.Marshal(container.PathStat{Name: "itos", Mode: mode})
-			w.Header().Set("X-Docker-Container-Path-Stat", base64.StdEncoding.EncodeToString(stat))
-			if f.engine.HomeFault == "root archive" {
-				_, _ = w.Write([]byte("incomplete archive"))
-				return
-			}
-			var data bytes.Buffer
-			tw := tar.NewWriter(&data)
-			uid, _ := strconv.Atoi(root.UID)
-			gid, _ := strconv.Atoi(root.GID)
-			_ = tw.WriteHeader(&tar.Header{Name: "itos/", Typeflag: kind, Mode: int64(root.Mode), Uid: uid, Gid: gid})
-			_ = tw.Close()
-			_, _ = w.Write(data.Bytes())
 		case "attach":
 			c, buf, err := w.(http.Hijacker).Hijack()
 			if err != nil {
@@ -374,8 +251,6 @@ func homeSDKDefect(v *container.InspectResponse, defect string) {
 		v.Config.Env = append(v.Config.Env, "TMPDIR=/home/itos")
 	case "another unapproved mount":
 		v.Mounts = append(v.Mounts, container.MountPoint{Type: mount.TypeVolume, Name: "foreign", Destination: "/foreign", RW: true})
-	default:
-		openCodeInspectionDefect(v, defect)
 	}
 }
 
@@ -418,7 +293,6 @@ func (a *homeSDKFixture) seed() {
 			if r.Home.Name != "" {
 				host.Mounts = append(host.Mounts, mount.Mount{Type: mount.TypeVolume, Source: r.Home.Name, Target: "/home/itos", VolumeOptions: &mount.VolumeOptions{NoCopy: true}})
 				value.Mounts = append(value.Mounts, container.MountPoint{Type: mount.TypeVolume, Name: r.Home.Name, Driver: "local", Destination: "/home/itos", RW: true})
-				f.engine.Workers[r.ContainerID] = r.Home.Name
 			}
 			a.workers[r.ContainerID] = value
 		}

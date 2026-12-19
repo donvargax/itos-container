@@ -3,22 +3,11 @@ package domain
 import (
 	"slices"
 	"testing"
-
-	"github.com/donvargax/itos-container/internal/engine/session/port"
 )
 
 func TestRecoveryKeepsCleanupPendingUntilRemoval(t *testing.T) {
-	runner, registry, engine, _, id := registeredSessionFixture(t)
-	connection, attachment, worker, failure := runner.registeredLaunch(t.Context(), id, []string{"probe"}, port.Streams{})
-	if connection != nil {
-		defer connection.Close()
-	}
-	if attachment != nil {
-		defer attachment.Close()
-	}
-	if failure != "" {
-		t.Fatal("launch owned worker", failure)
-	}
+	registry, engine, id := seededSession(t)
+	worker := seedWorker(t, registry, engine, id)
 	engine.Exit = 23
 	recovery := Recovery{Registry: registry, Engine: engine}
 

@@ -7,9 +7,12 @@ import (
 )
 
 func TestEgressConnectionContract(t *testing.T) {
-	EgressConnectionContract(t, func() (port.RunEngine, port.Binding) {
+	EgressConnectionContract(t, func() (port.RunEngine, port.Binding, port.Record) {
 		b, _, e := Fixture()
-		return &RunEngine{Engine: e}, EgressBinding(b)
+		b = EgressBinding(b)
+		engine, r := &RunEngine{Engine: e, Exit: 137}, EgressRecords(b)[8]
+		engine.SeedEgress(r, b)
+		return engine, b, r
 	})
 }
 func TestRefusalLogContract(t *testing.T) {

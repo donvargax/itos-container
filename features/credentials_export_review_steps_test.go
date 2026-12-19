@@ -2,36 +2,14 @@ package features
 
 import (
 	"fmt"
-	"os"
 	"path"
-	"path/filepath"
 	"strings"
 
 	"github.com/cucumber/godog"
 )
 
 func (w *world) credentialExportReviewSteps(sc *godog.ScenarioContext) {
-	sc.Step(`^the credential fixture selects state through "([^"]*)" with a path that is not valid UTF-8$`, w.credentialStateEncoding)
 	sc.Step(`^the credential source is a second "([^"]*)" mount of "([^"]*)" from the export mounted at "([^"]*)"$`, w.credentialExportAlias)
-}
-
-// The byte 0xff starts no UTF-8 sequence. The selected tree exists, private
-// and owned by the user, so its encoding is the only thing left to refuse.
-func (w *world) credentialStateEncoding(selection string) error {
-	bad := filepath.Join(w.manifest.host, "selected-\xff")
-	state := filepath.Join(bad, "itos-container")
-	switch selection {
-	case "XDG_STATE_HOME":
-		w.manifest.env["XDG_STATE_HOME"] = bad
-	case "HOME fallback":
-		delete(w.manifest.env, "XDG_STATE_HOME")
-		w.manifest.env["HOME"] = bad
-		state = filepath.Join(bad, ".local", "state", "itos-container")
-	default:
-		return fmt.Errorf("unknown state selection %q", selection)
-	}
-	w.credentials.state = state
-	return os.MkdirAll(state, 0o700)
 }
 
 // One export is mounted at point and a second time, rooted at subdirectory,

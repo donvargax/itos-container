@@ -42,7 +42,7 @@ func credentialWarningStoreContract(t *testing.T, create func(port.Binding, port
 	r.Stage = "reserved"
 	ref := port.Reference(r.Project, token)
 	control := create(b, r)
-	i, outcome := control.OpenCleanup(ctx, ref)
+	i, outcome := control.Open(ctx, ref)
 	if outcome != "" {
 		t.Errorf("warning-free recovery with no grant returned %q", outcome)
 		return
@@ -62,7 +62,7 @@ func credentialWarningStoreContract(t *testing.T, create func(port.Binding, port
 		entry.FieldByName("Filesystem").SetString("fuse.sshfs")
 	}
 	store := create(b, r)
-	i, outcome = store.OpenCleanup(ctx, ref)
+	i, outcome = store.Open(ctx, ref)
 	if outcome == "" {
 		i.Close()
 	}
@@ -96,7 +96,7 @@ func credentialWarningStoreContract(t *testing.T, create func(port.Binding, port
 		if outcome != port.Invalid {
 			t.Errorf("%s with warnings and no grant returned %q, want %q", test.name, outcome, port.Invalid)
 		}
-		i, outcome = store.OpenCleanup(ctx, port.Reference(r.Project, test.warnedToken))
+		i, outcome = store.Open(ctx, port.Reference(r.Project, test.warnedToken))
 		if outcome == "" {
 			i.Close()
 		}
@@ -109,7 +109,7 @@ func credentialWarningStoreContract(t *testing.T, create func(port.Binding, port
 			continue
 		}
 		i.Close()
-		i, outcome = grantedStore.OpenCleanup(ctx, port.Reference(r.Project, test.warnedToken))
+		i, outcome = grantedStore.Open(ctx, port.Reference(r.Project, test.warnedToken))
 		if outcome != "" {
 			t.Errorf("%s warning publication could not be reopened: %q", test.name, outcome)
 			continue

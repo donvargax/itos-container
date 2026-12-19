@@ -82,15 +82,7 @@ type HomeObservation struct {
 	ExactLabels, EmptyOptions                bool
 }
 type HomeConnection interface {
-	// AllocateHome returns HomeNotIssued only when no engine request was sent
-	// and HomeUnavailable when one may have been; it never reports success
-	// for a request whose reply was lost.
-	AllocateHome(context.Context, HomeReference) Outcome
 	InspectHome(context.Context, string) (HomeObservation, Inspection)
-	InitializeHome(context.Context, string, string, string) Outcome
-	// VerifyHomeRoot returns HomeDrifted for a mode-only difference and
-	// HomeRefused for any other mismatch.
-	VerifyHomeRoot(context.Context, string, string, string) Outcome
 	RemoveHome(context.Context, string) Outcome
 }
 

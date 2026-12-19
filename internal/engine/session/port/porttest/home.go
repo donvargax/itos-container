@@ -3,12 +3,10 @@ package porttest
 import (
 	"context"
 	"slices"
-	"strconv"
 	"sync"
 
 	budget "github.com/donvargax/itos-container/internal/engine/budget/port"
 	"github.com/donvargax/itos-container/internal/engine/session/port"
-	terminal "github.com/donvargax/itos-container/internal/engine/terminal/port"
 )
 
 // Homes models protected state and durable scope exclusion entirely in memory.
@@ -169,17 +167,9 @@ func (s *Homes) CheckClaims(_ context.Context, _ port.HomeScope, g port.HomeGene
 	return ""
 }
 
-type HomeRoot struct {
-	UID, GID  string
-	Mode      int
-	Directory bool
-	Marker    string
-}
 type HomeEngine struct {
 	*RunEngine
 	Homes      map[string]port.HomeObservation
-	Roots      map[string]HomeRoot
-	Workers    map[string]string
 	HomeEvents []string
 	HomeFault  string
 	HomeBefore func(string)
@@ -196,12 +186,6 @@ func (e *HomeEngine) OpenRun(ctx context.Context, b port.Binding) (port.RunConne
 	if e.Homes == nil {
 		e.Homes = map[string]port.HomeObservation{}
 	}
-	if e.Roots == nil {
-		e.Roots = map[string]HomeRoot{}
-	}
-	if e.Workers == nil {
-		e.Workers = map[string]string{}
-	}
 	return &homeConnection{RunConnection: c, home: e}, ""
 }
 
@@ -210,58 +194,11 @@ type homeConnection struct {
 	home *HomeEngine
 }
 
-// A home-capable connection keeps the terminal capability of the connection it
-// wraps, as a real engine connection supplies both through one handle.
-func (c *homeConnection) SetTerminal(size terminal.Dimensions) port.Outcome {
-	t, ok := c.RunConnection.(port.TerminalConnection)
-	if !ok {
-		return port.TerminalUnavailable
-	}
-	return t.SetTerminal(size)
-}
-func (c *homeConnection) Resize(ctx context.Context, id string, size terminal.Dimensions) port.Outcome {
-	t, ok := c.RunConnection.(port.TerminalConnection)
-	if !ok {
-		return port.TerminalResize
-	}
-	return t.Resize(ctx, id, size)
-}
 func (c *homeConnection) event(name string) {
 	if c.home.HomeBefore != nil {
 		c.home.HomeBefore(name)
 	}
 	c.home.HomeEvents = append(c.home.HomeEvents, name)
-}
-func (c *homeConnection) CreateRun(ctx context.Context, r port.Record, argv []string) (string, port.Outcome) {
-	id, f := c.RunConnection.CreateRun(ctx, r, argv)
-	if f == "" && r.Home != (port.HomeReference{}) {
-		c.home.Workers[id] = r.Home.Name
-		c.home.resourcesMu.Lock()
-		o := c.home.Resources[id]
-		o.HomeName, o.HomeExact = r.Home.Name, true
-		c.home.Resources[id] = o
-		c.home.resourcesMu.Unlock()
-	}
-	return id, f
-}
-func (c *homeConnection) AllocateHome(ctx context.Context, h port.HomeReference) port.Outcome {
-	c.event("allocate")
-	if ctx.Err() != nil {
-		return port.HomeUnavailable
-	}
-	if c.home.HomeFault == "refuse" {
-		// A create the engine never saw, refused before any request is sent.
-		return port.HomeNotIssued
-	}
-	if _, ok := c.home.Homes[h.Name]; ok {
-		return port.HomeNotIssued
-	}
-	c.home.Homes[h.Name] = port.HomeObservation{Name: h.Name, Created: "generation-" + strconv.Itoa(len(c.home.HomeEvents)), Driver: "local", Scope: "local", Token: h.ID, Key: h.Scope, ExactLabels: true, EmptyOptions: true}
-	c.home.Roots[h.Name] = HomeRoot{UID: "0", GID: "0", Mode: 0755, Directory: true}
-	if c.home.HomeFault == "create" {
-		return port.HomeUnavailable
-	}
-	return ""
 }
 func (c *homeConnection) InspectHome(ctx context.Context, name string) (port.HomeObservation, port.Inspection) {
 	c.event("inspect")
@@ -277,44 +214,19 @@ func (c *homeConnection) InspectHome(ctx context.Context, name string) (port.Hom
 	}
 	return o, port.Observed
 }
-func (c *homeConnection) InitializeHome(ctx context.Context, id, uid, gid string) port.Outcome {
-	c.event("initialize")
-	if ctx.Err() != nil || c.home.HomeFault == "initialize" {
-		return port.HomeUnavailable
-	}
-	name := c.home.Workers[id]
-	r, ok := c.home.Roots[name]
-	if !ok {
-		return port.HomeRefused
-	}
-	if c.home.HomeFault == "ignore copy" {
-		// A copy the engine accepts but applies to nothing.
-		return ""
-	}
-	r.UID, r.GID, r.Mode, r.Directory = uid, gid, 0700, true
-	c.home.Roots[name] = r
-	return ""
-}
-func (c *homeConnection) VerifyHomeRoot(ctx context.Context, id, uid, gid string) port.Outcome {
-	c.event("root")
-	if ctx.Err() != nil {
-		return port.HomeUnavailable
-	}
-	r, ok := c.home.Roots[c.home.Workers[id]]
-	if !ok || !r.Directory || r.UID != uid || r.GID != gid {
-		return port.HomeRefused
-	}
-	if r.Mode != 0700 {
-		return port.HomeDrifted
-	}
-	return ""
-}
 func (c *homeConnection) RemoveHome(ctx context.Context, name string) port.Outcome {
 	c.event("remove")
 	if ctx.Err() != nil || c.home.HomeFault == "remove" {
 		return port.Incomplete
 	}
 	delete(c.home.Homes, name)
-	delete(c.home.Roots, name)
 	return ""
+}
+
+// Seed records the volume an earlier run allocated for the reference.
+func (e *HomeEngine) Seed(h port.HomeReference, created string) {
+	if e.Homes == nil {
+		e.Homes = map[string]port.HomeObservation{}
+	}
+	e.Homes[h.Name] = port.HomeObservation{Name: h.Name, Created: created, Driver: "local", Scope: "local", Token: h.ID, Key: h.Scope, ExactLabels: true, EmptyOptions: true}
 }

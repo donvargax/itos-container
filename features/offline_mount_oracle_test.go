@@ -1,8 +1,6 @@
 package features
 
 import (
-	"encoding/json"
-	"net/http"
 	"strings"
 	"testing"
 )
@@ -92,35 +90,5 @@ func TestOfflineMountOracleAcceptsOnlyExactOwnedAnchor(t *testing.T) {
 				t.Fatal("incomplete or substituted anchor boundary accepted")
 			}
 		})
-	}
-}
-
-func TestOfflineMountObservationReadsTheNativeVolume(t *testing.T) {
-	_, run := mountOracleFixture()
-	r := run.requests[0]
-	name := r.Anchor["Name"].(string)
-	reads := 0
-	w := offlineRecorderWorld(t, http.HandlerFunc(func(out http.ResponseWriter, request *http.Request) {
-		if request.Method != "GET" || request.URL.Path != "/volumes/"+name {
-			t.Error("unexpected volume observation", request.Method, request.URL.Path)
-			out.WriteHeader(http.StatusForbidden)
-			return
-		}
-		reads++
-		_ = json.NewEncoder(out).Encode(r.Anchor)
-	}))
-	a := w.offline.api
-	a.volumes = map[string]*anchorVolume{name: {name: name, labels: approvalClone(object(r.Anchor["Labels"])), options: approvalClone(object(r.Anchor["Options"]))}}
-	observed, err := a.observeMountAnchor(r.Observation)
-	if err != nil || reads != 1 || observed["CreatedAt"] != r.Anchor["CreatedAt"] || observed["Mountpoint"] != r.Anchor["Mountpoint"] {
-		t.Fatal("missing independent volume inspection", observed, reads, err)
-	}
-	object(r.Anchor["Options"])["device"] = "/substituted"
-	if _, err = a.observeMountAnchor(r.Observation); err == nil || reads != 2 {
-		t.Fatal("cached request authorized a changed native volume", reads, err)
-	}
-	delete(a.volumes, name)
-	if _, err = a.observeMountAnchor(r.Observation); err == nil || reads != 2 {
-		t.Fatal("unrecorded worker anchor was inspected or accepted", reads, err)
 	}
 }
