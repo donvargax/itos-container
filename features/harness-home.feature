@@ -1568,6 +1568,60 @@ Feature: An approved persistent home for one checkout's harness
     And the account home's login still holds the synthetic login
     And the product returns zero and no container, no network carries the run's label
 
+  # Two repairs to Rules 1 to 4 of this block, both in the install any harness of the product's uses.
+  #
+  # Rule 5, the download. It works on any apt-based image: curl when the image has it, else a Node
+  # that has a global fetch, else it adds curl with apt. A Node too old to have fetch, as
+  # node:16-bookworm-slim's, does not end the install.
+  #
+  # Rule 6, the folder. The project's local features and the product's install are each kept, in
+  # folders of their own. The install's folder below the kept copy is no local feature's folder of the
+  # project, holds none and lies in none, whatever the project named its own, and the feature name
+  # given with --additional-features is none of the project's. A project's folder called
+  # itos-container-codex, or anything below that name, is as good as any other: nothing is refused.
+  # Which other name the install then takes is the implementer's choice.
+  #
+  # Where each row fails today: in ID-HOME-47 the install is written into, over or around the
+  # project's folder. ID-HOME-48 builds a real image whose project feature is overwritten, so the
+  # command does not find what it installs. In ID-HOME-49 the install calls a fetch that does not
+  # exist and "up" fails. ID-HOME-48 and 49 are real-engine rows, red and green in CI.
+
+  @wip @slice-109 @ID-HOME-47 @local-engine-fixture @linux
+  Scenario Outline: A project's local feature keeps its folder and its bytes beside the product's install
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Codex login in ".codex-login", linked from ".codex" beside a config.toml and an AGENTS.md
+    And the credential approval request is "codex" on "offline"
+    And the checkout's devcontainer.json lists the local features "<local>", each in its own folder
+    When itos-container is asked to approve at a terminal and is answered yes
+    And a local Engine API fixture that lists and removes containers by label
+    And itos-container runs with "run -- git status"
+    Then the "up" call's workspace folder held each listed local feature with the checkout's bytes
+    And the "up" call was given the product's install of Codex "0.177.3" in a folder that no listed local feature is, holds or lies in
+    And it exits with code 0
+
+    Examples:
+      | local                                          |
+      | ./itos-container-codex                         |
+      | ./itos-container-codex/inner                   |
+      | ./itos-container-codex, ./itos-container-codex-2 |
+
+  @wip @slice-109 @ID-HOME-48 @engine @linux
+  Scenario: With the real CLI and engine a project's features named as the product's install run beside it
+    Given an engine approval checkout on a Node image requesting offline at policy version "3" with a codex-login grant and a private account home
+    And its configuration has the local features "./itos-container-codex" and "./tools/itos-container-codex", each installing its own marker
+    When the product is asked to approve and then runs "sh -c 'cat /usr/local/share/marker-1 /usr/local/share/marker-2; codex --version'" through the devcontainer CLI
+    Then the command printed the line "marker-1"
+    And the command printed the line "marker-2"
+    And the command printed the line "codex-cli 0.177.3"
+    And the product returns zero and no container, no network carries the run's label
+
+  @wip @slice-109 @ID-HOME-49 @engine @linux
+  Scenario: With the real CLI and engine the install fetches Codex on an image with no fetch and no curl
+    Given an engine approval checkout on a Node image with no global fetch and no curl requesting offline at policy version "3" with a codex-login grant and a private account home
+    When the product is asked to approve and then runs "codex --version" through the devcontainer CLI
+    Then the command printed the line "codex-cli 0.177.3"
+    And the product returns zero and no container, no network carries the run's label
+
   # slice-108, the real CLI and engine: a caller resumes a session across two runs, as the unattended
   # driver does. Each run names three mounts, repeated: the session home, the checkout itself and the
   # temporary directory, each at its own absolute path, and passes the session home as

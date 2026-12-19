@@ -924,10 +924,12 @@ Feature: Deliver the approved Claude token to one owned run
   # Codex is harness-home.feature's (ID-HOME-40 and 41).
   #
   # Threat model, approved by the person 2026-12-04 with the item. The attacker is a hostile
-  # workload in the sandbox. Binding a private login directory, never ~/.codex, stops it rewriting
-  # config.toml or AGENTS.md, which the host's Codex runs, and reading other sessions. Accepted:
-  # use or theft of the token during a run, the workload replacing the login, leftovers and refresh
-  # races (Codex locks auth.lock in its own CODEX_HOME, so host and container do not share a lock).
+  # workload in the sandbox. Binding a private login directory, never ~/.codex, keeps config.toml,
+  # AGENTS.md and other sessions out of what is mounted. It does not keep every host file safe from
+  # the workload. Accepted: the workload replaces auth.json with a symbolic link, and a later refresh
+  # by the host's Codex follows it and overwrites another file the person can write, config.toml and
+  # AGENTS.md included (docs/CLI.md, "Headless Codex"). Also accepted: use or theft of the token
+  # during a run, the workload replacing the login, leftovers and refresh races (Codex locks auth.lock in its own CODEX_HOME, so host and container do not share a lock).
   # No other guard or refusal is added. What slice-29 and slice-100 already check of a source is
   # reused unchanged. Decision 0033's identity binding and masks do not apply: the charter's line of
   # 2026-11-30 drops identity binding, and nothing of the Codex home is mounted.
