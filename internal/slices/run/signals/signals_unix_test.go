@@ -12,21 +12,12 @@ import (
 	"time"
 
 	session "github.com/donvargax/itos-container/internal/engine/session/port"
-	terminal "github.com/donvargax/itos-container/internal/engine/terminal/port"
-	tf "github.com/donvargax/itos-container/internal/engine/terminal/port/porttest"
 )
 
-// A terminal run must keep consuming hangup signals after its lease has
-// reported the disconnect and stopped its own subscription, without turning
-// one into a cancellation; interrupt forwarding is unchanged.
+// A terminal run consumes hangup signals without turning one into a
+// cancellation; interrupt forwarding is unchanged.
 func TestCaptureConsumesHangupForTerminalRuns(t *testing.T) {
-	provider := &tf.Fake{Size: terminal.Dimensions{Columns: 113, Rows: 37}}
-	lease, err := provider.Acquire(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer lease.Close()
-	ctx, release := Capture(t.Context(), lease != nil)
+	ctx, release := Capture(t.Context(), true)
 	defer release()
 	checkTerminalSignals(t, ctx)
 }

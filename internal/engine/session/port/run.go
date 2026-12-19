@@ -2,7 +2,6 @@ package port
 
 import (
 	"context"
-	terminal "github.com/donvargax/itos-container/internal/engine/terminal/port"
 	"time"
 )
 
@@ -32,7 +31,6 @@ const (
 type Reader interface{ Read([]byte) (int, error) }
 type Writer interface{ Write([]byte) (int, error) }
 type Streams struct {
-	Terminal terminal.Lease
 	In       Reader
 	Out, Err Writer
 }

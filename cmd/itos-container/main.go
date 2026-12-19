@@ -65,7 +65,6 @@ import (
 	sessionentropy "github.com/donvargax/itos-container/internal/engine/session/entropy"
 	sessionport "github.com/donvargax/itos-container/internal/engine/session/port"
 	sessionpresentation "github.com/donvargax/itos-container/internal/engine/session/presentation"
-	terminalnative "github.com/donvargax/itos-container/internal/engine/terminal/native"
 	approve "github.com/donvargax/itos-container/internal/slices/approve/command"
 	"github.com/donvargax/itos-container/internal/slices/count/command"
 	countdisk "github.com/donvargax/itos-container/internal/slices/count/disk"
@@ -190,9 +189,6 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 		c.Approve.Presentation = presentation
 		return c.Approve.Run(ui)
 	case "run":
-		input, _ := in.(*os.File)
-		output, _ := stdout.(*os.File)
-		c.Run.Terminal = terminalnative.NewPair(input, output, runtime.GOOS)
 		named, err := projectIdentity(c.Run.Project)
 		if err != nil {
 			return ui.Usage(commandName(args), err, wantsJSON(args))

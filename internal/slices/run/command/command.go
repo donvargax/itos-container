@@ -9,7 +9,6 @@ import (
 	approvalport "github.com/donvargax/itos-container/internal/engine/approval/port"
 	budget "github.com/donvargax/itos-container/internal/engine/budget/domain"
 	session "github.com/donvargax/itos-container/internal/engine/session/port"
-	terminal "github.com/donvargax/itos-container/internal/engine/terminal/port"
 	"github.com/donvargax/itos-container/internal/slices/run/port"
 	"strconv"
 	"strings"
@@ -34,7 +33,6 @@ type CLI struct {
 	TTY           bool                   `name:"tty" help:"Attach terminal stdin and stdout to the workload."`
 	Mount         []string               `name:"mount" placeholder:"DIR" sep:"none" help:"Bind this absolute host directory read-write at the same path in the container; repeatable."`
 	Env           []string               `name:"env" placeholder:"NAME" sep:"none" help:"Pass NAME from run's own environment to the command; repeatable."`
-	Terminal      terminal.Provider      `kong:"-"`
 	Context       context.Context        `kong:"-"`
 	Snapshots     approvalport.Snapshots `kong:"-"`
 	Approval      port.Approval          `kong:"-"`
@@ -135,36 +133,13 @@ func (c CLI) execute(ctx context.Context, ui *cli.UI, rec *record) int {
 	return c.foreground(ctx, ui, rec, args)
 }
 
-// foreground owns startup and terminal restoration after invocation checks.
-// The devcontainer CLI currently rejects --tty before reaching this point.
+// foreground owns startup after invocation checks.
 func (c CLI) foreground(ctx context.Context, ui *cli.UI, rec *record, args []string) int {
 	startup, end := budget.Start(ctx, budget.StartupDuration, "startup")
 	defer end()
-	var lease terminal.Lease
-	if c.TTY {
-		var err error
-		lease, err = acquireTerminal(startup, c.Terminal)
-		if err != nil {
-			if interrupted, ok := context.Cause(ctx).(session.Interrupt); ok {
-				// A host signal that landed during acquisition keeps the
-				// run.cancelled result every later startup phase reports.
-				result := session.RunResult{Signal: interrupted.Signal, Deadline: time.Now().Add(30 * time.Second)}
-				if terminalRollbackFailed(err) {
-					result.Restore = session.TerminalRestore
-				}
-				return reportRunError(ui, rec, result, nil)
-			}
-			return reportRunError(ui, rec, session.RunResult{}, err)
-		}
-	}
-	result, err := c.run(ctx, startup, ui, args, session.Streams{In: ui.In, Out: ui.Stdout, Err: ui.Stderr, Terminal: lease})
+	result, err := c.run(ctx, startup, ui, args, session.Streams{In: ui.In, Out: ui.Stdout, Err: ui.Stderr})
 	if result.Deadline.IsZero() {
 		result.Deadline = time.Now().Add(30 * time.Second)
-	}
-	// The runner restores after its bounded drain. The command also owns the
-	// lease on preflight returns; Close retains the same restoration result.
-	if lease != nil && lease.Close().RestoreErr != nil {
-		result.Restore = session.TerminalRestore
 	}
 	c.showReview(ui, err)
 	return reportRunError(ui, rec, result, err)
@@ -336,21 +311,6 @@ func (runFailure) Error() string { return "owned run could not be completed" }
 
 // Classify supplies run's stable rules and human guidance to the generic UI.
 func Classify(err error) (int, []cli.Problem) {
-	var terminalFailure *terminal.Failure
-	if errors.As(err, &terminalFailure) {
-		code, rule := 3, "run.terminal-unavailable"
-		fix := "Repair the host terminal and retry."
-		if terminalFailure.Kind == terminal.InvalidTerminal {
-			code, rule = 2, "run.terminal-required"
-			fix = "Use terminal stdin and stdout, or omit --tty."
-		}
-		problems := []cli.Problem{{Rule: rule, Exit: code, Message: rule + ": " + fix, Fix: fix}}
-		if terminalFailure.RestoreErr != nil {
-			code = 75
-			problems = append(problems, cli.Problem{Rule: "run.terminal-restore", Exit: 75, Message: "run.terminal-restore: terminal rollback failed", Fix: fix})
-		}
-		return code, problems
-	}
 	var timed budget.Failure
 	if errors.As(err, &timed) {
 		rule := "run.call-timeout"
