@@ -1,5 +1,5 @@
 // Package cli runs the devcontainer CLI found on the process's own PATH for a run:
-// built environment, standard input only when it is a pipe or a file, and a process group killed with the call.
+// built environment, standard input only when it is a pipe, a socket or a file, and a process group killed with the call.
 // Scenarios answer for it with features/testdata/devcontainer, which takes any
 // arguments: try a changed call against the real CLI.
 package cli
@@ -50,8 +50,9 @@ func (c CLI) Run(ctx context.Context, call port.Call) port.Result {
 	return port.Result{Code: cmd.ProcessState.ExitCode()}
 }
 
-// stdin is the call's input when it is a pipe or a regular file, handed on as the same descriptor so
-// the command reads it as it arrives (slice-105). A terminal, a closed descriptor, /dev/null, no
+// stdin is the call's input when it is a pipe, a socket or a regular file, handed on as the same
+// descriptor so the command reads it as it arrives (slice-105). A socket is what a Node caller's stdio
+// "pipe" is on Linux (slice-116). A terminal, a closed descriptor, /dev/null, no
 // input and any other reader give nil, which the process reads as /dev/null.
 func stdin(in port.Reader) io.Reader {
 	file, ok := in.(*os.File)
@@ -59,7 +60,7 @@ func stdin(in port.Reader) io.Reader {
 		return nil
 	}
 	info, err := file.Stat()
-	if err != nil || (info.Mode()&os.ModeNamedPipe == 0 && !info.Mode().IsRegular()) {
+	if err != nil || (info.Mode()&(os.ModeNamedPipe|os.ModeSocket) == 0 && !info.Mode().IsRegular()) {
 		return nil
 	}
 	return file

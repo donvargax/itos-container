@@ -943,7 +943,7 @@ Feature: Run invocation refusals
   # NEW Then: the client read all four replies, each while the run was alive and its input open; the
   #   two prompts were answered as results, not errors, in the session that session/new returned;
   #   standard output held only JSON-RPC lines and standard error the four diagnostic lines in order.
-  @wip @slice-116 @ID-RUN-60 @local-engine-fixture @linux
+  @slice-116 @ID-RUN-60 @local-engine-fixture @linux
   Scenario Outline: A chat client on a socket pair gets two prompt replies from one command before it closes its input
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label

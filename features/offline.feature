@@ -1254,7 +1254,7 @@ Feature: Hardened offline foreground run
   # No harness, model or credential. The When and Then steps are ID-RUN-60's; NEW is only that the
   # When, in an engine checkout, approves at a terminal first, as ID-OFFLINE-51's does, and replaces
   # "<agent>" with the shell stand-in.
-  @wip @slice-116 @ID-OFFLINE-52 @engine @linux
+  @slice-116 @ID-OFFLINE-52 @engine @linux
   Scenario: The real CLI carries two ACP prompts over socket pairs to one command before its input closes
     Given an engine approval checkout on the native engine
     When a chat client runs itos-container with "run -- <agent>" over socket pairs and holds an ACP conversation of two prompts
