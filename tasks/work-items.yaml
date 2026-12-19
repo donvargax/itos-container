@@ -4165,8 +4165,8 @@ items:
   - id: bug-27
     title: An approved run through the devcontainer CLI fails under umask 0777
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: []
     kind: bug
     why: >
