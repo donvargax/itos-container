@@ -1247,6 +1247,22 @@ Feature: Hardened offline foreground run
     Then the product's standard output read "one" and then "two" while the pipe was still open
     And the product exits with 0 and no container carries the run's label
 
+  # Slice-116: the same conversation as ID-RUN-60 through the real pinned CLI and the host's Docker,
+  # over socket pairs as a Node caller makes them. The command is a shell stand-in ACP agent run by
+  # the fixture image's sh, with the replies, session id and diagnostic lines ID-RUN-60 describes; it
+  # exits 0 at end of input, so a run that gives it no input fails at the first Then and never hangs.
+  # No harness, model or credential. The When and Then steps are ID-RUN-60's; NEW is only that the
+  # When, in an engine checkout, approves at a terminal first, as ID-OFFLINE-51's does, and replaces
+  # "<agent>" with the shell stand-in.
+  @wip @slice-116 @ID-OFFLINE-52 @engine @linux
+  Scenario: The real CLI carries two ACP prompts over socket pairs to one command before its input closes
+    Given an engine approval checkout on the native engine
+    When a chat client runs itos-container with "run -- <agent>" over socket pairs and holds an ACP conversation of two prompts
+    Then the chat client read the replies to initialize, session/new and both prompts, each before it sent anything further
+    And both prompts were answered in the one session that session/new returned
+    And the diagnostic lines were on standard error alone, in request order
+    And the product exits with 0 and no container carries the run's label
+
   @slice-111 @ID-OFFLINE-41 @engine @linux
   Scenario Outline: A lifecycle command runs in the hardened container, and one that cannot fails the run
     Given an engine approval checkout on the native engine
