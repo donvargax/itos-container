@@ -15,7 +15,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// The engine tier runs as four shards (T-45, T-59), each a native runner and daemon of
+// The engine tier runs as three shards (T-45, T-59), each a native runner and daemon of
 // whole feature files. Nothing here runs an engine, Docker or a product command:
 // the workflow is parsed, the real feature files are selected as data, and fixture
 // features run with memory-only steps, as the schedule regressions do.
@@ -76,7 +76,7 @@ func unshardedEngineFiles(inventory engineInventory, placed func(string) bool) [
 }
 
 // shardOtherFiles is the other shard's fixed set of files (T-59): every engine feature
-// this tree keeps outside offline, lifecycle and egress.
+// this tree keeps outside offline and egress.
 var shardOtherFiles = []string{
 	"approval.feature", "claude-home.feature", "hardlinks.feature", "harness-home.feature",
 }
@@ -102,11 +102,8 @@ func egressShardFiles(engine engineInventory, got []string) []string {
 	return files
 }
 
-// The offline and lifecycle shards each pin their complete set of feature files.
-var (
-	shardOfflineFiles   = []string{"credentials-run-native.feature", "offline.feature"}
-	shardLifecycleFiles = []string{"session.feature"}
-)
+// The offline shard pins its complete set of feature files.
+var shardOfflineFiles = []string{"credentials-run-native.feature", "offline.feature"}
 
 // shardFileIssue reports how the shard's parsed files got differ from its pinned
 // set want, or "" when got is that set, whatever the list's order or whitespace.
@@ -167,7 +164,7 @@ func engineShardIssues(data []byte, want engineInventory) []string {
 		names = append(names, entry.Shard)
 	}
 	slices.Sort(names)
-	require(slices.Equal(names, []string{"egress", "lifecycle", "offline", "other"}), "exactly four named shards: egress, lifecycle, offline and other")
+	require(slices.Equal(names, []string{"egress", "offline", "other"}), "exactly three named shards: egress, offline and other")
 	placed := map[string]int{}
 	for _, entry := range include {
 		fields := strings.Fields(entry.Features)
@@ -194,8 +191,6 @@ func engineShardIssues(data []byte, want engineInventory) []string {
 		switch entry.Shard {
 		case "offline":
 			pinned = shardOfflineFiles
-		case "lifecycle":
-			pinned = shardLifecycleFiles
 		case "other":
 			pinned = shardOtherFiles
 		case "egress":
@@ -424,7 +419,7 @@ func testShardPartition(t *testing.T, include []shardEntry) {
 }
 
 // A valid in-memory workflow lets every negative control run before the real
-// workflow has its shards. The offline, lifecycle and other shards hold their fixed
+// workflow has its shards. The offline and other shards hold their fixed
 // file sets and the egress shard its pinned allowlist, so a new engine file fails the
 // baseline visibly until a shard's set or a new shard takes it.
 func shardBaseline(t *testing.T) []byte {
@@ -452,7 +447,6 @@ func shardBaselineFor(t *testing.T, engine engineInventory) []byte {
       matrix:
         include:
           - {shard: offline, features: "%s"}
-          - {shard: lifecycle, features: "%s"}
           - {shard: other, features: "%s"}
           - {shard: egress, features: "%s"}
     steps:
@@ -476,7 +470,7 @@ func shardBaselineFor(t *testing.T, engine engineInventory) []byte {
         env:
           SHARD_RESULT: ${{ needs.engine-shard.result }}
         run: test "$SHARD_RESULT" = success
-`, strings.Join(shardOfflineFiles, " "), strings.Join(shardLifecycleFiles, " "), strings.Join(other, " "), strings.Join(egress, " "))
+`, strings.Join(shardOfflineFiles, " "), strings.Join(other, " "), strings.Join(egress, " "))
 	if issues := engineShardIssues([]byte(text), engine); len(issues) != 0 {
 		t.Fatalf("invalid negative-control baseline: %v", issues)
 	}
@@ -517,7 +511,7 @@ func testBrokenShardWorkflows(t *testing.T, inventory engineInventory) {
 		breakIt     func(*engineWorkflow)
 	}{
 		{"a feature dropped from every shard", "feature in no shard", replaceFeatures("other", "approval.feature", "")},
-		{"a feature in two shards", "feature in two shards", replaceFeatures("lifecycle", "session.feature", "session.feature offline.feature")},
+		{"a feature in two shards", "feature in two shards", replaceFeatures("other", "approval.feature", "approval.feature offline.feature")},
 		{"a feature twice in one shard", "feature in two shards", replaceFeatures("offline", "offline.feature", "offline.feature offline.feature")},
 		{"an unknown feature", "unknown engine feature", replaceFeatures("other", "approval.feature", "approval.feature absent.feature")},
 		{"a pending file in the other shard", "pending feature", replaceFeatures("other", "approval.feature", "approval.feature credentials-run-native.feature")},
@@ -525,14 +519,14 @@ func testBrokenShardWorkflows(t *testing.T, inventory engineInventory) {
 		{"credentials-run.feature missing from egress", "shard egress files", replaceFeatures("egress", "credentials-run.feature", "")},
 		{"a path", "feature path", replaceFeatures("other", "approval.feature", "features/approval.feature")},
 		{"an absolute path", "feature path", replaceFeatures("other", "approval.feature", "/approval.feature")},
-		{"an empty shard", "empty shard", editShard(func(j *workflowJob) { j.Strategy.Matrix.Include[2].Features = " " })},
-		{"the old three-shard layout", "exactly four named shards", editShard(func(j *workflowJob) {
-			j.Strategy.Matrix.Include = j.Strategy.Matrix.Include[:3]
+		{"an empty shard", "empty shard", editShard(func(j *workflowJob) { j.Strategy.Matrix.Include[1].Features = " " })},
+		{"the old two-shard layout", "exactly three named shards", editShard(func(j *workflowJob) {
+			j.Strategy.Matrix.Include = j.Strategy.Matrix.Include[:2]
 		})},
-		{"a fifth shard", "exactly four named shards", editShard(func(j *workflowJob) {
+		{"a fourth shard", "exactly three named shards", editShard(func(j *workflowJob) {
 			j.Strategy.Matrix.Include = append(j.Strategy.Matrix.Include, shardEntry{Shard: "extra", Features: "approval.feature"})
 		})},
-		{"a renamed shard", "exactly four named shards", editShard(func(j *workflowJob) { j.Strategy.Matrix.Include[0].Shard = "first" })},
+		{"a renamed shard", "exactly three named shards", editShard(func(j *workflowJob) { j.Strategy.Matrix.Include[0].Shard = "first" })},
 		{"a file swapped between egress and other", "shard egress files", func(w *engineWorkflow) {
 			replaceFeatures("egress", "sockets.feature", "anchors.feature")(w)
 			replaceFeatures("other", "anchors.feature", "sockets.feature")(w)
@@ -544,10 +538,6 @@ func testBrokenShardWorkflows(t *testing.T, inventory engineInventory) {
 		{"a file moved from other to offline", "shard offline files", func(w *engineWorkflow) {
 			replaceFeatures("other", "approval.feature", "")(w)
 			replaceFeatures("offline", "offline.feature", "offline.feature hardlinks.feature")(w)
-		}},
-		{"a file moved from other to lifecycle", "shard lifecycle files", func(w *engineWorkflow) {
-			replaceFeatures("other", "approval.feature", "")(w)
-			replaceFeatures("lifecycle", "session.feature", "session.feature hardlinks.feature")(w)
 		}},
 		{"the aggregate without always()", "aggregate guard", editAggregate(func(j *workflowJob) { j.If = eventGuard })},
 		{"the aggregate without the event guard", "aggregate guard", editAggregate(func(j *workflowJob) { j.If = "${{ always() }}" })},

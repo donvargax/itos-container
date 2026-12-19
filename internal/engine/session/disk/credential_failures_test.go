@@ -487,7 +487,7 @@ func TestCredentialRecoveryInterruptedPublication(t *testing.T) {
 				}
 			}
 			ref := port.Reference(before.Project, before.NameToken())
-			i, fail := store.OpenCleanup(t.Context(), ref)
+			i, fail := store.Open(t.Context(), ref)
 			if fail != "" {
 				t.Fatal(fail)
 			}
@@ -501,7 +501,7 @@ func TestCredentialRecoveryInterruptedPublication(t *testing.T) {
 				t.Fatal("interrupted staging intent publication reported durability")
 			}
 			fault(false)
-			i, fail = store.OpenCleanup(t.Context(), ref)
+			i, fail = store.Open(t.Context(), ref)
 			if fail != "" {
 				t.Fatal(fail)
 			}

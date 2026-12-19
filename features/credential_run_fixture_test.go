@@ -44,29 +44,21 @@ type credentialRunFixture struct {
 	egress                                            *egressNative
 	endpoint                                          *egressEndpoint
 	verified, controlled                              bool
-	rotation                                          string
-	rotated                                           []byte
-	rotatedInfo                                       os.FileInfo
-	sourceAfterRotation                               string
-	later                                             *credentialRunProcess
-	claudePlan                                        credentialRunPlan
-	claudeControlNonce                                string
 	recovery                                          credentialRunRecovery
 }
 
 type credentialRunProject struct {
-	checkoutEditRejected                    bool
-	w                                       *world
-	observer                                *credentialRunCheckout
-	source, sibling                         string
-	originalSource, originalSibling         []byte
-	sourceInfo, siblingInfo                 os.FileInfo
-	sourceDir, control, staging             string
-	checkoutBefore                          map[string]string
-	plans                                   []credentialRunPlan
-	runs                                    []*credentialRunProcess
-	doctor, plainDoctor, approve, stop      *homeNativeResult
-	approvalBeforeTools, approvalAfterTools map[string]string
+	checkoutEditRejected            bool
+	w                               *world
+	observer                        *credentialRunCheckout
+	source, sibling                 string
+	originalSource, originalSibling []byte
+	sourceInfo, siblingInfo         os.FileInfo
+	sourceDir, control, staging     string
+	checkoutBefore                  map[string]string
+	plans                           []credentialRunPlan
+	runs                            []*credentialRunProcess
+	doctor                          *homeNativeResult
 }
 
 func (w *world) openCredentialRun() (*credentialRunFixture, error) {

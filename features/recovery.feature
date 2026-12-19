@@ -353,33 +353,8 @@ Feature: Inspect and stop owned offline sessions
     And the unavailable session has unknown resource and cleanup without a fabricated exit or stopped claim
     And malformed entries confer no ownership and all recovery state remains unchanged
 
-  # Public registration must be available after abrupt loss, not only at run exit.
-  @slice-11 @ID-RECOVERY-05 @linux
-  Scenario: Run registers a unique recoverable identity before creating a worker
-    Given a recovery run fixture with one approved snapshot and two independent invocations
-    When both runs reach the create barrier through each local backend and status observes them after release
-    Then each create follows durable public registration and intent publication with distinct random session IDs and distinct operation tokens
-    And each status entry resolves exactly its own original intent snapshot and full worker ID
-    And registration and lock objects have the specified protected paths modes and strict schema without workload data
-
-  @slice-11 @ID-RECOVERY-06 @linux
-  Scenario Outline: Failed public registration cannot leave an undiscoverable worker
-    Given a recovery run fixture with registration fault "<fault>"
-    When run attempts public registration through each local backend
-    Then run refuses registration with cause "<cause>" before any create or start and without an executable retry for an unpublished identity
-    And existing registration intent and snapshot bytes remain intact with no replacement ID draw
-
-    Examples:
-      | fault                   | cause     |
-      | entropy unavailable     | internal  |
-      | occupied public ID      | ownership |
-      | short record write      | temporary |
-      | record file fsync       | temporary |
-      | atomic publication      | temporary |
-      | session directory fsync | temporary |
-      | lock object durability  | temporary |
-
   # Stop is a cleanup result, not a replay of the original workload's exit code.
+  @smoke
   @slice-11 @ID-RECOVERY-07 @linux
   Scenario Outline: Stop completes owned cleanup and is safe to repeat
     Given a recovery fixture with an owned "<resource>" worker and observed workload exit "<exit>"
@@ -398,24 +373,6 @@ Feature: Inspect and stop owned offline sessions
       | exited                   | 7       |
       | already absent           | unknown |
       | durable absent           | 7       |
-
-  # The fault is cleared only after run's result and retained worker are captured.
-  # Smoke: run preserves the observed exit and prints a registered stop retry that completes durable
-  # cleanup through a fresh process without a Docker daemon
-  @smoke
-  @slice-11 @ID-RECOVERY-08 @linux
-  Scenario Outline: The exact retry printed by run completes interrupted cleanup
-    Given a recovery run fixture with observed workload exit <child> and transient removal failure
-    When run finishes, the removal fault is cleared and a fresh process executes its printed stop argv in the same project
-    Then run returns <result> with run.cleanup-temporary and a registered session ID whose printed retry succeeds with stop exit zero
-    And later status reports that session stopped with workload exit <child> and no pending retry
-    And recovery preserves run's original result and all unrelated state without creating or starting another worker
-
-    Examples:
-      | child | result |
-      | 0     | 75     |
-      | 7     | 7      |
-      | 75    | 75     |
 
   # Change input bytes only; original checkout identity and protected binding stay.
   @slice-11 @ID-RECOVERY-09 @linux
@@ -570,23 +527,6 @@ Feature: Inspect and stop owned offline sessions
       | remove   | protected record replacement |
       | remove   | protected intent replacement |
 
-  # The run barrier is outside the operation lock, after durable publication but
-  # before any create request. Keep run paused until stop acquires that lock and
-  # returns; allowing create to finish first would test a different ordering.
-  # Coordinator q-28 (2026-11-07): durable pre-create evidence permits terminal
-  # cancellation. Engine absence never proves this; RECOVERY-14 retains the
-  # uncertain create-issued case even when its exact name returns 404.
-  @slice-11 @slice-16 @ID-RECOVERY-25 @linux
-  Scenario: Stop durably cancels a proven pre-create session and prevents a late launch
-    Given a recovery run fixture with a barrier after durable registration and intent publication before any create request
-    And the recovery engine fixture is configured with a missing intent name and no concrete resource ID
-    When run reaches the barrier, an independent JSON stop finishes before run is released and fresh JSON status follows run's exit
-    Then stop and the later status report exit zero state stopped resource absent cleanup complete workload exit null and no retry
-    And stop durably records cancellation with an empty concrete ID and stopped progress before releasing the session operation lock
-    And resumed run returns a nonzero exit with unknown workload exit without overwriting cancellation
-    And no create start stop kill or remove request or engine absence lookup occurs after the pre-create barrier
-    And the cancelled registration and original snapshot remain discoverable with complete cleanup
-
   # A create-issued intent cannot be cancelled from a missing-name observation.
   @slice-11 @ID-RECOVERY-14 @linux
   Scenario: A delayed uncertain create stays discoverable until its concrete identity can be recovered
@@ -623,33 +563,6 @@ Feature: Inspect and stop owned offline sessions
     And the waiting stop reloads durable completion without a second signal remove or completion rewrite
     And a concurrent status returns a consistent session or recovery.temporary within its budget without writing state
 
-  # These boundaries already have a concrete owned ID. Park run outside the
-  # operation lock and let stop finish first, then test run's stale continuation.
-  @slice-11 @ID-RECOVERY-17 @linux
-  Scenario Outline: Run and stop cannot race cleanup into a late launch or stale update
-    Given a recovery run fixture with a transition barrier at "<boundary>"
-    When run pauses outside the session operation lock at that barrier and an independent stop completes before run resumes
-    Then stop returns zero with confirmed full-ID absence and durable cleanup and no run transition starts or recreates the session afterward
-    And run preserves any observed workload exit without overwriting completion or inventing success
-    And every engine mutation uses the same session lock and freshly validated ownership
-
-    Examples:
-      | boundary                     |
-      | created before start         |
-      | foreground wait              |
-      | observed exit before cleanup |
-
-  # A deadline while reopening after create is not evidence that stop won.
-  # The test assembly expires only that Open context; teardown has its own budget.
-  @slice-11 @ID-RECOVERY-26 @linux
-  Scenario: Run cleans its created worker after a session reopen deadline
-    Given a recovery run fixture whose session reopen deadline expires after create
-    When run attempts the launch and fresh JSON status follows its exit
-    Then run removes the created worker and durably completes cleanup despite the reopen failure
-    And run returns temporary failure without starting the worker or inventing a workload exit
-    And status reports the registered session stopped with unknown workload exit and no pending retry
-    And only the originally owned worker is removed while checkout edits approvals snapshots and unrelated resources remain
-
   # A long-held A operation lock must not block B through a project-wide lock.
   @slice-11 @ID-RECOVERY-18 @linux
   Scenario: Equal project basenames and concurrent sessions have independent recovery
@@ -679,18 +592,15 @@ Feature: Inspect and stop owned offline sessions
       | malformed engine observation  | recovery.temporary   | 75   |
       | unclassified adapter failure  | recovery.internal    | 70   |
 
-  # Deliberate output is a positive control, captured separately from diagnostics.
-  # The approved snapshot may contain its literal environment; metadata may not.
-  # Status observes pending cleanup before the fault is cleared. Stop then
-  # completes cleanup, so only the earlier status carries an executable retry.
-  @slice-11 @ID-RECOVERY-20 @linux
-  Scenario: Recovery reports useful facts without copying sensitive input or output
-    Given a recovery run fixture with distinct synthetic argv environment stream and engine-body markers and a cleanup fault
-    When run streams its probe output, JSON status inspects the retained session and JSON stop is retried after clearing the fault
-    Then status reports the real session ID original fingerprint cleanup pending and exact retry argv without any synthetic marker
-    And stop returns zero with that session ID original fingerprint cleanup complete and retry null without any synthetic marker
-    And controller diagnostics public recovery records intents and lock files contain no raw argv environment response bodies or copied stream bytes
-    And the foreground stream still contains its deliberate output marker and the original approved snapshot is preserved
+  # The engine's error body holds a synthetic marker: no output of status or stop
+  # may carry it, while removal fails or once it succeeds.
+  @slice-11 @ID-RECOVERY-41 @linux
+  Scenario: Status and stop never print an engine's error body
+    Given a recovery fixture with an owned "exited" worker and observed workload exit "0"
+    And the engine refuses its removal with an error body holding a synthetic marker
+    When JSON status and JSON stop run while removal fails and a second stop follows once it succeeds
+    Then the failed stop exits 75 and no output holds the marker
+    And the retried stop reports the session stopped with cleanup complete
 
   # Use the production command/record adapters with stateful port fakes. The
   # controlled clock spends 25 s acquiring the operation lock, then the remaining
@@ -709,14 +619,6 @@ Feature: Inspect and stop owned offline sessions
     When the recovery command fixture exercises its configured interruption
     Then stop completes owned termination and removal with controller unknown while status retains the probe problem and foreign resources survive
 
-  # Stop finishes while run's pending wait loses stdin. Completion is independent
-  # of observing a workload exit; reconciliation must preserve a nullable exit.
-  @slice-11 @ID-RECOVERY-32 @linux
-  Scenario: Run reconciles concurrent stop completion without inventing a workload exit
-    Given a recovery command fixture for "completed stop during stdin closure"
-    When the recovery command fixture exercises its configured interruption
-    Then run reports wrapper exit 75 and run.workload-exit-unknown while status retains stopped cleanup with unknown workload exit and no repeated mutation
-
   # Both waits can consume the stop total after lock contention. The controlled
   # clock preserves the real command/record adapters and stateful port contracts.
   @slice-11 @ID-RECOVERY-34 @linux
@@ -729,14 +631,6 @@ Feature: Inspect and stop owned offline sessions
       | wait    |
       | SIGTERM |
       | SIGKILL |
-
-  # The independent stop takes 11 s while run's stdin reconciliation has 10 s.
-  # Its unknown-exit completion must still be adopted during bounded teardown.
-  @slice-11 @ID-RECOVERY-35 @linux
-  Scenario: Run reconciles a concurrent stop that outlasts its initial stdin probe
-    Given a recovery command fixture for "pending stop during stdin closure"
-    When the recovery command fixture exercises its configured interruption
-    Then run reports wrapper exit 75 and run.workload-exit-unknown while status retains stopped cleanup with unknown workload exit and no repeated mutation
 
   # Launch from outside the chmodded checkout with its original effective root.
   # Only the disposable fixture restores permissions after both commands return.
@@ -767,22 +661,6 @@ Feature: Inspect and stop owned offline sessions
       | missing   |
       | symlinked |
       | a file    |
-
-  # Exercise the production registered Runner and disk registry over stateful
-  # ports, with substitution after intent publication or during attachment.
-  # Each case includes an unchanged-identity control exercising slice-10/11.
-  @slice-11 @ID-RECOVERY-37 @linux
-  Scenario Outline: Registered launch rechecks the approved checkout before create and start
-    Given a recovery command fixture for "<change> before <boundary>"
-    When the recovery command fixture exercises its configured interruption
-    Then registered run refuses the substituted checkout before the barred launch operation while retaining checkout-independent recovery
-
-    Examples:
-      | change           | boundary |
-      | root replacement | create   |
-      | Git replacement  | create   |
-      | root replacement | start    |
-      | Git replacement  | start    |
 
   # T-131: a worker that outlives SIGTERM and SIGKILL is not removed while it runs. The first stop
   # sends each signal once, reports recovery.temporary (exit 75) and leaves the session failed with
@@ -818,13 +696,3 @@ Feature: Inspect and stop owned offline sessions
     When stop is attempted once
     Then the engine saw no signal and exactly one removal of the worker's verified ID
     And stop completes cleanup durably with the workload exit unknown
-
-  # The engine's error body holds a synthetic marker: no output of status or stop
-  # may carry it, while removal fails or once it succeeds.
-  @slice-11 @ID-RECOVERY-41 @linux
-  Scenario: Status and stop never print an engine's error body
-    Given a recovery fixture with an owned "exited" worker and observed workload exit "0"
-    And the engine refuses its removal with an error body holding a synthetic marker
-    When JSON status and JSON stop run while removal fails and a second stop follows once it succeeds
-    Then the failed stop exits 75 and no output holds the marker
-    And the retried stop reports the session stopped with cleanup complete

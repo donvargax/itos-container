@@ -100,45 +100,6 @@ func (s *isolationWorld) retained() error {
 	return isolationRecord(r, "owned")
 }
 
-func (w *world) isolationResult(status, result int) error {
-	s := w.offline.isolation
-	if s.mode == "primary" {
-		if _, err := s.reports("trailing", 1); err != nil {
-			return err
-		}
-		if s.runs[0].config.Status != status {
-			return errors.New("primary exit fixture status differs")
-		}
-		return s.completed(s.runs[0], status)
-	}
-	if err := s.retained(); err != nil {
-		return err
-	}
-	r := s.runs[1]
-	if r.exit != result || r.config.Status != status {
-		return fmt.Errorf("workload %d produced wrapper %d, expected %d", status, r.exit, result)
-	}
-	waited, failed := false, false
-	for _, request := range r.requests {
-		if request.Method == "POST" && request.Path == "/containers/"+r.id+"/wait" && request.Status == 200 && request.Observation["StatusCode"] == float64(status) {
-			waited = true
-		}
-		if request.Method == "DELETE" {
-			if !waited || request.Status != 503 {
-				return errors.New("removal fault did not follow a real native workload exit")
-			}
-			failed = true
-		}
-		if request.Status == 403 || request.Status == 502 {
-			return errors.New("recorder refusal or unrelated transport failure is not a removal fault")
-		}
-	}
-	if !waited || !failed || !bytes.Contains(r.stderr, []byte("run.cleanup-temporary")) {
-		return errors.New("native result lacks real exit and separately classified temporary cleanup failure")
-	}
-	return nil
-}
-
 func (s *isolationWorld) safeDiagnostic() error {
 	if len(s.runs) != 2 {
 		return errors.New("missing faulted workload")

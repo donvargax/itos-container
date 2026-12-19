@@ -146,9 +146,6 @@ func (s Store) newIntent(ctx context.Context, durable approval.Durable, token, s
 func (s Store) Open(ctx context.Context, reference string) (port.Intent, port.Outcome) {
 	return s.open(ctx, reference, true)
 }
-func (s Store) OpenCleanup(ctx context.Context, reference string) (port.Intent, port.Outcome) {
-	return s.open(ctx, reference, false)
-}
 func (s Store) open(ctx context.Context, reference string, fresh bool) (port.Intent, port.Outcome) {
 	return s.openMissing(ctx, reference, fresh, port.Refused)
 }

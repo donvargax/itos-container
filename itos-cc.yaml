@@ -24,15 +24,6 @@ mutation:
       replacement: "||"
       reason: Both staging values have already passed Valid, immutable directory and kinds match, and the origin is intent. Changing the final conjunction inside the parentheses only adds cases with an empty destination inode. Valid permits that only for intent or absent staging with empty device and files. The absent case already passes the original expression. The intent case is identical to the origin and returned true at the earlier a == b check. Owned staging has a nonempty inode and already passes both expressions. Thus no reachable transition result changes.
       line_text: return (b.Stage == "owned" || b.Stage == "absent" && b.Device == "" && b.Inode == "") && r.Stage == n.Stage && r.ContainerID == n.ContainerID
-    - file: internal/engine/session/docker/run.go
-      function: github.com/donvargax/itos-container/internal/engine/session/docker#safeHost
-      hash: f3697e81bc31de7d
-      line_in_function: 22
-      column: 14
-      original: "false"
-      replacement: "true"
-      reason: The earlier guard requires exactly 1+n mounts for n credential arguments. Each matched iteration consumes either the one anchor or one previously unseen credential kind. Initializing matched to true can only bypass the immediate refusal for an unmatched mount; that mount consumes a slot without adding an anchor or seen kind. The final anchor && len(seen) == len(credentials) then necessarily returns false, because the remaining slots cannot supply the missing 1+n distinct matches. Thus both versions reject every unmatched mount and accept exactly the same fully matched inputs, with no observable side effects.
-      line_text: matched := false
     - file: internal/release/release.go
       function: github.com/donvargax/itos-container/internal/release#Newest
       hash: 169323ab8c351ad2
@@ -123,15 +114,6 @@ mutation:
       replacement: "false"
       reason: "This sibling of the CI-reported after-key insertion also writes an unread set value. keys is a local map: assigning false still inserts every before key, the second loop adds all after keys, and the final loop ranges over keys only. Shared keys may be overwritten and before-only values remain false, but neither value is read or escapes. The key union and every resulting Change are identical for all inputs. Exact-result tests cover removed, added, shared and nested keys; no behavioral test can distinguish this mutation."
       line_text: keys[key] = true
-    - file: internal/engine/session/docker/run.go
-      function: github.com/donvargax/itos-container/internal/engine/session/docker#safeHost
-      hash: f3697e81bc31de7d
-      line_in_function: 34
-      column: 16
-      original: "&&"
-      replacement: "||"
-      reason: The earlier length guard requires 1+n mounts for n credential arguments. Every accepted loop iteration consumes either the single anchor (guarded by !anchor) or one previously unseen credential kind. There are at most n such kinds; duplicates only reduce that bound and force rejection. Reaching this return therefore proves anchor is true and len(seen) equals n for every input. Both operands are true, so replacing && with || changes no result or effect. No behavioral test can distinguish it.
-      line_text: return anchor && len(seen) == len(credentials)
     - file: internal/engine/session/port/egress_transition.go
       function: github.com/donvargax/itos-container/internal/engine/session/port.Record#egressTransition
       hash: 0576ee156823f24b
@@ -168,15 +150,6 @@ mutation:
       replacement: "1"
       reason: Only input lengths zero and one change the early branch. Neither can encode a JSON object containing the required session fields. An initialized codec still returns the empty Record and port.Invalid when the pure manifest parser refuses or reports a non-object; even a parser reporting every required field, with or without the optional home object, passes only pure field-shape checks and then reaches json.Unmarshal, which rejects every such input, so the home-field validation this slice added reads no state and cannot turn those bytes into a record. Longer inputs take identical paths. No I/O or persisted state changes. TestCredentialRecordsRejectEmptyAndSingleByteInputs checks all 257 short inputs with a valid-record parser value, covering the independent decoding refusal. Thus the mutation changes only where invalid input is refused.
       line_text: if len(data) == 0 || len(data) > 65536 {
-    - file: internal/engine/session/disk/credential_sources.go
-      function: github.com/donvargax/itos-container/internal/engine/session/disk.CheckedSources#Revalidate
-      hash: 58f6cde84de7eba2
-      line_in_function: 46
-      column: 13
-      original: "true"
-      replacement: "false"
-      reason: "This assignment is reached only when a prior capability is held and every metadata comparison succeeded. The immediately preceding capture.release closes all newly captured handles and sets capture.selected to nil. Replacing true with false only runs the deferred capture.release again: its range over nil closes no handles, and assigning nil again changes no state. The original s.held and s.checked remain untouched, all return values and filesystem calls are identical, and earlier failure paths are unchanged. TestCredentialCheckedSourcesRecheckRetainedMetadata and the retained-inode controls verify original handle preservation and complete release with either value. No behavior can distinguish this second empty release."
-      line_text: success = true
     - file: internal/slices/stop/terminal/consent.go
       function: github.com/donvargax/itos-container/internal/slices/stop/terminal.Consent#Review
       hash: 2e9e1bdb33164db1

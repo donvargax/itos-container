@@ -89,9 +89,6 @@ func (s *Store) open(ctx context.Context, ref string, fresh bool) (*memoryIntent
 func (s *Store) Open(ctx context.Context, ref string) (port.Intent, port.Outcome) {
 	return s.open(ctx, ref, true)
 }
-func (s *Store) OpenCleanup(ctx context.Context, ref string) (port.Intent, port.Outcome) {
-	return s.open(ctx, ref, false)
-}
 func (s *Store) New(ctx context.Context, d approval.Durable, token string) (port.Intent, port.Outcome) {
 	return s.newIntent(ctx, d, token, "intent")
 }

@@ -21,15 +21,6 @@ type SnapshotRefusal struct {
 
 func (SnapshotRefusal) Error() string { return "run snapshot publication refused" }
 
-// Preflight returns usable input only after atomic selection and durable storage.
-func Preflight(a port.Approval, snapshots approval.Snapshots) (approval.Durable, error) {
-	return PreflightContext(context.Background(), a, snapshots)
-}
-
-func PreflightContext(ctx context.Context, a port.Approval, snapshots approval.Snapshots) (approval.Durable, error) {
-	return PreflightObserved(ctx, a, snapshots, nil)
-}
-
 // PreflightObserved calls inspected with the preflight inspection as soon as it
 // returns within the context, before any approval or refusal is decided.
 func PreflightObserved(ctx context.Context, a port.Approval, snapshots approval.Snapshots, inspected func(approval.View)) (approval.Durable, error) {

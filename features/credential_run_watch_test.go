@@ -52,10 +52,6 @@ func newCredentialRunObserver(checkout, control string) (credentialRunObserver, 
 	return startCredentialRunObserver(watchIO, true, checkout, control)
 }
 
-func newCredentialRunStagingObserver() (credentialRunObserver, error) {
-	return startCredentialRunObserver(credentialWatchSystem, false, "/dev/shm")
-}
-
 func startCredentialRunObserver(watchIO credentialWatchIO, recursive bool, roots ...string) (credentialRunObserver, error) {
 	fd, err := watchIO.open()
 	if err != nil {

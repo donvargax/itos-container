@@ -112,7 +112,7 @@ func preparedContract(t Reporter, store port.Store, d approval.Durable) {
 			t.Errorf("prepared transition to %s: %s", stage, failure)
 		}
 		i.Close()
-		i, failure = store.OpenCleanup(context.Background(), port.Reference(d.Frozen.Project, token))
+		i, failure = store.Open(context.Background(), port.Reference(d.Frozen.Project, token))
 		if failure != "" {
 			t.Errorf("reopen prepared transition: %s", failure)
 			return
@@ -143,10 +143,11 @@ func preparedContract(t Reporter, store port.Store, d approval.Durable) {
 	}
 }
 
-// EngineContract checks unstarted identity, exact lookup and confirmed absence.
-func EngineContract(t Reporter, open func() (port.Engine, port.Binding)) {
+// EngineContract checks exact lookup and confirmed absence of an unstarted container the fixture
+// seeded for the binding's intent.
+func EngineContract(t Reporter, open func() (port.Engine, port.Binding, string)) {
 	t.Helper()
-	engine, b := open()
+	engine, b, id := open()
 	ctx := context.Background()
 	connection, f := engine.Open(ctx, b)
 	if f != "" {
@@ -158,14 +159,9 @@ func EngineContract(t Reporter, open func() (port.Engine, port.Binding)) {
 		t.Errorf("engine identity: %s", f)
 	}
 	record := b.Intent(strings.Repeat("1", 64))
-	id, f := connection.Create(ctx, record)
-	if f != "" || !port.HexID(id) {
-		t.Errorf("create identity: %q %s", id, f)
-		return
-	}
 	observed, status := connection.Inspect(ctx, id)
 	if status != port.Observed || observed.ID != id || observed.Name != record.Name || observed.ImageID != record.ImageID || observed.Token != record.NameToken() || observed.Project != record.Project || observed.Fingerprint != record.Fingerprint || !observed.StatePresent || observed.Status != "created" || observed.Running || observed.PID != 0 || observed.Started || observed.Mounts || observed.Volumes {
-		t.Errorf("create not independently unstarted: %#v %v", observed, status)
+		t.Errorf("seeded container not observed unstarted: %#v %v", observed, status)
 	}
 	byName, status := connection.Inspect(ctx, record.Name)
 	if status != port.Observed || byName != observed {
@@ -234,30 +230,3 @@ type Entropy struct {
 }
 
 func (e Entropy) Token() (string, port.Outcome) { return e.Value, e.Failure }
-
-// EngineImageContract requires image evidence before any create can succeed.
-func EngineImageContract(t Reporter, open func(string) (port.Engine, port.Binding)) {
-	t.Helper()
-	for _, condition := range []string{"declared volume", "different image config ID", "missing Config", "unavailable", "malformed response"} {
-		engine, b := open(condition)
-		ctx := context.Background()
-		connection, failure := engine.Open(ctx, b)
-		if failure != "" {
-			t.Errorf("%s engine open: %s", condition, failure)
-			continue
-		}
-		record := b.Intent(strings.Repeat("1", 64))
-		id, failure := connection.Create(ctx, record)
-		want := port.Uncertain
-		if condition == "declared volume" || condition == "different image config ID" {
-			want = port.Refused
-		}
-		if id != "" || failure != want {
-			t.Errorf("%s permitted create: %q %s", condition, id, failure)
-		}
-		if _, status := connection.Inspect(ctx, record.Name); status != port.NotFound {
-			t.Errorf("%s created a resource without safe image evidence", condition)
-		}
-		connection.Close()
-	}
-}

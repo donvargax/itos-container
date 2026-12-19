@@ -195,6 +195,10 @@ func (a *doctorAPI) serveEngine(response http.ResponseWriter, r *http.Request) {
 	if egress != nil && egress.serve(out, r) {
 		return
 	}
+	// The CLI path's list and removal come before the older fixture, which would read "json" as an ID.
+	if cli != nil && offline != nil && cli.serve(out, r) {
+		return
+	}
 	if offline != nil && offline.serve(out, r) {
 		return
 	}

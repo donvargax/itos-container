@@ -7,20 +7,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	approval "github.com/donvargax/itos-container/internal/engine/approval/port"
 	session "github.com/donvargax/itos-container/internal/engine/session/port"
-	"github.com/donvargax/itos-container/internal/slices/run/port"
 )
-
-// Runner supports callers already at the frozen handoff. The command assembly
-// uses Capture before preflight and retains it through diagnostic delivery.
-type Runner struct{ Next port.Runner }
-
-func (r Runner) Run(ctx context.Context, frozen approval.Durable, argv []string, streams session.Streams) session.RunResult {
-	interrupts, release := Capture(ctx, streams.Terminal != nil)
-	defer release()
-	return r.Next.Run(interrupts, frozen, argv, streams)
-}
 
 // Capture records the first signal and consumes repeats until release. The
 // caller releases only after the runner has finished its bounded teardown.

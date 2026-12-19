@@ -16,7 +16,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -30,12 +29,6 @@ import (
 // outside the proxy's refused table, as an endpoint a listed name may resolve
 // to must; the private range lies inside it.
 var egressSubnets = map[string][2]string{"public": {"11.22.33.0/24", "fd27:27::/64"}, "private": {"192.168.227.0/24", ""}}
-
-type egressReceipt struct {
-	Kind, Name, Nonce, Remote, Hash string
-	Bytes                           int64
-	Handshake                       bool
-}
 
 // egressEndpoint is one trusted TLS service in a fixture container. Its key
 // never leaves that process: the harness holds only its public certificates.
@@ -53,19 +46,16 @@ type egressFixtureNetwork struct {
 }
 
 type egressNative struct {
-	w         *world
-	cli       *client.Client
-	nonce     string
-	proxy     string // the pinned proxy image's config ID, as the harness inspected it
+	w     *world
+	cli   *client.Client
+	nonce string
+	// the pinned proxy image's config ID, as the harness inspected it
 	names     []string
 	networks  map[string]*egressFixtureNetwork
 	endpoints map[string]*egressEndpoint
 	order     []string
 	authority []byte
 	runs      []*egressNativeRun
-	rows      []map[string]string
-	original  egressOriginal
-	consent   string
 	cleanup   []func() error
 	isolation *egressIsolation // the route or resolver control of ID-EGRESS-15 and -16
 }
@@ -76,74 +66,6 @@ func egressNonce() string {
 		panic(err)
 	}
 	return hex.EncodeToString(b[:])
-}
-
-func (w *world) egressNativeWorld() (*egressNative, error) {
-	if w.egress == nil || w.egress.native == nil {
-		return nil, errors.New("missing CI egress checkout")
-	}
-	return w.egress.native, nil
-}
-
-// egressNativeCheckout provisions only trusted controls: a private temporary
-// checkout and state, a synthetic approval written from independent canonical
-// data, and the worker probe. It asks the product for nothing.
-func (w *world) egressNativeCheckout(spellings, canonical []string) error {
-	return w.egressNativeCheckoutHome(spellings, canonical, false)
-}
-
-// egressNativeCheckoutHome also requests, and approves, a volume home with the
-// OpenCode harness when asked.
-func (w *world) egressNativeCheckoutHome(spellings, canonical []string, harness bool) error {
-	if err := doctorRealGuard(); err != nil {
-		return err
-	}
-	if err := w.doctorRealCheckout(false); err != nil {
-		return err
-	}
-	d := w.doctor
-	socket, err := filepath.EvalSymlinks("/var/run/docker.sock")
-	if err != nil {
-		return err
-	}
-	// The oracle reads the engine's identity from this record; nothing serves it.
-	d.engine = newDoctorAPI(d.image)
-	d.engine.info["ID"], d.engine.image["Id"] = d.engineID, d.imageID
-	d.env["DOCKER_HOST"] = "unix://" + socket
-	w.approval = &approvalWorld{uid: strconv.Itoa(os.Geteuid()), gid: strconv.Itoa(os.Getegid()), policyVersion: 2, allow: canonical}
-	policy := egressAllowlistPolicy(spellings, "")
-	if harness {
-		policy += "home: {storage: volume, harnesses: [opencode]}\n"
-		w.approval.home = openCodeHome(true)
-	}
-	if err = os.WriteFile(filepath.Join(d.checkout, "itos-container.yaml"), []byte(policy), 0600); err != nil {
-		return err
-	}
-	if err = w.approvalSeed("1", false); err != nil {
-		return err
-	}
-	if err = w.seedControlLocations(); err != nil {
-		return err
-	}
-	cli, err := client.New(client.WithHost("unix:///var/run/docker.sock"))
-	if err != nil {
-		return err
-	}
-	n := &egressNative{w: w, cli: cli, nonce: egressNonce(), names: canonical, networks: map[string]*egressFixtureNetwork{}, endpoints: map[string]*egressEndpoint{}}
-	w.egressFixture().native = n
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	pinned, err := cli.ImageInspect(ctx, busyboxFixturePin)
-	if err != nil {
-		return fmt.Errorf("the pinned proxy image is not cached on the CI engine: %w", err)
-	}
-	n.proxy = pinned.ID
-	if owned, err := n.owned(ctx); err != nil || len(owned) != 0 {
-		return fmt.Errorf("the project already owns engine resources: %v %v", owned, err)
-	}
-	return w.installNativeProbe("slice-27-probe", func(output string) error {
-		return egressBuild(w.root, filepath.Join("features", "testdata", "slice-27", "probe"), output)
-	})
 }
 
 func egressBuild(root, source, output string) error {
@@ -294,28 +216,6 @@ func (n *egressNative) control(e *egressEndpoint, name string) {
 		}
 		return nil
 	}())
-}
-
-func (e *egressEndpoint) receipts() ([]egressReceipt, error) {
-	data, err := os.ReadFile(filepath.Join(e.dir, "receipts.jsonl"))
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var all []egressReceipt
-	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
-		var r egressReceipt
-		if line == "" {
-			continue
-		}
-		if err = json.Unmarshal([]byte(line), &r); err != nil {
-			return nil, err
-		}
-		all = append(all, r)
-	}
-	return all, nil
 }
 
 // owned lists every engine resource carrying this project's label, by kind and ID.

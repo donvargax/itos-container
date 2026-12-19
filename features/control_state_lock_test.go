@@ -51,28 +51,26 @@ func (w *world) controlLockSteps(sc *godog.ScenarioContext) {
 		defer release()
 		f.before, f.err = f.inventory()
 		started := time.Now()
-		if command == "run" && target == f.home {
-			f.workers.first = f.workers.start("P", "", "")
-			f.workers.observe(f.workers.first, false)
-			f.err = errors.Join(f.err, f.workers.live(f.workers.first))
+		args := []string{command, "--json"}
+		if command == "approve" {
+			args = append(args, "--fingerprint", f.p.approval.fingerprint)
+		}
+		if command == "run" {
+			args = []string{"run", "--", "slice-21-workload"}
+			if target == f.home {
+				// Preflight is what takes the locks; the fixture stands in for the run after it.
+				f.p.doctor.env["SLICE_21_BOUNDARY"] = "preflight only"
+			}
+		}
+		// The ordinary doctor harness has an 8 s guard; this case observes
+		// the product's 10 s deadline and needs a longer independent guard.
+		f.p.deadline = 15 * time.Second
+		if command == "approve" && target == f.home {
+			// The row expects progress, which is an approval, and no fingerprint approves a
+			// devcontainer configuration: the person approves at a terminal.
+			f.err = errors.Join(f.err, f.p.approveAsPerson())
 		} else {
-			args := []string{command, "--json"}
-			if command == "approve" {
-				args = append(args, "--fingerprint", f.p.approval.fingerprint)
-			}
-			if command == "run" {
-				args = []string{"run", "--", "slice-21-workload"}
-			}
-			// The ordinary doctor harness has an 8 s guard; this case observes
-			// the product's 10 s deadline and needs a longer independent guard.
-			f.p.deadline = 15 * time.Second
-			if command == "approve" && target == f.home {
-				// The row expects progress, which is an approval, and no fingerprint approves a
-				// devcontainer configuration: the person approves at a terminal.
-				f.err = errors.Join(f.err, f.p.approveAsPerson())
-			} else {
-				f.err = errors.Join(f.err, f.p.runEnv(f.p.doctor.cwd, f.p.env(), f.p.bin, args...))
-			}
+			f.err = errors.Join(f.err, f.p.runEnv(f.p.doctor.cwd, f.p.env(), f.p.bin, args...))
 		}
 		elapsed = time.Since(started)
 	}
@@ -85,9 +83,6 @@ func (w *world) controlLockSteps(sc *godog.ScenarioContext) {
 		}
 		if elapsed >= 5*time.Second {
 			return fmt.Errorf("home lock delayed command for %s", elapsed)
-		}
-		if f.workers.first != nil {
-			return f.workers.live(f.workers.first)
 		}
 		return f.p.exitsWith(0)
 	})

@@ -24,17 +24,12 @@ func TestStopRetainsUncertaintyWhenAuthorityOrDurabilityFails(t *testing.T) {
 		{"removal inspection unavailable", port.Incomplete},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			runner, registry, engine, _, id := registeredSessionFixture(t)
-			c, a, worker, failure := runner.registeredLaunch(t.Context(), id, []string{"probe"}, port.Streams{})
-			if failure != "" {
-				t.Fatal(failure)
-			}
-			defer c.Close()
-			defer a.Close()
+			registry, engine, id := seededSession(t)
+			worker := seedWorker(t, registry, engine, id)
 			engine.Events = nil
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			original := registry.Records[id]
+			original, writes := registry.Records[id], registry.Writes
 			var exit *int
 			switch tc.name {
 			case "session changed":
@@ -97,7 +92,7 @@ func TestStopRetainsUncertaintyWhenAuthorityOrDurabilityFails(t *testing.T) {
 			if r.State == "stopped" || r.WorkloadExit != nil || r.Intent != original.Intent || registry.Locks[id] || registry.Store.Locked || engine.Removed != (tc.name == "removal inspection unavailable") || !slices.Equal(engine.Events, wantEvents) {
 				t.Fatal("refused stop changed authority, mutated a worker or leaked a lock", r, engine.Events)
 			}
-			if tc.name == "budget expired after open" && (r != original || registry.Writes != 3) {
+			if tc.name == "budget expired after open" && (r != original || registry.Writes != writes) {
 				t.Fatal("expired total allowed a progress write", r)
 			}
 		})
@@ -107,13 +102,8 @@ func TestStopRetainsUncertaintyWhenAuthorityOrDurabilityFails(t *testing.T) {
 func TestTerminationRechecksAfterLostKillWait(t *testing.T) {
 	for _, name := range []string{"kill refused", "inspection unavailable", "exited without wait result"} {
 		t.Run(name, func(t *testing.T) {
-			runner, registry, engine, _, id := registeredSessionFixture(t)
-			c, a, worker, failure := runner.registeredLaunch(t.Context(), id, []string{"probe"}, port.Streams{})
-			if failure != "" {
-				t.Fatal(failure)
-			}
-			defer c.Close()
-			defer a.Close()
+			registry, engine, id := seededSession(t)
+			worker := seedWorker(t, registry, engine, id)
 			running := engine.Resources[worker]
 			engine.Events = nil
 			engine.IgnoreSignal, engine.WaitFailure = true, port.ExecutionFailed

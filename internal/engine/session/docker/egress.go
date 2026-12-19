@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+
 	"github.com/containerd/errdefs"
 	"github.com/donvargax/itos-container/internal/engine/session/port"
 	"github.com/moby/moby/client"
@@ -9,41 +10,6 @@ import (
 
 const isolatedOption = "com.docker.network.bridge.gateway_mode_ipv4"
 
-func egressLabels(r port.Record, kind string) map[string]string {
-	return map[string]string{"io.itos-container.intent": r.NameToken(), "io.itos-container.project": r.Project, "io.itos-container.fingerprint": r.Fingerprint, "io.itos-container.session": r.Anchor.Session, "io.itos-container.kind": kind}
-}
-func (c *runConnection) CreateNetwork(ctx context.Context, r port.Record, k port.NetworkKind) (string, port.Outcome) {
-	if !c.pin.Unchanged() {
-		return "", port.Refused
-	}
-	if r.Schema != 3 || !r.ValidEgress(c.binding) || r.Stage != "reserved" {
-		return "", port.Refused
-	}
-	resource := r.Egress.Internal
-	if k == port.EgressNetwork {
-		resource = r.Egress.Network
-		if r.Egress.Internal.Stage != "owned" {
-			return "", port.Refused
-		}
-	} else if k != port.InternalNetwork {
-		return "", port.Refused
-	}
-	if resource.Stage != "intent" {
-		return "", port.Refused
-	}
-	ipv6 := false
-	options := client.NetworkCreateOptions{Driver: "bridge", Internal: k == port.InternalNetwork, EnableIPv6: &ipv6, Labels: egressLabels(r, string(k))}
-	if k == port.InternalNetwork {
-		options.Options = map[string]string{isolatedOption: "isolated"}
-	}
-	call, cancel := c.call(ctx)
-	defer cancel()
-	reply, err := c.api.NetworkCreate(call, resource.Name, options)
-	if err != nil || !c.pin.Unchanged() || !port.HexID(reply.ID) {
-		return "", port.Uncertain
-	}
-	return reply.ID, ""
-}
 func (c *runConnection) InspectNetwork(ctx context.Context, id string) (port.NetworkObservation, port.Inspection) {
 	if !c.pin.Unchanged() {
 		return port.NetworkObservation{}, port.Changed

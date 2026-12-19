@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -61,10 +60,6 @@ type overlapHold struct {
 	outcome        string // open, released or cancelled
 }
 
-func newOverlapRendezvous() *overlapRendezvous {
-	return &overlapRendezvous{arrived: map[int]bool{}, release: make(chan struct{})}
-}
-
 func (b *overlapRendezvous) wait(ctx context.Context, pid int) {
 	b.mu.Lock()
 	b.arrived[pid] = true
@@ -92,24 +87,6 @@ func (b *overlapRendezvous) open() {
 		close(b.release)
 		b.releasedAt = time.Now()
 	}
-}
-
-// The holds and the release instant, copied under the mutex.
-func (b *overlapRendezvous) snapshot() ([]overlapHold, time.Time) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return append([]overlapHold{}, b.holds...), b.releasedAt
-}
-
-func (b *overlapRendezvous) count() int { b.mu.Lock(); defer b.mu.Unlock(); return len(b.arrived) }
-
-func newOverlapEngine(w *world, id string) (*overlapEngine, error) {
-	dir, err := os.MkdirTemp("/tmp", "slice-16-api-")
-	if err != nil {
-		return nil, err
-	}
-	w.doctor.cleanup = append(w.doctor.cleanup, func() { _ = os.RemoveAll(dir) })
-	return newOverlapEngineAt(w, id, filepath.Join(dir, "engine.sock"))
 }
 
 func newOverlapEngineAt(w *world, id, path string) (*overlapEngine, error) {

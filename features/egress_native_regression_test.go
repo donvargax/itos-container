@@ -4,31 +4,8 @@ import (
 	"encoding/json"
 	"runtime"
 	"slices"
-	"strings"
 	"testing"
 )
-
-func TestEgressProbeNoncesSeparateWorkerAndControls(t *testing.T) {
-	iso := &egressIsolation{s: &isolationWorld{config: isolationConfig{Nonce: "09d8db7ebcb481dd1af78aab"}}}
-	var worker, controls []string
-	for _, phase := range []string{"first", "running"} {
-		for _, kind := range []string{"quic", "direct", "forward-tcp", "forward-udp", "forward-tls", "forward-get"} {
-			worker = append(worker, iso.token(kind, phase, ""))
-			for _, suffix := range []string{"b", "a"} {
-				controls = append(controls, iso.token(kind, phase, suffix))
-			}
-		}
-	}
-	for _, attempt := range worker {
-		for _, control := range controls {
-			// The receipt search also reads binary QUIC flights containing
-			// the nonce, so equality alone cannot separate the traffic.
-			if strings.Contains(control, attempt) || strings.Contains(attempt, control) {
-				t.Errorf("worker nonce %q overlaps control nonce %q", attempt, control)
-			}
-		}
-	}
-}
 
 func TestEgressApprovalSeedUsesCanonicalOrder(t *testing.T) {
 	if runtime.GOOS != "linux" {

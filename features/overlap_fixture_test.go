@@ -3,190 +3,46 @@ package features
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strconv"
 	"strings"
 	"time"
 )
 
 type overlapFixture struct {
-	worlds                         map[string]*world
-	engines                        map[string]*overlapEngine
-	native                         bool
-	firstName, condition, boundary string
-	runs                           []*overlapRun
-	first, second, contender       *overlapRun
-	ancestor, descendant           *overlapRun // the two race processes, whichever won
-	refusals, controls             []*overlapRun
-	err                            error
-	before                         map[string]string
-	identities                     map[string]map[string]any
-	resources                      map[string]string
-	rendezvous                     *overlapRendezvous
-	gate                           chan struct{}
-	drainBound                     time.Duration // zero means overlapDrainBound
+	worlds  map[string]*world
+	engines map[string]*overlapEngine
+	native  bool
+
+	runs []*overlapRun
+
+	// the two race processes, whichever won
+
+	rendezvous *overlapRendezvous
+	gate       chan struct{}
+	drainBound time.Duration // zero means overlapDrainBound
+	first      *overlapRun
+	firstName  string
 }
 
 // How long a covered fixture waits for its controllers to drain after the
 // assertions. A healthy drain returns when its last controller joins, so this
 // only lengthens the wait on a hung one. Once waitRun returns, the product's
-// teardown takes 30 s (internal/engine/session/domain/registered_run.go), then
+// teardown takes 30 s, then
 // the controller exits and Go exports its counters; this adds five seconds for
 // that, which is also the 'stale controller exits' wait's 35 s. A timeout means
 // a stuck controller: diagnose it, never raise this again.
 const overlapDrainBound = 35 * time.Second
 
 type overlapRun struct {
-	w                                         *world
-	engine                                    *overlapEngine
-	process                                   *recoveryProcess
-	probe                                     *recoveryProbe
-	collected                                 bool
+	w       *world
+	engine  *overlapEngine
+	process *recoveryProcess
+
 	marker, id, token, worker, record, intent string
 	owned, public, snapshot                   sessionRecord
 	paused                                    bool
-	heartbeat                                 int
-	stop                                      *recoveryProcess
-	stopEntry                                 recoveryEntry
-	beforeResume                              int
-}
-
-func (w *world) overlapSetup(child, engines string, native bool) error {
-	if native {
-		if err := doctorRealGuard(); err != nil {
-			return err
-		}
-	}
-	f := &overlapFixture{worlds: map[string]*world{}, engines: map[string]*overlapEngine{}, native: native, firstName: "ancestor", identities: map[string]map[string]any{}}
-	w.overlap = f
-	base := filepath.Join(w.dir, "slice-16")
-	state := filepath.Join(base, "control", "state")
-	if err := os.MkdirAll(state, 0700); err != nil {
-		return err
-	}
-	paths := map[string]string{"ancestor": filepath.Join(base, "projects", "work"), "descendant": filepath.Join(base, "projects", "work", child), "prefix": filepath.Join(base, "projects", "work-more"), "basename": filepath.Join(base, "other", "work")}
-	for _, name := range []string{"ancestor", "descendant", "prefix", "basename"} {
-		p := &world{root: w.root, bin: w.bin, coverdir: w.coverdir, dir: filepath.Join(base, "control", name)}
-		f.worlds[name] = p
-		if err := os.MkdirAll(p.dir, 0700); err != nil {
-			return err
-		}
-		if native {
-			if err := p.sessionFixture(true, "0022"); err != nil {
-				return err
-			}
-			p.offline = &offlineRuntime{mode: "recovery"}
-			if err := p.startOfflineAPI(); err != nil {
-				return err
-			}
-			p.offline.api.recovery = true
-		} else {
-			if err := p.approvalCheckout(); err != nil {
-				return err
-			}
-			p.session = &sessionWorld{}
-		}
-		if err := os.MkdirAll(filepath.Dir(paths[name]), 0700); err != nil {
-			return err
-		}
-		if err := os.Rename(p.doctor.checkout, paths[name]); err != nil {
-			return err
-		}
-		p.doctor.checkout, p.doctor.cwd = paths[name], paths[name]
-		p.doctor.env["XDG_STATE_HOME"], p.doctor.env["ITOS_ROOT"] = state, paths[name]
-		p.doctor.env["SLICE_21_ACCOUNT_HOME"] = filepath.Join(base, "control", "account-home")
-		if err := os.MkdirAll(p.doctor.env["SLICE_21_ACCOUNT_HOME"], 0700); err != nil {
-			return err
-		}
-		p.recovery = &recoveryNative{mode: "overlap"}
-		p.recoveryLocal = &recoveryLocal{}
-		if !native {
-			a := f.engines["ancestor"]
-			if a == nil || (name == "descendant" && engines == "distinct daemons") {
-				var err error
-				a, err = newOverlapEngine(p, "slice-16-daemon-"+name)
-				if err != nil {
-					return err
-				}
-			}
-			f.engines[name] = a
-			p.doctor.env["DOCKER_HOST"] = a.endpoint
-			p.doctor.engine.info["ID"] = a.metadata.info["ID"]
-			p.doctor.engineID = fmt.Sprint(a.metadata.info["ID"])
-		}
-		if err := p.approvalSeed("1", false); err != nil {
-			return err
-		}
-		if err := p.sessionSeedSnapshot(); err != nil {
-			return err
-		}
-		if err := os.WriteFile(filepath.Join(p.doctor.checkout, "slice-16-edit"), []byte("retain original edit"), 0600); err != nil {
-			return err
-		}
-	}
-	if native {
-		helper := filepath.Join(base, "control", "slice-16-probe")
-		if err := recoveryBuildHelper(w.root, helper, overlapWorkerSource); err != nil {
-			return err
-		}
-		data, err := os.ReadFile(helper)
-		if err != nil {
-			return err
-		}
-		for _, p := range f.worlds {
-			if err = os.WriteFile(filepath.Join(p.doctor.checkout, "slice-16-probe"), data, 0700); err != nil {
-				return err
-			}
-		}
-		f.resources, err = f.worlds["ancestor"].doctor.real.snapshotResources()
-		if err != nil {
-			return err
-		}
-	}
-	for name, p := range f.worlds {
-		identity, err := doctorCheckoutIdentity(p.doctor.checkout)
-		if err != nil {
-			return err
-		}
-		f.identities[name] = identity
-	}
-	var err error
-	f.before, err = f.protected()
-	return err
-}
-
-func (f *overlapFixture) other() string {
-	if f.firstName == "ancestor" {
-		return "descendant"
-	}
-	return "ancestor"
-}
-func (f *overlapFixture) remember(err error) { f.err = errors.Join(f.err, err) }
-
-func (f *overlapFixture) start(name, boundary, fault string) *overlapRun {
-	w := f.worlds[name]
-	r := &overlapRun{w: w, engine: f.engines[name], marker: fmt.Sprintf("slice-16-marker-%d", len(f.runs)+1)}
-	f.runs = append(f.runs, r)
-	args := []string{"slice-16-workload", r.marker}
-	if f.native {
-		args = []string{"/workspace/slice-16-probe", r.marker}
-	}
-	if boundary != "" || fault != "" {
-		w.recoveryLocal.boundary, w.recoveryLocal.fault = boundary, fault
-		var err error
-		r.probe, err = w.recoveryProbeStart(append([]string{"run"}, args...)...)
-		if err != nil {
-			f.remember(err)
-			return r
-		}
-		r.process = r.probe.process
-	} else {
-		r.process = w.recoveryStart(append([]string{"run", "--"}, args...)...)
-	}
-	return r
 }
 
 func (r *overlapRun) ended() bool {
@@ -199,30 +55,6 @@ func (r *overlapRun) ended() bool {
 	default:
 		return false
 	}
-}
-
-func (r *overlapRun) result() doctorResult {
-	if r.process == nil {
-		return doctorResult{exit: -1}
-	}
-	if r.ended() && r.probe != nil && !r.collected {
-		// The test assembly publishes the command's exit and streams separately
-		// from Go's test-runner status. Preserve both failures for assertions.
-		if err := r.w.recoveryProbeWait(r.probe); err != nil {
-			r.process.err = err
-		}
-		r.collected = true
-	}
-	code := -1
-	if r.ended() {
-		code = r.process.exit
-	}
-	if r.probe != nil && !r.collected {
-		out, _ := os.ReadFile(r.probe.stdout)
-		stderr, _ := os.ReadFile(r.probe.stderr)
-		return doctorResult{exit: code, stdout: string(out), stderr: string(stderr)}
-	}
-	return doctorResult{exit: code, stdout: string(r.process.out.bytes()), stderr: string(r.process.errout.bytes())}
 }
 
 func (r *overlapRun) discover() {
@@ -279,45 +111,6 @@ func (r *overlapRun) pid() int {
 	return n
 }
 
-func (f *overlapFixture) observe(r *overlapRun, createOnly bool) {
-	f.remember(overlapAwait("run reaches create/activity or returns", 20*time.Second, func() bool {
-		r.discover()
-		return r.ended() || (createOnly && r.worker != "") || r.active()
-	}))
-	r.discover()
-}
-
-func (r *overlapRun) active() bool {
-	if r.worker == "" {
-		return false
-	}
-	if r.engine != nil {
-		r.engine.mu.Lock()
-		defer r.engine.mu.Unlock()
-		c := r.engine.workers[r.worker]
-		return c != nil && !c.removed && object(c.value["State"])["Running"] == true
-	}
-	var observed map[string]any
-	if r.w.doctor.real.read("/containers/"+r.worker+"/json", &observed, 200) != nil {
-		return false
-	}
-	if r.w.offline.api.identity(observed, r.worker) != nil || object(observed["State"])["Running"] != true {
-		return false
-	}
-	a := r.w.offline.api
-	a.mu.Lock()
-	anchor, err := a.observeMountAnchor(observed)
-	a.mu.Unlock()
-	record, recordErr := sessionReadRecord(r.intent)
-	view := &isolationRun{id: r.worker, sessionID: r.id, requests: []offlineRequest{{Method: "POST", Path: "/containers/" + r.worker + "/start", Observation: observed, Anchor: anchor, Record: record}}}
-	if err != nil || recordErr != nil || (&isolationWorld{w: r.w}).mountBoundary(view) != nil {
-		return false
-	}
-	data, err := os.ReadFile(filepath.Join(r.w.doctor.checkout, r.marker))
-	n, parseErr := strconv.Atoi(string(data))
-	return err == nil && parseErr == nil && n > 0
-}
-
 func (r *overlapRun) capture() error {
 	r.discover()
 	var err error
@@ -331,59 +124,6 @@ func (r *overlapRun) capture() error {
 	}
 	r.snapshot, err = sessionReadRecord(r.w.sessionSnapshotPath())
 	return err
-}
-
-func (f *overlapFixture) stop(r *overlapRun) {
-	if r == nil || !offlineHex(r.id) {
-		f.remember(errors.New("no registered session available to stop"))
-		return
-	}
-	r.stop = r.w.recoveryStart("stop", "--json", r.id)
-	r.stop.wait()
-	report, err := recoveryReadReport(r.stop)
-	f.remember(err)
-	if err == nil {
-		for _, e := range report.Sessions {
-			if e.ID == r.id {
-				r.stopEntry = e
-			}
-		}
-	}
-}
-
-func (f *overlapFixture) protected() (map[string]string, error) {
-	return f.protectedWithWalk(filepath.WalkDir)
-}
-
-func (f *overlapFixture) protectedWithWalk(walk doctorTreeWalk) (map[string]string, error) {
-	// Live native workers rename their staging files into heartbeat markers.
-	// Exclude each run's exact paths before metadata or content inspection,
-	// including when a descendant's marker is seen through its ancestor tree.
-	excluded := map[string]bool{}
-	for _, r := range f.runs {
-		if r.marker != "" {
-			path := filepath.Join(r.w.doctor.checkout, r.marker)
-			excluded[path], excluded[path+".next"] = true, true
-		}
-	}
-	result := map[string]string{}
-	for _, w := range f.worlds {
-		tree, err := doctorTreeWithWalk(w.doctor.checkout, excluded, walk)
-		if err != nil {
-			return nil, err
-		}
-		for path, value := range tree {
-			result[path] = value
-		}
-		for _, path := range []string{w.approval.record, w.sessionSnapshotPath()} {
-			r, err := sessionReadRecord(path)
-			if err != nil {
-				return nil, err
-			}
-			result[path] = fmt.Sprint(r)
-		}
-	}
-	return result, nil
 }
 
 func (w *world) closeOverlap() error {
@@ -451,56 +191,3 @@ func (f *overlapFixture) finishLocalWorkloads() error {
 		return true
 	})
 }
-
-func (f *overlapFixture) preserved() error {
-	if f.err != nil {
-		return f.err
-	}
-	now, err := f.protected()
-	if err != nil {
-		return err
-	}
-	if !reflect.DeepEqual(now, f.before) {
-		return errors.New("overlap operation changed checkout edits, approvals or snapshots")
-	}
-	for name, w := range f.worlds {
-		id, err := doctorCheckoutIdentity(w.doctor.checkout)
-		if err != nil || !reflect.DeepEqual(id, f.identities[name]) {
-			return errors.New("overlap operation changed root or .git identity")
-		}
-	}
-	if f.native {
-		resources, err := f.worlds["ancestor"].doctor.real.snapshotResources()
-		if err != nil {
-			return err
-		}
-		var owned []string
-		for _, r := range f.runs {
-			owned = append(owned, r.worker)
-		}
-		for _, w := range f.worlds {
-			resources, err = w.recoveryWithoutRetainedAnchor(resources)
-			if err != nil {
-				return err
-			}
-		}
-		if !reflect.DeepEqual(recoveryWithoutWorkers(resources, owned), recoveryWithoutWorkers(f.resources, owned)) {
-			return errors.New("overlap operation changed unrelated native resources")
-		}
-	}
-	return nil
-}
-
-// Built on the host, executed only by a guarded native product worker.
-const overlapWorkerSource = `package main
-import ("os"; "strconv"; "time")
-func main() {
- if len(os.Args)!=2 {os.Exit(96)}
- path:="/workspace/"+os.Args[1]
- for n:=1;;n++ {
-  if os.WriteFile(path+".next",[]byte(strconv.Itoa(n)),0600)!=nil {os.Exit(97)}
-  if os.Rename(path+".next",path)!=nil {os.Exit(97)}
-  time.Sleep(50*time.Millisecond)
- }
-}
-`

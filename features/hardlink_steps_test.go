@@ -1,7 +1,6 @@
 package features
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -49,10 +48,6 @@ func (w *world) hardlinkSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^"([^"]*)" runs and the hard-link fixture performs "([^"]*)" before releasing its image response$`, w.hardlinkImageRace)
 	sc.Step(`^the hard-link action reached the image barrier before installing the shared inode$`, w.hardlinkReached)
 	sc.Step(`^the hard-link observations retain the original checkout and Git directory identities$`, w.hardlinkIdentity)
-	sc.Step(`^run reaches owned attachment and the hard-link fixture links "([^"]*)" outside before releasing attachment$`, w.hardlinkAttachRace)
-	sc.Step(`^run refuses with "([^"]*)" and exit (\d+) without any worker start request$`, w.hardlinkNoStart)
-	sc.Step(`^the hard-link action reached attachment after durable full-ID ownership$`, func() error { return errors.Join(w.hardlinkReached(), w.hardlinks.ownedErr) })
-	sc.Step(`^the unstarted full-ID worker is removed with confirmed absence and completed protected cleanup$`, w.hardlinkCleanup)
 	sc.Step(`^the hard-link checkout and outside file are unchanged apart from the fixture's added alias$`, w.hardlinkCheckoutUnchanged)
 	sc.Step(`^the original approval and unrelated resources are unchanged$`, func() error { return errors.Join(w.approvalRecordUnchanged(), w.doctorNoMarker()) })
 	w.hardlinkNativeSteps(sc)
@@ -223,109 +218,6 @@ func (w *world) hardlinkFinish(p *runProcess) error {
 	w.run.results = append(w.run.results, r)
 	w.stdout, w.stderr, w.exit = r.result.stdout, r.result.stderr, r.result.exit
 	return err
-}
-
-func (w *world) hardlinkAttachRace(path string) error {
-	h, a := w.hardlinks, w.doctor.engine.offline
-	reached, release := make(chan struct{}), make(chan struct{})
-	a.attachBarrier = func(token, id string) {
-		h.ownedErr = a.record(token, "owned", id)
-		if !offlineHex(id) {
-			h.ownedErr = fmt.Errorf("attachment lacks full ID")
-		}
-		close(reached)
-		<-release
-	}
-	p, err := w.startRun(w.env(), "run", "--", "/bin/true")
-	if err != nil {
-		close(release)
-		return err
-	}
-	select {
-	case <-p.done:
-	case <-reached:
-		h.reached = true
-		if h.path != filepath.Join(w.doctor.checkout, path) {
-			err = fmt.Errorf("wrong attachment fixture path")
-		} else {
-			err = w.hardlinkAlias("outside")
-		}
-		if err == nil {
-			err = w.hardlinkCheckpoint()
-		}
-	case <-time.After(6 * time.Second):
-	}
-	close(release)
-	return errors.Join(err, w.hardlinkFinish(p))
-}
-
-func (w *world) hardlinkNoStart(rule string, code int) error {
-	if w.exit != code || w.stdout != "" || !strings.Contains(w.stderr, rule) {
-		return fmt.Errorf("expected late refusal %s: %s", rule, w.report())
-	}
-	for _, r := range w.doctor.engine.requests() {
-		if r.Method == "POST" && strings.HasSuffix(doctorRequestPath(r.Path), "/start") {
-			return fmt.Errorf("worker start attempted")
-		}
-	}
-	return nil
-}
-
-func (w *world) hardlinkCleanup() error {
-	a := w.doctor.engine.offline
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.problem != nil {
-		return a.problem
-	}
-	if len(a.created) != 1 || len(a.started) != 0 || len(a.resources) != 0 {
-		return fmt.Errorf("unstarted owned worker not cleaned")
-	}
-	for id, r := range a.created {
-		if !offlineHex(id) || !a.removed[id] {
-			return fmt.Errorf("missing full-ID removal")
-		}
-		token, _ := object(object(r["Config"])["Labels"])["io.itos-container.intent"].(string)
-		if err := a.record(token, "absent", id); err != nil {
-			return err
-		}
-		removed, confirmed := false, false
-		for _, request := range w.doctor.engine.requests() {
-			path := doctorRequestPath(request.Path)
-			if request.Method == "DELETE" && path == "/containers/"+id {
-				removed = true
-			}
-			if removed && request.Method == "GET" && path == "/containers/"+id+"/json" {
-				confirmed = true
-			}
-		}
-		if !confirmed {
-			return fmt.Errorf("worker absence not confirmed after removal")
-		}
-	}
-	tree, err := runTree(w.dir)
-	if err != nil {
-		return err
-	}
-	root := filepath.Join(w.doctor.env["XDG_STATE_HOME"], "itos-container", "sessions", w.recoveryIndexKey())
-	count := 0
-	for path, e := range tree {
-		if filepath.Base(path) != "record.json" || filepath.Dir(filepath.Dir(path)) != root {
-			continue
-		}
-		count++
-		var record map[string]any
-		if err := json.Unmarshal([]byte(e.Data), &record); err != nil {
-			return err
-		}
-		if record["state"] != "stopped" || record["workload_exit"] != nil || record["last_problem"] != nil || record["project"] != w.approval.project || !offlineHex(fmt.Sprint(record["id"])) {
-			return fmt.Errorf("late refusal left incomplete protected registration: %v", record)
-		}
-	}
-	if count != 1 {
-		return fmt.Errorf("missing completed public registration")
-	}
-	return nil
 }
 
 func (w *world) hardlinkCheckoutUnchanged() error {

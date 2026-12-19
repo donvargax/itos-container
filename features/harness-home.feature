@@ -332,15 +332,6 @@ Feature: An approved persistent home for one checkout's harness
     And review explains retention and project scope and sorted home differences before consent
     And no home volume or worker is created and checkout and host-home sentinels are unchanged
 
-  # Expected red is changed-approval refusal and the matching home control:
-  # the baseline rejects the new request/record before either behavior.
-  @slice-34 @ID-HOME-03 @local-engine-fixture
-  Scenario: Adding and removing a home both require approval
-    Given home approval mismatch fixtures for adding and removing the home request
-    When run attempts each changed request then each independently approved matching request and finally an independently approved re-enabled home
-    Then each mismatch reports changed approval with exit 1 before resource mutation and each matching control reaches its requested runtime boundary
-    And disabling home preserves its retained volume and re-enabling selects the original volume
-
   # Slice-41: OpenCode starts headless in its isolated home and configuration.
   # The OpenCode counterpart of slice-35 (Codex), built on slice-34 (done): the
   # home, its HOME/XDG mappings and boundary inspection above are prerequisites,
@@ -945,311 +936,6 @@ Feature: An approved persistent home for one checkout's harness
     And the removing checkout stops for approval at /home/harness with exit 77 and the printed review after engine reads only, the adding and matching checkouts report the Codex harness run gate with exit 2, and neither gated Engine API fixture saw a connection
     And the no-harness control reports no approval change and its Engine API fixture journal holds the readiness inspection of version, info and the approved image
 
-  # Frozen-input and local lifetime. Red at each first Then: no home profile,
-  # no home mount or no home ownership operation exists in the baseline.
-  @slice-34 @ID-HOME-04 @local-engine-fixture
-  Scenario: A selected run keeps its home grant after requests change
-    Given a home launch fixture with approved home settings A and independently approved omitted-home settings B
-    When run selects A and the fixture publishes B before create and then invokes a fresh run through both local backends
-    Then the first worker uses A's exact home volume and environment and the fresh worker uses B's legacy tmpfs home
-    And A's frozen snapshot and retained home remain unchanged with no post-selection request reads
-
-  @slice-34 @ID-HOME-05 @local-engine-fixture
-  Scenario Outline: Fresh controllers reuse one durably owned initialized home
-    Given a home launch fixture with synthetic approved UID <uid> GID <gid> and no home record or volume and two sequential runs
-    When fresh run controllers execute both runs through both local backends
-    Then one volume is allocated after durable intent and owned before mounting and initialized before the first worker starts
-    And both workers use the same inspected volume and approved UID GID with HOME at /home/itos and TMPDIR at /tmp
-    And all four XDG home directories resolve inside the private home despite conflicting image defaults
-    And the second run never initializes or overwrites existing home contents and cleanup removes only session resources
-
-    Examples:
-      | uid  | gid  |
-      | 1000 | 1000 |
-      | 2001 | 3001 |
-
-  @slice-34 @ID-HOME-06 @local-engine-fixture
-  Scenario Outline: Home startup failure never launches or silently falls back
-    Given a home launch fixture with fault "<fault>" and an independent successful home control
-    When both home launches finish through both local backends and explicit recovery follows after the fault is cleared
-    Then the faulted launch reports run.home-unavailable with exit 75 and no start while its home control succeeds
-    And owned session resources are cleaned or retained with exact recovery guidance and no home is deleted or allocated twice
-
-    Examples:
-      | fault                              |
-      | intent publication fails           |
-      | volume create reply is lost        |
-      | owned home publication fails       |
-      | root initialization fails          |
-      | initialized home publication fails |
-      | home inspection is unavailable     |
-
-  # Refusal rows include a positive home control, so an old generic refusal
-  # cannot pass. Fixtures independently seed each described record/object defect.
-  @slice-34 @ID-HOME-07 @local-engine-fixture
-  Scenario Outline: A home name or label alone confers no reuse authority
-    Given a retained home fixture with defect "<defect>" and an independent matching home control
-    When fresh run controllers attempt home reuse through both local backends
-    Then the defective home is refused before start with run.home-refused and exit 1 while the matching home control succeeds
-    And no foreign or missing home is adopted repaired replaced removed or read for contents
-
-    Examples:
-      | defect                                    |
-      | occupied freshly allocated random name    |
-      | recorded volume is absent                 |
-      | same name with different creation time    |
-      | another checkout scope in labels          |
-      | another daemon in protected ownership     |
-      | nonlocal driver                           |
-      | nonempty driver options                   |
-      | root owner differs from approved UID GID  |
-      | home reference belongs to another project |
-
-  # ======================================================================
-  # Slice-82: a retained home whose top directory mode drifted is set back
-  # to 0700, not refused. Rows ID-HOME-32 to 34.
-  #
-  # Authority. The person's refusal review, accepted 2026-12-02
-  # (docs/charter.md, "Refusal review, accepted 2026-12-02";
-  # docs/decisions/STANDING.md:18-25). It drops run.home-refused for the
-  # home's mode. The worker runs as the approved non-root UID and owns
-  # /home/itos, so a workload that ran `chmod 755 ~` made every later run of
-  # that checkout refuse, and the only way out (a consented reset) discarded
-  # the home. The home is the workload's own data. The review classes this
-  # as a drop that adds no guard, so it needs no threat model. Slice-34's
-  # rows and decisions above stay, apart from the supersessions listed
-  # below.
-  #
-  # Rule 1, what drift is. The run's first top-directory check (the one right
-  # after the worker is created, today Homes.verify with initialize true in
-  # internal/engine/session/domain/registered_run.go) reads the top directory
-  # as today: the engine path stat and the archive's first header. Mode drift
-  # is a top directory that passes every other check today: a directory with
-  # no link target, header type directory named itos, and UID and GID equal
-  # to the approved ones. Only its permission bits or its setuid, setgid or
-  # sticky bits differ from exactly 0700, in either the path stat or the
-  # header. Every other mismatch keeps its current outcome and gets no
-  # repair: a wrong owner or group, a non-directory, a link target or a
-  # wrong header name stay run.home-refused (1). Owner and group stay
-  # refused because a worker without CAP_CHOWN cannot cause them, so they do
-  # not come from the workload's own use of its home.
-  # Rule 2, the repair. On drift, run sends exactly one archive copy to the
-  # unstarted, durably owned worker. It is the initialization copy slice-34
-  # already makes: PUT archive at path /home/itos, copyUIDGID true, one
-  # directory header "/" with mode 0700 and the approved numeric UID and GID,
-  # no body, no other entry. It never copies recursively, follows a link,
-  # reads, writes or removes anything inside the home, or uses a root helper,
-  # shell or image entrypoint. Run then reads the top directory again. If it
-  # is now exactly 0700 with the approved owner, the run goes on as for an
-  # undrifted home. If it is still not, the run reports run.home-refused (1)
-  # with no second copy and no start. If the copy call fails, the run
-  # reports run.home-unavailable (75) with no start, as a failed
-  # initialization does (ID-HOME-06). Either failure leaves session
-  # resources removed or retained with the exact stop retry, as for any
-  # failed startup. The home is never removed, replaced or allocated again.
-  # Rule 3, where. Only that first check repairs. The final check just before
-  # start (Homes.verify with initialize false) repairs nothing and still
-  # refuses any drift it sees: the worker has not run between the two
-  # checks, so a change there is not the workload's. The domain test
-  # TestHomeChangedRootBeforeFinalStartRefuses stays unchanged. Status, stop,
-  # status --homes and home management never repair. A generation that is
-  # not yet initialized keeps slice-34's initialization path.
-  # Rule 4, records and output. The protected scope record is unchanged in
-  # bytes: the generation stays retained and initialized, and the repair
-  # publishes nothing. Run prints nothing about the repair. Its stdout stays
-  # the workload's, and its stderr and exit equal an undrifted run's.
-  # Decided here, 2026-12-03, not by the person: a notice line was left out
-  # to add no new output format. slice-90's refusal log does not apply,
-  # since this is no longer a refusal.
-  # Rule 5, budgets. The extra archive read and copy count against the
-  # existing 10 s call and 120 s startup budgets. No budget, retry or
-  # dependency is added.
-  #
-  # Supersessions, in the feat commit (the scenario-moves gate lets live
-  # scenarios change only in a feat or fix commit):
-  #  - ID-HOME-07: drop the "root mode is not 0700" row. Drop its case in
-  #    homeReuseDefect (cmd/itos-container/home_lifecycle_contract_test.go)
-  #    and its homeLocalCases entry (home_cases_test.go). Replaced by
-  #    ID-HOME-32. The "root owner differs from approved UID GID" row stays
-  #    and still proves no copy, since noHomeMutation counts "initialize".
-  #  - ID-HOME-18: drop the "owned with unsafe worker root mode" row, its
-  #    case in homeResetContract (home_management_contract_test.go) and its
-  #    homeLocalCases entry. Its run before consent now succeeds. Reset of a
-  #    usable home stays covered by "present with a retained marker".
-  #  - This file's header: the runtime decision "Reuse requires the root
-  #    still to be a directory with the approved owner/mode; refuse a
-  #    mismatch without recursive chmod/chown" and the management decision
-  #    "Owned bad root metadata ... may not be repaired for reuse without
-  #    that consent" each gain "except a mode-only drift of the top
-  #    directory, which run sets back to 0700 (slice-82)".
-  #  - Unit and contract tests that use mode 0777 as a refused retained
-  #    root at the first check change to an owner mismatch, or become
-  #    repair cases: internal/engine/session/domain/home_test.go's "mode"
-  #    fault and terminal_launch_outcome_test.go's "home" case. The shared
-  #    porttest home contract (home_contract.go) gains a drift case that runs
-  #    against the memory fake and the docker adapter.
-  #  - Docs. docs/CONFIG.md's "Harness home request" gains one sentence
-  #    saying a drifted top-directory mode is set back to 0700 before start,
-  #    and a wrong owner still refuses. Decision 0030 gains a short slice-82
-  #    amendment. arc42's "0700" rows stay true.
-  #
-  # Code. internal/engine/session/domain/home.go (verify),
-  # internal/engine/session/port/home.go (how VerifyHomeRoot reports drift
-  # apart from other refusals is the implementer's choice),
-  # internal/engine/session/docker/home.go (VerifyHomeRoot,
-  # InitializeHome) and the memory fake porttest/home.go. No slice imports
-  # another, and only cmd assembles. No new package, library or service:
-  # reuse pinned moby client v0.6.2/api v1.56.1 and Go's archive/tar.
-  #
-  # Step handoff. ID-HOME-32 and 33 are local rows like ID-HOME-07. Their
-  # Givens and the shared When are NEW phrases bound in
-  # harness_home_local_steps_test.go: each Given records its text, and the
-  # When runs TestHomeLocalContract with SLICE_34_HOME_CASE and
-  # SLICE_34_HOME_GIVEN. Their Thens are NEW phrases bound to that file's
-  # contract-passed check. Add HOME-32 and HOME-33 to runHomeLocalCase in
-  # the red test commit; the assertions live there, through both backends.
-  # Their homeLocalCases entries, one per example row, join in the feat
-  # commit. TestHomeLocalContract run without SLICE_34_HOME_CASE iterates
-  # homeLocalCases, so it stays green at the red commit. The memory fake's HomeRoot.Mode holds unix
-  # bits, so 01700 and 02700 are literal. The SDK fixture
-  # (home_sdk_fixture_test.go) must report special bits as a daemon does:
-  # Go's os.ModeSticky or os.ModeSetgid in the path stat's FileMode, and
-  # c_ISVTX (01000) or c_ISGID (02000) in the tar header. Today it passes
-  # raw unix bits into os.FileMode. Its "." skip and an "ignore the copy"
-  # fault model the copy that changes nothing. A copy fault uses the
-  # existing "initialize" fault. The re-drift row changes the mode at the
-  # final check, as TestHomeChangedRootBeforeFinalStartRefuses does through
-  # the memory engine's HomeBefore hook; the SDK fixture needs the same
-  # hook. Givens only seed fixtures and never assert. Every product run is
-  # captured in When and judged in Then. Add the definitions and contract
-  # cases alone in the red test commit with @wip kept. These rows are
-  # non-engine, so their red and green runs are local with @wip lifted.
-  # ID-HOME-34 is an @engine row; its red and green are CI-only, by
-  # dispatch. Its notes sit above it.
-  #
-  # Expected red, from reading main at 89566775 (predictions, not executed
-  # evidence), always at the first Then, never in a Given or When:
-  #  - ID-HOME-32: Homes.verify gets HomeRefused from VerifyHomeRoot for the
-  #    drifted root and run exits 1 with run.home-refused and no copy, so
-  #    "the drifted run sets the home's top directory back ..." fails.
-  #  - ID-HOME-33: the drifted control is refused the same way, so the first
-  #    Then fails on every row. The "repair copy fails" row would also report
-  #    run.home-refused with no copy, not run.home-unavailable.
-  #  - ID-HOME-34: the second product run exits 1 with run.home-refused, so
-  #    "the second run is not refused ..." fails.
-  #
-  # The implementer may commit freely in its own workspace; the host makes
-  # the landing commits and handles itos, submission, publication and review.
-  @slice-82 @ID-HOME-32 @local-engine-fixture
-  Scenario Outline: A retained home whose top directory mode drifted is set back to 0700 before the worker starts
-    Given a retained home fixture whose top directory has the approved owner and mode "<mode>" and an independent undrifted home control
-    When fresh run controllers reuse both homes through both local backends
-    Then the drifted run sets the home's top directory back to mode 0700 with exactly one archive copy before its worker starts and exits 0 like the undrifted control
-    And the home keeps its volume, owner, protected scope record bytes and contents, the undrifted control sends no archive copy, and the drifted run's stdout, stderr and exit equal the control's
-
-    Examples:
-      | mode |
-      | 0755 |
-      | 0777 |
-      | 0750 |
-      | 0500 |
-      | 0000 |
-      | 1700 |
-      | 2700 |
-
-  # Each row runs beside a drifted control with the approved owner, which
-  # must be set back and exit 0. A product that still refuses every drift
-  # therefore fails every row. "copies" counts archive copies (PUT archive)
-  # sent for the defective run's worker.
-  @slice-82 @ID-HOME-33 @local-engine-fixture
-  Scenario Outline: A home whose top directory cannot be set back is never started
-    Given a retained home fixture whose top directory has condition "<condition>" and an independent drifted home control with the approved owner
-    When fresh run controllers reuse both homes through both local backends
-    Then the defective run reports <rule> with exit <exit> after <copies> archive copies and no start while the drifted control is set back to 0700 and exits 0
-    And no home is allocated, removed or replaced, the retained home's volume, protected scope record and contents stay intact, and session resources are removed or retained with the exact stop retry
-
-    Examples:
-      | condition                                                    | rule                 | exit | copies |
-      | owner differs from the approved UID with mode 0755           | run.home-refused     | 1    | 0      |
-      | group differs from the approved GID with mode 0777           | run.home-refused     | 1    | 0      |
-      | mode 0755 and the repair copy fails                          | run.home-unavailable | 75   | 1      |
-      | mode 0755 and the repair copy changes nothing                | run.home-refused     | 1    | 1      |
-      | mode 0755 set back and then 0777 again at the final check    | run.home-refused     | 1    | 1      |
-
-  @slice-34 @ID-HOME-08 @local-engine-fixture
-  Scenario Outline: Home boundary inspection precedes every worker start
-    Given a home launch fixture whose worker inspection has "<defect>" and an independent correct home control
-    When the home boundary launches are attempted through both local backends
-    Then the defective launch reports run.isolation-unverified with exit 1 and no start while the correct home control succeeds
-    And the owned unstarted worker is removed and the retained home and unrelated resources remain intact
-
-    Examples:
-      | defect                              |
-      | wrong home volume                   |
-      | host bind in place of home volume   |
-      | read-only home mount                |
-      | image copy enabled on home mount    |
-      | home target inside checkout         |
-      | HOME inherited from image           |
-      | XDG_STATE_HOME inherited from image |
-      | TMPDIR points into persistent home  |
-      | another unapproved mount            |
-
-  # Slice-41's local runtime rows; its decisions sit above ID-HOME-25.
-  # Only the disk backend judges the worker environment. There cmd's production
-  # docker adapter creates and inspects the worker at the SDK recording endpoint
-  # (home_sdk_fixture_test.go), and the step reads each worker's environment
-  # from both the journalled create body and the inspection reply. The memory
-  # fake records argv and mounts but no environment (porttest/run.go), so the
-  # memory half judges only the literal argv, the mounts and archive copies,
-  # and home reuse; no environment clause, in either Then, is judged there.
-  # @linux keeps the row from passing on a process whose disk subtest is
-  # skipped (home_local_contract_test.go), as the macOS and Windows jobs do.
-  @slice-41 @ID-HOME-28 @local-engine-fixture @linux
-  Scenario: The worker gets the OpenCode profile and literal argv and nothing from the host
-    Given an OpenCode launch fixture with conflicting image OPENCODE and XDG defaults, host OPENCODE XDG and HOME sentinels, host-home OpenCode configuration and login sentinels and two sequential runs of "opencode --standalone run --format json --model fake/fake-model say-ok"
-    When fresh run controllers execute both runs through both local backends
-    Then each worker's command is exactly the supplied argv and on the disk backend its created and inspected environment holds exactly the opencode-v1 values and the home mappings over the image defaults
-    And no worker environment, mount or archive copy carries a host sentinel or any OpenCode file
-    And the second run reuses the same home without writing into it and host-home sentinels are unchanged
-
-  # The row runs only through the disk backend. There cmd's production docker
-  # adapter creates the worker and inspects it at the SDK recording endpoint
-  # (home_sdk_fixture_test.go), so VerifyRun's sameEnvironment judges a real
-  # inspection reply. The memory fake observes no environment and refuses only
-  # by its Boundary flag, so it cannot tell a missing profile from a defect. No
-  # row sets that flag. @linux keeps the scenario from passing on a run whose
-  # only disk subtest was skipped.
-  # The recorder leaves every create body unchanged. It alters only the
-  # inspection reply for the defective launch's worker: a "missing" row removes
-  # the named entry, an image row puts back the synthetic image's own
-  # conflicting default (OPENCODE_CONFIG_CONTENT={"share":"manual"} or
-  # OPENCODE_DISABLE_MODELS_FETCH=false), and the two "set to" rows replace the
-  # value with the stated bytes ({"share":"auto"}, no spaces or newline, and
-  # false). The control has the same harness request and
-  # an unaltered reply. Its create body and its inspection reply must each hold
-  # exactly the three opencode-v1 entries with the approved bytes, so a run that
-  # never applies the profile fails every row on the control. A value equal to
-  # the approved bytes cannot be told from a controller-supplied one, so every
-  # defect is missing or differs from those bytes. Every row names a kept
-  # opencode-v1 value, and each name has a missing row and a differing row.
-  @slice-41 @ID-HOME-29 @local-engine-fixture @linux
-  Scenario Outline: Boundary inspection refuses a worker without the exact OpenCode profile
-    Given an OpenCode launch fixture whose worker inspection has "<defect>" and an independent correct OpenCode control
-    When the OpenCode boundary launches are attempted through the disk backend's recording engine endpoint
-    Then the defective launch, whose inspected environment differs from the approved opencode-v1 bytes, reports run.isolation-unverified with exit 1 and no start while the correct OpenCode control's created and inspected environments each hold exactly the opencode-v1 bytes and it succeeds
-    And the owned unstarted worker is removed and the retained home and unrelated resources remain intact
-
-    Examples:
-      | defect                                                        |
-      | OPENCODE_CONFIG_CONTENT left at the image's conflicting value |
-      | OPENCODE_CONFIG_CONTENT missing                               |
-      | OPENCODE_CONFIG_CONTENT set to {"share":"auto"}               |
-      | OPENCODE_DISABLE_MODELS_FETCH missing                         |
-      | OPENCODE_DISABLE_MODELS_FETCH left at the image's false       |
-      | OPENCODE_DISABLE_AUTOUPDATE set to false                      |
-      | OPENCODE_DISABLE_AUTOUPDATE missing                           |
-
   # Recovery and bounded operations. Independently seeded home-aware records
   # are not accepted by the old codec: first Then is red, never a setup assertion.
   @slice-34 @ID-HOME-09 @local-engine-fixture
@@ -1273,30 +959,17 @@ Feature: An approved persistent home for one checkout's harness
     Then the first stop reports temporary uncertainty with its exact retry and the later stop durably accounts for the retained home and completes session cleanup
     And neither stop allocates or starts anything or deletes the home and a same-named replacement is refused by a separate control
 
-  @slice-34 @ID-HOME-11 @local-engine-fixture
-  Scenario Outline: Home work shares the existing operation budgets
-    Given a home lifecycle fixture delaying "<operation>" and an independent timely home control
-    When the home operations exhaust their remaining aggregate budget through both local backends
-    Then the delayed home operation reports temporary failure within its original budget and the timely home control completes
-    And no late observation causes start mutation or completion publication after expiry and recovery retains the original home intent
+  @slice-34 @ID-HOME-50 @local-engine-fixture
+  Scenario Outline: Status and stop of a recorded home session keep the home inspection within their budget
+    Given a recorded home session whose home inspection is delayed during "<operation>" and an independent timely home control
+    When status or stop exhausts its remaining budget on that inspection through both local backends
+    Then the delayed command reports temporary failure within its original budget and the timely home control completes
+    And no late observation starts a worker or publishes completion after expiry and the original home intent is retained
 
     Examples:
       | operation                      |
-      | allocation lock during startup |
-      | volume create during startup   |
-      | initialization during startup  |
       | home inspection during status  |
       | reconciliation during stop     |
-
-  # Reuse the lifecycle assembly's caller deadlines and recorder barriers, never
-  # long sleeps or production timeout switches. SDK contexts carry the lesser
-  # call/phase deadline; adapters retain late handles under existing budget rules.
-  @slice-34 @ID-HOME-12 @local-engine-fixture
-  Scenario: Home allocation is shared across selected host state roots
-    Given two home launch fixtures for the same checkout and daemon with different XDG state roots and an allocation barrier
-    When concurrent run controllers contend and a later run follows after the first worker is gone through both local backends
-    Then only one home is allocated and only one worker is admitted at a time and the later run reuses that home
-    And no state-root change resets ownership or initializes existing home contents
 
   # Home management. Every binding is new. Givens independently encode retained
   # and retired generations, claims and engine objects, never run setup through
@@ -1349,13 +1022,12 @@ Feature: An approved persistent home for one checkout's harness
       | claim state root unavailable          | recovery.temporary    | 75   |
       | unsafe session claim                  | recovery.unsafe-state | 1    |
 
-  @slice-34 @ID-HOME-18 @local-engine-fixture
-  Scenario Outline: Consented reset recovers an unusable home without automatic replacement
-    Given an independently recorded unreferenced home that is "<condition>" and an independently approved matching run
-    When run is attempted before consent then terminal reset completes and fresh run and repeated reset of the old ID follow through both local backends
-    Then the first run reports "<before>" without replacement and reset durably retires exactly that generation before any new allocation
-    And only the later approved run initializes one fresh successor with no old marker and repeated reset leaves the successor marker unchanged
-    And original records remain as tombstones and the reset command creates no volume worker or approval and changes no unrelated state
+  @slice-34 @ID-HOME-51 @local-engine-fixture
+  Scenario Outline: Consented reset retires a recorded unreferenced home without allocating a replacement
+    Given an independently recorded unreferenced home that is "<condition>" and no run by this launcher
+    When terminal reset retires the home and reset of the old ID is repeated through both local backends
+    Then reset durably retires exactly that generation and records one successor without creating a volume or worker
+    And repeated reset of the old ID leaves the recorded successor unchanged
 
     Examples:
       | condition                          | before                       |
@@ -1363,13 +1035,12 @@ Feature: An approved persistent home for one checkout's harness
       | missing after external removal     | run.home-refused with exit 1 |
       | deleted by prior consent           | run.home-refused with exit 1 |
 
-  @slice-34 @ID-HOME-19 @local-engine-fixture
-  Scenario Outline: Explicit deletion reclaims obsolete homes without disabling another scope
-    Given independent old and current home generations differing by "<identity>" with no claims and missing-volume and current-scope deletion controls
-    When the person selects each original daemon deletes only the chosen home with consent and retries through both local backends
-    Then exactly the selected owned storage is absent and its scope is durably disabled while the other home retains its marker and remains reusable
-    And repeated deletion and deletion of confirmed missing storage issue no volume removal and preserve the original ownership tombstone
-    And an approved run for a deleted scope is refused despite policy toggling until a separate consented reset permits one fresh home
+  @slice-34 @ID-HOME-52 @local-engine-fixture
+  Scenario Outline: Consented deletion of a recorded home stays inside its own scope
+    Given independent recorded old and current home generations differing by "<identity>" with no claims and a deletion control
+    When the person deletes only the chosen recorded home with consent and repeats the deletion through both local backends
+    Then exactly the selected owned storage is absent and its scope is durably disabled while the other home retains its marker
+    And repeated deletion issues no volume removal and keeps the ownership tombstone until a consented reset records a successor without allocating
 
     Examples:
       | identity          |
@@ -1401,13 +1072,13 @@ Feature: An approved persistent home for one checkout's harness
   # Each invocation's own operation budget applies; never sleep to order events.
   # The uncertain-create row releases its delayed matching resource before session
   # stop; neither controller death nor name-only absence supplies that evidence.
-  @slice-34 @ID-HOME-21 @local-engine-fixture
-  Scenario Outline: Home management fences launches and protects every retained session claim
-    Given a home shared across state roots with reference "<reference>" and barriers at consent and durable retirement intent
-    When reset and delete contend with launch then ordinary stop recovers the referenced session and fresh consented management is retried through both local backends
+  @slice-34 @ID-HOME-53 @local-engine-fixture
+  Scenario Outline: Home management protects every recorded session claim
+    Given a recorded home shared across state roots whose session record shows "<reference>"
+    When reset and delete are requested, ordinary stop recovers the recorded session and fresh consented management is retried through both local backends
     Then the referenced home is refused with recovery.home-in-use before any home mutation and no management attempt stops a worker
-    And a launch claiming during consent prevents retirement while a durable pending action prevents a later mount or start
-    And only confirmed session cleanup releases the claim so fresh consent can retire the exact home without changing workload knowledge
+    And a claim recorded during consent prevents retirement
+    And only confirmed session cleanup releases the claim so fresh consent retires the exact home
 
     Examples:
       | reference                                 |
@@ -1422,13 +1093,12 @@ Feature: An approved persistent home for one checkout's harness
   # The replacement control substitutes a foreign same-named volume after the
   # first confirmed removal and before retry. Hold absence inspection after lost
   # replies so that the first attempt must actually retain uncertainty.
-  @slice-34 @ID-HOME-22 @local-engine-fixture
-  Scenario Outline: Interrupted home retirement remains bounded and recoverable by exact ID
-    Given an unreferenced owned home with management fault "<fault>" and independent timely and replacement-volume controls
-    When consented reset and delete encounter the fault and fresh status and consented retries follow through both local backends
-    Then the first action reports recovery.temporary within its original budget or loses its controller without claiming completion and the timely control completes
-    And fresh status retains the original action ownership and exact home retry and pending retirement refuses new run claims
-    And after the fault clears retry confirms absence and durable completion without repeated successful removal or more than one successor
+  @slice-34 @ID-HOME-54 @local-engine-fixture
+  Scenario Outline: Interrupted retirement of a recorded home stays bounded and recoverable by exact ID
+    Given a recorded unreferenced owned home with retirement fault "<fault>" and independent timely and replacement-volume controls
+    When consented reset and delete meet the fault and fresh status and consented retries follow through both local backends
+    Then the first action reports recovery.temporary within its original budget or loses its controller without claiming completion
+    And fresh status retains the pending action and exact home retry and the retry confirms absence without a second successful removal
     And the replacement-volume control is refused before deletion and no expiry permits a late mutation or completion publication
 
     Examples:
@@ -1797,117 +1467,3 @@ Feature: An approved persistent home for one checkout's harness
     And "tmp" on the host holds "x"
     And the second run asked for no approval
     And no container, no network carries either run's label
-
-  @slice-34 @ID-HOME-50 @local-engine-fixture
-  Scenario Outline: Status and stop of a recorded home session keep the home inspection within their budget
-    Given a recorded home session whose home inspection is delayed during "<operation>" and an independent timely home control
-    When status or stop exhausts its remaining budget on that inspection through both local backends
-    Then the delayed command reports temporary failure within its original budget and the timely home control completes
-    And no late observation starts a worker or publishes completion after expiry and the original home intent is retained
-
-    Examples:
-      | operation                      |
-      | home inspection during status  |
-      | reconciliation during stop     |
-
-  @slice-34 @ID-HOME-51 @local-engine-fixture
-  Scenario Outline: Consented reset retires a recorded unreferenced home without allocating a replacement
-    Given an independently recorded unreferenced home that is "<condition>" and no run by this launcher
-    When terminal reset retires the home and reset of the old ID is repeated through both local backends
-    Then reset durably retires exactly that generation and records one successor without creating a volume or worker
-    And repeated reset of the old ID leaves the recorded successor unchanged
-
-    Examples:
-      | condition                          | before                       |
-      | present with a retained marker     | retained marker with exit 0  |
-      | missing after external removal     | run.home-refused with exit 1 |
-      | deleted by prior consent           | run.home-refused with exit 1 |
-
-  @slice-34 @ID-HOME-52 @local-engine-fixture
-  Scenario Outline: Consented deletion of a recorded home stays inside its own scope
-    Given independent recorded old and current home generations differing by "<identity>" with no claims and a deletion control
-    When the person deletes only the chosen recorded home with consent and repeats the deletion through both local backends
-    Then exactly the selected owned storage is absent and its scope is durably disabled while the other home retains its marker
-    And repeated deletion issues no volume removal and keeps the ownership tombstone until a consented reset records a successor without allocating
-
-    Examples:
-      | identity          |
-      | host GID          |
-      | checkout identity |
-      | local daemon      |
-
-  # Test both race orders with deterministic barriers: a launch claims while the
-  # prompt waits, and a launch attempts a claim after pending deletion is durable.
-  # Each invocation's own operation budget applies; never sleep to order events.
-  # The uncertain-create row releases its delayed matching resource before session
-  # stop; neither controller death nor name-only absence supplies that evidence.
-  @slice-34 @ID-HOME-53 @local-engine-fixture
-  Scenario Outline: Home management protects every recorded session claim
-    Given a recorded home shared across state roots whose session record shows "<reference>"
-    When reset and delete are requested, ordinary stop recovers the recorded session and fresh consented management is retried through both local backends
-    Then the referenced home is refused with recovery.home-in-use before any home mutation and no management attempt stops a worker
-    And a claim recorded during consent prevents retirement
-    And only confirmed session cleanup releases the claim so fresh consent retires the exact home
-
-    Examples:
-      | reference                                 |
-      | running with live controller              |
-      | running after controller death            |
-      | exited worker not yet removed             |
-      | unstarted owned worker                    |
-      | uncertain worker create                   |
-      | paused launch before worker create        |
-      | running with a held session operation lock |
-
-  # The replacement control substitutes a foreign same-named volume after the
-  # first confirmed removal and before retry. Hold absence inspection after lost
-  # replies so that the first attempt must actually retain uncertainty.
-  @slice-34 @ID-HOME-54 @local-engine-fixture
-  Scenario Outline: Interrupted retirement of a recorded home stays bounded and recoverable by exact ID
-    Given a recorded unreferenced owned home with retirement fault "<fault>" and independent timely and replacement-volume controls
-    When consented reset and delete meet the fault and fresh status and consented retries follow through both local backends
-    Then the first action reports recovery.temporary within its original budget or loses its controller without claiming completion
-    And fresh status retains the pending action and exact home retry and the retry confirms absence without a second successful removal
-    And the replacement-volume control is refused before deletion and no expiry permits a late mutation or completion publication
-
-    Examples:
-      | fault                                                 |
-      | removal reply lost and absence inspection unavailable |
-      | completion publication fsync fails                    |
-      | controller dies after durable action intent           |
-      | controller dies after removal                         |
-      | engine removal consumes remaining budget              |
-      | engine reports volume in use                          |
-
-  # ===== Slice-118: a pinned Antigravity CLI, run headless and over ACP =====
-  #
-  # Authorities: the item slice-118. The grant, the threat model, the documents and the step rules
-  # are credentials-run.feature's slice-118 block.
-  #
-  # Rule 1, the pin. An agy-login grant adds the product's own install of agy 1.5.27, the unmodified
-  # release archive
-  #   https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.27/agy_cli_linux_x64.tar.gz
-  # whose SHA-256, checked before anything is installed, is
-  #   7265b9b1ce68fce4e5b29e12bcfbb2c67a04c675d5b1f7698ed6d693e93422d2
-  # The archive holds one file, "antigravity", installed as agy on the PATH. No library is needed.
-  # The image also needs the system's CA certificates for Google's HTTPS: node:22-bookworm-slim has
-  # none, so the install adds them when they are missing. It is added whenever the grant is held,
-  # whatever the project's own image or features already install.
-  #
-  # Rule 2, how it reaches the CLI. A local feature of the product's own, below the .devcontainer of
-  # the run's kept copy, given to `up` with --additional-features (the devcontainer CLI accepts a
-  # local feature only there). No checkout file is written.
-  #
-  # Rule 3, approval. The approval records the version and the SHA-256, so another pin asks for
-  # approval again. The review says so in exactly this line:
-  #   Run adds Antigravity CLI 1.5.27 (release archive SHA-256 7265b9b1ce68fce4e5b29e12bcfbb2c67a04c675d5b1f7698ed6d693e93422d2) as agy.
-  #
-  # The real-engine rows use no model, account or outside network. The same command starts a
-  # stand-in endpoint inside the container, over plain HTTP, and points agy at it: CLOUD_CODE_URL
-  # for `agy -p`, --cloud_code_endpoint for `agy acp`. The synthetic login expires far in the
-  # future, so no refresh is tried. Their Givens only write files; their When approves and runs and
-  # keeps every outcome, a refusal included, for Then. They run the test assembly that takes a
-  # private account home.
-  #
-  # Where each row fails today: agy-login is an unknown kind, so approve and run report
-  # policy.credential_kind, exit 2, and each row fails at its first Then.

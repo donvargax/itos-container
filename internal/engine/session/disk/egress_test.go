@@ -161,7 +161,7 @@ func TestEgressExecutionEvidenceIsRequiredAndImmutable(t *testing.T) {
 				t.Fatal("changed execution evidence accepted")
 			}
 			opened.Close()
-			if recovered, f := store.OpenCleanup(t.Context(), ref); recovered != nil || f == "" {
+			if recovered, f := store.Open(t.Context(), ref); recovered != nil || f == "" {
 				if recovered != nil {
 					recovered.Close()
 				}
@@ -246,7 +246,7 @@ func TestExecutionObservationFillsOnlyTheOriginalSnapshotGrant(t *testing.T) {
 		name := r.NameToken() + ".egress.json"
 		d.Files[name] = executionBytes(id)
 		ref := sp.Reference(b.Frozen.Project, r.NameToken())
-		opened, f := store.OpenCleanup(t.Context(), ref)
+		opened, f := store.Open(t.Context(), ref)
 		if id == "" || id == "sha256:bad" {
 			if opened != nil || f != sp.Invalid {
 				if opened != nil {

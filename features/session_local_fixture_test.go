@@ -1,91 +1,12 @@
 package features
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strconv"
 	"strings"
 )
-
-func (w *world) sessionEach(check func(*world) error) error {
-	if len(w.session.cases) == 0 {
-		return check(w)
-	}
-	for _, child := range w.session.cases {
-		if err := check(child); err != nil {
-			return fmt.Errorf("%s: %w", child.session.backend, err)
-		}
-	}
-	return nil
-}
-
-func (w *world) sessionLocalFixture(mode, condition string) error {
-	w.session = &sessionWorld{}
-	for _, backend := range []string{"memory", "disk"} {
-		dir := filepath.Join(w.dir, backend)
-		if err := os.Mkdir(dir, 0700); err != nil {
-			return err
-		}
-		child := &world{root: w.root, bin: w.bin, coverdir: w.coverdir, dir: dir}
-		if err := child.sessionFixture(false, "0022"); err != nil {
-			return err
-		}
-		w.session.cases = append(w.session.cases, child)
-		s := child.session
-		s.backend, s.mode, s.condition = backend, mode, condition
-		switch mode {
-		case "umask":
-			s.umask = condition
-		case "intent":
-			s.fault = "intent " + condition
-		case "owned":
-			s.fault = "owned-record " + condition
-		case "absent":
-			s.mode = "recovery"
-			s.fault = "absent-record " + condition
-		case "reconcile-absent", "reconcile-owned":
-			s.mode = "recovery"
-			s.fault = strings.TrimPrefix(mode, "reconcile-") + "-record " + condition
-		case "token":
-			s.fault = condition
-		case "inspect":
-			s.inspection = condition
-		case "compound":
-			s.fault = "owned-record file fsync then unavailable"
-		case "reply":
-			if condition == "lost after server-side success" {
-				s.fault = "lost create response"
-			} else {
-				s.fault = "empty create ID"
-			}
-		case "delayed":
-			s.fault = "delayed create"
-			s.following = condition
-		case "handoff":
-			s.change = condition
-		case "identity", "evidence", "pre-remove", "changed", "already-absent", "remove", "storage":
-			s.mode = "recovery"
-		case "twice", "image":
-		default:
-			return fmt.Errorf("unknown local fixture mode %q", mode)
-		}
-		if s.mode == "recovery" {
-			if err := child.sessionSeedRecovery(mode, condition); err != nil {
-				return err
-			}
-		}
-		if mode == "token" && condition == "generated token record already used" {
-			if err := writeManifestFixture(child.sessionRecordPath(), []byte(`{"unrelated":"occupied token"}`), 0600); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
 
 func (w *world) sessionSnapshotPath() string {
 	return filepath.Join(w.doctor.env["XDG_STATE_HOME"], "itos-container", "snapshots", w.approval.project, w.sessionGeneration()+".json")
@@ -278,131 +199,6 @@ func (w *world) sessionChange(change string) error {
 	}
 }
 
-func (w *world) sessionLocalRun(action string) error {
-	return w.sessionEach(func(w *world) error {
-		s := w.session
-		err := w.sessionLocalAction(action)
-		if err != nil {
-			s.fixtureError = err
-		}
-		return nil // missing effects are asserted in Then, never a setup success oracle
-	})
-}
-func (w *world) sessionCaptureBefore() error {
-	var err error
-	w.session.before, err = w.sessionProtected()
-	if err != nil {
-		return err
-	}
-	w.session.resourcesBefore = map[string]string{}
-	for id, c := range w.session.api.local {
-		w.session.resourcesBefore[id] = string(approvalJSON(c))
-	}
-	// Unsafe paths are captured without opening them, so FIFOs cannot hang setup.
-	info, e := os.Lstat(w.sessionRecordPath())
-	if e == nil && info.Mode().IsRegular() {
-		w.session.initial, err = sessionReadRecord(w.sessionRecordPath())
-	}
-	return err
-}
-func (w *world) sessionCaptureAfter() error {
-	var err error
-	w.session.after, err = w.sessionProtected()
-	if err != nil {
-		return err
-	}
-	info, e := os.Lstat(w.sessionRecordPath())
-	if e == nil && info.Mode().IsRegular() {
-		w.session.final, err = sessionReadRecord(w.sessionRecordPath())
-	}
-	w.session.resourcesAfter = map[string]string{}
-	for id, c := range w.session.api.local {
-		w.session.resourcesAfter[id] = string(approvalJSON(c))
-	}
-	return err
-}
-func (w *world) sessionLocalAction(action string) error {
-	s := w.session
-	var err error
-	if s.mode == "recovery" {
-		if err = w.sessionCaptureBefore(); err != nil {
-			return err
-		}
-		s.cleanupStart = len(s.api.requests)
-		s.cleanup, err = w.sessionProbe("cleanup", s.reference, nil)
-	} else {
-		s.create, err = w.sessionProbe("create", "", func() error {
-			if s.change != "" {
-				if err := w.sessionChange(s.change); err != nil {
-					return err
-				}
-			}
-			return w.sessionCaptureBefore()
-		})
-		if err == nil {
-			s.owned, err = sessionReadRecord(w.sessionRecordPath())
-		}
-		if err == nil && action != "create" {
-			if action == "reconstruct" {
-				s.fault = ""
-			}
-			s.cleanupStart = len(s.api.requests)
-			s.cleanup, err = w.sessionProbe("cleanup", s.reference, nil)
-			s.create.Cleanup = s.cleanup.Outcome
-		}
-	}
-	if err != nil {
-		return err
-	}
-	if err = w.sessionCaptureAfter(); err != nil {
-		return err
-	}
-	if action == "retry" || action == "repeat" {
-		s.firstResult, s.firstRecord = s.cleanup, s.final
-		s.firstRequests = append([]sessionRequest{}, s.api.requests[s.cleanupStart:]...)
-		s.firstResources = map[string]map[string]any{}
-		for id, c := range s.api.local {
-			s.firstResources[id] = approvalClone(c)
-		}
-		s.fault, s.following = "", ""
-		if s.mode == "recovery" && s.api.local[s.seedID] == nil {
-			w.sessionReplacement()
-		}
-		s.cleanupStart = len(s.api.requests)
-		s.cleanup, err = w.sessionProbe("cleanup", s.reference, nil)
-		if err != nil {
-			return err
-		}
-		if err = w.sessionCaptureAfter(); err != nil {
-			return err
-		}
-	}
-	if action == "two" {
-		original := *s
-		original.api = &sessionAPI{w: s.api.w, server: s.api.server,
-			requests: append([]sessionRequest{}, s.api.requests...), created: append([]string{}, s.api.created...),
-			observed: s.api.observed, local: s.api.local, absent: s.api.absent, problem: s.api.problem}
-		var token [32]byte
-		if _, err = rand.Read(token[:]); err != nil {
-			return err
-		}
-		s.token = hex.EncodeToString(token[:])
-		s.reference = "intents/" + w.approval.project + "/" + s.token + ".json"
-		s.api.created = nil
-		s.api.requests = nil
-		if err = os.WriteFile(s.journal, nil, 0600); err != nil {
-			return err
-		}
-		if err = w.sessionLocalAction("cycle"); err != nil {
-			return err
-		}
-		second := *s
-		*s = original
-		s.second = &second
-	}
-	return nil
-}
-
 func sessionMutateInspection(c map[string]any, condition string) {
 	switch condition {
 	case "mounted volume":
@@ -430,15 +226,4 @@ func sessionMutateInspection(c map[string]any, condition string) {
 	case "missing State":
 		delete(c, "State")
 	}
-}
-
-func (w *world) sessionRetained() error {
-	s := w.session
-	if !reflect.DeepEqual(s.resourcesBefore, s.resourcesAfter) {
-		return fmt.Errorf("candidate resources changed")
-	}
-	if s.initial != s.final {
-		return fmt.Errorf("ownership evidence changed")
-	}
-	return w.sessionUnrelated()
 }

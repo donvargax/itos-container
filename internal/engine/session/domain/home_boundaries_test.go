@@ -51,150 +51,6 @@ func (x homeFixture) session(t *testing.T, g *port.HomeGeneration, stage string)
 	return entry
 }
 
-func TestHomePreparationStopsAtUncertainAuthority(t *testing.T) {
-	for _, fault := range []string{"missing transaction", "read", "initial save", "scope binding", "missing current", "intent save", "claim", "claim save", "no capability", "occupied", "late unavailable", "late foreign", "retained unavailable"} {
-		t.Run(fault, func(t *testing.T) {
-			x := domainHomeFixture()
-			entry := x.session(t, nil, "reserved")
-			c, failure := x.engine.OpenRun(t.Context(), x.b)
-			if failure != "" {
-				t.Fatal(failure)
-			}
-			defer c.Close()
-			want := port.HomeUnavailable
-			switch fault {
-			case "missing transaction":
-				x.store.MissingOpen = true
-			case "read":
-				x.store.ReadFailure = port.Incomplete
-			case "initial save":
-				x.store.BeforeSave = func(port.HomeScope) port.Outcome { return port.IntentWrite }
-			case "scope binding", "missing current":
-				x.seed()
-				s := x.store.Scopes[x.store.Scope(x.b)]
-				if fault == "scope binding" {
-					s.GID = "42"
-				} else {
-					s.Current = strings.Repeat("f", 64)
-				}
-				x.store.Scopes[s.Scope] = s
-				want = port.HomeRefused
-			case "intent save":
-				x.registry.Store.Fault = "reserved-record write"
-			case "claim":
-				x.store.ClaimFailure = port.Invalid
-				want = port.HomeRefused
-			case "claim save":
-				x.store.BeforeSave = func(s port.HomeScope) port.Outcome {
-					if len(s.Generations[0].Claims) > 0 {
-						return port.IntentWrite
-					}
-					return ""
-				}
-			case "no capability":
-				c, _ = x.engine.RunEngine.OpenRun(t.Context(), x.b)
-			case "occupied":
-				x.engine.Homes["itos-container-home-"+strings.Repeat("e", 64)] = port.HomeObservation{}
-				want = port.HomeRefused
-			case "late unavailable", "late foreign":
-				inspects := 0
-				x.engine.HomeBefore = func(event string) {
-					if event == "inspect" {
-						inspects++
-						if inspects == 2 {
-							if fault == "late unavailable" {
-								x.engine.HomeFault = "inspect"
-							} else {
-								for name, o := range x.engine.Homes {
-									o.Token = "foreign"
-									x.engine.Homes[name] = o
-								}
-							}
-						}
-					}
-				}
-				if fault == "late foreign" {
-					want = port.HomeRefused
-				}
-			case "retained unavailable":
-				x.seed()
-				x.engine.HomeFault = "inspect"
-			}
-			if got := x.h.prepare(t.Context(), entry, c); got != want {
-				t.Fatalf("prepare %s want %s", got, want)
-			}
-			if slices.Contains(x.engine.Events, "start") || slices.Contains(x.engine.HomeEvents, "remove") {
-				t.Fatal("uncertain preparation mutated workload")
-			}
-		})
-	}
-}
-
-func TestHomeVerificationCannotRepairRetainedOrChangedRoots(t *testing.T) {
-	for _, fault := range []string{"open", "missing", "read", "current", "claim", "tuple", "no capability", "absent", "unavailable", "foreign", "uninitialized", "root", "publication", "valid"} {
-		t.Run(fault, func(t *testing.T) {
-			x := domainHomeFixture()
-			g := x.seed()
-			entry := x.session(t, &g, "owned")
-			s := x.store.Scopes[x.store.Scope(x.b)]
-			s.Generations[0].Claims = []port.HomeClaim{{Session: entry.Record().ID}}
-			x.store.Scopes[s.Scope] = s
-			x.engine.Workers[entry.Intent().Record().ContainerID] = g.Name
-			c, _ := x.engine.OpenRun(t.Context(), x.b)
-			defer c.Close()
-			want := port.HomeRefused
-			initialize := false
-			switch fault {
-			case "open":
-				x.store.Failure = port.Incomplete
-				want = port.HomeUnavailable
-			case "missing":
-				x.store.MissingOpen = true
-			case "read":
-				x.store.ReadFailure = port.Unsafe
-			case "current":
-				s.Current = "other"
-			case "claim":
-				s.Generations[0].Claims = nil
-			case "tuple":
-				s.Generations[0].Created = "changed"
-			case "no capability":
-				c, _ = x.engine.RunEngine.OpenRun(t.Context(), x.b)
-				want = port.HomeUnavailable
-			case "absent":
-				delete(x.engine.Homes, g.Name)
-			case "unavailable":
-				x.engine.HomeFault = "inspect"
-				want = port.HomeUnavailable
-			case "foreign":
-				o := x.engine.Homes[g.Name]
-				o.Token = "other"
-				x.engine.Homes[g.Name] = o
-			case "uninitialized":
-				s.Generations[0].Initialized = false
-			case "root":
-				r := x.engine.Roots[g.Name]
-				r.Directory = false
-				x.engine.Roots[g.Name] = r
-			case "publication":
-				s.Generations[0].Initialized = false
-				initialize = true
-				x.store.BeforeSave = func(port.HomeScope) port.Outcome { return port.IntentWrite }
-				want = port.HomeUnavailable
-			case "valid":
-				want = ""
-			}
-			x.store.Scopes[s.Scope] = s
-			if got := x.h.verify(t.Context(), entry, c, initialize); got != want {
-				t.Fatalf("verify %s want %s", got, want)
-			}
-			if !initialize && slices.Contains(x.engine.HomeEvents, "initialize") {
-				t.Fatal("repaired retained root")
-			}
-		})
-	}
-}
-
 func TestHomeReconciliationPreservesUncertainAllocation(t *testing.T) {
 	for _, fault := range []string{"open", "missing", "read", "generation", "tuple", "no capability", "pending observed", "pending absent", "unissued observed", "reference publication", "claim publication", "absent"} {
 		t.Run(fault, func(t *testing.T) {
@@ -356,73 +212,8 @@ func (s lateHomeStore) Open(ctx context.Context, key string, create bool) (port.
 	return t, f
 }
 
-// The cancellation of an unissued reservation publishes under a budget of its
-// own, but only as far as its own publication succeeds: every failure of that
-// second publication keeps the reservation's uncertainty, reporting
-// unavailable or the refused outcome it was asked to complete rather than
-// claiming a cancellation that never landed.
-func TestHomeAbandonedReservationsKeepUncertaintyOnPublicationFailures(t *testing.T) {
-	for _, fault := range []string{"open", "missing", "read", "generation", "save"} {
-		t.Run(fault, func(t *testing.T) {
-			x := domainHomeFixture()
-			entry := x.session(t, nil, "reserved")
-			c, failure := x.engine.OpenRun(t.Context(), x.b)
-			if failure != "" {
-				t.Fatal(failure)
-			}
-			defer c.Close()
-			// An occupied fresh random name is refused before any request is
-			// sent, so the reservation must be cancelled after the refusal.
-			occupied := strings.Repeat("e", 64)
-			name := "itos-container-home-" + occupied
-			x.engine.Homes[name] = port.HomeObservation{}
-			key := x.store.Scope(x.b)
-			opens := 0
-			x.store.Before = func(event string) {
-				if event != "open" {
-					return
-				}
-				opens++
-				if opens != 2 {
-					return
-				}
-				switch fault {
-				case "open":
-					x.store.Failure = port.Incomplete
-				case "missing":
-					x.store.MissingOpen = true
-				case "read":
-					x.store.ReadFailure = port.Unsafe
-				case "generation":
-					s := x.store.Scopes[key]
-					s.Generations = nil
-					x.store.Scopes[key] = s
-				case "save":
-					x.store.BeforeSave = func(port.HomeScope) port.Outcome { return port.IntentWrite }
-				}
-			}
-			want := port.HomeUnavailable
-			if fault == "read" || fault == "missing" || fault == "generation" {
-				want = port.HomeRefused
-			}
-			if got := x.h.prepare(t.Context(), entry, c); got != want {
-				t.Fatalf("prepare %s want %s", got, want)
-			}
-			if fault != "generation" {
-				s := x.store.Scopes[key]
-				if len(s.Generations) != 1 || s.Generations[0].Stage != "awaiting-allocation" || len(s.Generations[0].Claims) != 1 {
-					t.Fatal("a failed cancellation hid the stranded reservation", s)
-				}
-			}
-			if len(x.engine.HomeEvents) != 1 || slices.Contains(x.engine.HomeEvents, "allocate") {
-				t.Fatal("a refused name dispatched a create", x.engine.HomeEvents)
-			}
-		})
-	}
-}
-
 func TestHomeFiniteOperationsDiscardLateReplies(t *testing.T) {
-	for _, operation := range []string{"list", "claims", "read", "open", "inspect", "allocate", "missing capability"} {
+	for _, operation := range []string{"list", "claims", "read", "open", "inspect", "remove", "missing capability"} {
 		synctest.Test(t, func(t *testing.T) {
 			x := domainHomeFixture()
 			g := x.seed()
@@ -492,7 +283,7 @@ func TestHomeFiniteOperationsDiscardLateReplies(t *testing.T) {
 						// Without the home capability no request can be issued.
 						want = port.HomeNotIssued
 					}
-					if f := hc.AllocateHome(ctx, g.Reference(x.store.Scope(x.b))); f != want {
+					if f := hc.RemoveHome(ctx, g.Name); f != want {
 						t.Fatal(f)
 					}
 				}
