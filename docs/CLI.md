@@ -301,6 +301,13 @@ The implementation targets Linux amd64/native Docker. Runtime support and the
 remaining isolation properties require their CI engine scenarios; local fixtures
 are not isolation evidence.
 
+### Network during image builds
+
+`network.mode: offline` applies to the running workload. It does not apply to building the image:
+approved image builds, including the harness features the product adds automatically, run with
+network access. An offline run therefore requires you to trust the approved configuration, its
+images and the build tools. Build isolation is deferred.
+
 ## Implemented approval
 
 Ordinary `doctor` prints the canonical SHA-256 fingerprint and complete effective
@@ -613,6 +620,10 @@ asks again. The install is a local feature of the product's own in a kept copy o
 configuration; nothing is written to the checkout. If a lifecycle hook leaves files in the run
 home's `~/.gemini/antigravity-cli`, the run fails its check and deletes nothing. The person's smoke
 record is [slice-118-agy-smoke.md](proof/slice-118-agy-smoke.md).
+
+The install downloads with network access while the image is built, whatever the policy's
+`network.mode`; offline applies only to the running workload, where `agy` cannot reach Google. See
+[Network during image builds](#network-during-image-builds) for what that asks you to trust.
 
 ## Names, help and arguments
 
