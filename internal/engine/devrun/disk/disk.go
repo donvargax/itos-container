@@ -38,6 +38,7 @@ func (Files) Plan(settings, root string) (port.Plan, error) {
 			Network  struct{ Mode string }
 		}
 		Credentials []struct{ Kind, Source string }
+		Installs    []approvedInstall
 		Engine      struct{ Endpoint string }
 		Host        struct{ UID, GID json.Number }
 		Manifest    struct {
@@ -137,18 +138,29 @@ func (Files) Plan(settings, root string) (port.Plan, error) {
 	if s.Devcontainer.Lock != nil {
 		lock = port.Lock{Source: lockPath(config), Digest: *s.Devcontainer.Lock}
 	}
-	var token string
+	var token, login string
 	for _, grant := range s.Credentials {
-		if grant.Kind == "claude-token" {
+		switch grant.Kind {
+		case "claude-token":
 			token = grant.Source
+		case "codex-login":
+			login = filepath.Dir(grant.Source)
 		}
 	}
-	additional, err := harness(project, token != "", s.Devcontainer.Features)
+	claude, err := harness(project, token != "", s.Devcontainer.Features)
+	if err != nil {
+		return port.Plan{}, err
+	}
+	installs, err := installsOf(s.Installs)
+	if err != nil {
+		return port.Plan{}, err
+	}
+	additional, err := additionalFeatures(claude, installs)
 	if err != nil {
 		return port.Plan{}, err
 	}
 	sum := sha256.Sum256([]byte(settings))
-	return port.Plan{Token: token, Additional: additional, Project: project, Root: root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, MountSources: mounts, EnvFiles: envFiles, Inherited: inherited, Pins: pinsOf(s.Devcontainer.Features, additional != "")}, nil
+	return port.Plan{Token: token, CodexLogin: login, Installs: installs, Additional: additional, Project: project, Root: root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, MountSources: mounts, EnvFiles: envFiles, Inherited: inherited, Pins: pinsOf(s.Devcontainer.Features, claude != "")}, nil
 }
 
 // spelled is a mount with the tokens of the approved settings written out in each text it holds.

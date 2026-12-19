@@ -1014,7 +1014,7 @@ Feature: Deliver the approved Claude token to one owned run
   # Where each row fails today: codex-login is an unknown kind, so every product command reports
   # policy.credential_kind, exit 2, and each row fails at its first Then.
 
-  @wip @slice-109 @ID-CREDRUN-42
+  @slice-109 @ID-CREDRUN-42
   Scenario: The codex-login entry takes no source and always names the private login directory
     Given the policy file contains:
       """
@@ -1026,7 +1026,7 @@ Feature: Deliver the approved Claude token to one owned run
     Then the first reports the codex-login entry with source "~/.codex-login/auth.json" and exit 0
     And the second reports exactly policy.unknown_key at "/credentials/0/source" with exit 2
 
-  @wip @slice-109 @ID-CREDRUN-34 @local-engine-fixture @linux
+  @slice-109 @ID-CREDRUN-34 @local-engine-fixture @linux
   Scenario: A codex-login run shares only the login directory and gives the command a private CODEX_HOME
     Given a credential approval checkout with private synthetic sources
     And the account home holds a synthetic Codex login in ".codex-login", linked from ".codex" beside a config.toml and an AGENTS.md
@@ -1041,7 +1041,7 @@ Feature: Deliver the approved Claude token to one owned run
     And the account home's ".codex-login" and ".codex" are unchanged
     And it exits with code 0
 
-  @wip @slice-109 @ID-CREDRUN-40 @local-engine-fixture @linux
+  @slice-109 @ID-CREDRUN-40 @local-engine-fixture @linux
   Scenario: A run with both a claude-token and a codex-login grant delivers both
     Given a credential approval checkout with private synthetic sources
     And the account home holds a synthetic Codex login in ".codex-login", linked from ".codex" beside a config.toml and an AGENTS.md
@@ -1054,7 +1054,7 @@ Feature: Deliver the approved Claude token to one owned run
     And both "exec" calls had "CLAUDE_CODE_OAUTH_TOKEN" holding the source's bytes without the final newlines
     And it exits with code 0
 
-  @wip @slice-109 @ID-CREDRUN-35 @local-engine-fixture @linux
+  @slice-109 @ID-CREDRUN-35 @local-engine-fixture @linux
   Scenario: The approval's review names the login directory and says it is shared read-write
     Given a credential approval checkout with private synthetic sources
     And the account home holds a synthetic Codex login in ".codex-login", linked from ".codex" beside a config.toml and an AGENTS.md
@@ -1066,7 +1066,7 @@ Feature: Deliver the approved Claude token to one owned run
     And the approve output has no line that says "CLAUDE_CODE_OAUTH_TOKEN variable" or "refused by run"
     And it exits with code 0
 
-  @wip @slice-109 @ID-CREDRUN-36 @local-engine-fixture @linux
+  @slice-109 @ID-CREDRUN-36 @local-engine-fixture @linux
   Scenario Outline: A login that does not pass the existing source checks ends the run before any call
     Given a credential approval checkout with private synthetic sources
     And the account home holds a synthetic Codex login in ".codex-login", linked from ".codex" beside a config.toml and an AGENTS.md
@@ -1086,7 +1086,7 @@ Feature: Deliver the approved Claude token to one owned run
       | replaced by a link to another file                 | credential.symlink | 1    |
       | in a directory replaced by a link to the ".codex" | credential.symlink | 1    |
 
-  @wip @slice-109 @ID-CREDRUN-37 @local-engine-fixture @linux
+  @slice-109 @ID-CREDRUN-37 @local-engine-fixture @linux
   Scenario Outline: Doctor warns about other files in the login directory and refuses nothing
     Given a credential approval checkout with private synthetic sources
     And the account home holds a synthetic Codex login in ".codex-login", linked from ".codex" beside a config.toml and an AGENTS.md
@@ -1101,7 +1101,7 @@ Feature: Deliver the approved Claude token to one owned run
       | doctor --credentials-only |
       | doctor                    |
 
-  @wip @slice-109 @ID-CREDRUN-38 @local-engine-fixture @linux
+  @slice-109 @ID-CREDRUN-38 @local-engine-fixture @linux
   Scenario: A caller's CODEX_HOME never replaces the private one, so a login the caller mounts is left alone
     Given a credential approval checkout with private synthetic sources
     And the account home holds a synthetic Codex login in ".codex-login", linked from ".codex" beside a config.toml and an AGENTS.md
@@ -1119,7 +1119,7 @@ Feature: Deliver the approved Claude token to one owned run
   # token that expires in the future and last_refresh now), then saves a new synthetic login as Codex
   # saves one: a temporary file beside the target of "$CODEX_HOME/auth.json", renamed over it. The
   # second run reads it back through "$CODEX_HOME/auth.json".
-  @wip @slice-109 @ID-CREDRUN-39 @engine @linux
+  @slice-109 @ID-CREDRUN-39 @engine @linux
   Scenario: With the real CLI and engine a login saved by one run reaches the host and the next run
     Given an engine approval checkout on a Node image requesting offline at policy version "3" with a codex-login grant and a private account home
     When the product is asked to approve and then runs the probe that checks Codex's login status, reports CODEX_HOME and saves a new synthetic login by rename

@@ -15,7 +15,7 @@ requiring passing runtime evidence before any support claim. A policy can reques
 exact host-name egress allowlist and named credential grants. Doctor and approve inspect
 their prerequisites; run uses the matching approved list through an owned CONNECT proxy
 on port 443. Named credential requests, metadata inspection and approval are implemented;
-run delivers an approved `claude-token` as the `CLAUDE_CODE_OAUTH_TOKEN` environment variable of the devcontainer `exec` calls, never as a file, and refuses `github-token`. GitHub token
+run delivers an approved `claude-token` as the `CLAUDE_CODE_OAUTH_TOKEN` environment variable of the devcontainer `exec` calls, never as a file, mounts an approved `codex-login` directory read-write, and refuses `github-token`. GitHub token
 delivery, network Git, LAN ingress, Compose and other
 platforms are deferred. Describing later pilot commands here does not authorize their
 implementation or settle an open security decision. Real-engine scenarios run only in CI;
@@ -523,7 +523,9 @@ prompt or record rewrite. An unsandboxed host agent can fake a terminal: approva
 what was approved, not who.
 
 Review lists sorted kinds and JSON-escaped literal source paths, with the variable name for a
-`claude-token` and a refusal for any other kind. It explains that the workload will be able to
+`claude-token`, the mounted directory for a `codex-login`, and a refusal for any other kind. For
+a `codex-login` it says the login is shared, not copied, and names the Codex install the product
+adds with its version and SHA-256. It explains that the workload will be able to
 read the token's value as that environment variable, that approval does not limit token
 provider permissions, and that each run reads the current source bytes when it starts and gives
 them only to the environment of the devcontainer `exec` calls, so lifecycle hooks that run
@@ -548,8 +550,9 @@ session <id> warning credential.filesystem "<path>" on "<filesystem>": credentia
 session <id> warning credential.filesystem: <n> more filesystem warnings omitted
 ```
 
-Run delivers an approved `claude-token` and refuses `github-token`; see
-[Headless Claude Code](#headless-claude-code). File-only scopes accept its requests
+Run delivers an approved `claude-token` and an approved `codex-login`, and refuses
+`github-token`; see [Headless Claude Code](#headless-claude-code) and
+[Headless Codex](#headless-codex). File-only scopes accept its requests
 without inspecting the named host files.
 
 ### Headless Claude Code
@@ -567,6 +570,57 @@ harness starts if the read fails. The token never appears in the container's
 configuration, records, status or logs. The image is the manifest's digest-pinned image,
 and the allowlist must name the Anthropic hosts. The person's smoke record is
 [slice-65-claude-smoke.md](proof/slice-65-claude-smoke.md).
+
+### Headless Codex
+
+A run with a `codex-login` grant runs Codex with the person's own ChatGPT login, shared with
+the host. The product adds Codex 0.177.3 to the image from its release package
+(`codex-package-x86_64-unknown-linux-musl.tar.gz`, SHA-256
+`385ad23ba6e5c83fecd3dba8e01f03b1aa3f86d183e0828a0e7af8699f0db850`, checked before anything is
+installed), kept whole with its helpers under `/usr/local/lib/itos-container-codex`. It adds
+nothing when a key of the project's `features` has `codex` as its last path element. The image
+needs a way to fetch HTTPS while it is built (`curl`, Node, or `apt-get`), and the package is
+for x86_64 only.
+
+Prepare the login once on the host, with no Codex running:
+
+```sh
+mkdir -m 0700 ~/.codex-login
+mv -T --update=none-fail ~/.codex/auth.json ~/.codex-login/auth.json
+chmod 600 ~/.codex-login/auth.json
+ln -sT ~/.codex-login/auth.json ~/.codex/auth.json
+```
+
+The `mv` is for an absent destination only: with a login already at
+`~/.codex-login/auth.json` it fails and changes nothing. The host's Codex follows the link when
+it saves. `codex logout` removes the link only, and a later login writes a plain file in
+`~/.codex`; decide which login to keep, move the other away, and run the `mv`, `chmod` and `ln`
+again. Keep nothing else in `~/.codex-login`: the workload can read and change every file
+there, and `doctor` warns (`credential.extra-files`) when there is more than the login.
+
+The policy:
+
+```yaml
+version: 3
+manifest: .devcontainer/devcontainer.json
+network:
+  mode: open
+credentials:
+  - kind: codex-login
+```
+
+Then `itos container approve` at a terminal, and:
+
+```sh
+itos container run -- codex exec "<prompt>"
+```
+
+The command's `CODEX_HOME` is `.codex` in the run's private home, over any value the project
+or `--env` sets. Its `auth.json` links to the mounted login, so a refreshed login is saved on
+the host, and its `config.toml` turns off Codex's own sandbox (the container is the sandbox),
+update check, analytics and plugins. Codex's default approval policy stands. Sessions end with
+the run. The person's smoke record is
+[slice-109-codex-smoke.md](proof/slice-109-codex-smoke.md).
 
 ## Names, help and arguments
 

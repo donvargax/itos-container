@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -184,9 +185,32 @@ func (c Credentials) Inspect(grants []policy.Credential) port.CredentialResult {
 		if rule != "" {
 			result.Issues = append(result.Issues, port.CredentialIssue{Rule: rule, Index: i})
 		}
+		if grants[i].Kind == policy.CodexLoginKind && source.rule == "" && s.holdsMore(source) {
+			// The walked source is an absolute path of more than one component.
+			result.ExtraFiles = grants[i].Source[:strings.LastIndexByte(grants[i].Source, '/')]
+		}
 	}
 	result.Warnings = credentialWarnings(tables, [2]credentialProjection{firstBoundary, lastBoundary}, statePaths, sources)
 	return result
+}
+
+// holdsMore is whether the directory of the walked file lists any other entry. A directory that
+// cannot be listed warns of nothing: the warning refuses nothing and the grant's checks are done.
+func (s *credentialScan) holdsMore(source credentialWalk) bool {
+	leaf := len(source.pins) - 1
+	for !s.expired() {
+		names, done, ok := s.fs.Entries(source.pins[leaf-1].handle)
+		if !ok {
+			return false
+		}
+		if slices.ContainsFunc(names, func(name string) bool { return name != "auth.json" }) {
+			return true
+		}
+		if done || len(names) == 0 {
+			return false
+		}
+	}
+	return false
 }
 
 func (s *credentialScan) expired() bool { return !s.fs.Now().Before(s.deadline) }

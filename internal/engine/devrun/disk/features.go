@@ -41,7 +41,7 @@ const lockBound = 1 << 20
 // on. The cost is a damaged copy kept until someone clears the folder, which needs the control
 // state to be changed from outside the product.
 func (f Files) Prepare(plan port.Plan) (port.Folders, error) {
-	if len(plan.Locals) == 0 && len(plan.Pins) == 0 {
+	if len(plan.Locals) == 0 && len(plan.Pins) == 0 && len(plan.Installs) == 0 {
 		return port.Folders{Workspace: plan.Root, Config: plan.Config}, nil
 	}
 	if (len(plan.Locals) > 0 && f.Digest == nil) || len(plan.Key) != 64 {
@@ -59,7 +59,7 @@ func (f Files) Prepare(plan port.Plan) (port.Folders, error) {
 			dir += "." + strconv.Itoa(slot)
 		}
 		folders := port.Folders{Workspace: dir, Config: filepath.Join(dir, ".devcontainer", plan.ConfigDir, "devcontainer.json")}
-		if len(plan.Locals) == 0 {
+		if len(plan.Locals) == 0 && len(plan.Installs) == 0 {
 			// No local feature needs the copy as its workspace, so the checkout stays the workspace
 			// folder, as every path the CLI takes from it expects, and only the configuration and its
 			// lock file come from the copy. The CLI reads the lock beside the configuration it is given.
@@ -106,7 +106,7 @@ func (f Files) intact(dir string, plan port.Plan, config []byte) bool {
 			return false
 		}
 	}
-	return true
+	return installed(filepath.Join(devcontainer, plan.ConfigDir), plan.Installs)
 }
 
 // build makes the copy in a folder of its own: the approved configuration and lock file, and each
@@ -162,7 +162,7 @@ func (f Files) build(dir string, plan port.Plan, config []byte) error {
 			return port.ErrChanged
 		}
 	}
-	return nil
+	return install(folder, plan.Installs)
 }
 
 // withPins is the approved lock file, or an empty one, with an entry for each pin: the feature

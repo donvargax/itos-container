@@ -1534,7 +1534,7 @@ Feature: An approved persistent home for one checkout's harness
   # Where each row fails today: codex-login is an unknown kind, so approve and run report
   # policy.credential_kind, exit 2.
 
-  @wip @slice-109 @ID-HOME-40 @local-engine-fixture @linux
+  @slice-109 @ID-HOME-40 @local-engine-fixture @linux
   Scenario Outline: A codex-login run adds the pinned Codex install only when the project lists no codex feature
     Given a credential approval checkout with private synthetic sources
     And the account home holds a synthetic Codex login in ".codex-login", linked from ".codex" beside a config.toml and an AGENTS.md
@@ -1558,7 +1558,7 @@ Feature: An approved persistent home for one checkout's harness
   # endpoint the same command starts inside the container (requires_openai_auth, so the shared login
   # is what it sends). The stand-in asks for one shell command, which writes the file, then answers.
   # No model, account or outside network.
-  @wip @slice-109 @ID-HOME-41 @engine @linux
+  @slice-109 @ID-HOME-41 @engine @linux
   Scenario: With the real CLI and engine a headless codex exec runs the pinned Codex and edits the checkout
     Given an engine approval checkout on a Node image requesting offline at policy version "3" with a codex-login grant and a private account home
     When the product is asked to approve and then runs "codex --version" and a headless "codex exec" against the stand-in endpoint through the devcontainer CLI

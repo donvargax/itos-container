@@ -28,6 +28,22 @@ func NamesClaudeCode(key string) bool {
 	return name == ClaudeCodeFeature
 }
 
+// The Codex a codex-login run installs: the release, and the SHA-256 of its package for Linux on
+// x86_64, checked before anything is installed. The approval records both.
+const (
+	CodexVersion = "0.177.3"
+	CodexSHA256  = "385ad23ba6e5c83fecd3dba8e01f03b1aa3f86d183e0828a0e7af8699f0db850"
+)
+
+// NamesCodex is whether a feature key's last path element is "codex", from any publisher and with
+// any tag or digest: such a project installs Codex itself.
+func NamesCodex(key string) bool {
+	name, _, _ := strings.Cut(key, "@")
+	name = name[strings.LastIndex(name, "/")+1:]
+	name, _, _ = strings.Cut(name, ":")
+	return name == "codex"
+}
+
 // Feature is one feature set the CLI resolved. Digest is the content the entry
 // binds, or nil when the CLI reports none; Path and Resolved are a local
 // feature folder as the CLI named it and with its links resolved, nil otherwise.
