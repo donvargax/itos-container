@@ -1541,3 +1541,56 @@ Feature: Run invocation refusals
     And its remoteEnv held no "HTTPS_PROXY" or "https_proxy" the project did not write
     And the engine fixture was asked to create no network and no container
     And it exits with code 0
+
+  # Bug-27: ID-RUN-13's rule, that a run does not depend on the caller's umask, on the path the
+  # product takes now. The 0000 rows are the permissive controls. The mask is set on the product's
+  # process alone ("the run child has umask"), never on the test process. Everything the run creates
+  # gets the mode it already intends, whatever the umask: the run's directory 0700, its generated
+  # configuration 0600, its environment file 0666, a kept copy's folders 0700 and its
+  # configuration 0600, and a copied feature folder the approved modes. A directory that exists
+  # before the run keeps its mode, and the fix does not change the process's umask: what the CLI and
+  # the command create is theirs. No new guard. These rows use the fake CLI; they say nothing about
+  # what the real CLI does under 0777.
+  #
+  # Step definitions (for the red turn): one new step, the kept copy's modes. The fake CLI
+  # (features/testdata/devcontainer) inherits the mask, so it must set its journal's mode itself
+  # after creating it, or its next call cannot open the journal.
+  @bug-27 @ID-RUN-61 @local-engine-fixture @linux
+  Scenario Outline: A run completes under the caller's umask and gives what it creates its intended modes
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And a seeded matching approval at generation "1"
+    And the run child has umask "<umask>"
+    And the run preflight files are snapshotted
+    And the policy inspection files are snapshotted
+    When itos-container runs with "run -- git status"
+    Then it exits with code 0
+    And the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "git status" after "--", each with the project's file as --config and the generated file as --override-config
+    And the run's empty environment file was bound at "/etc/environment"
+    And the generated configuration and that file were outside the checkout, in a private directory of the control state, and are gone after the run
+    And the checkout is unchanged
+    And the policy inspection files differ only by protected snapshot intent and public session records
+
+    Examples:
+      | umask |
+      | 0000  |
+      | 0777  |
+
+  @bug-27 @ID-RUN-62 @local-engine-fixture @linux
+  Scenario Outline: A run that keeps a copy of a local feature completes under the caller's umask
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the checkout holds the local feature folder ".devcontainer/local-tool"
+    And a seeded matching approval at generation "1"
+    And the run child has umask "<umask>"
+    When itos-container runs with "run -- git status"
+    Then it exits with code 0
+    And the call list ended with the command's "exec"
+    And that folder held the approved "local-tool" folder, with the digest the approval holds
+    And the kept copy's folders in the control state have mode 0700 and its "devcontainer.json" has mode 0600
+    And the checkout is unchanged
+
+    Examples:
+      | umask |
+      | 0000  |
+      | 0777  |

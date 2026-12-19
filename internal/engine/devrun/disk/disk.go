@@ -269,14 +269,18 @@ func (Files) Sockets(plan port.Plan) error {
 // file only its owner can.
 func (f Files) Create(token string) (port.Dir, error) {
 	runs := filepath.Join(f.Root, "runs")
-	if err := os.MkdirAll(runs, 0o700); err != nil {
+	if err := mkdirPrivate(runs); err != nil {
 		return nil, err
 	}
 	dir := &directory{path: filepath.Join(runs, token)}
 	if err := os.Mkdir(dir.path, 0o700); err != nil {
 		return nil, err
 	}
-	if err := dir.file("environment", nil, 0o666); err != nil {
+	err := os.Chmod(dir.path, 0o700) // #nosec G302 -- a folder, for its owner alone.
+	if err == nil {
+		err = dir.file("environment", nil, 0o666)
+	}
+	if err != nil {
 		_ = os.RemoveAll(dir.path)
 		return nil, err
 	}
@@ -317,6 +321,75 @@ func (d *directory) file(name string, data []byte, mode os.FileMode) error {
 	}
 	if closed := file.Close(); err == nil {
 		err = closed
+	}
+	return err
+}
+
+// The caller's umask takes bits from the mode a new file or folder is asked for, so what a run
+// makes has its mode set once it exists. The umask itself is left alone.
+
+// mkdirPrivate is os.MkdirAll for the product's own folders: each one it makes has mode 0700, and
+// one that exists keeps its mode. Runs that start together share some of these folders.
+func mkdirPrivate(path string) error {
+	err := publishDir(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		if err = mkdirPrivate(filepath.Dir(path)); err == nil {
+			err = publishDir(path)
+		}
+	}
+	if err != nil {
+		// Made before, or by another run just now.
+		if info, statErr := os.Stat(path); statErr == nil && info.IsDir() {
+			return nil
+		}
+	}
+	return err
+}
+
+// publishDir makes a folder that must not exist. It takes its name only once it has mode 0700,
+// so another run never finds it with what the umask left of that. It replaces nothing.
+func publishDir(path string) error {
+	if _, err := os.Lstat(path); err == nil {
+		return fs.ErrExist
+	}
+	made, err := os.MkdirTemp(filepath.Dir(path), ".new-")
+	if err != nil {
+		return err
+	}
+	err = os.Chmod(made, 0o700) // #nosec G302 -- a folder, for its owner alone.
+	if err == nil {
+		err = renameNew(made, path)
+	}
+	if err != nil {
+		_ = os.Remove(made)
+	}
+	return err
+}
+
+// renameNew renames a folder to a name nothing has. A file system without the call that
+// guarantees that gets os.Rename, which looks for a folder at the name first.
+func renameNew(from, to string) error {
+	err := renameExclusive(from, to)
+	if err != nil && !errors.Is(err, fs.ErrExist) {
+		err = os.Rename(from, to)
+	}
+	return err
+}
+
+// mkdirNew makes a folder that must not exist, with mode 0700.
+func mkdirNew(path string) error {
+	err := os.Mkdir(path, 0o700)
+	if err == nil {
+		err = os.Chmod(path, 0o700) // #nosec G302 -- a folder, for its owner alone.
+	}
+	return err
+}
+
+// writePrivate is os.WriteFile with mode 0600.
+func writePrivate(path string, data []byte) error {
+	err := os.WriteFile(path, data, 0o600)
+	if err == nil {
+		err = os.Chmod(path, 0o600)
 	}
 	return err
 }

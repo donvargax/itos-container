@@ -154,7 +154,15 @@ func (w *world) devcontainerLocalFolder(rel string) error {
 	if err := w.devcontainerAddFeature(id); err != nil {
 		return err
 	}
-	return w.devcontainerWrite()
+	if err := w.devcontainerWrite(); err != nil {
+		return err
+	}
+	// A row that already recorded the checkout records it again, with the folder the Given adds,
+	// so "the checkout is unchanged" judges the run alone.
+	if w.slice98World != nil && w.slice98World.before != nil {
+		return w.slice98Snapshot()
+	}
+	return nil
 }
 
 // devcontainerFirstFolder is the folder the fixture's edits and defects act on.

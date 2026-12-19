@@ -21,8 +21,9 @@ import (
 const noChmod = "DISK_TEST_NO_CHMOD"
 
 // TestCopyTreeRefusesAChmodTheSystemRefuses runs copyTree in a copy of the test binary under a
-// seccomp filter that makes every chmod call fail with EPERM, as a filesystem that keeps no
-// permission bits does: the file is written, and setting its mode is refused.
+// seccomp filter that makes the chmod to the source file's mode fail with EPERM, as a filesystem
+// that keeps no permission bits does: the folder is made, the file is written, and setting its mode
+// is refused.
 func TestCopyTreeRefusesAChmodTheSystemRefuses(t *testing.T) {
 	if os.Getenv(noChmod) == "" {
 		args := []string{"-test.run=^TestCopyTreeRefusesAChmodTheSystemRefuses$", "-test.count=1"}
@@ -38,11 +39,11 @@ func TestCopyTreeRefusesAChmodTheSystemRefuses(t *testing.T) {
 	}
 	// A filter binds the thread that installs it, so the test stays on that thread.
 	runtime.LockOSThread()
-	if err := refuseChmod(); err != nil {
+	if err := refuseChmodTo(0o400); err != nil {
 		t.Skipf("no seccomp filter here: %v", err)
 	}
 	source := t.TempDir()
-	if err := os.WriteFile(filepath.Join(source, "f"), []byte("x"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(source, "f"), []byte("x"), 0o400); err != nil {
 		t.Fatal(err)
 	}
 	err := copyTree(source, filepath.Join(t.TempDir(), "to"), 0)
@@ -51,14 +52,28 @@ func TestCopyTreeRefusesAChmodTheSystemRefuses(t *testing.T) {
 	}
 }
 
-// refuseChmod installs a filter for this process: chmod, fchmod, fchmodat and fchmodat2 return EPERM.
-func refuseChmod() error {
-	return refuse(func(amd64 bool) []uint32 {
-		numbers := []uint32{unix.SYS_FCHMOD, unix.SYS_FCHMODAT, 452} // 452 is fchmodat2, the same on both
-		if amd64 {
-			numbers = append(numbers, unix.SYS_CHMOD)
-		}
-		return numbers
+// refuseChmodTo installs a filter for this process: fchmodat, which os.Chmod makes, returns EPERM
+// for that mode.
+func refuseChmodTo(mode uint32) error {
+	arch := uint32(unix.AUDIT_ARCH_X86_64)
+	if runtime.GOARCH == "arm64" {
+		arch = unix.AUDIT_ARCH_AARCH64
+	}
+	const (
+		load = unix.BPF_LD | unix.BPF_W | unix.BPF_ABS
+		jump = unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K
+		ret  = unix.BPF_RET | unix.BPF_K
+	)
+	// The architecture, the call number and the low word of the third argument, the mode.
+	return installFilter([]unix.SockFilter{
+		{Code: load, K: 4},
+		{Code: jump, K: arch, Jf: 5},
+		{Code: load, K: 0},
+		{Code: jump, K: unix.SYS_FCHMODAT, Jf: 3},
+		{Code: load, K: 32},
+		{Code: jump, K: mode, Jf: 1},
+		{Code: ret, K: unix.SECCOMP_RET_ERRNO | uint32(unix.EPERM)},
+		{Code: ret, K: unix.SECCOMP_RET_ALLOW},
 	})
 }
 
@@ -87,6 +102,11 @@ func refuse(calls func(amd64 bool) []uint32) error {
 		filter = append(filter, unix.SockFilter{Code: jump, K: n, Jt: uint8(len(numbers) - i), Jf: 0})
 	}
 	filter = append(filter, unix.SockFilter{Code: ret, K: allow}, unix.SockFilter{Code: ret, K: deny})
+	return installFilter(filter)
+}
+
+// installFilter installs a seccomp filter for this process.
+func installFilter(filter []unix.SockFilter) error {
 	if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
 		return err
 	}
@@ -166,4 +186,68 @@ func TestCopyTreeCallsALinkItCannotMakeAnErrorNotAChange(t *testing.T) {
 	if err := copyTree(source, filepath.Join(t.TempDir(), "to"), 0); err == nil || errors.Is(err, port.ErrChanged) {
 		t.Fatalf("err = %v", err)
 	}
+}
+
+// A run directory whose mode, or whose environment file's mode, the system refuses to set is
+// removed again. os.Chmod makes fchmodat; the file's own Chmod makes fchmod.
+func TestCreateRemovesTheDirectoryWhenItsModeCannotBeSet(t *testing.T) {
+	createUnderRefusal(t, "TestCreateRemovesTheDirectoryWhenItsModeCannotBeSet", unix.SYS_FCHMODAT)
+}
+
+func TestCreateRemovesWhatItMadeWhenTheEnvironmentFileCannotBeMade(t *testing.T) {
+	createUnderRefusal(t, "TestCreateRemovesWhatItMadeWhenTheEnvironmentFileCannotBeMade", unix.SYS_FCHMOD)
+}
+
+func createUnderRefusal(t *testing.T, name string, call uint32) {
+	t.Helper()
+	var state string
+	if !underFilter(t, name, func(bool) []uint32 { return []uint32{call} }, func() {
+		state = t.TempDir()
+		if err := os.Mkdir(filepath.Join(state, "runs"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}) {
+		return
+	}
+	if _, err := (Files{Root: state}).Create("token"); err == nil || !strings.Contains(err.Error(), "not permitted") {
+		t.Fatalf("err = %v, want the refused chmod", err)
+	}
+	if _, err := os.Lstat(filepath.Join(state, "runs", "token")); !os.IsNotExist(err) {
+		t.Errorf("Create left its directory behind: %v", err)
+	}
+}
+
+// A new folder whose mode or name the system refuses leaves nothing behind.
+func TestAFolderThatCannotBePublishedLeavesNothing(t *testing.T) {
+	refused := map[string][]uint32{
+		"mode": {unix.SYS_FCHMODAT},
+		"name": {unix.SYS_RENAMEAT2, unix.SYS_RENAMEAT},
+	}
+	for kind, numbers := range refused {
+		t.Run(kind, func(t *testing.T) {
+			var state string
+			if !underFilter(t, "TestAFolderThatCannotBePublishedLeavesNothing/"+kind, func(bool) []uint32 { return numbers }, func() { state = t.TempDir() }) {
+				return
+			}
+			if err := mkdirPrivate(filepath.Join(state, "runs")); err == nil || !strings.Contains(err.Error(), "not permitted") {
+				t.Fatalf("err = %v, want the refused call", err)
+			}
+			if entries, err := os.ReadDir(state); err != nil || len(entries) != 0 {
+				t.Errorf("left %v behind, %v", entries, err)
+			}
+		})
+	}
+}
+
+// Where the file system has no rename that refuses to replace, the folder is published all the same.
+func TestAFolderIsPublishedWithoutTheExclusiveRename(t *testing.T) {
+	var state string
+	if !underFilter(t, "TestAFolderIsPublishedWithoutTheExclusiveRename", func(bool) []uint32 { return []uint32{unix.SYS_RENAMEAT2} }, func() { state = t.TempDir() }) {
+		return
+	}
+	runs := filepath.Join(state, "runs")
+	if err := mkdirPrivate(runs); err != nil {
+		t.Fatal(err)
+	}
+	modes(t, map[string]os.FileMode{runs: 0o700})
 }

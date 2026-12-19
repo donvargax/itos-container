@@ -70,13 +70,16 @@ func (f Files) Prepare(plan port.Plan) (port.Folders, error) {
 			return folders, nil
 		}
 		if tmp == "" {
-			if err := os.MkdirAll(features, 0o700); err != nil {
+			if err := mkdirPrivate(features); err != nil {
 				return port.Folders{}, err
 			}
-			if tmp, err = os.MkdirTemp(features, plan.Key+".tmp-"); err != nil {
+			if tmp, err = os.MkdirTemp(features, plan.Key+".tmp-"); err == nil {
+				defer func() { _ = os.RemoveAll(tmp) }()
+				err = os.Chmod(tmp, 0o700) // #nosec G302 -- a folder, for its owner alone.
+			}
+			if err != nil {
 				return port.Folders{}, err
 			}
-			defer func() { _ = os.RemoveAll(tmp) }()
 			if err := f.build(tmp, plan, config); err != nil {
 				return port.Folders{}, err
 			}
@@ -116,10 +119,10 @@ func (f Files) intact(dir string, plan port.Plan, config []byte) bool {
 // checkout holds.
 func (f Files) build(dir string, plan port.Plan, config []byte) error {
 	folder := filepath.Join(dir, ".devcontainer", plan.ConfigDir)
-	if err := os.MkdirAll(folder, 0o700); err != nil {
+	if err := mkdirPrivate(folder); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(folder, "devcontainer.json"), config, 0o600); err != nil {
+	if err := writePrivate(filepath.Join(folder, "devcontainer.json"), config); err != nil {
 		return err
 	}
 	if plan.Lock.Digest != "" || len(plan.Pins) > 0 {
@@ -138,7 +141,7 @@ func (f Files) build(dir string, plan port.Plan, config []byte) error {
 				return err
 			}
 		}
-		if err := os.WriteFile(filepath.Join(folder, "devcontainer-lock.json"), lock, 0o600); err != nil {
+		if err := writePrivate(filepath.Join(folder, "devcontainer-lock.json"), lock); err != nil {
 			return err
 		}
 	}
@@ -151,7 +154,7 @@ func (f Files) build(dir string, plan port.Plan, config []byte) error {
 		if !slices.ContainsFunc(roots, func(root string) bool {
 			return local.Relative == root || strings.HasPrefix(local.Relative, root+string(filepath.Separator))
 		}) {
-			if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+			if err := mkdirPrivate(filepath.Dir(target)); err != nil {
 				return err
 			}
 			if err := copyTree(local.Source, target, 0); err != nil {
@@ -271,7 +274,7 @@ func copyWalk(from, to string, depth int, used *budget) error {
 	if !info.IsDir() {
 		return changed(fmt.Errorf("%s is not a folder", from))
 	}
-	if err := os.Mkdir(to, 0o700); err != nil {
+	if err := mkdirNew(to); err != nil {
 		return err
 	}
 	entries, err := os.ReadDir(from)
