@@ -3,10 +3,26 @@ package domain
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	session "github.com/donvargax/itos-container/internal/engine/session/port"
 )
+
+func TestOnlyARunWithAPiLoginWarnsOnStandardError(t *testing.T) {
+	for login, want := range map[string]string{
+		"/private/auth.json": "warning: Use pi only with repositories and workloads you trust. The workload can edit your shared auth.json so that pi later runs a command as you on the host.\n",
+		"":                   "",
+	} {
+		r := newRig()
+		r.files.PlanValue.PiLogin = login
+		var out, errs strings.Builder
+		r.run(context.Background(), session.Streams{Out: &out, Err: &errs}, "git")
+		if errs.String() != want || out.Len() != 0 {
+			t.Errorf("login %q: stderr %q, stdout %q", login, errs.String(), out.String())
+		}
+	}
+}
 
 func TestARunWithAPiLoginMountsTheFileAndLinksItInTheRunsOwnFolder(t *testing.T) {
 	r := newRig()

@@ -608,6 +608,16 @@ file; the product's value replaces the project's and a `--env` value. pi writes 
 place. Settings and sessions of the host's pi folder are not shared, and a run's sessions end with it
 unless you keep them with `--mount <directory> --env PI_CODING_AGENT_SESSION_DIR`.
 
+**Trust.** Use this grant only with repositories and workloads you trust. The workload can change
+`auth.json`, and pi can run an entry there as a command, so a later `pi` on your host would run it as
+you. Every run that uses the grant says so on standard error before the container starts anything:
+
+```text
+warning: Use pi only with repositories and workloads you trust. The workload can edit your shared auth.json so that pi later runs a command as you on the host.
+```
+
+Standard output stays the command's own, and the run asks and refuses nothing more.
+
 **What you accept.** The file holds every provider pi is signed in to, so the workload gets all of
 them. pi locks the login beside the path it was given, so the host's pi and the container's do not
 lock each other out: both refreshing at once can lose a new token, and you then sign in again. A login

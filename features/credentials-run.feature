@@ -983,7 +983,7 @@ Feature: Deliver the approved Claude token to one owned run
   # and workloads; the run says so on standard error before anything in the container starts. It asks
   # nothing and refuses nothing, and standard output stays the command's own. Today no run warns:
   # each row fails at its first Then.
-  @slice-117 @ID-PI-08 @local-engine-fixture @linux @wip
+  @slice-117 @ID-PI-08 @local-engine-fixture @linux
   Scenario Outline: A pi-login run warns on standard error before anything in the container runs
     Given a credential approval checkout with private synthetic sources
     And a synthetic pi agent folder of mode 0755 holding a synthetic login beside settings and a session

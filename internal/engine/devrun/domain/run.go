@@ -150,6 +150,10 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 	}
 	upCtx, end := context.WithTimeout(ctx, up)
 	var shown tail
+	// Ahead of up, whose lifecycle commands already find the login mounted.
+	if plan.PiLogin != "" && streams.Err != nil {
+		_, _ = streams.Err.Write([]byte(piLoginWarning))
+	}
 	started := call(upCtx, "up", nil, nil, nil, &shown)
 	timedOut := upCtx.Err() != nil
 	end()
