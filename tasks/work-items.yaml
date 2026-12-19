@@ -4162,3 +4162,11 @@ items:
     depends_on: []
     kind: slice
     refs: [docs/charter.md]
+  - id: bug-27
+    title: An approved run through the devcontainer CLI fails under umask 0777
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: bug
+    refs: [features/run.feature]

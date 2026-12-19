@@ -149,11 +149,11 @@ func additionalFeatures(harness string, installs []port.Install) (string, error)
 func install(folder string, installs []port.Install) error {
 	for _, i := range installs {
 		dir := filepath.Join(folder, i.Name)
-		if err := os.MkdirAll(dir, 0o700); err != nil {
+		if err := mkdirPrivate(dir); err != nil {
 			return err
 		}
 		for name, content := range i.Files {
-			if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			if err := writePrivate(filepath.Join(dir, name), []byte(content)); err != nil {
 				return err
 			}
 		}

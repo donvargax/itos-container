@@ -176,6 +176,12 @@ func run() int {
 		fmt.Fprintln(os.Stderr, "fake devcontainer: cannot open the journal:", err)
 		return 70
 	}
+	// A row may run the product under umask 0777, which this process inherits: the next call must
+	// still open the journal. Only the journal's mode is set; the mask stays as the product left it.
+	if err := journal.Chmod(0o600); err != nil {
+		fmt.Fprintln(os.Stderr, "fake devcontainer: cannot set the journal's mode:", err)
+		return 70
+	}
 	_, werr := journal.Write(append(line, '\n'))
 	if cerr := journal.Close(); werr == nil {
 		werr = cerr
