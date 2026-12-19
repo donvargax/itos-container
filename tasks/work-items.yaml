@@ -4166,15 +4166,7 @@ items:
     title: An approved run through the devcontainer CLI fails under umask 0777
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: bug
-    why: >
-      ID-RUN-13 requires the run to work independently of the caller’s umask. Its four 0777 cases
-      reach only the retired launcher in the old test assembly. Against the product with the
-      devcontainer CLI fixture all four fail with run.intent-write-failed. Restore that behavior on
-      the current path before T-121 removes the old launcher. A public run under 0777 must use the
-      approved settings and finish successfully just as under 0000. Keep existing file and directory
-      modes and leave existing directories and the caller’s process settings alone. New black-box
-      coverage must run against the product binary, red before the change. No new guard.
     refs: [features/run.feature]
