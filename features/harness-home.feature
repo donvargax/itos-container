@@ -1496,6 +1496,53 @@ Feature: An approved persistent home for one checkout's harness
     Then the command printed a version of Claude Code
     And the product returns zero and no container, no network carries the run's label
 
+  # ===== Slice-117: pi installed by the product =====
+  #
+  # Authorities: the item slice-117, docs/charter.md "Built on the devcontainer CLI, 2026-12-04".
+  # The login and the documents are credentials-run.feature's slice-117 block.
+  #
+  # A pi-login grant makes the run's harness pi. No published feature pins pi, so the product ships
+  # its own install, a local feature kept outside the checkout: the npm package
+  # @earendil-works/pi-coding-agent 1.4.0, whose tarball is checked before anything is installed
+  # against the integrity
+  #   sha512-Z41LpZ3yYHSC/UUps6Mr39UMFPwH8elhJBG9DY1P7kuzsE5qSK/6eMj2EHzO5evJRQWLbKSqUMw+4nCNtIyiQg==
+  # with pi on the PATH. pi's package has no shrinkwrap, so its dependencies are not pinned. The
+  # image must have Node 22.19 or later and npm; without them up fails as any feature's install does.
+  # The install is part of the approved features and of the fingerprint, as the claude-code feature
+  # is (ID-HOME-35), so a product with another pin asks for approval again. It is added when the
+  # grant is held and no key of the configuration's own "features" has "pi" as its last path element,
+  # any publisher, tag or digest. A pi installed by the image or a Dockerfile is not detected and the
+  # pinned one is added too.
+  #
+  # Where each row fails today: pi-login is an unknown kind, so approve and run exit 2 with
+  # policy.credential_kind. The "given" and "not given" steps require that both calls were made.
+
+  @wip @slice-117 @ID-PI-02 @local-engine-fixture @linux
+  Scenario Outline: A pi-login run adds the pinned pi install only when the project lists no pi feature
+    Given a credential approval checkout with private synthetic sources
+    And a synthetic pi agent folder of mode 0755 holding a synthetic login beside settings and a session
+    And the credential approval request is "pi" on "offline"
+    And the checkout's devcontainer.json lists the features "<listed>"
+    When itos-container approves at a terminal and answers yes
+    And a local Engine API fixture that lists and removes containers by label
+    And itos-container runs with "run -- git status"
+    Then the read-configuration call and the "up" call were each <given> the product's install of pi "1.4.0" with that package's integrity
+    And the approve output <says> the whole line "Run adds pi 1.4.0 (npm package integrity sha512-Z41LpZ3yYHSC/UUps6Mr39UMFPwH8elhJBG9DY1P7kuzsE5qSK/6eMj2EHzO5evJRQWLbKSqUMw+4nCNtIyiQg==); its dependencies are not pinned."
+    And the checkout holds no file of the install
+    And it exits with code 0
+
+    Examples:
+      | listed                        | given     | says          |
+      |                               | given     | has           |
+      | ghcr.io/example/features/pi:1 | not given | does not have |
+
+  @wip @slice-117 @ID-PI-05 @engine @linux
+  Scenario: With the real CLI and engine a pi-login run finds the pinned pi on its PATH
+    Given an engine approval checkout on a Node image requesting offline at policy version "3" with a pi-login grant
+    When the product runs "pi --version" through the devcontainer CLI
+    Then the command printed exactly "1.4.0"
+    And the product returns zero and no container, no network carries the run's label
+
   # slice-108, the real CLI and engine: a caller resumes a session across two runs, as the unattended
   # driver does. Each run names three mounts, repeated: the session home, the checkout itself and the
   # temporary directory, each at its own absolute path, and passes the session home as

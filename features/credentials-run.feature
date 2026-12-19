@@ -865,66 +865,139 @@ Feature: Deliver the approved Claude token to one owned run
       | empty                              | credential.size    | 1    |
       | replaced by a link to another file | credential.symlink | 1    |
 
-  # ===== Slice-117: pi headlessly, on the host's own pi login =====
+  # ===== Slice-117: pi headlessly, on the host's own pi login file =====
   #
   # Authorities: the item slice-117, docs/charter.md ("Built on the devcontainer CLI, 2026-12-04",
   # "Open network for the existing providers, 2026-12-02"), docs/decisions/STANDING.md (local
-  # sandboxes share the host's own harness login files, refreshed in place). No new guard, refusal,
-  # credential kind or host login change. No real account, model or credential: every login here is
+  # sandboxes share the host's own harness login files, refreshed in place). The install of pi is
+  # harness-home.feature's (ID-PI-02 and ID-PI-05). No new guard or refusal. Every login here is
   # synthetic and the model is a fake.
   #
-  # Rule 1, install. pi is the project's own: a .devcontainer on node:22-bookworm-slim (pi needs Node
-  # 22.19 or later) with one local feature that installs @earendil-works/pi-coding-agent at exactly
-  # 1.4.0. The product adds no pi feature, since it has no pi credential kind to add one for. The
-  # documented folder is docs/examples/pi/.devcontainer, and the rows copy that folder into their
-  # checkout, so what is documented is what runs.
+  # Rule 1, the grant. A version-3 credentials entry of kind pi-login, whose source is pi's own
+  # login file (the person's is ~/.pi/agent/auth.json). The kind names the settled credential form,
+  # the host's auth file shared writable. The approval binds kind, source and target and never the
+  # bytes, so a refreshed login needs no new approval. policy.credential_kind's fix names every
+  # accepted kind. github-token is still refused (ID-CREDRUN-16).
   #
-  # Rule 2, login. pi keeps it in <agent dir>/auth.json and writes it in place. The example's
-  # devcontainer.json binds only the host's file, read-write, and points pi at a writable folder:
-  #   "containerEnv": {"PI_CODING_AGENT_DIR": "/tmp"}
-  #   "mounts": ["type=bind,source=${localEnv:HOME}/.pi/agent/auth.json,target=/tmp/auth.json"]
-  # The target is directly in /tmp because pi makes its lock folder, auth.json.lock, beside the
-  # file, and the container user can write there. The host's settings.json, sessions, extensions and
-  # models stay outside. The approval shows the mount, and a terminal yes accepts it as any other.
+  # Rule 2, the source. It is a regular source, checked as every grant's source is, in doctor,
+  # approve and before a run's first devcontainer call, with the same rules and exit codes. pi's own
+  # layout passes unchanged (~/.pi/agent mode 0755, auth.json mode 0600). The product never reads the
+  # login into an argument, an environment, a file or output, and never creates, moves, links,
+  # rewrites or changes the mode of anything of the host's pi folder. Nothing needs preparing on the
+  # host. Only pi in the container writes the file.
   #
-  # Accepted limit: the lock folder is beside the container's path, not the host's file, so a host pi
-  # and a container pi do not lock each other out. Both refreshing one login at once can lose one of
-  # the two new tokens; the person then logs in again.
+  # Rule 3, the mount and the agent folder. The source file alone is bound read-write at
+  # /run/itos-container/credentials/pi-login, the grant's target. A single file works because pi
+  # 1.4.0 writes auth.json in place (dist/core/auth-storage.js). The command's PI_CODING_AGENT_DIR is
+  # <the run's home>/.pi/agent, in the run's tmpfs home, where auth.json is a link to the target.
+  # The product owns that name while the grant is held: it replaces the project's value and a
+  # caller's --env value, so no link is ever made in a folder the caller mounted. A caller resumes a
+  # session with --mount and --env PI_CODING_AGENT_SESSION_DIR, which pi reads for its sessions
+  # (the charter's "A caller's session home is mounted for resume"); otherwise sessions end with the
+  # run. How the folder and the link are made is the implementer's choice; the project's lifecycle
+  # hooks are not changed.
   #
-  # Rule 3, policy and command. The documented itos-container.yaml is version 3 with network.mode
-  # open and no credentials, for a login of the existing providers (Anthropic, OpenAI) only; another
-  # provider needs the allowlist, which the devcontainer CLI path does not run yet. The command is
+  # Rule 4, what the person accepts, which the review states. auth.json holds every provider pi is
+  # signed in to, so the workload gets all of them. pi locks the login with a folder beside the path
+  # it was given, auth.json.lock, so the host's pi and the container's do not lock each other out:
+  # both refreshing at once can lose a new token, and the person then signs in again. An entry whose
+  # key is a command or an environment reference is resolved inside the container, where the command
+  # or variable may be missing.
+  #
+  # Rule 5, documents. The feat commit adds docs/CLI.md "### Headless pi" with the install, the
+  # policy and the command, adds pi-login to docs/CONFIG.md and the version-3 schema, and writes
+  # docs/proof/slice-117-pi-smoke.md as "Not yet run" for the person. The policy:
+  #   version: 3
+  #   manifest: .devcontainer/devcontainer.json
+  #   network:
+  #     mode: open
+  #   credentials:
+  #     - kind: pi-login
+  #       source: ~/.pi/agent/auth.json
+  # The command, after `itos container approve`:
   #   itos container run -- pi -p --model <provider/model> "<prompt>"
-  # Sessions are written under /tmp and go with the container.
+  # Open mode is for logins of the existing providers (Anthropic, OpenAI) only; another provider
+  # needs the allowlist, which the devcontainer CLI path does not run yet.
   #
-  # Rule 4, ACP. pi 1.4.0 has no native ACP mode (--mode takes text, json or rpc). docs/CLI.md says
-  # so beside the command. No adapter is built.
+  # Rule 6, ACP gap. pi 1.4.0 has no native ACP mode (--mode takes text, json or rpc). docs/CLI.md
+  # says so beside the command. No adapter is built.
   #
-  # The rows run offline, with the fake model on the container's own loopback: the proxy path of an
-  # open run is egress.feature's (ID-EGRESS-28 to 30), and pi 1.4.0 reads HTTPS_PROXY. The real
-  # open run is the person's smoke check.
+  # The engine rows run offline with a fake model on the container's loopback: an open run's proxy is
+  # egress.feature's (ID-EGRESS-28 to 30), and pi 1.4.0 reads HTTPS_PROXY. The real open run is the
+  # person's smoke check.
   #
-  # No product code change is expected. Before the work each row stops at its first Given, which
-  # finds no documented .devcontainer to copy.
+  # Where each row fails today: pi-login is an unknown kind, so approve and run exit 2 with
+  # policy.credential_kind and no devcontainer call is made. Each row fails at its first Then. The
+  # fixtures themselves, a seeded approval included, are made by the harness without the product.
 
-  @wip @slice-117 @ID-PI-01 @engine @linux
+  @wip @slice-117 @ID-PI-01 @local-engine-fixture @linux
+  Scenario: A pi-login run shares only the login file and points pi at a private agent folder
+    Given a credential approval checkout with private synthetic sources
+    And a synthetic pi agent folder of mode 0755 holding a synthetic login beside settings and a session
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "pi" on "offline"
+    And the checkout's devcontainer.json also sets ""remoteEnv": {"PI_CODING_AGENT_DIR": "a-project-value"}"
+    And a seeded matching approval at generation "1"
+    And the synthetic pi login is rewritten in place after the approval
+    And run's own environment holds "PI_CODING_AGENT_DIR" as a synthetic value
+    When itos-container runs with "run --env PI_CODING_AGENT_DIR -- git status"
+    Then the generated configuration bound the synthetic pi login file read-write at "/run/itos-container/credentials/pi-login"
+    And the only host paths it bound were the checkout, the run's environment file and that file
+    And its remoteEnv set "PI_CODING_AGENT_DIR" to the run's home followed by "/.pi/agent"
+    And no devcontainer argument or environment, generated file, run output, control state or checkout file held a byte of the synthetic login
+    And the synthetic pi agent folder holds the same files with the same bytes, modes and inodes as before the run
+    And it exits with code 0
+
+  @wip @slice-117 @ID-PI-03 @local-engine-fixture @linux
+  Scenario: The approval's review says every pi provider login is shared read-write
+    Given a credential approval checkout with private synthetic sources
+    And a synthetic pi agent folder of mode 0755 holding a synthetic login beside settings and a session
+    And the credential approval request is "pi" on "offline"
+    When itos-container approves at a terminal and answers yes
+    Then the approve output has the whole line "offline-credentials-v1: checkout directory mounted at /workspace plus the pi login file read-write at /run/itos-container/credentials/pi-login; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; network none; ephemeral tmpfs; pids limit 4096"
+    And the approve output has the credentials line of the "pi-login" grant with its source and the target "/run/itos-container/credentials/pi-login"
+    And the approve output has the whole line "The pi login file is shared, not copied: it is mounted read-write and holds the login of every provider pi is signed in to, so the workload can read, use, replace or empty all of them; approval does not limit their permissions."
+    And the approve output has no line that says "CLAUDE_CODE_OAUTH_TOKEN variable" or "refused by run"
+
+  @wip @slice-117 @ID-PI-04 @local-engine-fixture @linux
+  Scenario Outline: A pi login that no longer passes the source checks ends the run before any call
+    Given a credential approval checkout with private synthetic sources
+    And a synthetic pi agent folder of mode 0755 holding a synthetic login beside settings and a session
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "pi" on "offline"
+    And a seeded matching approval at generation "1"
+    And after the approval the pi login source is "<state>"
+    When itos-container runs with "run -- git status"
+    Then it exits with code <exit>
+    And its error output says "<rule>"
+    And its error output names "itos-container.yaml/credentials/0/source" and no byte of its contents
+    And the devcontainer CLI was never called as "up" or "exec"
+
+    Examples:
+      | state                              | rule               | exit |
+      | removed                            | credential.missing | 3    |
+      | replaced by a link to another file | credential.symlink | 1    |
+
+  # The real CLI and engine, on a Node image whose configuration installs no pi. The probe writes a
+  # models.json in its own agent folder that points a provider at a fake model it starts on loopback,
+  # then runs pi -p. The second row's probe rewrites "$PI_CODING_AGENT_DIR/auth.json" in place, as pi
+  # saves a login.
+  @wip @slice-117 @ID-PI-06 @engine @linux
   Scenario: With the real CLI and engine a prompt reaches pi -p on the host's login and the reply reaches stdout
-    Given an engine approval checkout holding the documented pi devcontainer, requesting offline at policy version "3"
-    And the account home holds a synthetic pi login beside synthetic pi settings and a synthetic session
+    Given an engine approval checkout on a Node image requesting offline at policy version "3" with a pi-login grant
     When the product runs pi -p with a synthetic prompt against a fake model in the container through the devcontainer CLI
     Then the fake model received that prompt, authorized by the key of the synthetic login
     And run's standard output was the fake model's reply
-    And pi reported its version as "1.4.0"
     And the product returns zero and no container, no network carries the run's label
 
-  @wip @slice-117 @ID-PI-02 @engine @linux
-  Scenario: With the real CLI and engine only pi's login file is shared and a write in place reaches the host
-    Given an engine approval checkout holding the documented pi devcontainer, requesting offline at policy version "3"
-    And the account home holds a synthetic pi login beside synthetic pi settings and a synthetic session
-    When the product runs a probe that lists pi's agent folder and rewrites the login file in place through the devcontainer CLI
+  @wip @slice-117 @ID-PI-07 @engine @linux
+  Scenario: With the real CLI and engine a login written in place by the container reaches the host file
+    Given an engine approval checkout on a Node image requesting offline at policy version "3" with a pi-login grant
+    When the product runs a probe that lists pi's agent folder and rewrites the login in place through the devcontainer CLI
     Then the probe found the synthetic login and neither the host's pi settings nor its session
-    And the host's login file holds the rewritten bytes and is still the same file
-    And the approval's review showed the mount of the login file
+    And the host's login file holds the rewritten bytes and is still the same file with mode 0600
+    And the host's pi folder holds no other change
+    And no image the CLI built, no label and no inspect of the container held a byte of either login
     And the product returns zero and no container, no network carries the run's label
 
   # The generated configuration of a run with a claude-token grant (these rows live here and not in
