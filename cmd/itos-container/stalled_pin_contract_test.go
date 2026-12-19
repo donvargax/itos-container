@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,16 +20,16 @@ import (
 	rf "github.com/donvargax/itos-container/internal/slices/run/port/porttest"
 )
 
-// latePin is the product's checkout whose pin returns just as the invocation's
-// deadline passes, before any timer has reported it.
+// latePin is the product's checkout whose pin returns only once the
+// invocation's deadline has passed, before any timer has reported it.
 type latePin struct {
 	readiness.Checkout
-	passed *atomic.Bool
+	at     time.Time
 	closed chan struct{}
 }
 
 func (l latePin) Pin(root string) readiness.Failure {
-	defer l.passed.Store(true)
+	defer func() { time.Sleep(time.Until(l.at)) }()
 	return l.Checkout.Pin(root)
 }
 
@@ -39,19 +38,14 @@ func (l latePin) Close() {
 	l.closed <- struct{}{}
 }
 
-// passingDeadline is a deadline that is still ahead until passed is set.
-type passingDeadline struct {
+// unreportedDeadline is a context with one deadline and no timer behind it:
+// cancellation arrives only when the test delivers it.
+type unreportedDeadline struct {
 	context.Context
-	at     time.Time
-	passed *atomic.Bool
+	at time.Time
 }
 
-func (d passingDeadline) Deadline() (time.Time, bool) {
-	if d.passed.Load() {
-		return time.Unix(0, 0), true
-	}
-	return d.at, true
-}
+func (d unreportedDeadline) Deadline() (time.Time, bool) { return d.at, true }
 
 // stalledPin is the product's checkout whose pin does not return until the test
 // lets it, as on a filesystem that stops answering.
@@ -83,12 +77,12 @@ func TestStalledCheckoutPinContractProbe(t *testing.T) {
 	var invocation context.Context
 	notify := func() {}
 	if os.Getenv("T121_PIN_MODE") == "late" {
-		passed := &atomic.Bool{}
-		source.Inspector.Checkout = latePin{product, passed, closed}
 		// Ahead of every call limit, so no call starts a timer of its own.
+		at := time.Now().Add(5 * time.Second)
+		source.Inspector.Checkout = latePin{product, at, closed}
 		parent, cancel := context.WithCancelCause(context.Background())
 		defer cancel(nil)
-		invocation = passingDeadline{parent, time.Now().Add(5 * time.Second), passed}
+		invocation = unreportedDeadline{parent, at}
 		// The timer's notification follows once the inspection has returned.
 		notify = func() { cancel(budget.Failure{Phase: "startup"}) }
 	}
