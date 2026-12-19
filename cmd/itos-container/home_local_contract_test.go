@@ -443,6 +443,16 @@ func runHomeLocalCase(t *testing.T, id, given string) {
 		// The defect text may hold quotes of its own, so it is the whole span between
 		// the row's fixed words, not up to its first closing quote.
 		openCodeBoundary(t, strings.TrimSuffix(strings.TrimPrefix(given, "an OpenCode launch fixture whose worker inspection has \""), "\" and an independent correct OpenCode control"))
+	case "HOME-50":
+		recordedHomeBudget(t, parameter)
+	case "HOME-51":
+		recordedHomeReset(t, parameter)
+	case "HOME-52":
+		recordedHomeDeletion(t, parameter)
+	case "HOME-53":
+		recordedHomeClaimFence(t, parameter)
+	case "HOME-54":
+		recordedHomeRetirementFault(t, parameter)
 	case "HOME-24":
 		homeInvalidAction(t, parameter)
 	default:
