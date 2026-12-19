@@ -308,6 +308,11 @@ Offline mode applies to the running workload. Approved image builds have network
 when they install harness features automatically. Trust the approved configuration, images and build
 tools before you run them. Build isolation is deferred.
 
+Adding a local feature makes the CLI use a kept copy of the configuration as its workspace folder.
+This includes an automatic Codex, pi or `agy` installation. An `initializeCommand` that names a
+checkout script by a relative path can fail there, even when the project has no local features of its
+own. slice-112 tracks this.
+
 ## Implemented approval
 
 Ordinary `doctor` prints the canonical SHA-256 fingerprint and complete effective
