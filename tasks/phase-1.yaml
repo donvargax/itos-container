@@ -10727,9 +10727,14 @@
 
     Stays because a product command reaches it. status and stop, with the home forms and the
     recovery, registry, catalog and record code behind them, the manifest engine, readiness's
-    engine and image inspection, the terminal engine, policy, approval, egress, checkoutsockets,
-    budget, the egressproxy slice and the count example. No new guard, replacement design or
-    command is part of this item.
+    engine and image inspection, policy, approval, egress, checkoutsockets, budget, the
+    egressproxy slice and the count example. No new guard, replacement design or command is part
+    of this item.
+
+    The terminal engine goes with run's terminal branch. run refuses --tty since slice-98, before
+    it asks any provider for a terminal, and no other product command calls the engine; bringing
+    a terminal back is p1-run-tty-on-cli-path. The --tty refusal stays, as does every terminal
+    consent of run, approve and stop.
 
     Accounting. docs/proof/T-121-scenarios.md has one row for each scenario ID that stops being
     live, "| ID | what it asserted | disposition |". The disposition is "replaced by ID-..."
