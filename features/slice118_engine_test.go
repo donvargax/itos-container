@@ -1,6 +1,6 @@
 package features
 
-// slice-118's real-engine rows (harness-home.feature ID-HOME-43 and 44): the real pinned
+// slice-118's real-engine rows (harness-home.feature ID-HOME-43, 44 and 46): the real pinned
 // devcontainer CLI, the host's Docker and the pinned agy, offline, in the CI engine tier. The
 // account home is the test assembly's private one and the login is synthetic. The command starts a
 // stand-in endpoint inside the container over plain HTTP, so no row uses a model, an account or an
@@ -9,6 +9,7 @@ package features
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -98,6 +99,34 @@ exec node -e "$1" "$2"`
 // slice118Engine is a real-engine row's state.
 type slice118Engine struct{ approved int }
 
+// slice118OldImage is Node 16 on bookworm-slim, pinned by digest: it has no global fetch, no curl and
+// no wget, and it has apt.
+const slice118OldImage = "node:16-bookworm-slim@sha256:89061680359f5d9103d24f0066e2c96a8018c24d5c4fe8eb8d59d16dd4ab64ba"
+
+// slice118OldCheckout is slice118Checkout on slice118OldImage.
+func (w *world) slice118OldCheckout(version string) error {
+	if err := w.slice118Checkout(version); err != nil {
+		return err
+	}
+	d := w.doctor
+	_, digest, _ := strings.Cut(slice118OldImage, "@")
+	response, err := d.real.client.Post("http://engine/images/create?fromImage=node&tag="+digest, "application/json", nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = response.Body.Close() }()
+	if _, err := io.Copy(io.Discard, response.Body); err != nil {
+		return err
+	}
+	if response.StatusCode != 200 {
+		return fmt.Errorf("pulling %s: HTTP %d", slice118OldImage, response.StatusCode)
+	}
+	d.cleanup = append(d.cleanup, func() { w.slice98RemoveContainers(slice118OldImage, d.imageID) })
+	d.image = slice118OldImage
+	d.manifest["image"] = slice118OldImage
+	return w.approvalManifest()
+}
+
 func (w *world) slice118Checkout(version string) error {
 	if err := w.devcontainerEngineCheckout(); err != nil {
 		return err
@@ -119,15 +148,15 @@ func (w *world) slice118Checkout(version string) error {
 	return w.approvalManifest()
 }
 
-// slice118Run approves at a terminal and runs the script, keeping every outcome, a refusal
+// slice118Run approves at a terminal and runs the command, keeping every outcome, a refusal
 // included, for Then.
-func (w *world) slice118Run(mode string) error {
+func (w *world) slice118Run(command ...string) error {
 	if err := w.slice98Person(); err != nil {
 		return err
 	}
 	w.slice118().engine = &slice118Engine{approved: w.exit}
 	approved := w.stdout + w.stderr
-	p, err := w.slice98Start("run", "--", "sh", "-c", slice118Script, "sh", slice118StandIn, mode)
+	p, err := w.slice98Start(append([]string{"run", "--"}, command...)...)
 	if err != nil {
 		return err
 	}
@@ -173,10 +202,14 @@ func (w *world) slice118ACP() (slice118ACP, error) {
 func (w *world) slice118EngineSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^an engine approval checkout on a Node image requesting offline at policy version "([^"]*)" with an agy-login grant and a private account home$`, w.slice118Checkout)
 	sc.Step(`^the product is asked to approve and then runs "agy --version" and "agy -p" against the stand-in endpoint through the devcontainer CLI$`, func() error {
-		return w.slice118Run("print")
+		return w.slice118Run("sh", "-c", slice118Script, "sh", slice118StandIn, "print")
 	})
 	sc.Step(`^the product is asked to approve and then runs an ACP client that sends "initialize", "session/new" and two prompts to "agy acp" against the stand-in endpoint through the devcontainer CLI$`, func() error {
-		return w.slice118Run("acp")
+		return w.slice118Run("sh", "-c", slice118Script, "sh", slice118StandIn, "acp")
+	})
+	sc.Step(`^an engine approval checkout on a Node image with no global fetch and no curl requesting offline at policy version "([^"]*)" with an agy-login grant and a private account home$`, w.slice118OldCheckout)
+	sc.Step(`^the product is asked to approve and then runs "agy --version" through the devcontainer CLI$`, func() error {
+		return w.slice118Run("agy", "--version")
 	})
 	sc.Step(`^the command printed the line "([^"]*)"$`, w.slice118Printed)
 	sc.Step(`^the command printed the stand-in's reply$`, func() error { return w.slice118Printed("stand-in reply to one") })

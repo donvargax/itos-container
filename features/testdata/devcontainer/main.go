@@ -9,8 +9,10 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"slices"
@@ -45,6 +47,9 @@ type report struct {
 	// AddedSets are the feature sets the read adds when it was given --additional-features, as the
 	// real CLI lists them in featuresConfiguration and not in the merged configuration (slice-100).
 	AddedSets []any `json:"added_sets,omitempty"`
+	// CheckHome (slice-118) makes the check really run the command it was given, with this private
+	// folder as HOME, and exit with that command's code.
+	CheckHome string `json:"check_home,omitempty"`
 	// Stdouts answers a configuration read of the named --workspace-folder with its own output
 	// instead of Stdout (slice-102: two clones of one project report their own locations).
 	Stdouts map[string]string `json:"stdouts,omitempty"`
@@ -177,6 +182,9 @@ func run() int {
 		fmt.Fprintln(os.Stderr, "fake devcontainer: bad report:", err)
 		return 70
 	}
+	if name == "check" && r.CheckHome != "" {
+		return runCheck(r.CheckHome, os.Args[1:])
+	}
 	if v, ok := r.Verbs[name]; ok {
 		_, _ = os.Stderr.WriteString(v.Stderr)
 		if _, err := os.Stdout.WriteString(v.Stdout); err != nil {
@@ -227,6 +235,32 @@ func run() int {
 		}
 	}
 	return r.Code
+}
+
+// runCheck runs the command of an exec call, which follows the value of --id-label, on this host
+// with home as HOME.
+func runCheck(home string, argv []string) int {
+	at := slices.Index(argv, "--id-label")
+	if at < 0 || at+2 >= len(argv) {
+		fmt.Fprintln(os.Stderr, "fake devcontainer: no command to check")
+		return 70
+	}
+	// The command and what it runs are looked up on this PATH, not on the one the fake was given.
+	if err := os.Setenv("PATH", "/usr/bin:/bin"); err != nil {
+		return 70
+	}
+	command := exec.Command(argv[at+2], argv[at+3:]...)
+	command.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin"}
+	command.Stdout, command.Stderr = os.Stdout, os.Stderr
+	if err := command.Run(); err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return exit.ExitCode()
+		}
+		fmt.Fprintln(os.Stderr, "fake devcontainer: cannot run the check:", err)
+		return 70
+	}
+	return 0
 }
 
 // addSets appends sets to the feature sets of a read's answer.
