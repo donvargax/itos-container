@@ -1506,6 +1506,44 @@ Feature: An approved persistent home for one checkout's harness
     And the stand-in endpoint received the synthetic login's access token
     And the product returns zero and no container, no network carries the run's label
 
+  # Two repairs to Rule 1 of this block and Rule 2 of credentials-run.feature's.
+  #
+  # The install's download works on any apt-based image. It uses curl when the image has it, else a
+  # Node that has a global fetch, else it adds curl with apt. A Node too old to have fetch, as
+  # node:16-bookworm-slim's, does not end the install.
+  #
+  # The run deletes nothing that a lifecycle hook leaves at ~/.gemini/antigravity-cli in its home,
+  # other than what it has always replaced, a link or an empty directory. A regular file there, or a
+  # directory that holds anything, is kept and the run fails its check.
+  #
+  # ID-HOME-45 needs no engine: its fake CLI runs the product's check with a private directory as the
+  # run's home. ID-HOME-46 is a real-engine row, red and green in CI.
+  #
+  # Where each row fails today: in ID-HOME-45 the check replaces the regular file with the link and
+  # the run goes on, so it fails at the exit code. In ID-HOME-46 the install calls a fetch that does
+  # not exist and "up" fails, so it fails at the printed version.
+
+  @wip @slice-118 @ID-HOME-45 @local-engine-fixture @linux
+  Scenario: A regular file a lifecycle hook left at agy's data directory is kept and ends the run
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Antigravity data directory with a login file, a conversation and a settings.json
+    And the credential approval request is "agy" on "offline"
+    When itos-container is asked to approve at a terminal and is answered yes
+    And a local Engine API fixture that lists and removes containers by label
+    And the run's home holds a regular file at ".gemini/antigravity-cli" when the run checks it
+    And itos-container runs with "run -- git status"
+    Then it exits with code 1
+    And its error output says "run.check-failed"
+    And the run's home still holds that regular file with the same bytes
+    And the devcontainer CLI was never given the command
+
+  @wip @slice-118 @ID-HOME-46 @engine @linux
+  Scenario: With the real CLI and engine the install fetches agy on an image with no fetch and no curl
+    Given an engine approval checkout on a Node image with no global fetch and no curl requesting offline at policy version "3" with an agy-login grant and a private account home
+    When the product is asked to approve and then runs "agy --version" through the devcontainer CLI
+    Then the command printed the line "1.5.27"
+    And the product returns zero and no container, no network carries the run's label
+
   # ===== Slice-100: Claude Code installed when the project lacks it =====
   #
   # Authorities: the item slice-100, docs/charter.md "Built on the devcontainer CLI, 2026-12-04".
