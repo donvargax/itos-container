@@ -1555,7 +1555,7 @@ Feature: Run invocation refusals
   # Step definitions (for the red turn): one new step, the kept copy's modes. The fake CLI
   # (features/testdata/devcontainer) inherits the mask, so it must set its journal's mode itself
   # after creating it, or its next call cannot open the journal.
-  @bug-27 @wip @ID-RUN-61 @local-engine-fixture @linux
+  @bug-27 @ID-RUN-61 @local-engine-fixture @linux
   Scenario Outline: A run completes under the caller's umask and gives what it creates its intended modes
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label
@@ -1576,7 +1576,7 @@ Feature: Run invocation refusals
       | 0000  |
       | 0777  |
 
-  @bug-27 @wip @ID-RUN-62 @local-engine-fixture @linux
+  @bug-27 @ID-RUN-62 @local-engine-fixture @linux
   Scenario Outline: A run that keeps a copy of a local feature completes under the caller's umask
     Given an approval checkout and isolated host state
     And a local Engine API fixture that lists and removes containers by label

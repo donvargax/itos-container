@@ -269,14 +269,18 @@ func (Files) Sockets(plan port.Plan) error {
 // file only its owner can.
 func (f Files) Create(token string) (port.Dir, error) {
 	runs := filepath.Join(f.Root, "runs")
-	if err := os.MkdirAll(runs, 0o700); err != nil {
+	if err := mkdirPrivate(runs); err != nil {
 		return nil, err
 	}
 	dir := &directory{path: filepath.Join(runs, token)}
 	if err := os.Mkdir(dir.path, 0o700); err != nil {
 		return nil, err
 	}
-	if err := dir.file("environment", nil, 0o666); err != nil {
+	err := os.Chmod(dir.path, 0o700) // #nosec G302 -- a folder, for its owner alone.
+	if err == nil {
+		err = dir.file("environment", nil, 0o666)
+	}
+	if err != nil {
 		_ = os.RemoveAll(dir.path)
 		return nil, err
 	}
@@ -317,6 +321,45 @@ func (d *directory) file(name string, data []byte, mode os.FileMode) error {
 	}
 	if closed := file.Close(); err == nil {
 		err = closed
+	}
+	return err
+}
+
+// The caller's umask takes bits from the mode a new file or folder is asked for, so what a run
+// makes has its mode set once it exists. The umask itself is left alone.
+
+// mkdirPrivate is os.MkdirAll for the product's own folders: each one it makes has mode 0700, and
+// one that exists keeps its mode.
+func mkdirPrivate(path string) error {
+	err := mkdirNew(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		if err = mkdirPrivate(filepath.Dir(path)); err == nil {
+			err = mkdirNew(path)
+		}
+	}
+	if errors.Is(err, fs.ErrExist) {
+		// Made before, or by another run just now.
+		if info, statErr := os.Stat(path); statErr == nil && info.IsDir() {
+			return nil
+		}
+	}
+	return err
+}
+
+// mkdirNew makes a folder that must not exist, with mode 0700.
+func mkdirNew(path string) error {
+	err := os.Mkdir(path, 0o700)
+	if err == nil {
+		err = os.Chmod(path, 0o700) // #nosec G302 -- a folder, for its owner alone.
+	}
+	return err
+}
+
+// writePrivate is os.WriteFile with mode 0600.
+func writePrivate(path string, data []byte) error {
+	err := os.WriteFile(path, data, 0o600)
+	if err == nil {
+		err = os.Chmod(path, 0o600)
 	}
 	return err
 }
