@@ -67,8 +67,8 @@ go test ./features -count=1
 ```
 
 The inherited CI configuration runs Go gates and tests on Linux, macOS and Windows.
-Each domain and port package has its own coverage floor on end-to-end scenario coverage
-([itos-cc.yaml](itos-cc.yaml)). CI alone judges fresh changed-code proof:
+CI enforces the per-package scenario coverage floors listed in [itos-cc.yaml](itos-cc.yaml).
+CI alone judges fresh changed-code proof:
 up to ten mutation sites across changed functions, plus measured coverage of added or
 changed lines, including functions without sites. Core itos supplies the judged range's
 base for both selection and seed; the same base and eligible sites give the same draw.
