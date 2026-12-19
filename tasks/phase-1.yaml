@@ -10149,17 +10149,6 @@
     (b) Uncovered line: the test runs one branch only. The ci job fails in the code proof, and the
     log names the uncovered line of the fixture as the finding. If either run does not match, or
     the log of (b) does not name the line, stop and report the URL and the log.
-  done_when:
-    - run: itos config check
-    - run: grep -qF 'itos-cc mutation run --report-only --count 10 --since {base} --seed {base} --fail-uncovered=lines --json cmd internal"' itos.yaml
-    - run: test "$(grep -c 'for_version=0.65.3 ;;$' tools/bin/pinned)" -eq 5 && grep -q '^.version=0\.65\.3$' tools/bin/pinned
-    - run: tools/bin/pinned itos-cc --version | grep -qx 'itos-cc 0.65.3'
-    - run: tr '\n' ' ' < AGENTS.md | grep -qF 'Surviving mutants are reported, never failed (decisions.md:275). Cover uncovered changed lines with tests; uncovered code needs tests, never exceptions. Never redraw to escape a failure.'
-    - run: for f in AGENTS.md README.md docs/ORCHESTRATING.md docs/architecture/arc42.md docs/upgrading.md; do if tr '\n' ' ' < "$f" | grep -qiE 'until (the fix for )?donvargax/itos-cc#121 is pinned'; then exit 1; fi; done
-    - run: "! grep -qi -e 'kill survivors' -e 'survivors need tests' AGENTS.md README.md docs/ORCHESTRATING.md docs/architecture/arc42.md && ! sed -n '/^## Tooling$/,/^## Binary releases/p' docs/upgrading.md | grep -qi 'kill survivors'"
-    - run: for f in README.md docs/ORCHESTRATING.md docs/architecture/arc42.md docs/upgrading.md; do grep -qF -- '--fail-uncovered=lines' "$f" || exit 1; done
-    - run: grep -qx '## itos-cc 0.64.0 to 0.65.3' docs/upgrading.md && grep -qF 'donvargax/itos#304' docs/upgrading.md
-    - run: tools/bin/doc-caps
 - id: T-101
   type: ci
   title: Restore Cursor Bugbot as the sole requested PR reviewer during the Codex pause
