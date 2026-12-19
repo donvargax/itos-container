@@ -5,6 +5,367 @@ Feature: Refuse checkout files that share writable host inodes
   the worker can chmod it and write through either name. Inspection, approval
   and launch must refuse this layout without repairing the person's files.
 
+  # Slice-104 turns the hard-link scan off by default. Authority: the person,
+  # 2026-12-07, in the registry item slice-104: "I'm thinking even on doctor
+  # the default should be no scan with also a warning ... how would doctor
+  # know for which provider it's running?", then "yes let's do it, I want to
+  # get runs on itos container happening sooner rather than later". Today
+  # every pnpm-installed checkout is refused (HARDLINK-13's node_modules/.pnpm
+  # row). This loosens a guard and adds none, so it needs no threat model
+  # (docs/decisions/STANDING.md, "A threat model is needed only when a guard is
+  # added"). Main already records the person's call at
+  # docs/decisions/STANDING.md:62-69, which replaces the hard-link part of the
+  # queue-audit line (:56-61), and makes the one-link line conditional, "When
+  # the hard-link check is on" (:220-224). Those lines are this slice's
+  # authority; this slice does not edit them. It answers the parked idea
+  # p2-revisit-hard-link-rule.
+  #
+  # Rule. By default no command scans the checkout for shared inodes: not
+  # doctor, not approve, not run. That means no recursive link scan in the
+  # first inspection and none in any recheck (after engine inspection, after
+  # consent, at registration, at intent publication, at create and at start).
+  # With the check off, doctor.checkout.hardlink is never reported, an
+  # unreadable subtree below the root is not refused by this scan, and
+  # checkout.scan-cap is never printed, because nothing is scanned.
+  # Everything else stays as it is: Pin, the root and .git identity checks in
+  # the first inspection and in every recheck (a replaced root or .git is still
+  # doctor.checkout.changed), the Git-layout refusals (.git symlink or file,
+  # commondir, alternates), policy, manifest, credential inspection, and run's
+  # separate startup socket walk (decision 0019). That socket walk reads the
+  # whole checkout and still refuses what it cannot read, so the unreadable
+  # rows below leave run out.
+  #
+  # The setting. One environment variable, ITOS_CONTAINER_HARDLINK_CHECK,
+  # turns the check on when its value is exactly "on". Unset, empty or any
+  # other value ("off", "ON", "1", "yes") leaves it off. No value is refused:
+  # a misspelt value still prints the off line below, so it shows. Whoever
+  # launches a run sets it for that run. A person sets it for a project by
+  # setting it in the environment they launch that project's commands from.
+  # itos-container knows nothing about providers: whoever launches a run on an
+  # untrusted provider turns the check on. The variable follows docs/CLI.md's
+  # ITOS_CONTAINER_ naming rule. Only cmd reads it, once per invocation, and
+  # passes the value to the two checkout pins that scan: the readiness disk
+  # Checkout that approvalServices builds for doctor, approve and run
+  # (cmd/itos-container/main.go:325), and the session store's Checkout
+  # (main.go:221), which serves run's later rechecks. The third pin,
+  # credentialInspection's (main.go:371, doctor --credentials-only), only
+  # calls Pin and PinnedIdentity and never scans, so it does not take the
+  # value and stays as it is. The disk Checkout gains a field
+  # HardLinkCheckOff bool: its zero value keeps today's scan, so existing
+  # adapter tests stay as they are, and cmd sets it true unless the variable
+  # is exactly "on". No domain or port reads the environment, and the
+  # variable never reaches the worker.
+  #
+  # How the domain learns the check is off, as slice-76 did for ScanCaps: a
+  # new optional port interface beside ScanCapReporter,
+  #   type HardLinkCheckReporter interface{ HardLinkCheckOff() bool }
+  # served by the disk Checkout (its field), the porttest fake (a field of its
+  # own, default on) and budget.go's boundedCheckout, which reads it through
+  # the same gate and call budget as ScanCaps and reports false once the
+  # budget has ended the inspection. A Checkout that does not implement it is
+  # treated as on. The readiness domain reads it in the same deferred block
+  # that reads ScanCaps and sets the Result's off record and ScanRoot from it.
+  # So an inspection the budget ended prints no off line, as it prints no
+  # scan-cap line. It is not a policy key, because a
+  # new key needs a new policy version (docs/CONFIG.md rule 7) and
+  # itos-container.yaml sits in the checkout the workload writes. It is not a
+  # flag, because doctor, approve and run must agree, and one variable reaches
+  # all three. It does not enter the approval fingerprint, the approval record
+  # or the session record. Turning it on or off needs no new approval, just
+  # as link counts are not settings.
+  #
+  # With the check on, doctor, approve and run scan and refuse a shared inode
+  # exactly as main does when this lands: the same budgets, warnings, rechecks,
+  # problems, exit codes and text. T-122 (in progress) may remove the scan's
+  # hard ceilings first; this slice neither depends on that nor changes it.
+  #
+  # Output. When the check is off, ordinary doctor and run each print exactly
+  # one line on stderr, in plain and JSON modes, through the CLI's Line
+  # (prefix "itos-container: "):
+  #   itos-container: warning checkout.hardlink-check-off "<root>": the hard-link check is off, so a checkout file may share its inode with a file outside the checkout; set ITOS_CONTAINER_HARDLINK_CHECK=on to refuse such files
+  # <root> is the selected checkout root as checkout.scan-cap shows it, quoted
+  # as Go's %q quotes it. One formatter in the readiness port, beside the
+  # scan-cap formatter, builds the line. The readiness Result records that the
+  # check was off at the returns where it copies the scan-cap record: every
+  # return after a successful Pin, whatever the outcome, unless the budget
+  # ended the inspection (see above). A failed Pin prints none.
+  # - doctor prints it for its one ordinary inspection. File-only modes
+  #   (--policy-only, --manifest-only, --credentials-only) print none.
+  # - run prints it at the point where it prints checkout.scan-cap: as soon as
+  #   its preflight readiness inspection returns, before any other line run
+  #   writes. If run ends before that inspection returns, it prints none. The
+  #   session engine's later rechecks print nothing.
+  # - approve prints none. The item names doctor and run, and the person
+  #   already sees the line from doctor before approving.
+  # With the check on, no command prints it. The line leaves JSON stdout, the
+  # fingerprint, approvals and exit codes unchanged.
+  #
+  # Tests below the features. Shared Checkout contract cases run against the
+  # porttest fake and the disk adapter. With the check off, Inspect and
+  # Unchanged admit a checkout holding a multiply linked file and an
+  # unreadable subdirectory, report no caps, and still refuse a replaced root
+  # or .git and a .git layout refusal. With it on, the existing cases hold
+  # unchanged. Disk adapter tests show that with the check off no directory
+  # below the root is enumerated, for example with an injected readDir that
+  # fails if called. Domain tests cover the off record on each return path.
+  # Formatter tests cover the line's text and quoting. cmd tests cover the
+  # variable's values: "on" turns it on, and unset, "", "off", "ON" and "1"
+  # leave it off. No dependency, policy key, flag or production test switch.
+  #
+  # Steps reused unchanged (hardlink_steps_test.go, hardlink_fixture_test.go,
+  # hardlink_scancap_test.go, approval_steps_test.go): "an approval checkout and
+  # isolated host state", "a local owned foreground Engine API fixture", "a
+  # seeded matching approval at generation", "the hard-link fixture links
+  # ... to an ... name with mode ...", "an independent hard-link fixture file
+  # at ... with mode ...", "the hard-link fixture puts ... at the bottom of a
+  # directory chain past the depth budget", "the hard-link fixture files are
+  # checkpointed", "the hard-link fixture invokes ... with valid arguments",
+  # "... runs and the hard-link fixture performs ... before releasing its
+  # image response" (it checkpoints again after its edit), "the hard-link
+  # action reached the image barrier before installing the shared inode",
+  # "the hard-link observations prove the two names shared an inode before
+  # invocation", "the hard-link observations retain the original checkout and
+  # Git directory identities" and "the hard-link checkout is unchanged".
+  #
+  # New steps:
+  # - "the hard-link check environment setting is "<setting>"": stores the
+  #   setting on the world. The literal "unset" stores nothing, so
+  #   ITOS_CONTAINER_HARDLINK_CHECK stays absent, as w.env() leaves it today.
+  #   Any other text, "" included, makes w.env(), the environment every
+  #   command runs in, set ITOS_CONTAINER_HARDLINK_CHECK to exactly that text
+  #   after it drops the caller's ITOS_CONTAINER_ variables. Every product
+  #   invocation that builds its environment from w.env() carries it:
+  #   runPreflightProcess, startRun, runWith, runDoctor, the terminal approve
+  #   route and HARDLINK-09's native run. It asserts nothing.
+  # - "the hard-link command is admitted apart from the hard-link-check-off
+  #   warning, with the original matching approval": on a copy of the recorded
+  #   result, drop every stderr line that begins with "itos-container: warning
+  #   checkout.hardlink-check-off ", with its line ending. Then apply
+  #   hardlinkAdmitted as hardlinkOtherwiseAdmitted does (doctor: doctorReady,
+  #   approvalCandidate, approvalStatus("matching"); approve: approvalSuccess;
+  #   run: localOfflineSuccess, whose stderr must then be empty), with
+  #   approvalRecordUnchanged. It does not drop scan-cap lines. The recorded
+  #   result is not changed.
+  # - "the hard-link command printed (exactly one|no) hard-link-check-off
+  #   warning": "exactly one" means stderr holds exactly one line containing
+  #   "hardlink-check-off", equal to "itos-container: warning
+  #   checkout.hardlink-check-off " + strconv.Quote(the checkout root) + ": the
+  #   hard-link check is off, so a checkout file may share its inode with a
+  #   file outside the checkout; set ITOS_CONTAINER_HARDLINK_CHECK=on to refuse
+  #   such files". "no" means no stderr line contains "hardlink-check-off".
+  # - "the hard-link command printed no scan-cap warning": no stderr line
+  #   contains "scan-cap".
+  #
+  # The scenarios that keep the check on. Live scenarios change only in a feat
+  # or fix commit (itos.yaml, scenario-moves), so this spec leaves them as they
+  # are. The feat commit that makes HARDLINK-19 to 21 live also:
+  # - adds "And the hard-link check environment setting is "on"" as the line
+  #   right after the first Given of every other live scenario in this file:
+  #   HARDLINK-01 to 09 and 12 to 18. Their steps and assertions stay as they
+  #   are, so each proves that "on" keeps today's scan, refusals and warnings;
+  # - adds "And the hard-link command printed no hard-link-check-off warning"
+  #   as HARDLINK-16's last Then, so "on" also shows that doctor and run print
+  #   no off line (run's row no longer shows it through localOfflineSuccess,
+  #   which tolerates the line under the rule below);
+  # - amends the feature description above and the slice-20, slice-67 and
+  #   slice-76 comment blocks to say they describe the check when it is on;
+  # - adds a section "Off by default since slice-104" to decision 0013, after
+  #   "Caps warn since slice-76", with this rule, the setting and the line. It
+  #   names arc42's checkout-port paragraph (Building-block view) and
+  #   ordinary-doctor paragraph (Runtime view), which it amends to say the scan
+  #   runs only when the check is on;
+  # - amends docs/charter.md's queue-audit sentences on the hard-link refusal
+  #   and its revisit, and the slice-67 threat model and accepted-risk lines,
+  #   to say they apply when the check is on, off by default since slice-104
+  #   (the person, 2026-12-07);
+  # - amends docs/CLI.md's hard-link paragraph to say the scan runs only with
+  #   ITOS_CONTAINER_HARDLINK_CHECK=on, and adds the off line and its meaning
+  #   beside checkout.scan-cap, and the variable beside the ITOS_CONTAINER_
+  #   naming rule;
+  # - leaves docs/decisions/STANDING.md unchanged: main already records the
+  #   call at :62-69 and the conditional one-link line at :220-224, and a
+  #   standing line is the person's to change (:8). AGENTS.md has no hard-link
+  #   line today; if one is there when the feat commit is made, keep it in line.
+  #
+  # Other files' stderr checks. With the check off by default, every ordinary
+  # doctor and every run whose preflight readiness inspection returns prints
+  # the off line, so a step that compares a whole stderr would turn red. The
+  # same feat commit adds one shared helper in features/ and routes those
+  # comparisons through it. The rule: before comparing, remove the off line
+  # if it is present. A line counts as the off line only when it is matched in
+  # full: "itos-container: warning checkout.hardlink-check-off ", then a Go
+  # quoted root that strconv.Unquote accepts, then ": the hard-link check is
+  # off, so a checkout file may share its inode with a file outside the
+  # checkout; set ITOS_CONTAINER_HARDLINK_CHECK=on to refuse such files" and
+  # its line ending. Two or more such lines fail the step. A line that differs
+  # in any other way stays, so the comparison still fails on it. The helper
+  # does not require the line, so these steps assert nothing new; HARDLINK-19
+  # to 21 own its presence and exact root. The comparisons it applies to:
+  # - localOfflineSuccess (offline_local_engine_test.go:344), behind "run
+  #   completes the inspected owned foreground worker with exit zero"
+  #   (APPROVAL-26, EGRESS-03, RUN-06, RUN-07, RUN-20 and the others that use
+  #   it), and hardlinkAdmitted's run case through it;
+  # - runThreeCompletions (offline_local_engine_test.go:448), per result;
+  # - egressRunCompleted (egress_local_assertions_test.go:183);
+  # - the three foreground recovery steps (foreground_recovery_test.go:73, 79
+  #   and 86): the prefix check against recoveryTailErr and the exact and
+  #   empty checks;
+  # - the plain and TTY terminal steps (run_terminal_local_linux_test.go:120
+  #   and 131) and the native raw-stream step
+  #   (run_terminal_native_linux_test.go:115, engine tier, CI only);
+  # - runProblem (run_preflight_process_test.go:176), behind "run reports
+  #   preflight problem ..." and the hard-link and control-state steps that
+  #   call it. It runs its Contains checks for "itos-container:", the rule,
+  #   the subject and the cause words on the stderr with the off line
+  #   removed. Otherwise the off line alone, which holds "itos-container:",
+  #   the quoted checkout root, "checkout" and "use" (in "refuse"), would meet
+  #   the subject check of RUN-08's ".git is a symlink" row and RUN-12's two
+  #   checkout rows, and both cause words of doctor.checkout.path;
+  # - the Codex run gate step (harness_home_codex_steps_test.go:522), whose
+  #   gate refusal comes after Pin (readiness domain inspect.go), so its
+  #   stderr must equal the gate line once the off line is removed;
+  # - TestCredentialRunRefusalsWithoutEngine (credential_run_local_test.go:82),
+  #   a Go test whose missing manifest is refused after a successful Pin, so
+  #   its stderr must equal the diagnostic once the off line is removed.
+  # The same applies to any other whole-stderr check on doctor or run output,
+  # exact or strings.Contains, that the off line could satisfy or break: it
+  # runs on the stderr with the off line removed, and still does not require
+  # the line.
+  # These stay as they are, because their command prints no off line:
+  # recoveryHelp (recovery_local_steps_test.go:208) and recoveryJSONFormats
+  # (recovery_json_steps_test.go:69) run status and stop, which never pin the
+  # checkout through readiness; "its error output is exactly:"
+  # (policy_steps_test.go:77) is used only with doctor --policy-only; the
+  # run-exit and socket probes (run_exit_steps_test.go, sockets_harness_test.go)
+  # assemble their own services in-process; HARDLINK-09's native check
+  # (hardlink_native_test.go:259) runs with the setting "on". Doctor's
+  # assertions read the JSON on stdout (doctorJSON, doctorReady,
+  # doctorProblem) or look for one rule's line among stderr's lines
+  # (approvalProblem, the control-state path check), so an extra stderr line
+  # leaves them as they are, in plain mode too. If the feat commit finds any
+  # other whole-stderr check that the off line turns red or lets pass on its
+  # own, it routes that one through the same helper and names it in the
+  # commit body. No assertion changes in any other way, and no other live
+  # scenario changes.
+  #
+  # Red-first handoff. The implementer may commit freely in its own workspace;
+  # the host makes the landing commits. All three new scenarios are
+  # @local-engine-fixture and @linux, with no @engine, so their red and green
+  # runs are local on Linux. Commit the new step definitions red in a test
+  # commit while 19 to 21 stay @wip.
+  #
+  # How @wip is lifted. The harness has no flag or variable that runs a @wip
+  # scenario locally: features_test.go excludes every @wip scenario from
+  # ordinary and -scenarios runs, and a selection with nothing left skips
+  # TestFeatures, which go test reports as ok. ITOS_CONTAINER_RED_SCENARIOS
+  # is read only in a CI workflow_dispatch. So, as AGENTS.md says, remove the
+  # "@wip " tag by hand, in the working tree only, from the tag lines of 19, 20
+  # and 21. Run the Done when commands below, then put the tag back before
+  # committing, so the test commit still carries @wip. The feat commit removes
+  # @wip from 19, 20 and 21 for good: itos's Scenarios footer accepts only
+  # live scenarios. In the landed state none of the three carries @wip.
+  #
+  # Done when. These are judged on the landed tree, where 19 to 21 are live:
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-HARDLINK-19)$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-HARDLINK-20)$'
+  #   go test ./features -count=1 -timeout=20m -scenarios='^@(?:ID-HARDLINK-21)$'
+  # On the base tree each fails because its ID matches no scenario (the
+  # harness's no-match error). On the red test commit, with @wip removed by
+  # hand as above, each fails at a behavior assertion, never in setup or at
+  # an undefined step:
+  # - 19 at "the hard-link command is admitted apart from ...": every row
+  #   refuses with doctor.checkout.hardlink, exit 1, whatever the setting,
+  #   because today the scan always runs;
+  # - 20's linked-file rows at "the hard-link command is admitted apart from
+  #   ...": refused with doctor.checkout.hardlink, exit 1, past the depth cap.
+  #   Its unreadable rows fail at the same step, refused with
+  #   doctor.checkout.unavailable, exit 3;
+  # - 21 at "the hard-link command is admitted apart from ...": the recheck
+  #   after engine inspection refuses with doctor.checkout.changed, exit 1.
+  # On the feat commit all three pass, and against a tree that still carries
+  # @wip they only skip, which is not evidence.
+
+  # Rows vary the setting's value as well as the layout: only exactly "on"
+  # turns the check on, so every row here is admitted. A pnpm store is the
+  # layout that is refused today.
+  @wip @slice-104 @ID-HARDLINK-19 @linux @local-engine-fixture
+  Scenario Outline: By default no command refuses a shared checkout inode, and doctor and run say the check is off
+    Given an approval checkout and isolated host state
+    And the hard-link check environment setting is "<setting>"
+    And a local owned foreground Engine API fixture
+    And a seeded matching approval at generation "1"
+    And the hard-link fixture links "<path>" to an "outside" name with mode "<mode>"
+    And the hard-link fixture files are checkpointed
+    When the hard-link fixture invokes "<command>" with valid arguments
+    Then the hard-link command is admitted apart from the hard-link-check-off warning, with the original matching approval
+    And the hard-link command printed <warning> hard-link-check-off warning
+    And the hard-link observations prove the two names shared an inode before invocation
+    And the hard-link checkout is unchanged
+
+    Examples:
+      | command | path                                                             | mode | setting | warning     |
+      | doctor  | src/file.txt                                                     | 0600 | unset   | exactly one |
+      | approve | src/file.txt                                                     | 0600 | unset   | no          |
+      | run     | src/file.txt                                                     | 0600 | unset   | exactly one |
+      | doctor  | node_modules/.pnpm/left-pad@1.3.0/node_modules/left-pad/index.js | 0444 | unset   | exactly one |
+      | approve | node_modules/.pnpm/left-pad@1.3.0/node_modules/left-pad/index.js | 0444 | unset   | no          |
+      | run     | node_modules/.pnpm/left-pad@1.3.0/node_modules/left-pad/index.js | 0444 | unset   | exactly one |
+      | doctor  | src/file.txt                                                     | 0600 | off     | exactly one |
+      | doctor  | src/file.txt                                                     | 0600 | ON      | exactly one |
+      | run     | src/file.txt                                                     | 0600 | 1       | exactly one |
+      | run     | src/file.txt                                                     | 0600 |         | exactly one |
+
+  # Off means no scan at all, not a scan that ignores what it finds: a link
+  # past the depth cap and an unreadable directory are neither refused nor
+  # counted, so no scan-cap warning appears. Run is left out of the unreadable
+  # row because its startup socket walk (decision 0019) still refuses what it
+  # cannot read; this slice does not change that walk.
+  @wip @slice-104 @ID-HARDLINK-20 @linux @local-engine-fixture
+  Scenario Outline: With the check off the checkout is not scanned, so nothing past the caps or unreadable stops the command
+    Given an approval checkout and isolated host state
+    And a local owned foreground Engine API fixture
+    And a seeded matching approval at generation "1"
+    And the hard-link fixture puts "<entry>" at the bottom of a directory chain past the depth budget
+    And the hard-link fixture files are checkpointed
+    When the hard-link fixture invokes "<command>" with valid arguments
+    Then the hard-link command is admitted apart from the hard-link-check-off warning, with the original matching approval
+    And the hard-link command printed <warning> hard-link-check-off warning
+    And the hard-link command printed no scan-cap warning
+    And the hard-link checkout is unchanged
+
+    Examples:
+      | command | entry                   | warning     |
+      | doctor  | a file linked outside   | exactly one |
+      | approve | a file linked outside   | no          |
+      | run     | a file linked outside   | exactly one |
+      | doctor  | an unreadable directory | exactly one |
+      | approve | an unreadable directory | no          |
+
+  # The rechecks skip the scan too. The alias added at the image barrier
+  # leaves the root and .git identities unchanged, so the recheck after engine
+  # inspection admits it. Run's later rechecks (registration, intent
+  # publication, create and start) see the same alias and admit it as well.
+  @wip @slice-104 @ID-HARDLINK-21 @linux @local-engine-fixture
+  Scenario Outline: With the check off a link added during the command does not refuse it at a recheck
+    Given an approval checkout and isolated host state
+    And a local owned foreground Engine API fixture
+    And a seeded matching approval at generation "1"
+    And an independent hard-link fixture file at "src/file.txt" with mode "0600"
+    And the hard-link fixture files are checkpointed
+    When "<command>" runs and the hard-link fixture performs "<edit>" before releasing its image response
+    Then the hard-link command is admitted apart from the hard-link-check-off warning, with the original matching approval
+    And the hard-link action reached the image barrier before installing the shared inode
+    And the hard-link command printed exactly one hard-link-check-off warning
+    And the hard-link observations retain the original checkout and Git directory identities
+    And the hard-link checkout is unchanged
+
+    Examples:
+      | command | edit                      |
+      | doctor  | add alias                 |
+      | doctor  | replace with linked inode |
+      | run     | add alias                 |
+      | run     | replace with linked inode |
+
   # Authorities: slice-20's registry rationale, docs/charter.md, the pilot's
   # checkout-only mount boundary and AC-04/05/07/25, and architecture.md, Slices.
   # Extend shared readiness domain/port/disk contracts, consumed by the existing
