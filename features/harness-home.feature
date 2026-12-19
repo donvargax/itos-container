@@ -1499,51 +1499,73 @@ Feature: An approved persistent home for one checkout's harness
   # ===== Slice-109: Codex installed when the project lacks it =====
   #
   # Authorities: the item slice-109, docs/charter.md "Built on the devcontainer CLI, 2026-12-04".
-  # The login, the threat model and the documents are credentials-run.feature's slice-109 block.
+  # The login, the threat model, the documents and the step rules are credentials-run.feature's
+  # slice-109 block.
   #
   # Rule 1, the pin. A codex-login grant makes the run's harness Codex. OpenAI publishes no dev
-  # container feature, and a third-party one tried (jsburckhardt's) always installs the latest
-  # release, so its digest pins nothing. The product ships its own install, as a local feature of
-  # its own kept outside the checkout: Codex 0.177.3, the release asset
+  # container feature, and a third-party one read (jsburckhardt's) always installs the latest
+  # release, so its digest pins nothing. The product ships its own install, a local feature of its
+  # own: Codex 0.177.3, the release asset
   #   https://github.com/openai/codex/releases/download/rust-v0.177.3/codex-package-x86_64-unknown-linux-musl.tar.gz
   # whose SHA-256, checked before anything is installed, is
   #   385ad23ba6e5c83fecd3dba8e01f03b1aa3f86d183e0828a0e7af8699f0db850
-  # with codex on the PATH. No library is needed. The install is part of the approved features and of
-  # the fingerprint, as the claude-code feature is (ID-HOME-35), so a product with another pin asks
-  # for approval again. The review says so in exactly this line:
+  # with the package kept whole and codex on the PATH. No library is needed.
+  #
+  # Rule 2, how it reaches the CLI. Tried 2026-12-18 with the devcontainer CLI 0.86.0 and Docker on
+  # node:22-bookworm-slim: a local feature is accepted only below the workspace folder's own
+  # .devcontainer ("Resolved path must be a child of the .devcontainer/ folder"). So `up` gets the
+  # install with --additional-features naming it below the .devcontainer of the run's kept copy,
+  # which is then the workspace folder, as for a project with local features; workspaceMount still
+  # binds the checkout. That `up` built the image, and under the run's read-only, no-capability,
+  # no-network layer `codex login status` and a `codex exec` that edited a file in the checkout both
+  # succeeded against a stand-in model endpoint. The install downloads while the image is built, so
+  # the image needs a way to fetch HTTPS (curl, or Node, or apt-get to add curl).
+  #
+  # Rule 3, approval. The install is the product's own bytes, not the checkout's, so
+  # read-configuration is not given it. The approval records the version and the SHA-256, so a
+  # product with another pin asks for approval again. The review says so in exactly this line:
   #   Run adds Codex 0.177.3 (release package SHA-256 385ad23ba6e5c83fecd3dba8e01f03b1aa3f86d183e0828a0e7af8699f0db850), with its own update check, analytics, plugins and sandbox off; the container is the sandbox.
-  # It adds it when the grant is held and no key of the configuration's own "features" has "codex"
-  # as its last path element, any publisher, tag or digest. A codex installed by the image or a
+  #
+  # Rule 4, when. The grant is held and no key of the configuration's own "features" has "codex" as
+  # its last path element, any publisher, tag or digest. A codex installed by the image or a
   # Dockerfile is not detected and the pinned one is added too. With both harness grants, both
   # installs are added.
   #
-  # Where each row fails today: codex-login is an unknown kind, so approve and run exit 2 with
-  # policy.credential_kind.
+  # Where each row fails today: codex-login is an unknown kind, so approve and run report
+  # policy.credential_kind, exit 2.
 
   @wip @slice-109 @ID-HOME-40 @local-engine-fixture @linux
   Scenario Outline: A codex-login run adds the pinned Codex install only when the project lists no codex feature
     Given a credential approval checkout with private synthetic sources
-    And a private Codex login directory holding a synthetic login, linked from the account home's ".codex" beside a config.toml and an AGENTS.md
+    And the account home holds a synthetic Codex login in ".codex-login", linked from ".codex" beside a config.toml and an AGENTS.md
     And the credential approval request is "codex" on "offline"
     And the checkout's devcontainer.json lists the features "<listed>"
-    When itos-container approves at a terminal and answers yes
+    When itos-container is asked to approve at a terminal and is answered yes
     And a local Engine API fixture that lists and removes containers by label
     And itos-container runs with "run -- git status"
-    Then the read-configuration call and the "up" call were each <given> the product's install of Codex "0.177.3" with that release package's SHA-256
+    Then the "up" call was <given> the product's install of Codex "0.177.3" with that release package's SHA-256, below its workspace folder's ".devcontainer"
     And the approve output <says> the whole line that names the added Codex install
     And the checkout holds no file of the install
     And it exits with code 0
 
     Examples:
-      | listed                                               | given     | says          |
-      |                                                      | given     | has           |
-      | ghcr.io/jsburckhardt/devcontainer-features/codex:1   | not given | does not have |
+      | listed                                             | given     | says          |
+      |                                                    | given     | has           |
+      | ghcr.io/jsburckhardt/devcontainer-features/codex:1 | not given | does not have |
 
+  # The person's command is `itos container run -- codex exec "<prompt>"`. This row runs that
+  # `codex exec` and adds only -c settings that point the model provider at a stand-in Responses
+  # endpoint the same command starts inside the container (requires_openai_auth, so the shared login
+  # is what it sends). The stand-in asks for one shell command, which writes the file, then answers.
+  # No model, account or outside network.
   @wip @slice-109 @ID-HOME-41 @engine @linux
-  Scenario: With the real CLI and engine a codex-login run finds the pinned codex on its PATH
-    Given an engine approval checkout on a Node image requesting open at policy version "3" with a codex-login grant
-    When the product runs "codex --version" through the devcontainer CLI
-    Then the command printed exactly "codex-cli 0.177.3"
+  Scenario: With the real CLI and engine a headless codex exec runs the pinned Codex and edits the checkout
+    Given an engine approval checkout on a Node image requesting offline at policy version "3" with a codex-login grant and a private account home
+    When the product is asked to approve and then runs "codex --version" and a headless "codex exec" against the stand-in endpoint through the devcontainer CLI
+    Then the command printed the line "codex-cli 0.177.3"
+    And the stand-in endpoint received the synthetic login's access token
+    And the checkout holds the file the stand-in asked Codex to write
+    And the account home's login still holds the synthetic login
     And the product returns zero and no container, no network carries the run's label
 
   # slice-108, the real CLI and engine: a caller resumes a session across two runs, as the unattended
