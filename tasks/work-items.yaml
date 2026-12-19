@@ -3872,8 +3872,8 @@ items:
   - id: slice-109
     title: Codex runs in itos-container on the devcontainer CLI, with the host's Codex login shared through a private login directory
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: [slice-100]
     kind: slice
     why: >
