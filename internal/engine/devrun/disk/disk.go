@@ -162,7 +162,7 @@ func (Files) Plan(settings, root string) (port.Plan, error) {
 		return port.Plan{}, err
 	}
 	sum := sha256.Sum256([]byte(settings))
-	return port.Plan{Token: token, CodexLogin: login, AntigravityData: antigravity, Installs: installs, Additional: additional, Project: project, Root: root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, MountSources: mounts, EnvFiles: envFiles, Inherited: inherited, Pins: pinsOf(s.Devcontainer.Features, claude != "")}, err
+	return port.Plan{Token: token, CodexLogin: login, AntigravityData: antigravity, Installs: installs, Additional: additional, Project: project, Root: root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, MountSources: mounts, EnvFiles: envFiles, Inherited: inherited, Pins: pinsOf(s.Devcontainer.Features, claude != "")}, nil
 }
 
 // spelled is a mount with the tokens of the approved settings written out in each text it holds.

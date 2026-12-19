@@ -102,9 +102,6 @@ func (f Files) intact(dir string, plan port.Plan, config []byte) bool {
 			return false
 		}
 	}
-	if !installed(filepath.Join(devcontainer, plan.ConfigDir), plan.Installs) {
-		return false
-	}
 	for _, local := range plan.Locals {
 		if _, digest, ok := f.Digest(filepath.Join(devcontainer, local.Relative)); !ok || digest != local.Digest {
 			return false
@@ -123,9 +120,6 @@ func (f Files) build(dir string, plan port.Plan, config []byte) error {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(folder, "devcontainer.json"), config, 0o600); err != nil {
-		return err
-	}
-	if err := install(folder, plan.Installs); err != nil {
 		return err
 	}
 	if plan.Lock.Digest != "" || len(plan.Pins) > 0 {
