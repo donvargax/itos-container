@@ -3608,8 +3608,8 @@ items:
   - id: T-121
     title: The engine code and scenarios the devcontainer CLI replaces are deleted, with no feature flag
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: [slice-98, slice-106, slice-100]
     kind: task
     why: >
