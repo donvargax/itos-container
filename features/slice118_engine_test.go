@@ -170,14 +170,14 @@ func (w *world) slice118ACP() (slice118ACP, error) {
 
 func (w *world) slice118EngineSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^an engine approval checkout on a Node image requesting offline at policy version "([^"]*)" with an agy-login grant and a private account home$`, w.slice118Checkout)
+	sc.Step(`^the product is asked to approve and then runs "agy --version" and "agy -p" against the stand-in endpoint through the devcontainer CLI$`, func() error {
+		return w.slice118Run("sh", "-c", slice118Script, "sh", slice118StandIn, "print")
+	})
 	sc.Step(`^the product is asked to approve and then runs an ACP client that sends "initialize", "session/new" and two prompts to "agy acp" against the stand-in endpoint through the devcontainer CLI$`, func() error {
 		return w.slice118Run("sh", "-c", slice118Script, "sh", slice118StandIn, "acp")
 	})
 	sc.Step(`^an engine approval checkout on a Node image with no global fetch and no curl requesting offline at policy version "([^"]*)" with an agy-login grant and a private account home$`, func(version string) error {
 		return w.slice118CheckoutOn(version, slice109OldNodeImage)
-	})
-	sc.Step(`^the product is asked to approve and then runs "agy --version" through the devcontainer CLI$`, func() error {
-		return w.slice118Run("agy", "--version")
 	})
 	sc.Step(`^the command printed the stand-in's reply$`, func() error { return w.loginPrinted("stand-in reply to one") })
 	sc.Step(`^"~/\.gemini/antigravity-cli" in the container led to the mounted directory, and the image had CA certificates$`, func() error {
