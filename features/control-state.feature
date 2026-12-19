@@ -887,3 +887,89 @@ Feature: Doctor and approve keep control state outside another worker's checkout
       | command |
       | doctor  |
       | approve |
+
+  # Read-only location inspection. Today doctor reports missing/matching and
+  # exit 0 because it compares the managed path only with P's disjoint checkout.
+  @slice-21 @ID-CONTROL-28 @local-engine-fixture
+  Scenario Outline: Doctor refuses state exposed to a recorded unfinished session
+    Given a control-state fixture with P approval "<approval>" and managed location "<location>" relative to W on "<engines>"
+    And an earlier version of the launcher recorded a session of W that never completed
+    When a fresh P doctor inspects that location in "<format>"
+    Then P reports approval.state.exposed with exit 1 instead of usable approval
+    And the doctor invocation leaves all checkout control-state and outside-target entries unchanged
+    When a fresh P doctor selects a missing safe textual-prefix state root while that session stays recorded
+    Then doctor reports missing approval with exit 0 and leaves that safe location uncreated
+    And neither doctor invocation mutates an engine or executes checkout code
+
+    Examples:
+      | approval | location        | engines          | format |
+      | absent   | equal to W root | shared daemon    | plain  |
+      | absent   | below W root    | distinct daemons | JSON   |
+      | matching | below W root    | shared daemon    | plain  |
+      | matching | equal to W root | distinct daemons | JSON   |
+      | absent   | above W root    | shared daemon    | plain  |
+      | absent   | above W root    | distinct daemons | JSON   |
+      | matching | above W root    | shared daemon    | JSON   |
+
+  # Publication and the matching fast path both need inspection. Today approve
+  # either writes into W's checkout or returns matching without checking W.
+  @slice-21 @ID-CONTROL-29 @local-engine-fixture
+  Scenario Outline: Consent cannot publish into state exposed to a recorded session until it is completed
+    Given a control-state fixture with P approval "<approval>" and managed location "<location>" relative to W on "<engines>"
+    And an earlier version of the launcher recorded a session of W that never completed
+    When P approve receives its independently calculated exact fingerprint in "<format>"
+    Then P reports approval.state.exposed with exit 1 instead of usable approval
+    And P creates no managed directory location claim lock file or approval temp file and preserves any prior approval exactly
+    When the recorded session is completed and the person approves P at a terminal
+    Then P publishes the approval
+
+    Examples:
+      | approval | location        | engines          | format |
+      | absent   | below W root    | shared daemon    | JSON   |
+      | absent   | equal to W root | distinct daemons | plain  |
+      | changed  | below W root    | distinct daemons | JSON   |
+      | matching | below W root    | shared daemon    | JSON   |
+      | matching | equal to W root | distinct daemons | plain  |
+      | absent   | above W root    | shared daemon    | JSON   |
+      | changed  | above W root    | distinct daemons | JSON   |
+      | matching | above W root    | shared daemon    | plain  |
+
+  # The new positive behavior is persistent, shared enrollment, not merely
+  # successful approval (which already works). Today no shared location record
+  # is published. Child HOME is deliberately distinct from the fixture's fixed
+  # account home, and both roots must remain discoverable after process exit.
+  @slice-21 @ID-CONTROL-31 @local-engine-fixture
+  Scenario Outline: Safe independent state roots stay tracked beside a recorded session
+    Given safe independent control-state projects with "<layout>" and one preexisting matching approval
+    And an earlier version of the launcher recorded a session of W that never completed
+    When fresh approval processes use distinct XDG state homes and different child HOME values beside that recorded session
+    Then both selected locations have durable bindings in the same effective-user catalog before successful approval results
+    And both approvals match their independent candidates while the preexisting approval keeps its generation bytes inode and mtime
+    When all approval processes exit and a fresh doctor selects an empty third state root using the HOME fallback
+    Then doctor reports missing approval with exit 0 and writes nothing while both earlier location bindings and approvals remain intact
+    And selecting a state root changes neither the independently calculated candidate fingerprint nor the authority of approvals in other roots
+
+    Examples:
+      | layout                                         |
+      | state path shares only a textual prefix with W |
+      | disjoint project paths have equal basenames    |
+
+  # PRRT_kwDOVkB0ws61JLZm: run presented exposure as invalid approval, so a person
+  # blocked by another worker was told to reapprove and approve then refused with
+  # approval.state.exposed. Run must report the shared exposure diagnostic, which
+  # says reapproval alone cannot resolve it. P's approval matches and W is active, so
+  # nothing but the exposure can refuse P. The first Then fails on the old
+  # run.approval-invalid rule and its approve guidance.
+  @slice-21 @ID-CONTROL-30 @local-engine-fixture
+  Scenario Outline: Run reports state exposed to a recorded session without requesting reapproval
+    Given a control-state fixture with P approval "matching" and managed location "<location>" relative to W on "distinct daemons"
+    And an earlier version of the launcher recorded a session of W that never completed
+    When a fresh P run inspects that location
+    Then P run reports approval.state.exposed with exit 1 without requesting reapproval
+    And P run created no engine resource and changed no control-state entry
+
+    Examples:
+      | location        |
+      | below W root    |
+      | equal to W root |
+      | above W root    |

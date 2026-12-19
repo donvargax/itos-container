@@ -1797,3 +1797,117 @@ Feature: An approved persistent home for one checkout's harness
     And "tmp" on the host holds "x"
     And the second run asked for no approval
     And no container, no network carries either run's label
+
+  @slice-34 @ID-HOME-50 @local-engine-fixture
+  Scenario Outline: Status and stop of a recorded home session keep the home inspection within their budget
+    Given a recorded home session whose home inspection is delayed during "<operation>" and an independent timely home control
+    When status or stop exhausts its remaining budget on that inspection through both local backends
+    Then the delayed command reports temporary failure within its original budget and the timely home control completes
+    And no late observation starts a worker or publishes completion after expiry and the original home intent is retained
+
+    Examples:
+      | operation                      |
+      | home inspection during status  |
+      | reconciliation during stop     |
+
+  @slice-34 @ID-HOME-51 @local-engine-fixture
+  Scenario Outline: Consented reset retires a recorded unreferenced home without allocating a replacement
+    Given an independently recorded unreferenced home that is "<condition>" and no run by this launcher
+    When terminal reset retires the home and reset of the old ID is repeated through both local backends
+    Then reset durably retires exactly that generation and records one successor without creating a volume or worker
+    And repeated reset of the old ID leaves the recorded successor unchanged
+
+    Examples:
+      | condition                          | before                       |
+      | present with a retained marker     | retained marker with exit 0  |
+      | missing after external removal     | run.home-refused with exit 1 |
+      | deleted by prior consent           | run.home-refused with exit 1 |
+
+  @slice-34 @ID-HOME-52 @local-engine-fixture
+  Scenario Outline: Consented deletion of a recorded home stays inside its own scope
+    Given independent recorded old and current home generations differing by "<identity>" with no claims and a deletion control
+    When the person deletes only the chosen recorded home with consent and repeats the deletion through both local backends
+    Then exactly the selected owned storage is absent and its scope is durably disabled while the other home retains its marker
+    And repeated deletion issues no volume removal and keeps the ownership tombstone until a consented reset records a successor without allocating
+
+    Examples:
+      | identity          |
+      | host GID          |
+      | checkout identity |
+      | local daemon      |
+
+  # Test both race orders with deterministic barriers: a launch claims while the
+  # prompt waits, and a launch attempts a claim after pending deletion is durable.
+  # Each invocation's own operation budget applies; never sleep to order events.
+  # The uncertain-create row releases its delayed matching resource before session
+  # stop; neither controller death nor name-only absence supplies that evidence.
+  @slice-34 @ID-HOME-53 @local-engine-fixture
+  Scenario Outline: Home management protects every recorded session claim
+    Given a recorded home shared across state roots whose session record shows "<reference>"
+    When reset and delete are requested, ordinary stop recovers the recorded session and fresh consented management is retried through both local backends
+    Then the referenced home is refused with recovery.home-in-use before any home mutation and no management attempt stops a worker
+    And a claim recorded during consent prevents retirement
+    And only confirmed session cleanup releases the claim so fresh consent retires the exact home
+
+    Examples:
+      | reference                                 |
+      | running with live controller              |
+      | running after controller death            |
+      | exited worker not yet removed             |
+      | unstarted owned worker                    |
+      | uncertain worker create                   |
+      | paused launch before worker create        |
+      | running with a held session operation lock |
+
+  # The replacement control substitutes a foreign same-named volume after the
+  # first confirmed removal and before retry. Hold absence inspection after lost
+  # replies so that the first attempt must actually retain uncertainty.
+  @slice-34 @ID-HOME-54 @local-engine-fixture
+  Scenario Outline: Interrupted retirement of a recorded home stays bounded and recoverable by exact ID
+    Given a recorded unreferenced owned home with retirement fault "<fault>" and independent timely and replacement-volume controls
+    When consented reset and delete meet the fault and fresh status and consented retries follow through both local backends
+    Then the first action reports recovery.temporary within its original budget or loses its controller without claiming completion
+    And fresh status retains the pending action and exact home retry and the retry confirms absence without a second successful removal
+    And the replacement-volume control is refused before deletion and no expiry permits a late mutation or completion publication
+
+    Examples:
+      | fault                                                 |
+      | removal reply lost and absence inspection unavailable |
+      | completion publication fsync fails                    |
+      | controller dies after durable action intent           |
+      | controller dies after removal                         |
+      | engine removal consumes remaining budget              |
+      | engine reports volume in use                          |
+
+  # ===== Slice-118: a pinned Antigravity CLI, run headless and over ACP =====
+  #
+  # Authorities: the item slice-118. The grant, the threat model, the documents and the step rules
+  # are credentials-run.feature's slice-118 block.
+  #
+  # Rule 1, the pin. An agy-login grant adds the product's own install of agy 1.5.27, the unmodified
+  # release archive
+  #   https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.27/agy_cli_linux_x64.tar.gz
+  # whose SHA-256, checked before anything is installed, is
+  #   7265b9b1ce68fce4e5b29e12bcfbb2c67a04c675d5b1f7698ed6d693e93422d2
+  # The archive holds one file, "antigravity", installed as agy on the PATH. No library is needed.
+  # The image also needs the system's CA certificates for Google's HTTPS: node:22-bookworm-slim has
+  # none, so the install adds them when they are missing. It is added whenever the grant is held,
+  # whatever the project's own image or features already install.
+  #
+  # Rule 2, how it reaches the CLI. A local feature of the product's own, below the .devcontainer of
+  # the run's kept copy, given to `up` with --additional-features (the devcontainer CLI accepts a
+  # local feature only there). No checkout file is written.
+  #
+  # Rule 3, approval. The approval records the version and the SHA-256, so another pin asks for
+  # approval again. The review says so in exactly this line:
+  #   Run adds Antigravity CLI 1.5.27 (release archive SHA-256 7265b9b1ce68fce4e5b29e12bcfbb2c67a04c675d5b1f7698ed6d693e93422d2) as agy.
+  #
+  # The real-engine rows use no model, account or outside network. The same command starts a
+  # stand-in endpoint inside the container, over plain HTTP, and points agy at it: CLOUD_CODE_URL
+  # for `agy -p`, --cloud_code_endpoint for `agy acp`. The synthetic login expires far in the
+  # future, so no refresh is tried. Their Givens only write files; their When approves and runs and
+  # keeps every outcome, a refusal included, for Then. They run the test assembly that takes a
+  # private account home.
+  #
+  # Where each row fails today: agy-login is an unknown kind, so approve and run report
+  # policy.credential_kind, exit 2, and each row fails at its first Then.

@@ -818,3 +818,13 @@ Feature: Inspect and stop owned offline sessions
     When stop is attempted once
     Then the engine saw no signal and exactly one removal of the worker's verified ID
     And stop completes cleanup durably with the workload exit unknown
+
+  # The engine's error body holds a synthetic marker: no output of status or stop
+  # may carry it, while removal fails or once it succeeds.
+  @slice-11 @ID-RECOVERY-41 @linux
+  Scenario: Status and stop never print an engine's error body
+    Given a recovery fixture with an owned "exited" worker and observed workload exit "0"
+    And the engine refuses its removal with an error body holding a synthetic marker
+    When JSON status and JSON stop run while removal fails and a second stop follows once it succeeds
+    Then the failed stop exits 75 and no output holds the marker
+    And the retried stop reports the session stopped with cleanup complete

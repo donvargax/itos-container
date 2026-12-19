@@ -57,6 +57,11 @@ func (w *world) homeLocalSteps(sc *godog.ScenarioContext) {
 		"an unreferenced owned home with management fault \"<fault>\" and independent timely and replacement-volume controls",
 		"a retained home fixture whose top directory has the approved owner and mode \"<mode>\" and an independent undrifted home control",
 		"a retained home fixture whose top directory has condition \"<condition>\" and an independent drifted home control with the approved owner",
+		"a recorded home session whose home inspection is delayed during \"<operation>\" and an independent timely home control",
+		"an independently recorded unreferenced home that is \"<condition>\" and no run by this launcher",
+		"independent recorded old and current home generations differing by \"<identity>\" with no claims and a deletion control",
+		"a recorded home shared across state roots whose session record shows \"<reference>\"",
+		"a recorded unreferenced owned home with retirement fault \"<fault>\" and independent timely and replacement-volume controls",
 	}, func(text string) error { given = text; return nil })
 	bind([]string{
 		"run attempts each changed request then each independently approved matching request and finally an independently approved re-enabled home",
@@ -79,6 +84,11 @@ func (w *world) homeLocalSteps(sc *godog.ScenarioContext) {
 		"reset and delete contend with launch then ordinary stop recovers the referenced session and fresh consented management is retried through both local backends",
 		"consented reset and delete encounter the fault and fresh status and consented retries follow through both local backends",
 		"fresh run controllers reuse both homes through both local backends",
+		"status or stop exhausts its remaining budget on that inspection through both local backends",
+		"terminal reset retires the home and reset of the old ID is repeated through both local backends",
+		"the person deletes only the chosen recorded home with consent and repeats the deletion through both local backends",
+		"reset and delete are requested, ordinary stop recovers the recorded session and fresh consented management is retried through both local backends",
+		"consented reset and delete meet the fault and fresh status and consented retries follow through both local backends",
 	}, func(string) error {
 		bin, err := w.sessionProbeBinary()
 		if err != nil {
@@ -172,6 +182,16 @@ func (w *world) homeLocalSteps(sc *godog.ScenarioContext) {
 		"the home keeps its volume, owner, protected scope record bytes and contents, the undrifted control sends no archive copy, and the drifted run's stdout, stderr and exit equal the control's",
 		"the defective run reports <rule> with exit <exit> after <copies> archive copies and no start while the drifted control is set back to 0700 and exits 0",
 		"no home is allocated, removed or replaced, the retained home's volume, protected scope record and contents stay intact, and session resources are removed or retained with the exact stop retry",
+		"the delayed command reports temporary failure within its original budget and the timely home control completes",
+		"no late observation starts a worker or publishes completion after expiry and the original home intent is retained",
+		"reset durably retires exactly that generation and records one successor without creating a volume or worker",
+		"repeated reset of the old ID leaves the recorded successor unchanged",
+		"exactly the selected owned storage is absent and its scope is durably disabled while the other home retains its marker",
+		"repeated deletion issues no volume removal and keeps the ownership tombstone until a consented reset records a successor without allocating",
+		"a claim recorded during consent prevents retirement",
+		"only confirmed session cleanup releases the claim so fresh consent retires the exact home",
+		"the first action reports recovery.temporary within its original budget or loses its controller without claiming completion",
+		"fresh status retains the pending action and exact home retry and the retry confirms absence without a second successful removal",
 	}, func(string) error {
 		if result.exit != 0 || !strings.Contains(result.stdout, "--- PASS: TestHomeLocalContract ") {
 			return fmt.Errorf("%s command contract failed at its behavior assertion: exit %d\n%s", id, result.exit, result.stdout)
