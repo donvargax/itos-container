@@ -350,60 +350,6 @@ func (w *world) slice117Steps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^its remoteEnv set "([^"]*)" to the run's home followed by "([^"]*)"$`, func(name, suffix string) error {
-		over, _, _, err := w.slice98Override()
-		if err != nil {
-			return err
-		}
-		env, _ := over["remoteEnv"].(map[string]any)
-		home, _ := env["HOME"].(string)
-		if home == "" || env[name] != home+suffix {
-			return fmt.Errorf("remoteEnv %s is %v, want %q", name, env[name], home+suffix)
-		}
-		return nil
-	})
-	sc.Step(`^no devcontainer argument or environment, generated file, run output, control state or checkout file held a byte of the synthetic login$`, func() error {
-		markers := w.credentials.markers
-		calls, err := w.slice98Calls()
-		if err != nil || len(calls) == 0 {
-			return fmt.Errorf("the devcontainer CLI was never called (%v)", err)
-		}
-		hashes := map[string]bool{}
-		for _, path := range w.credentials.paths {
-			if data, err := os.ReadFile(path); err == nil {
-				hashes[fmt.Sprintf("%x", sha256.Sum256(data))] = true
-			}
-		}
-		for _, marker := range markers {
-			hashes[fmt.Sprintf("%x", sha256.Sum256([]byte(marker)))] = true
-		}
-		for _, c := range calls {
-			seen := []string{strings.Join(c.Argv, "\x00"), c.Dir, c.Override}
-			for _, content := range c.RunDir {
-				seen = append(seen, content)
-			}
-			for _, content := range c.ConfigText {
-				seen = append(seen, content)
-			}
-			if slice100Holds(strings.Join(seen, "\x00"), markers...) != "" {
-				return fmt.Errorf("the %s call's arguments or files held a login", c.Verb)
-			}
-			for name, hash := range c.EnvSHA {
-				if hashes[hash] {
-					return fmt.Errorf("the %s call's variable %s held a login", c.Verb, name)
-				}
-			}
-		}
-		if slice100Holds(w.stdout+"\n"+w.stderr, markers...) != "" {
-			return fmt.Errorf("the run's output held a login")
-		}
-		for _, root := range []string{w.slice98StateRoot(), w.doctor.checkout} {
-			if err := slice100Scan(root, markers...); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
 	sc.Step(`^the synthetic pi agent folder holds the same files with the same bytes, modes and inodes as before the run$`, func() error {
 		return w.slice117().unchanged()
 	})
@@ -418,19 +364,6 @@ func (w *world) slice117Steps(sc *godog.ScenarioContext) {
 			}
 		}
 		return fmt.Errorf("the request has no %s grant", kind)
-	})
-	sc.Step(`^the checkout's devcontainer\.json lists the features "([^"]*)"$`, func(listed string) error {
-		if listed == "" {
-			delete(w.doctor.manifest, "features")
-		} else {
-			w.doctor.manifest["features"] = map[string]any{listed: map[string]any{}}
-			w.dc().merged["features"] = w.doctor.manifest["features"]
-			w.dc().sets = []devcontainerSet{{id: listed, kind: "oci", digest: "sha256:" + strings.Repeat("e", 64)}}
-		}
-		if err := w.devcontainerWrite(); err != nil {
-			return err
-		}
-		return w.approvalManifest()
 	})
 	sc.Step(`^the read-configuration call was made and was given no product install of pi$`, func() error {
 		calls, err := w.slice117Calls("read-configuration")
@@ -484,18 +417,6 @@ func (w *world) slice117Steps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the checkout holds no file of the install$`, func() error {
-		return filepath.WalkDir(w.doctor.checkout, func(path string, entry fs.DirEntry, err error) error {
-			if err != nil || !entry.Type().IsRegular() || entry.Name() == "devcontainer.json" {
-				return err
-			}
-			data, err := os.ReadFile(path)
-			if err == nil && bytes.Contains(data, []byte("pi-coding-agent")) {
-				return fmt.Errorf("%s holds the install", path)
-			}
-			return err
-		})
-	})
 	sc.Step(`^the "(up|exec)" call writes "([^"]*)" to standard output and "([^"]*)" to standard error and exits (\d+)$`, func(call, stdout, stderr string, code int) error {
 		return w.slice98Verb(call, map[string]any{"stdout": stdout, "stderr": stderr + "\n", "code": code})
 	})
@@ -515,5 +436,75 @@ func (w *world) slice117Steps(sc *godog.ScenarioContext) {
 			return fmt.Errorf("the command printed %q, want %q\n%s", got, want, w.report())
 		}
 		return nil
+	})
+}
+
+func (w *world) slice117NoLoginBytes() error {
+	markers := w.credentials.markers
+	calls, err := w.slice98Calls()
+	if err != nil || len(calls) == 0 {
+		return fmt.Errorf("the devcontainer CLI was never called (%v)", err)
+	}
+	hashes := map[string]bool{}
+	for _, path := range w.credentials.paths {
+		if data, err := os.ReadFile(path); err == nil {
+			hashes[fmt.Sprintf("%x", sha256.Sum256(data))] = true
+		}
+	}
+	for _, marker := range markers {
+		hashes[fmt.Sprintf("%x", sha256.Sum256([]byte(marker)))] = true
+	}
+	for _, c := range calls {
+		seen := []string{strings.Join(c.Argv, "\x00"), c.Dir, c.Override}
+		for _, content := range c.RunDir {
+			seen = append(seen, content)
+		}
+		for _, content := range c.ConfigText {
+			seen = append(seen, content)
+		}
+		if slice100Holds(strings.Join(seen, "\x00"), markers...) != "" {
+			return fmt.Errorf("the %s call's arguments or files held a login", c.Verb)
+		}
+		for name, hash := range c.EnvSHA {
+			if hashes[hash] {
+				return fmt.Errorf("the %s call's variable %s held a login", c.Verb, name)
+			}
+		}
+	}
+	if slice100Holds(w.stdout+"\n"+w.stderr, markers...) != "" {
+		return fmt.Errorf("the run's output held a login")
+	}
+	for _, root := range []string{w.slice98StateRoot(), w.doctor.checkout} {
+		if err := slice100Scan(root, markers...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (w *world) slice117ListsFeatures(listed string) error {
+	if listed == "" {
+		delete(w.doctor.manifest, "features")
+	} else {
+		w.doctor.manifest["features"] = map[string]any{listed: map[string]any{}}
+		w.dc().merged["features"] = w.doctor.manifest["features"]
+		w.dc().sets = []devcontainerSet{{id: listed, kind: "oci", digest: "sha256:" + strings.Repeat("e", 64)}}
+	}
+	if err := w.devcontainerWrite(); err != nil {
+		return err
+	}
+	return w.approvalManifest()
+}
+
+func (w *world) slice117NoInstallFile() error {
+	return filepath.WalkDir(w.doctor.checkout, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() || entry.Name() == "devcontainer.json" {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err == nil && bytes.Contains(data, []byte("pi-coding-agent")) {
+			return fmt.Errorf("%s holds the install", path)
+		}
+		return err
 	})
 }

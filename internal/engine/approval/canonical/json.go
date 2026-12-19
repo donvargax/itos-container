@@ -14,6 +14,7 @@ import (
 	"github.com/donvargax/itos-container/internal/engine/approval/port"
 	manifestport "github.com/donvargax/itos-container/internal/engine/manifest/port"
 	policydomain "github.com/donvargax/itos-container/internal/engine/policy/domain"
+	policyport "github.com/donvargax/itos-container/internal/engine/policy/port"
 	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 )
 
@@ -92,7 +93,7 @@ type settings struct {
 	// CLI read (slice-97). A record written before it has none and compares as changed.
 	Devcontainer *devcontainer `json:"devcontainer,omitempty"`
 	// Installs are the programs the product adds to the image for a run's harness, each from its own
-	// pinned release, so a product with another pin asks for approval again.
+	// pinned release, so a product with another pin asks for approval again (slice-109).
 	Installs []install `json:"installs,omitempty"`
 }
 
@@ -103,30 +104,56 @@ type install struct {
 	Package   string `json:"package,omitempty"`
 	Version   string `json:"version"`
 	Integrity string `json:"integrity,omitempty"`
+	SHA256    string `json:"sha256,omitempty"`
 }
 
-// installs are what the product adds beyond the project's own features: the pinned pi, for a
+// installs are what the product adds beyond the project's own features, in name order: the pinned
+// Codex, for a codex-login grant whose project lists no codex feature, and the pinned pi, for a
 // pi-login grant whose project lists no pi feature.
 func installs(grants []port.CredentialGrant, configuration manifestport.Value) []install {
-	if !slices.ContainsFunc(grants, isPiLogin) {
-		return nil
-	}
-	for key := range configuration.Fields["features"].Fields {
-		if readiness.NamesPi(key) {
-			return nil
+	lists := func(names func(string) bool) bool {
+		for key := range configuration.Fields["features"].Fields {
+			if names(key) {
+				return true
+			}
 		}
+		return false
 	}
-	return []install{{"pi", readiness.PiPackage, readiness.PiVersion, readiness.PiIntegrity}}
+	var out []install
+	if slices.ContainsFunc(grants, isCodexLogin) && !lists(readiness.NamesCodex) {
+		out = append(out, install{Name: "codex", Version: readiness.CodexVersion, SHA256: readiness.CodexSHA256})
+	}
+	if slices.ContainsFunc(grants, isPiLogin) && !lists(readiness.NamesPi) {
+		out = append(out, install{Name: "pi", Package: readiness.PiPackage, Version: readiness.PiVersion, Integrity: readiness.PiIntegrity})
+	}
+	return out
 }
 
-// validInstalls accepts the one install, only beside the grant that asks for it.
+// validInstalls accepts each of the product's installs once, only beside the grant that asks for it.
 func validInstalls(list []install, grants []port.CredentialGrant) bool {
-	if len(list) == 0 {
-		return true
+	previous := ""
+	for _, in := range list {
+		if in.Version == "" || in.Name <= previous {
+			return false
+		}
+		previous = in.Name
+		switch {
+		case in.Name == "codex" && slices.ContainsFunc(grants, isCodexLogin):
+			if in.Package != "" || in.Integrity != "" || !sha("sha256:"+in.SHA256) {
+				return false
+			}
+		case in.Name == "pi" && slices.ContainsFunc(grants, isPiLogin):
+			if in.Package == "" || !strings.HasPrefix(in.Integrity, "sha512-") || in.SHA256 != "" {
+				return false
+			}
+		default:
+			return false
+		}
 	}
-	return len(list) == 1 && list[0].Name == "pi" && list[0].Package != "" && list[0].Version != "" &&
-		strings.HasPrefix(list[0].Integrity, "sha512-") && slices.ContainsFunc(grants, isPiLogin)
+	return true
 }
+
+func isCodexLogin(g port.CredentialGrant) bool { return g.Kind == policyport.CodexLoginKind }
 
 func isPiLogin(g port.CredentialGrant) bool { return g.Kind == "pi-login" }
 
@@ -412,7 +439,7 @@ func validProxy(p *proxy) bool {
 func validGrants(grants []port.CredentialGrant) bool {
 	targets := map[string]bool{}
 	for i, g := range grants {
-		if (g.Kind != "claude-token" && g.Kind != "github-token" && g.Kind != "pi-login") || (i > 0 && grants[i-1].Kind >= g.Kind) || !policydomain.ValidCredentialPath(g.Source) || !policydomain.ValidCredentialPath(g.Target) {
+		if (g.Kind != "claude-token" && g.Kind != policyport.CodexLoginKind && g.Kind != "github-token" && g.Kind != "pi-login") || (i > 0 && grants[i-1].Kind >= g.Kind) || !policydomain.ValidCredentialPath(g.Source) || !policydomain.ValidCredentialPath(g.Target) {
 			return false
 		}
 		name, ok := strings.CutPrefix(g.Target, "/run/itos-container/credentials/")

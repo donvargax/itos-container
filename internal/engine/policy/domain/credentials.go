@@ -26,19 +26,28 @@ func inspectCredentials(value port.Value) ([]port.Credential, []port.Issue) {
 			issues = append(issues, issue(port.Type, index))
 			continue
 		}
-		issues = append(issues, unknown(entry, []string{"credentials", index}, 3, "kind", "source")...)
 		kind, exists := entry.Fields["kind"]
+		login := exists && kind.Kind == port.String && kind.Text == port.CodexLoginKind
+		keys := []string{"kind", "source"}
+		if login {
+			keys = []string{"kind"}
+		}
+		issues = append(issues, unknown(entry, []string{"credentials", index}, 3, keys...)...)
 		switch {
 		case !exists:
 			issues = append(issues, issue(port.Required, index, "kind"))
 		case kind.Kind != port.String:
 			issues = append(issues, issue(port.Type, index, "kind"))
-		case kind.Text != "claude-token" && kind.Text != "github-token" && kind.Text != "pi-login":
+		case !login && kind.Text != "claude-token" && kind.Text != "github-token" && kind.Text != "pi-login":
 			issues = append(issues, issue(port.CredentialKind, index, "kind"))
 		case seen[kind.Text]:
 			issues = append(issues, issue(port.CredentialDuplicate, index, "kind"))
 		default:
 			seen[kind.Text] = true
+		}
+		if login {
+			grants = append(grants, port.Credential{Kind: kind.Text, Source: port.CodexLoginSource})
+			continue
 		}
 		source, exists := entry.Fields["source"]
 		switch {

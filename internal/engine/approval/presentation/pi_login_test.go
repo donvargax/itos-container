@@ -10,7 +10,6 @@ import (
 
 const (
 	piGrant     = `{"kind":"pi-login","source":"/a","target":"/run/itos-container/credentials/pi-login"}`
-	claudeGrant = `{"kind":"claude-token","source":"/s","target":"/run/itos-container/credentials/claude-token"}`
 	githubGrant = `{"kind":"github-token","source":"/g","target":"/run/itos-container/credentials/github-token"}`
 )
 
@@ -79,5 +78,23 @@ func TestARefusedGrantBesideAPiLoginDeliversNothing(t *testing.T) {
 func TestNoPiTargetIsNamedWithoutAPiLoginGrant(t *testing.T) {
 	if got := piTarget([]port.CredentialGrant{{Kind: "claude-token", Target: "/t"}}); got != "" {
 		t.Errorf("got %q", got)
+	}
+}
+
+func TestARunWithBothHarnessLoginsNamesBothAndBothInstalls(t *testing.T) {
+	codex := `{"kind":"codex-login","source":"/c/auth.json","target":"/run/itos-container/credentials/codex-login"}`
+	lines := disclosed(piSettings(codex+","+piGrant, `,"installs":[{"name":"codex","version":"1","sha256":"abc"},{"name":"pi","version":"1.4.0","integrity":"sha512-x"}]`))
+	for _, want := range []string{
+		port.CodexLoginShared, port.CredentialExposurePi, port.CredentialGateEnvironment,
+		"Run adds Codex 1 (release package SHA-256 abc), with its own update check, analytics, plugins and sandbox off; the container is the sandbox.",
+		"Run adds pi 1.4.0 (npm package integrity sha512-x); its dependencies are not pinned.",
+	} {
+		if !contains(lines, want) {
+			t.Errorf("no line %q in %q", want, lines)
+		}
+	}
+	profile := restriction(piSettings(codex+","+piGrant, ""))
+	if want := "the Codex login directory read-write at /run/itos-container/credentials/codex-login and the pi login file read-write at /run/itos-container/credentials/pi-login"; !strings.Contains(profile, want) {
+		t.Errorf("profile %q", profile)
 	}
 }

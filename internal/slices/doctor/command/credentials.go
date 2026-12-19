@@ -77,16 +77,22 @@ func presentCredentials(ui *cli.UI, requests []policy.Credential, result readine
 		ui.Line(fmt.Sprintf("%s: %s; %s", printable(location), p.Message, p.Fix))
 	}
 	printCredentialWarnings(ui, result.Warnings)
+	if line := result.ExtraFilesWarning(); line != "" {
+		_, _ = fmt.Fprintln(ui.Stderr, line) // a warning line of its own, with no program name
+	}
 	return code
 }
 
 // delivery is what a run does with a grant of the kind: the claude-token is the environment variable
-// of the exec calls on the devcontainer CLI path, which every run takes, the pi-login is the login
-// file mounted read-write, and any other kind is refused.
+// of the exec calls on the devcontainer CLI path, which every run takes, the codex-login's directory
+// is mounted, the pi-login is the login file mounted read-write, and any other kind is refused.
 // The JSON listing keeps the grant's canonical target, which the approval binds.
 func delivery(kind string) string {
 	if kind == "claude-token" {
 		return " env: CLAUDE_CODE_OAUTH_TOKEN"
+	}
+	if kind == policy.CodexLoginKind {
+		return " directory mounted read-write at /run/itos-container/credentials/codex-login"
 	}
 	if kind == "pi-login" {
 		return " target: /run/itos-container/credentials/pi-login read-write"

@@ -62,6 +62,12 @@ type slice98Call struct {
 	RunDir   map[string]string `json:"run_dir"`
 	// slice-108: the SHA-256 of each environment variable of the call.
 	EnvSHA map[string]string `json:"env_sha"`
+	// slice-109: the local features --additional-features named, as they lay while the call ran.
+	LocalFeatures []struct {
+		Key   string            `json:"key"`
+		Dir   string            `json:"dir"`
+		Files map[string]string `json:"files"`
+	} `json:"local_features"`
 	// slice-117: the content of the files beside --config.
 	ConfigText map[string]string `json:"config_text"`
 }

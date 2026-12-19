@@ -5,21 +5,37 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/donvargax/itos-container/internal/engine/devrun/port"
 )
 
-// installPrefix starts the folder name of each of the product's installs, apart from any folder a
-// project's local feature is likely to have.
+// installPrefix starts the folder name of each of the product's installs.
 const installPrefix = "itos-container-"
 
 // approvedInstall is an install of the approved settings.
-type approvedInstall struct{ Name, Package, Version, Integrity string }
+type approvedInstall struct{ Name, Package, Version, Integrity, SHA256 string }
 
-// scripts are the install.sh of each program the product can add, given its approved package,
-// version and integrity as the variables package, version and sum.
-var scripts = map[string]string{"pi": piScript}
+// codexScript installs the release package whole under /usr/local/lib, since codex runs the helpers
+// beside it, such as codex-code-mode-host. The package's SHA-256 is checked before it is opened.
+const codexScript = `url="https://github.com/openai/codex/releases/download/rust-v$version/codex-package-x86_64-unknown-linux-musl.tar.gz"
+dir=/usr/local/lib/itos-container-codex
+tarball=$(mktemp)
+if command -v curl >/dev/null; then
+  curl -fsSL -o "$tarball" "$url"
+elif command -v node >/dev/null && node -e 'process.exit(typeof fetch === "function" ? 0 : 1)'; then
+  node -e 'fetch(process.argv[1]).then(async r => { if (!r.ok) throw new Error("HTTP " + r.status); require("fs").writeFileSync(process.argv[2], Buffer.from(await r.arrayBuffer())) })' "$url" "$tarball"
+else
+  apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && curl -fsSL -o "$tarball" "$url"
+fi
+echo "$sum  $tarball" | sha256sum -c -
+mkdir -p "$dir"
+tar -xzf "$tarball" -C "$dir"
+rm "$tarball"
+ln -sf "$dir/bin/codex" /usr/local/bin/codex
+`
 
 // piScript installs the npm package after checking its tarball against the approved integrity. The
 // image must hold Node 22.19 or later and npm, as pi needs. The package has no shrinkwrap, so its
@@ -47,27 +63,52 @@ if (got !== want) {
 npm install --global --cache "$work/cache" "./$tarball"
 `
 
-// installsOf makes each approved install's local feature. The package, the version and the
-// integrity are the approved ones, written into the script.
-func installsOf(approved []approvedInstall) ([]port.Install, error) {
+// installsOf makes each approved install's local feature. The approved version and digest, and for pi
+// the package, are written into the script. Each takes a folder of its own below configDir, apart
+// from every local feature of the project.
+func installsOf(approved []approvedInstall, locals []port.Local, configDir string) ([]port.Install, error) {
 	var installs []port.Install
 	for _, a := range approved {
-		script, known := scripts[a.Name]
-		if !known || !plain(a.Package, "@/") || !plain(a.Version, "") || !plain(a.Integrity, "+/=") {
+		name := freeName(installPrefix+a.Name, locals, configDir)
+		manifest := map[string]any{"id": name, "version": a.Version, "name": a.Name + " " + a.Version}
+		var known bool
+		var script string
+		switch a.Name {
+		case "codex":
+			known = plain(a.Version, "") && plain(a.SHA256, "")
+			script = "version=" + a.Version + "\nsum=" + a.SHA256 + "\n" + codexScript
+		case "pi":
+			known = plain(a.Package, "@/") && plain(a.Version, "") && plain(a.Integrity, "+/=")
+			script = "package=" + a.Package + "\nversion=" + a.Version + "\nsum=" + a.Integrity + "\n" + piScript
+			// a Node the project's own features install must be there first
+			manifest["installsAfter"] = []string{"ghcr.io/devcontainers/features/node"}
+		}
+		if !known {
 			return nil, errors.New("approved settings hold an install the product cannot make")
 		}
-		name := installPrefix + a.Name
-		feature, _ := json.Marshal(map[string]any{ // texts only: it never fails
-			"id": name, "version": a.Version, "name": a.Name + " " + a.Version,
-			// a Node the project's own features install must be there first
-			"installsAfter": []string{"ghcr.io/devcontainers/features/node"},
-		})
+		feature, _ := json.Marshal(manifest) // texts only: it never fails
 		installs = append(installs, port.Install{Name: name, Files: map[string]string{
 			"devcontainer-feature.json": string(feature),
-			"install.sh":                "#!/bin/sh\nset -eu\npackage=" + a.Package + "\nversion=" + a.Version + "\nsum=" + a.Integrity + "\n" + script,
+			"install.sh":                "#!/bin/sh\nset -eu\n" + script,
 		}})
 	}
 	return installs, nil
+}
+
+// freeName is name, or name with the first number from 2, whose folder below configDir is no local
+// feature's folder and holds none. It cannot lie in one: the plan has no local feature that is or
+// holds configDir. The locals are few, so a free number is always reached.
+func freeName(name string, locals []port.Local, configDir string) string {
+	free := name
+	for n := 2; ; n++ {
+		folder := filepath.Join(configDir, free)
+		if !slices.ContainsFunc(locals, func(l port.Local) bool {
+			return l.Relative == folder || strings.HasPrefix(l.Relative, folder+string(filepath.Separator))
+		}) {
+			return free
+		}
+		free = name + "-" + strconv.Itoa(n)
+	}
 }
 
 // plain is a non-empty text of letters, digits, dots, dashes and the characters of also: one word

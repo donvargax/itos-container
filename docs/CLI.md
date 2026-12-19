@@ -15,7 +15,7 @@ requiring passing runtime evidence before any support claim. A policy can reques
 exact host-name egress allowlist and named credential grants. Doctor and approve inspect
 their prerequisites; run uses the matching approved list through an owned CONNECT proxy
 on port 443. Named credential requests, metadata inspection and approval are implemented;
-run delivers an approved `claude-token` as the `CLAUDE_CODE_OAUTH_TOKEN` environment variable of the devcontainer `exec` calls, never as a file, and refuses `github-token`. GitHub token
+run delivers an approved `claude-token` as the `CLAUDE_CODE_OAUTH_TOKEN` environment variable of the devcontainer `exec` calls, never as a file, mounts an approved `codex-login` directory read-write, and refuses `github-token`. GitHub token
 delivery, network Git, LAN ingress, Compose and other
 platforms are deferred. Describing later pilot commands here does not authorize their
 implementation or settle an open security decision. Real-engine scenarios run only in CI;
@@ -288,7 +288,8 @@ Successful publication now creates one owned unstarted worker from the frozen
 image config ID. Run durably records its inspected full ID, verifies the approved
 offline or allowlist boundary, attaches streams (merged output for `--tty`), then starts
 the literal argv.
-There is no implicit shell, image acquisition, helper execution or approval prompt.
+Starting the workload involves no implicit shell, image acquisition, helper execution or approval
+prompt. This does not cover the earlier devcontainer image build.
 An explicit shell executes inside the worker. HOME and TMPDIR use `/tmp` tmpfs;
 the checkout is mounted at `/workspace` with the approved working subdirectory.
 
@@ -300,6 +301,12 @@ status/stop recovery using the original grant.
 The implementation targets Linux amd64/native Docker. Runtime support and the
 remaining isolation properties require their CI engine scenarios; local fixtures
 are not isolation evidence.
+
+### Network during image builds
+
+Offline mode applies to the running workload. Approved image builds have network access, including
+when they install harness features automatically. Trust the approved configuration, images and build
+tools before you run them. Build isolation is deferred.
 
 ## Implemented approval
 
@@ -524,11 +531,13 @@ prompt or record rewrite. An unsandboxed host agent can fake a terminal: approva
 what was approved, not who.
 
 Review lists sorted kinds and JSON-escaped literal source paths, with the variable name for a
-`claude-token` and a refusal for any other kind. It explains that the workload will be able to
+`claude-token`, the mounted directory for a `codex-login`, and a refusal for any other kind. For
+a `codex-login` it says the login is shared, not copied, and names the Codex install the product
+adds with its version and SHA-256. It explains that the workload will be able to
 read the token's value as that environment variable, that approval does not limit token
 provider permissions, and that each run reads the current source bytes when it starts and gives
 them only to the environment of the devcontainer `exec` calls, so lifecycle hooks that run
-during `up` see no token. The original source is never written. Workload output and traffic are not redacted. With an allowlist, credential
+during `up` see no token. The token's original source is never written. Workload output and traffic are not redacted. With an allowlist, credential
 bytes can reach any allowed host; even a refused hostname can contain credential bytes
 and is kept in proxy and host refusal logs. Credential absence from those logs is not
 established. Help previews these prospective limits.
@@ -549,8 +558,9 @@ session <id> warning credential.filesystem "<path>" on "<filesystem>": credentia
 session <id> warning credential.filesystem: <n> more filesystem warnings omitted
 ```
 
-Run delivers an approved `claude-token` and `pi-login`, and refuses `github-token`; see
-[Headless Claude Code](#headless-claude-code) and [Headless pi](#headless-pi). File-only scopes accept its requests
+Run delivers an approved `claude-token`, `codex-login` and `pi-login`, and refuses
+`github-token`; see [Headless Claude Code](#headless-claude-code),
+[Headless Codex](#headless-codex) and [Headless pi](#headless-pi). File-only scopes accept its requests
 without inspecting the named host files.
 
 ### Headless Claude Code
@@ -568,6 +578,69 @@ harness starts if the read fails. The token never appears in the container's
 configuration, records, status or logs. The image is the manifest's digest-pinned image,
 and the allowlist must name the Anthropic hosts. The person's smoke record is
 [slice-65-claude-smoke.md](proof/slice-65-claude-smoke.md).
+
+### Headless Codex
+
+**Use this grant only for your own repositories and workloads that you trust.** The workload can
+change the directory that holds your login, so it can replace `auth.json` there with a symbolic
+link to another path. Codex on the host follows `~/.codex/auth.json` through that chain when it
+saves a login, so a later refresh can overwrite a different file on the host, any that your user
+can write, with the login. This can happen after the run has ended. The next run refuses the
+link (`credential.symlink`), but nothing stops the host's Codex from following it, or restores
+the overwritten file. This consequence is accepted; the product has no guard against it.
+
+A run with a `codex-login` grant runs Codex with the person's own ChatGPT login, shared with
+the host. The product adds Codex 0.177.3 to the image from its release package
+(`codex-package-x86_64-unknown-linux-musl.tar.gz`, SHA-256
+`385ad23ba6e5c83fecd3dba8e01f03b1aa3f86d183e0828a0e7af8699f0db850`, checked before anything is
+installed), kept whole with its helpers under `/usr/local/lib/itos-container-codex`. It adds
+nothing when a key of the project's `features` has `codex` as its last path element. The image
+needs a way to fetch HTTPS while it is built (`curl`, a Node that has `fetch`, or `apt-get`), and the package is
+for x86_64 only.
+
+The Codex install downloads with network access while the image is built, even in offline mode.
+Offline mode applies to the running workload, so Codex cannot reach OpenAI there. See
+[Network during image builds](#network-during-image-builds) for what you need to trust.
+
+Prepare the login once on the host, with no Codex running:
+
+```sh
+mkdir -m 0700 ~/.codex-login
+mv -T --update=none-fail ~/.codex/auth.json ~/.codex-login/auth.json
+chmod 600 ~/.codex-login/auth.json
+ln -sT ~/.codex-login/auth.json ~/.codex/auth.json
+```
+
+The `mv` is for an absent destination only: with a login already at
+`~/.codex-login/auth.json` it fails and changes nothing. The host's Codex follows the link when
+it saves. `codex logout` removes the link only, and a later login writes a plain file in
+`~/.codex`; decide which login to keep, move the other away, and run the `mv`, `chmod` and `ln`
+again. Keep nothing else in `~/.codex-login`: the workload can read and change every file
+there, and `doctor` warns (`credential.extra-files`) when there is more than the login.
+
+The policy:
+
+```yaml
+version: 3
+manifest: .devcontainer/devcontainer.json
+network:
+  mode: open
+credentials:
+  - kind: codex-login
+```
+
+Then `itos container approve` at a terminal, and:
+
+```sh
+itos container run -- codex exec "<prompt>"
+```
+
+The command's `CODEX_HOME` is `.codex` in the run's private home, over any value the project
+or `--env` sets. Its `auth.json` links to the mounted login, so a refreshed login is saved on
+the host, and its `config.toml` turns off Codex's own sandbox (the container is the sandbox),
+update check, analytics and plugins. Codex's default approval policy stands. Sessions end with
+the run. The person's smoke record is
+[slice-109-codex-smoke.md](proof/slice-109-codex-smoke.md).
 
 ### Headless pi
 

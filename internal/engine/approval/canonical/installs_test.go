@@ -1,6 +1,7 @@
 package canonical
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -41,17 +42,18 @@ func TestAPiLoginGrantBindsThePinnedInstallUnlessTheProjectListsPi(t *testing.T)
 }
 
 func TestOnlyTheProductsInstallBesideItsGrantIsValid(t *testing.T) {
-	good := install{"pi", "p", "1", "sha512-x"}
+	good := install{Name: "pi", Package: "p", Version: "1", Integrity: "sha512-x"}
 	grants := []port.CredentialGrant{{Kind: "pi-login"}}
 	if !validInstalls(nil, nil) || !validInstalls([]install{good}, grants) {
 		t.Fatal("the product's own install is refused")
 	}
 	for name, list := range map[string][]install{
 		"two":          {good, good},
-		"another name": {{"codex", "p", "1", "sha512-x"}},
-		"no package":   {{"pi", "", "1", "sha512-x"}},
-		"no version":   {{"pi", "p", "", "sha512-x"}},
-		"no integrity": {{"pi", "p", "1", "sha256:x"}},
+		"another name": {{Name: "other", Package: "p", Version: "1", Integrity: "sha512-x"}},
+		"no package":   {{Name: "pi", Version: "1", Integrity: "sha512-x"}},
+		"no version":   {{Name: "pi", Package: "p", Integrity: "sha512-x"}},
+		"no integrity": {{Name: "pi", Package: "p", Version: "1", Integrity: "sha256:x"}},
+		"a checksum":   {{Name: "pi", Package: "p", Version: "1", Integrity: "sha512-x", SHA256: "x"}},
 	} {
 		if validInstalls(list, grants) {
 			t.Errorf("%s is accepted", name)
@@ -70,7 +72,7 @@ func TestSettingsWithAnInstallThatHasNoGrantAreNoProfile(t *testing.T) {
 	if !validProfile(s) {
 		t.Fatal("the plain offline profile is refused")
 	}
-	s.Installs = []install{{"pi", "p", "1", "sha512-x"}}
+	s.Installs = []install{{Name: "pi", Package: "p", Version: "1", Integrity: "sha512-x"}}
 	if validProfile(s) {
 		t.Error("an install without its grant is accepted")
 	}
@@ -92,5 +94,20 @@ func TestAGrantsTargetIsOneNameBelowTheCredentialsFolder(t *testing.T) {
 		if validGrants(grant(target)) {
 			t.Errorf("%s is accepted", target)
 		}
+	}
+}
+
+func TestARunWithBothHarnessGrantsBindsBothInstallsEachWithItsOwnDigest(t *testing.T) {
+	grants := []port.CredentialGrant{{Kind: "codex-login"}, {Kind: "pi-login"}}
+	got := installs(grants, manifestport.Value{})
+	want := []install{
+		{Name: "codex", Version: readiness.CodexVersion, SHA256: readiness.CodexSHA256},
+		{Name: "pi", Package: readiness.PiPackage, Version: readiness.PiVersion, Integrity: readiness.PiIntegrity},
+	}
+	if !slices.Equal(got, want) || !validInstalls(got, grants) {
+		t.Fatalf("installs %+v", got)
+	}
+	if validInstalls([]install{want[1], want[0]}, grants) || validInstalls(want, grants[:1]) {
+		t.Error("installs out of order or without their grant are accepted")
 	}
 }

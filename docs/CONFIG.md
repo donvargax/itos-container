@@ -612,11 +612,18 @@ do not establish sandbox argv or credential rules.
 ## Policy version 3: credential requests
 
 [Version 3's schema](schemas/itos-container-v3.schema.json) extends version 2 with
-optional `credentials`. Omission means no grants. A present list is nonempty and each
-entry has exactly `kind` and `source`. The case-sensitive kinds are `claude-token`,
-`github-token` and `pi-login`, each at most once. `pi-login`'s source is pi's own login file,
-`~/.pi/agent/auth.json`. There is no Codex kind, inline value, target override,
-command or environment key. Versions 1 and 2 continue to reject `credentials`.
+optional `credentials`. Omission means no grants. A present list is nonempty. The
+case-sensitive kinds are `claude-token`, `codex-login`, `github-token` and `pi-login`, each at
+most once. A `codex-login` entry has `kind` alone; every other entry has exactly `kind` and
+`source`. `pi-login`'s source is pi's own login file, `~/.pi/agent/auth.json`. There is no
+inline value, target override, command or environment key. Versions 1 and 2 continue to reject
+`credentials`.
+
+A `codex-login` grant's source is always `~/.codex-login/auth.json` under the account
+home, so no policy chooses which directory is mounted; a `source` key on it is
+`policy.unknown_key`. From there it is an ordinary `~/` source: the same source checks
+apply, and the approval binds its expanded path, not its bytes. A run mounts its directory
+read-write; see [Headless Codex](CLI.md#headless-codex).
 
 ```yaml
 version: 3
@@ -760,6 +767,7 @@ state selections without grants retain the existing store/control refusal order.
 Schema 1 gains an optional top-level `credentials` array of closed `{kind,source,target}`
 objects, sorted by kind. Its targets are exactly
 `/run/itos-container/credentials/claude-token`,
+`/run/itos-container/credentials/codex-login`,
 `/run/itos-container/credentials/github-token` and
 `/run/itos-container/credentials/pi-login`. A nonempty set selects
 `offline-credentials-v1` or `allowlist-credentials-v1`, with policy version 3. Canonical
@@ -798,6 +806,10 @@ contact, because GitHub credentials stay on the host. A grant added, removed or 
 since approval refuses with `run.approval-changed` naming `/credentials` (and `/profile`
 when the first grant is added or the last removed), exit 1, before any engine contact. See
 [CLI](CLI.md#headless-claude-code).
+
+With a `codex-login` grant the run mounts the login's directory read-write at
+`/run/itos-container/credentials/codex-login` and sets `CODEX_HOME` to `.codex` in the
+run's own home; see [Headless Codex](CLI.md#headless-codex).
 
 With a `pi-login` grant the run mounts the source file itself read-write and, unless the project
 lists a pi feature, adds the pinned pi. The approval then also holds an `installs` entry with the

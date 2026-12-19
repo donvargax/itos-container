@@ -29,6 +29,8 @@ var ErrToken = errors.New("the claude-token source cannot give a token")
 // ErrSocket is a Unix socket found in the checkout.
 var ErrSocket = errors.New("the checkout holds a Unix socket")
 
+// CodexLoginTarget is where the codex-login grant's directory is mounted.
+const CodexLoginTarget = "/run/itos-container/credentials/codex-login" // #nosec G101 -- a path, never a credential value.
 // LoginTarget is where the pi-login grant's file is mounted.
 const LoginTarget = "/run/itos-container/credentials/pi-login" // #nosec G101 -- a path, never a credential value.
 
@@ -69,8 +71,10 @@ type Plan struct {
 	// Additional is the --additional-features value of a run that adds features: the claude-code
 	// feature, named by its approved digest, and each of Installs. "" adds none.
 	Additional string
-	// Installs are the approved installs of the product's own, such as the pinned pi.
+	// Installs are the approved installs of the product's own, such as the pinned Codex or pi.
 	Installs []Install
+	// CodexLogin is the host directory of the approved codex-login grant, "" without one.
+	CodexLogin string
 	// PiLogin is the file of the approved pi-login grant, "" without one.
 	PiLogin string
 	// MountSources are the approved bind sources whose links lead elsewhere than where they are

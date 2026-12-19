@@ -17,6 +17,9 @@ const CredentialGateEnvironment = "Run delivers an approved claude-token as the 
 const CredentialExposureEnvironment = "This profile grants credentials. The token's value will be readable by the workload as the CLAUDE_CODE_OAUTH_TOKEN environment variable; approval does not limit the token's provider permissions."
 const CredentialStagingEnvironment = "Each run reads the current source bytes when it starts and gives them only to the environment of the devcontainer exec calls, so lifecycle hooks that run during up see no token; the original source is never written." //nolint:gosec // G101: a disclosure sentence shown to the person, not a credential
 
+// CodexLoginShared is what the review says of a codex-login grant.
+const CodexLoginShared = "The Codex login is shared, not copied: its directory is mounted read-write, so the workload can read, use, replace or delete the login and any other file there; approval does not limit the login's provider permissions." //nolint:gosec // G101: a disclosure sentence shown to the person, not a credential
+
 // CredentialExposurePi says what a pi-login grant exposes: the login file itself is the worker's.
 const CredentialExposurePi = "The pi login file is shared, not copied: it is mounted read-write and holds the login of every provider pi is signed in to, so the workload can read, use, replace or empty all of them; approval does not limit their permissions." //nolint:gosec // G101: a disclosure sentence shown to the person, not a credential
 

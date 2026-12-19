@@ -110,16 +110,6 @@ func (w *world) slice117EngineSteps(sc *godog.ScenarioContext) {
 		p := w.slice117()
 		return p.unchanged(p.login)
 	})
-	sc.Step(`^no image the CLI built, no label and no inspect of the container held a byte of either login$`, func() error {
-		seen := w.slice100Real().seen
-		if len(seen) == 0 {
-			return fmt.Errorf("the row saw no inspect to scan")
-		}
-		if slice100Holds(strings.Join(seen, "\x00"), w.slice117().keys...) != "" {
-			return fmt.Errorf("a login is in what the engine showed")
-		}
-		return nil
-	})
 }
 
 // slice117Checkout is the engine checkout with a Node image, an offline policy and a pi-login grant
@@ -170,4 +160,15 @@ func (w *world) slice117Run(args ...string) error {
 		return fmt.Errorf("the person's approval failed\n%s", w.report())
 	}
 	return w.slice98Product(args...)
+}
+
+func (w *world) slice117NoLoginInImages() error {
+	seen := w.slice100Real().seen
+	if len(seen) == 0 {
+		return fmt.Errorf("the row saw no inspect to scan")
+	}
+	if slice100Holds(strings.Join(seen, "\x00"), w.slice117().keys...) != "" {
+		return fmt.Errorf("a login is in what the engine showed")
+	}
+	return nil
 }

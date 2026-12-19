@@ -61,3 +61,22 @@ func TestARunWithoutAPiLoginMountsAndNamesNothingOfPi(t *testing.T) {
 		t.Errorf("the check ran %q", check)
 	}
 }
+
+func TestARunWithBothHarnessLoginsSetsUpBothAndStillWarnsOfPi(t *testing.T) {
+	r := newRig()
+	r.files.PlanValue.CodexLogin = "/private/codex-login"
+	r.files.PlanValue.PiLogin = "/private/auth.json"
+	var out, errs strings.Builder
+	r.run(context.Background(), session.Streams{Out: &out, Err: &errs}, "git")
+	env := r.files.Written["remoteEnv"].(map[string]any)
+	if env["CODEX_HOME"] == nil || env["PI_CODING_AGENT_DIR"] == nil {
+		t.Errorf("remoteEnv = %v", env)
+	}
+	check := r.cli.Calls[1].Args
+	if got := check[len(check)-1]; got != codexHome+" && "+linkPiLogin {
+		t.Errorf("the check ran %q", got)
+	}
+	if errs.String() != piLoginWarning || out.Len() != 0 {
+		t.Errorf("stderr %q, stdout %q", errs.String(), out.String())
+	}
+}
