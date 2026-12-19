@@ -80,6 +80,9 @@ type record struct {
 	RunDir   map[string]string `json:"run_dir,omitempty"`
 	// slice-108: the SHA-256 of every environment variable as the call saw it, never a value.
 	EnvSHA map[string]string `json:"env_sha,omitempty"`
+	// slice-118: each local feature folder --additional-features named, by its resolved path, with
+	// the content of its files while the call ran.
+	Added map[string]map[string]string `json:"added,omitempty"`
 }
 
 func main() { os.Exit(run()) }
@@ -145,6 +148,7 @@ func run() int {
 			}
 		}
 	}
+	observeAdded(&rec)
 	line, err := json.Marshal(rec)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "fake devcontainer: cannot encode the call:", err)
@@ -307,6 +311,40 @@ func observeOverride(rec *record, path string) {
 	}
 	if info, err := os.Stat(filepath.Join(filepath.Dir(path), "environment")); err == nil {
 		rec.EnvExists, rec.EnvMode, rec.EnvSize = true, uint32(info.Mode().Perm()), info.Size()
+	}
+}
+
+// observeAdded reads the local feature folders --additional-features names: a path as the CLI
+// resolves it, absolute or beside the --config file.
+func observeAdded(rec *record) {
+	for i, a := range rec.Argv {
+		if a != "--additional-features" || i+1 >= len(rec.Argv) {
+			continue
+		}
+		var features map[string]any
+		if json.Unmarshal([]byte(rec.Argv[i+1]), &features) != nil {
+			continue
+		}
+		for key := range features {
+			folder := key
+			if strings.HasPrefix(key, ".") {
+				folder = filepath.Join(filepath.Dir(rec.Config), key)
+			}
+			if !filepath.IsAbs(folder) {
+				continue
+			}
+			files := map[string]string{}
+			entries, _ := os.ReadDir(folder)
+			for _, entry := range entries {
+				if data, err := os.ReadFile(filepath.Join(folder, entry.Name())); err == nil {
+					files[entry.Name()] = string(data)
+				}
+			}
+			if rec.Added == nil {
+				rec.Added = map[string]map[string]string{}
+			}
+			rec.Added[filepath.ToSlash(folder)] = files
+		}
 	}
 }
 

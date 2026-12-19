@@ -18,7 +18,7 @@ import (
 
 type credentialGrant struct {
 	Kind   string `json:"kind"`
-	Source string `json:"source"`
+	Source string `json:"source,omitempty"` // none for agy-login: its source is fixed
 	Target string `json:"target,omitempty"`
 }
 
