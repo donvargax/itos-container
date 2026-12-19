@@ -31,6 +31,8 @@ does not take an item. Report gaps and follow-up ideas with why they matter to t
   the fix commit is published. Each scenario must fail at its behavior assertion on the
   tree without the implementation and pass after implementation.
   Undefined steps are not evidence. Never add unspecified behavior or bend scenarios to code.
+- Existing behavior only: a `test` commit may add live scenarios named in `Scenarios:`, with no
+  product path; `refactor` retires with `Retires: <ID> <why>` (ADR-0048).
 - Foundation and other non-behavior work name a ledger task and its checks. Decide each
   commit's type and paths before editing.
 - Commit with `itos commit -F <file>`, never `git commit`. Bodies explain what changed and why;
@@ -95,7 +97,7 @@ Surviving mutants are reported, never failed
 exceptions. Never redraw to escape a failure.
 Never reshape code merely to remove mutation sites or
 hand-edit evidence. Documentation-only work touches no `proof.code` path and fabricates no
-mutation results. Scenario red-first runs remain required as described above.
+mutation results.
 
 Tests never ask the person for terminal approval, and no brief or completion criterion requires a
 person-approved local smoke run. Live test evidence comes from CI: the Headless Claude Code E2E
@@ -104,8 +106,8 @@ CI. Terminal-only approval stays for real workloads.
 
 Report commits, checks, behavior scenarios' failing-then-passing evidence when applicable, and
 remaining gaps. Stop after committing: the loop owns push, CI watching and closure. It closes
-an item only after the actual pushed head is green and required proof passes. Generated rules
-below describe this branch's actual configuration; preserve the block unchanged.
+an item only after the actual pushed head is green and required proof passes. Preserve the generated
+rules block below unchanged.
 
 <!-- itos:begin -->
 
