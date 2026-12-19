@@ -673,6 +673,120 @@ Feature: Deliver the approved Claude token to one owned run
       | after accepted create before reply | was created and never started                                         |
       | after accepted start before reply  | ran and an exec read the exact source hash from the still staged copy |
 
+  # ===== Slice-118: the host's Antigravity login, with its whole data directory =====
+  #
+  # Authorities: the item slice-118, docs/charter.md "Built on the devcontainer CLI, 2026-12-04". The
+  # pinned install and the real-engine rows are harness-home.feature's slice-118 block.
+  #
+  # What was tried with Antigravity CLI (agy) 1.5.27, only with synthetic logins and a stand-in
+  # endpoint. With no system keyring, as in a container, `agy -p` and `agy acp` both read
+  # ~/.gemini/antigravity-cli/antigravity-oauth-token. A refresh writes a temporary file beside it and
+  # renames it over it, so a mount of that one file cannot take a refresh, and a link to the file is
+  # replaced by a regular file. No flag or environment variable tried moves the login away from the
+  # rest of the data directory. A link to the whole directory works.
+  #
+  # Threat model; the person accepted the risk on 2026-12-18. Protected: the person's Antigravity
+  # login, past conversations, logs and settings. The attacker is hostile code in the checkout. The
+  # way in is the read-write mount of ~/.gemini/antigravity-cli. The gain is reading or changing past
+  # conversations, logs, the login and settings the host's agy reads later. Accepted, for the
+  # person's own repositories only: never for untrusted code until a narrower mount exists. No guard
+  # or refusal is added, and no keyring reaches the container.
+  #
+  # Rule 1, the grant. A version-3 credentials entry `- kind: agy-login`, with no other key. Its
+  # source is always ~/.gemini/antigravity-cli/antigravity-oauth-token under the account home, so no
+  # policy chooses which directory is mounted. A source key on it is policy.unknown_key at
+  # /credentials/<i>/source. From there it is an ordinary ~/ source with the existing source checks.
+  # The approval binds kind, source and target, never the bytes, so a refreshed login needs no new
+  # approval. It may be held beside any other grant, and each is delivered. The fix of
+  # policy.credential_kind names agy-login among the kinds.
+  #
+  # Rule 2, the mount. The whole ~/.gemini/antigravity-cli is bound read-write at
+  # /run/itos-container/credentials/agy-login. Before the command starts, ~/.gemini/antigravity-cli
+  # in the run's home leads to it. How that is made is the implementer's choice; the project's
+  # lifecycle hooks are not changed. The product never reads the login's bytes into an argument, an
+  # environment, a file or output, and never creates, moves or changes anything in the directory:
+  # only agy does.
+  #
+  # Rule 3, the refresh. In the container there is no keyring, so agy saves a refreshed login to the
+  # file only. A host agy that has a system keyring reads the keyring's copy first, and when it
+  # saves, it updates the file too if the file exists. So a refresh made in the container does not
+  # reach the host's keyring. Whether Google ever replaces the refresh token at a refresh, which is
+  # when that would sign the host out, is not known. The review and the documents say so.
+  #
+  # Rule 4, a run without an agy-login grant is unchanged.
+  #
+  # Rule 5, documents. The feat commit adds to docs/CLI.md a section "### Headless Antigravity" with
+  # the pinned version and SHA-256, the policy, the commands `itos container run -- agy -p "<prompt>"`
+  # and `itos container run -- agy acp`, the accepted risk with "only for your own repositories,
+  # never for untrusted code", and Rule 3's caveat; adds agy-login to docs/CONFIG.md and the
+  # version-3 schema (source not allowed on it); and writes docs/proof/slice-118-agy-smoke.md as
+  # "Not yet run" for the person, with room for the version, the commands and their results.
+  #
+  # Step rules. A Given writes files and starts fixtures only: it never runs the product and never
+  # asserts. "itos-container is asked to approve at a terminal and is answered yes" keeps approve's
+  # exit and output and never fails for them. Every login is synthetic, and no row reads or writes
+  # the real account's ~/.gemini.
+  #
+  # Where each row fails today: agy-login is an unknown kind, so every product command reports
+  # policy.credential_kind, exit 2, and each row fails at its first Then.
+
+  @wip @slice-118 @ID-CREDRUN-43
+  Scenario: The agy-login entry takes no source and always names Antigravity's login file
+    Given the policy file contains:
+      """
+      version: 3
+      manifest: a.json
+      credentials: [{kind: agy-login}]
+      """
+    When file-only doctor inspects that policy, then the same policy with a source on its agy-login entry
+    Then the first reports the agy-login entry with source "~/.gemini/antigravity-cli/antigravity-oauth-token" and exit 0
+    And the second reports exactly policy.unknown_key at "/credentials/0/source" with exit 2
+
+  @wip @slice-118 @ID-CREDRUN-44 @local-engine-fixture @linux
+  Scenario: An agy-login run binds the whole Antigravity data directory read-write and nothing else of the home
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Antigravity data directory with a login file, a conversation and a settings.json
+    And the credential approval request is "agy" on "offline"
+    When itos-container is asked to approve at a terminal and is answered yes
+    And a local Engine API fixture that lists and removes containers by label
+    And itos-container runs with "run -- git status"
+    Then the generated configuration bound the account home's ".gemini/antigravity-cli" read-write at "/run/itos-container/credentials/agy-login"
+    And the only host paths it bound were the checkout, the run's environment file and that directory
+    And no devcontainer argument or environment, generated file, run output, control state or checkout file held a byte of the synthetic login
+    And the account home's ".gemini" is unchanged
+    And it exits with code 0
+
+  @wip @slice-118 @ID-CREDRUN-45 @local-engine-fixture @linux
+  Scenario: The approval's review says what the shared Antigravity directory exposes
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Antigravity data directory with a login file, a conversation and a settings.json
+    And the credential approval request is "agy" on "offline"
+    When itos-container is asked to approve at a terminal and is answered yes
+    Then the approve output has the whole line "offline-credentials-v1: checkout directory mounted at /workspace plus the Antigravity data directory read-write at /run/itos-container/credentials/agy-login; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; network none; ephemeral tmpfs; pids limit 4096"
+    And the approve output has the whole line 'credentials: agy-login source="<account home>/.gemini/antigravity-cli/antigravity-oauth-token" directory="<account home>/.gemini/antigravity-cli" target="/run/itos-container/credentials/agy-login"'
+    And the approve output has the whole line "The whole Antigravity data directory is shared read-write: the workload can read or change your past conversations, logs, login and the settings your host's agy reads later. Use this only for your own repositories, never for untrusted code."
+    And the approve output has the whole line "A login refreshed in the container is saved to the login file only; a host agy that uses the system keyring keeps reading the keyring's copy."
+    And it exits with code 0
+
+  @wip @slice-118 @ID-CREDRUN-46 @local-engine-fixture @linux
+  Scenario Outline: An Antigravity login that fails the existing source checks ends the run before any call
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Antigravity data directory with a login file, a conversation and a settings.json
+    And the credential approval request is "agy" on "offline"
+    When itos-container is asked to approve at a terminal and is answered yes
+    And a local Engine API fixture that lists and removes containers by label
+    And after the approval the Antigravity login is "<state>"
+    And itos-container runs with "run -- git status"
+    Then it exits with code <exit>
+    And its error output says "<rule>"
+    And its error output names "itos-container.yaml/credentials/0/source" and no byte of the login
+    And the devcontainer CLI was never called as "up" or "exec"
+
+    Examples:
+      | state                                    | rule               | exit |
+      | removed                                  | credential.missing | 3    |
+      | in a directory replaced by a link        | credential.symlink | 1    |
+
   # ===== Slice-100: the approved Claude token on the devcontainer CLI path =====
   #
   # Authorities: docs/charter.md "Slice-65 threat model, approved 2026-11-30" and "Built on the
