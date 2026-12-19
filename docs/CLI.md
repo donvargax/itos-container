@@ -288,7 +288,8 @@ Successful publication now creates one owned unstarted worker from the frozen
 image config ID. Run durably records its inspected full ID, verifies the approved
 offline or allowlist boundary, attaches streams (merged output for `--tty`), then starts
 the literal argv.
-There is no implicit shell, image acquisition, helper execution or approval prompt.
+Starting the workload involves no implicit shell, image acquisition, helper execution or approval
+prompt. This does not cover the earlier devcontainer image build.
 An explicit shell executes inside the worker. HOME and TMPDIR use `/tmp` tmpfs;
 the checkout is mounted at `/workspace` with the approved working subdirectory.
 
@@ -303,10 +304,9 @@ are not isolation evidence.
 
 ### Network during image builds
 
-`network.mode: offline` applies to the running workload. It does not apply to building the image:
-approved image builds, including the harness features the product adds automatically, run with
-network access. An offline run therefore requires you to trust the approved configuration, its
-images and the build tools. Build isolation is deferred.
+Offline mode applies to the running workload. Approved image builds have network access, including
+when they install harness features automatically. Trust the approved configuration, images and build
+tools before you run them. Build isolation is deferred.
 
 ## Implemented approval
 
@@ -621,9 +621,9 @@ configuration; nothing is written to the checkout. If a lifecycle hook leaves fi
 home's `~/.gemini/antigravity-cli`, the run fails its check and deletes nothing. The person's smoke
 record is [slice-118-agy-smoke.md](proof/slice-118-agy-smoke.md).
 
-The install downloads with network access while the image is built, whatever the policy's
-`network.mode`; offline applies only to the running workload, where `agy` cannot reach Google. See
-[Network during image builds](#network-during-image-builds) for what that asks you to trust.
+The `agy` install downloads with network access while the image is built, even in offline mode.
+Offline mode applies to the running workload, so `agy` cannot reach Google there. See
+[Network during image builds](#network-during-image-builds) for what you need to trust.
 
 ## Names, help and arguments
 
