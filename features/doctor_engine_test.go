@@ -244,7 +244,7 @@ func (a *doctorAPI) serveEngine(response http.ResponseWriter, r *http.Request) {
 		http.Error(out, "fixture encoding failed", 500)
 		return
 	}
-	if (path == "/_ping" && failure == "never completes ping") || (path == "/info" && failure == "never completes info") || (strings.HasPrefix(path, "/images/") && failure == "never completes the image response") || (path == "/info" && holdInfo) {
+	if (path == "/_ping" && failure == "never completes ping") || (path == "/info" && failure == "never completes info") || (strings.HasSuffix(path, "/version") && failure == "never completes version") || (strings.HasPrefix(path, "/images/") && failure == "never completes the image response") || (path == "/info" && holdInfo) {
 		select {
 		case <-r.Context().Done():
 		case <-a.release:

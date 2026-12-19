@@ -1594,3 +1594,50 @@ Feature: Run invocation refusals
       | umask |
       | 0000  |
       | 0777  |
+
+  # Each engine read of run's preflight has its own time limit: an engine that
+  # stops answering ends run before anything is created.
+  @T-121 @ID-RUN-63 @local-engine-fixture @linux
+  Scenario Outline: run stops at the time limit of an engine read that never ends
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that "<failure>"
+    When run waits out the engine read it cannot finish
+    Then it exits with code 75
+    And run reports the call timeout of the "<operation>" after its last engine read, of "<read>"
+    And the whole Engine API journal holds no request to create, start or connect anything
+
+    Examples:
+      | failure                            | operation                   | read            |
+      | never completes ping               | engine connection           | /_ping          |
+      | never completes version            | engine version              | /version        |
+      | never completes info               | preflight engine inspection | /info           |
+      | never completes the image response | image inspection            | /images/*/*/json |
+
+  # run selects the approval again after its inspection, so a record or state
+  # location that stops being trustworthy in between is refused.
+  @T-121 @ID-RUN-64 @local-engine-fixture @linux
+  Scenario Outline: run refuses host state that changes while it inspects
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And a seeded matching approval at generation "1"
+    When run is held at image inspection while "<change>"
+    Then it exits with code <exit>
+    And its error output says "<diagnostic>"
+    And the devcontainer CLI was never called as "up" or "exec"
+
+    Examples:
+      | change                                             | exit | diagnostic           |
+      | the approval record becomes readable by others     | 1    | run.approval-invalid |
+      | a state location inside the checkout is registered | 1    | approval.state.path  |
+
+  # A deadline counts from the moment it is reached, also when the timer that
+  # reports it has not run yet.
+  @T-121 @ID-RUN-65 @linux
+  Scenario Outline: run starts nothing once its startup deadline is reached
+    Given the run assembly's startup deadline is reached before its timer reports it, with interrupt "<interrupt>"
+    Then run exits <exit> with "<diagnostic>" and starts no observation, snapshot or launch
+
+    Examples:
+      | interrupt | exit | diagnostic          |
+      |           | 75   | run.startup-timeout |
+      | SIGTERM   | 143  | run.cancelled       |

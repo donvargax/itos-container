@@ -1467,3 +1467,14 @@ Feature: An approved persistent home for one checkout's harness
     And "tmp" on the host holds "x"
     And the second run asked for no approval
     And no container, no network carries either run's label
+
+  @T-121 @ID-HOME-55 @local-engine-fixture @linux
+  Scenario: A project that lists its own Claude Code feature gets none added
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "claude" on "offline"
+    And the checkout's devcontainer.json lists its own claude-code feature
+    When itos-container approves at a terminal and answers yes
+    And a local Engine API fixture that lists and removes containers by label
+    And itos-container runs with "run -- git status"
+    Then no call to the devcontainer CLI added a feature
+    And it exits with code 0

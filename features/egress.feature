@@ -815,3 +815,43 @@ Feature: Run through the approved egress proxy
       | last           | removed                         |
       | egress network | egress, internal, anchor        |
       | proxy          | proxy, egress, internal, anchor |
+
+  @T-121 @ID-EGRESS-43 @local-engine-fixture @linux
+  Scenario Outline: An altered egress record is refused before its names are used
+    Given original protected egress and offline sessions with phase "running with controller absent"
+    And the current policy and approval no longer describe either original session
+    And the egress session's protected record was altered so that "<alteration>"
+    When status is inspected and stop is invoked for the egress session
+    Then status and stop refuse the altered session as invalid and change nothing
+
+    Examples:
+      | alteration                                             |
+      | the proxy is named for another session                 |
+      | an intended proxy already has an ID                    |
+      | an owned network has no ID                             |
+      | the proxy has an unknown stage                         |
+      | the internal network is absent before the rest         |
+      | a later resource outruns an intended one               |
+      | a worker exists before its proxy                       |
+      | the anchor source is not a descriptor                  |
+      | the record is not named as this product names sessions |
+      | the home reference is half written                     |
+
+  @T-121 @ID-EGRESS-44 @local-engine-fixture @linux
+  Scenario: A proxy image the engine cannot inspect is an unusable egress image
+    Given an approval checkout and isolated host state
+    And an egress-capable local Engine API fixture
+    And the checkout requests the allowlist "api.example.com"
+    And a seeded matching approval at generation "1"
+    And the proxy image inspection fails in the engine
+    When doctor approve and run inspect that egress request
+    Then each reports "doctor.egress-image" with exit 3 and the pinned proxy reference as subject
+    And no engine mutation or image acquisition was attempted
+
+  @T-121 @ID-EGRESS-45 @local-engine-fixture @linux
+  Scenario: Recovery refuses an engine whose API it can no longer use
+    Given original protected egress and offline sessions with phase "running with controller absent"
+    And the current policy and approval no longer describe either original session
+    And the engine behind those sessions now speaks only an unusable API
+    When status is inspected and stop is invoked for the egress session
+    Then status and stop refuse that engine and change nothing

@@ -14,10 +14,14 @@ import (
 // The stop steps release the seeded allowlist session. Nothing launched it, so
 // the fixture first learns the roles and IDs of the resources it was seeded with.
 func (w *world) egressStopSteps(sc *godog.ScenarioContext) {
+	w.preflightLimitSteps(sc)
 	sc.Step(`^the absent controller had recorded every egress resource as its own$`, w.egressStopArrange)
 	sc.Step(`^the controller died with the (egress network|proxy) created but only intended, before any worker$`, w.egressStopInterrupted)
 	sc.Step(`^the engine refuses to remove the proxy once$`, func() error { return w.egressStopFault("proxy removal fails once") })
 	sc.Step(`^the proxy was replaced by another owner's container$`, func() error { return w.egressStopFault("foreign proxy") })
+	sc.Step(`^status is inspected and stop is invoked for the egress session$`, func() error {
+		return w.egressInvoke([]string{"status"}, []string{"stop", w.egress.status.egress.id})
+	})
 	sc.Step(`^stop is invoked twice for the egress session and status follows$`, func() error {
 		id := w.egress.status.egress.id
 		return w.egressInvoke([]string{"stop", id, "--json"}, []string{"stop", id, "--json"}, []string{"status", "--json"})
@@ -26,6 +30,8 @@ func (w *world) egressStopSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the first stop fails, the second completes the release and status says so$`, w.egressStopRetried)
 	sc.Step(`^the proxy was killed, its stopped log read and only then removed before both networks and the anchor$`, w.egressStopOrder)
 	sc.Step(`^the never-started resources are adopted and removed: "([^"]*)"$`, w.egressStopAdopted)
+	sc.Step(`^the egress session's protected record was altered so that "([^"]*)"$`, w.egressRecordAltered)
+	sc.Step(`^status and stop refuse the altered session as invalid and change nothing$`, w.egressAlteredRefused)
 	sc.Step(`^status reports the egress session stopped with cleanup complete and the offline session untouched$`, w.egressStopStatus)
 	sc.Step(`^both stops fail, status leaves the cleanup unknown and no egress resource is removed$`, w.egressStopRefused)
 }
@@ -81,6 +87,76 @@ func (w *world) egressStopInterrupted(last string) error {
 		delete(a.ids, "proxy")
 	}
 	return writeManifestFixture(w.egressStatePath("intents", w.approval.project, s.egress.token+".json"), approvalJSON(record), 0600)
+}
+
+// egressAlterations each break one rule a protected record must hold before
+// any of its names or IDs is used.
+var egressAlterations = map[string]func(record map[string]any){
+	"the proxy is named for another session":         egressAlter("proxy", "name", "itos-container-proxy-"+strings.Repeat("c", 64)),
+	"an intended proxy already has an ID":            egressAlter("proxy", "stage", "intent"),
+	"an owned network has no ID":                     egressAlter("network", "id", ""),
+	"the proxy has an unknown stage":                 egressAlter("proxy", "stage", "paused"),
+	"the internal network is absent before the rest": egressAlter("internal", "stage", "absent"),
+	"a later resource outruns an intended one": func(record map[string]any) {
+		egressAlter("internal", "stage", "intent")(record)
+		egressAlter("internal", "id", "")(record)
+	},
+	"a worker exists before its proxy": func(record map[string]any) {
+		egressAlter("proxy", "stage", "intent")(record)
+		egressAlter("proxy", "id", "")(record)
+	},
+	"the record is not named as this product names sessions": func(record map[string]any) { record["name"] = "other-" + strings.Repeat("c", 64) },
+	"the home reference is half written":                     func(record map[string]any) { record["home"] = map[string]any{"name": "itos-container-home"} },
+	"the anchor source is not a descriptor":                  func(record map[string]any) { object(record["anchor"])["source"] = "/tmp/checkout" },
+}
+
+func egressAlter(role, field, value string) func(map[string]any) {
+	return func(record map[string]any) { object(object(record["egress"])[role])[field] = value }
+}
+
+func (w *world) egressRecordAltered(alteration string) error {
+	alter := egressAlterations[alteration]
+	if alter == nil {
+		return fmt.Errorf("unknown alteration %q", alteration)
+	}
+	s := w.egress.status
+	record, err := w.doctor.engine.egress.intent(s.egress.token)
+	if err != nil {
+		return err
+	}
+	alter(record)
+	if err := writeManifestFixture(w.egressStatePath("intents", w.approval.project, s.egress.token+".json"), approvalJSON(record), 0600); err != nil {
+		return err
+	}
+	s.before, err = doctorTree(w.egressStatePath())
+	return err
+}
+
+func (w *world) egressAlteredRefused() error {
+	results := w.egressFixture().results
+	if len(results) != 2 {
+		return fmt.Errorf("want one status and one stop, got %d results", len(results))
+	}
+	for _, r := range results {
+		if r.result.exit == 0 || !strings.Contains(r.result.stderr, "recovery.invalid-state") {
+			return fmt.Errorf("the altered record was not refused\n%s", egressStopText(r))
+		}
+		for _, request := range r.journal {
+			if request.Method != http.MethodGet && request.Method != http.MethodHead {
+				return fmt.Errorf("%s changed an engine resource: %+v", r.command, request)
+			}
+		}
+	}
+	after, err := doctorTree(w.egressStatePath("intents"))
+	if err != nil {
+		return err
+	}
+	for path, entry := range after {
+		if !reflect.DeepEqual(entry, w.egress.status.before[path]) {
+			return fmt.Errorf("a refused command rewrote %s", path)
+		}
+	}
+	return nil
 }
 
 func (w *world) egressStopAdopted(removed string) error {
