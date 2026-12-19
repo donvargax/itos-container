@@ -53,13 +53,25 @@ func (j JSON) Decode(data []byte) (port.Record, port.Outcome) {
 			}
 		}
 	}
+	checkoutFields := 0
+	if c, exists := value.Fields["checkout"]; exists {
+		checkoutFields = 1
+		if c.Kind != manifest.Object || len(c.Fields) != 5 {
+			return bad()
+		}
+		for _, key := range []string{"Root", "Device", "Inode", "GitDevice", "GitInode"} {
+			if c.Fields[key].Kind != manifest.String || c.Fields[key].Text == "" {
+				return bad()
+			}
+		}
+	}
 	warningCount, valid := checkCredentialWarningFields(value.Fields)
 	if !valid {
 		return bad()
 	}
 	switch value.Fields["schema"].Text {
 	case "1":
-		if len(value.Fields) != 14+homeFields+warningCount {
+		if len(value.Fields) != 14+homeFields+checkoutFields+warningCount {
 			return bad()
 		}
 	case "2", "3", "4":
@@ -83,7 +95,7 @@ func (j JSON) Decode(data []byte) (port.Record, port.Outcome) {
 				}
 			}
 		}
-		if len(value.Fields) != count+homeFields+warningCount || a.Kind != manifest.Object || len(a.Fields) != 7 {
+		if len(value.Fields) != count+homeFields+checkoutFields+warningCount || a.Kind != manifest.Object || len(a.Fields) != 7 {
 			return bad()
 		}
 		for _, k := range []string{"session", "name", "source", "device", "inode", "created", "stage"} {
@@ -175,8 +187,9 @@ func binding(r approval.Record, f approval.Frozen) port.Binding {
 			WorkspaceFolder string          `json:"workspaceFolder"`
 			ContainerEnv    json.RawMessage `json:"containerEnv"`
 		}
-		Profile string
-		Home    *struct {
+		Profile      string
+		Devcontainer *struct{}
+		Home         *struct {
 			Storage   string
 			Harnesses []struct{ Name string }
 		}
@@ -191,8 +204,14 @@ func binding(r approval.Record, f approval.Frozen) port.Binding {
 	b := port.Binding{Frozen: f, UID: r.UID, GID: r.GID, Endpoint: settings.Engine.Endpoint, EngineID: settings.Engine.ID, ImageReference: settings.Image.Reference, ImageID: settings.Image.ID}
 	copy(b.Credentials[:], settings.Credentials)
 	b.CredentialNetwork = settings.Policy.Network.Mode == "allowlist" && len(settings.Credentials) > 0
+	b.CredentialCLI = settings.Devcontainer != nil
 	b.Checkout.Root, b.Checkout.Device, b.Checkout.Inode = settings.Checkout.Root, settings.Checkout.Device, settings.Checkout.Inode
 	b.Checkout.GitDevice, b.Checkout.GitInode = settings.Checkout.GitDevice, settings.Checkout.GitInode
+	if settings.Checkout.Root == "" {
+		// Settings schema 2 holds no checkout: the run binds the checkout it inspected.
+		c := f.Checkout
+		b.Checkout.Root, b.Checkout.Device, b.Checkout.Inode, b.Checkout.GitDevice, b.Checkout.GitInode = c.Root, c.Device, c.Inode, c.GitDevice, c.GitInode
+	}
 	b.Workspace, b.Environment = settings.Manifest.WorkspaceFolder, string(settings.Manifest.ContainerEnv)
 	b.Home = settings.Home != nil
 	// FrozenRecord has already refused any harness but the approved OpenCode one.

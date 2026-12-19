@@ -73,6 +73,9 @@ func (a *sessionAPI) serveRecovery(out http.ResponseWriter, r *http.Request, q s
 		}
 		body = approvalClone(c)
 		l.inspectionCount++
+		if l.exitAfterInspection != 0 && l.inspectionCount == l.exitAfterInspection {
+			a.recoveryExit(c) // the copy above still shows the worker running
+		}
 		barrierAt := 1
 		if l.mutation == "SIGKILL" {
 			barrierAt = 3
@@ -117,7 +120,7 @@ func (a *sessionAPI) serveRecovery(out http.ResponseWriter, r *http.Request, q s
 			status = 403
 			return
 		}
-		if signal == "SIGKILL" || !l.ignoreTERM {
+		if (signal == "SIGKILL" && !l.survivesKill) || (signal == "SIGTERM" && !l.ignoreTERM) {
 			a.recoveryExit(c)
 		}
 		status = 204

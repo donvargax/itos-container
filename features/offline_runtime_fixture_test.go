@@ -18,6 +18,7 @@ import (
 type offlineRuntime struct {
 	isolation              *isolationWorld
 	api                    *offlineAPI
+	forwarder              *engineForwarder
 	mode                   string
 	arguments, argv        []string
 	before, after          map[string]string
@@ -145,6 +146,7 @@ func (w *world) offlineExecute(argv []string, handshake bool) error {
 	for key, value := range w.doctor.env {
 		cmd.Env = setEnv(cmd.Env, key, value)
 	}
+	cmd.Env = w.devcontainerEnv(cmd.Env)
 	cmd.Env = setEnv(cmd.Env, "ITOS_ROOT", w.doctor.checkout)
 	var out, errout offlineBuffer
 	cmd.Stdout, cmd.Stderr = &out, &errout

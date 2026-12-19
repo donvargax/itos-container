@@ -15,6 +15,7 @@ import (
 func (w *world) hardlinkSteps(sc *godog.ScenarioContext) {
 	w.checkoutBudgetSteps(sc)
 	w.hardlinkObjectSteps(sc)
+	w.hardlinkScanCapSteps(sc)
 	sc.Step(`^the hard-link fixture links "([^"]*)" to an "([^"]*)" name with mode "([^"]*)"$`, w.hardlinkLink)
 	sc.Step(`^an independent hard-link fixture file at "([^"]*)" with mode "([^"]*)"$`, w.hardlinkFile)
 	sc.Step(`^the hard-link fixture files are checkpointed$`, w.hardlinkCheckpoint)
@@ -64,7 +65,8 @@ func (w *world) hardlinkInvoke(command string) error {
 	switch command {
 	case "doctor":
 	case "approve":
-		args = append(args, "--fingerprint", w.approval.fingerprint)
+		// The person approves at a terminal: no fingerprint approves a devcontainer configuration.
+		args = []string{"approve"}
 	case "run":
 		args = []string{"run", "--", "/bin/true"}
 	default:

@@ -248,7 +248,8 @@ func (t *intent) snapshot() (port.Binding, port.Outcome) {
 	if failure != "" {
 		return port.Binding{}, failure
 	}
-	return t.execution(withStaging(b, t.record))
+	// The snapshot serves every clone of the project: this run is placed by its own record.
+	return t.execution(withStaging(b.Located(t.record.Checkout), t.record))
 }
 func (t *intent) validateBinding() port.Outcome {
 	if failure := t.validateRecord(); failure != "" {

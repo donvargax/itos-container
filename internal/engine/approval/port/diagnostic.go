@@ -15,7 +15,17 @@ func Problems(v View) []Problem {
 		return problems
 	}
 	if strings.HasPrefix(string(v.Failure), "state.") {
-		return append(problems, readiness.StateDiagnostic(string(v.Failure), v.Field))
+		if change, ok := v.Failure.PathChange(); ok {
+			return append(problems, readiness.StatePathDiagnostic(v.Field, change.Changed, change.Repair, change.Location))
+		}
+		return append(problems, readiness.StateDiagnostic(string(v.Failure.Rule()), v.Field))
+	}
+	if v.Failure == TooLarge {
+		var manifest string
+		if v.Inspection.Manifest != nil {
+			manifest = v.Inspection.Manifest.Path
+		}
+		return append(problems, readiness.Diagnostic(readiness.Issue{Kind: readiness.DevcontainerComplexity, Subject: manifest}))
 	}
 	rule := string(v.Failure)
 	if !strings.HasPrefix(rule, "approve.") {
@@ -29,9 +39,6 @@ func Problems(v View) []Problem {
 	case "identity.unavailable":
 		p.Exit = 3
 		p.Message = "Effective host identity is unavailable"
-	case "identity.mismatch":
-		p.Message = "Manifest user differs from the effective host UID"
-		p.Fix = "omit the manifest user or set it to the effective host UID"
 	case "approve.confirmation-required":
 		p.Message = "Approval requires terminal review"
 		p.Fix = "use itos container doctor, then optionally --fingerprint <value> to approve exactly those settings"
@@ -39,7 +46,7 @@ func Problems(v View) []Problem {
 			p.Fix = "run itos container approve at a terminal with plain output to review and consent"
 		}
 	case "approve.terminal-required":
-		p.Message = "Network or credential grants require the person at a terminal"
+		p.Message = "Network grants, credentials and a devcontainer configuration require the person at a terminal"
 		p.Fix = "run itos container approve at a terminal with plain output to review and consent"
 	case "approve.declined":
 		p.Message = "Approval declined"

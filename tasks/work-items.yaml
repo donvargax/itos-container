@@ -2,22 +2,24 @@
 phases:
   1: null
 queue:
-  - slice-97
-  - slice-98
-  - slice-99
-  - slice-100
+  - T-122
+  - slice-112
+  - slice-114
+  - slice-115
+  - slice-105
+  - slice-108
+  - slice-102
+  - T-126
+  - slice-110
   - T-121
   - slice-101
-  - slice-102
   - slice-72
   - slice-73
   - slice-74
-  - slice-76
   - slice-77
   - slice-81
   - slice-83
   - slice-84
-  - slice-85
   - slice-87
   - slice-90
   - T-100
@@ -2945,7 +2947,7 @@ items:
     title: Report changed-code mutation findings without failing the item
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: task
   - id: slice-65
@@ -3006,7 +3008,7 @@ items:
     title: Real bind aliases of checkout and protected-state descendants, and file and directory mount crossings, through credential inspection in the namespace tier
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: [T-104]
     kind: task
   - id: T-106
@@ -3129,7 +3131,7 @@ items:
     title: Feature tests write a coordination catalog into the real account's fixed state anchor instead of their own
     phase: 1
     owner: donvargax
-    status: todo
+    status: doing
     depends_on: []
     kind: bug
     why: >
@@ -3144,15 +3146,9 @@ items:
     title: approval.state.path names the path that failed and how to repair it
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: []
     kind: bug
-    why: >
-      When the enrolled state catalog no longer matches the host, for example a coordination
-      directory whose inode changed, doctor and approve report only that the approval state path is
-      unsafe or was substituted. The message names neither the path whose identity changed nor what
-      to do, so the person cannot repair it without reading the code. The diagnostic must name the
-      mismatched path and the fix, such as moving the stale state tree aside.
   - id: T-110
     title: "STANDING.md records the person's 2026-12-02 calls: proof of concept first, and a threat model only when a guard is added"
     phase: 1
@@ -3256,15 +3252,9 @@ items:
     title: A checkout past the hard-link scan's entry, depth or time cap gets a warning, not a refusal
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: drop the doctor.checkout.unavailable refusal
-      at the scan cap (ID-HARDLINK-10 and -11; internal/engine/readiness/disk/links.go:65-66, :93;
-      limits in internal/engine/readiness/port/credentials.go:12-15). A checkout with node_modules
-      can pass 100,000 entries, and caps are soft by the owner's rule. Keep scanning, and print a
-      warning that names the cap passed. See docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/hardlinks.feature, docs/charter.md]
   - id: slice-77
     title: A checkout path with a symbolic link above the checkout is resolved once and admitted
@@ -3342,6 +3332,12 @@ items:
       outside the credential slices, and the slice-65 model trusts the host's sources. Read the file
       once. Low urgency. See docs/charter.md "Refusal review, accepted 2026-12-02".
     refs: [features/credentials-approval.feature, features/credentials-run.feature, docs/charter.md]
+    deferred: >
+      Its landing loops on the driver, not on this slice: CI found the red commit broken (Tests
+      failed on every OS before any scenario ran), the landing repair rebuilt the red commit with
+      main's production and only this slice's feature edits, and the driver refused that repair as
+      'no tree change' because the final tree is the same by design. Resume once the driver judges a
+      red-phase repair by its red commit. The kept attempt holds the implementation.
   - id: slice-84
     title: Credential staging no longer requires /dev/shm to be a memory filesystem
     phase: 1
@@ -3359,17 +3355,9 @@ items:
     title: The proxy stops recording refusals at its log limit and keeps the run going
     phase: 1
     owner: donvargax
-    status: todo
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      Refusal review, accepted by the owner 2026-12-02: drop the stop at the 20,000th refused or
-      failed connection (run.proxy-exited; internal/engine/egress/domain/domain.go:22-23, :227-238;
-      internal/engine/egress/tcp/recorder.go:39;
-      internal/engine/session/domain/egress_watch.go:41-47). A client retrying a blocked host once a
-      second ends the run after 5.5 hours, and caps are soft. Stop writing records at the limit,
-      note that the log was cut, and keep the proxy up. See docs/charter.md "Refusal review,
-      accepted 2026-12-02".
     refs: [features/egress.feature, docs/charter.md]
   - id: slice-86
     title: A credential source may start with ~/, and the approve review shows the expanded path
@@ -3573,61 +3561,25 @@ items:
   - id: slice-97
     title: The approval covers the merged devcontainer configuration, its resolved image ID, feature digests and local feature folders
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: done
     depends_on: [T-120]
     kind: slice
-    why: >
-      Step 3 of moving onto the devcontainer CLI, approved by the owner on 2026-12-04 ("Go"), with
-      its threat model approved the same day ("Sure go for it"). Attacker: a hostile workload inside
-      the sandbox, such as a poisoned model or dependency. Way in: it edits the checkout's
-      .devcontainer so its next run gets privileged, added capabilities or a host mount. Guard: the
-      approval fingerprint takes the merged configuration that devcontainer read-configuration
-      --include-merged-configuration prints, read with credential variables unset so ${localEnv}
-      values stay unresolved; the resolved image ID, since the configuration names an image by a
-      mutable tag; the feature digests (devcontainer-lock.json or the digests the CLI resolves),
-      since feature references are mutable tags too; and a hash of each local feature folder, whose
-      install script and files are not in the configuration. With itos-container.yaml's settings as
-      today. Accepted: anything in a configuration the person approved, privileged included, runs
-      with Docker's own isolation. A new or changed configuration is shown and runs only after a
-      terminal yes; with no terminal the run exits with a distinct needs-approval exit code and
-      prints the configuration to review. The product knows nothing about its caller. This folds in
-      slice-92: the review shows the image tag and the image ID it resolves to. It is the only new
-      guard of the move. The spike found read-configuration needs no container and resolves local
-      and OCI features.
     refs: [features/approval.feature, docs/charter.md]
   - id: slice-98
     title: itos container run runs a command through the devcontainer CLI, with no network, in a hardened container it cleans up by label
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: done
     depends_on: [slice-97, T-120]
     kind: slice
-    why: >
-      Step 4 of moving onto the devcontainer CLI, approved by the owner on 2026-12-04 ("Go"). itos
-      container run approves the configuration (slice-97), then writes a generated configuration
-      outside the checkout: the project's devcontainer.json plus the product's layer, passed with
-      --config. The layer: runArgs --cap-drop=ALL, --security-opt=no-new-privileges, a pids limit,
-      --read-only with tmpfs mounts on /tmp, /var/devcontainer and the remote user's home, and
-      --network=none for this slice; a fresh empty file per run mounted at /etc/environment, because
-      the CLI appends the merged containerEnv there and fails on a read-only root without it; the
-      itos git shim as a local feature installed to /opt/itos-shim and first on PATH; and --id-label
-      with the product's ownership label. Then devcontainer up, one check exec of true (up can
-      report success after a silent failure), the command through devcontainer exec with stdin from
-      /dev/null, and the command's exit code as the run's. The CLI has no down, so on exit, stop or
-      failure the product removes the container it labeled. The spike measured this on Docker 29.9
-      with CLI 0.86.0: every flag survives, postCreate runs on the tmpfs home, warm reuse takes
-      about a second. The project's devcontainer.json stays a normal one with nothing about the
-      product in it, and every devcontainer.json key and feature is supported. This path replaces
-      the engine path of itos container run; old-path scenarios it supersedes are removed here, and
-      the dead engine code goes in the step's deletion task.
     refs: [features/run.feature, features/offline.feature, docs/charter.md]
   - id: slice-99
     title: A devcontainer CLI run reaches only its approved egress allowlist, through its own internal network and egress proxy
     phase: 1
     owner: null
     status: todo
-    depends_on: [slice-98]
+    depends_on: [slice-98, slice-112]
     kind: slice
     why: >
       Step 4 of moving onto the devcontainer CLI, approved by the owner on 2026-12-04 ("Go"). For a
@@ -3642,34 +3594,24 @@ items:
       and the allowlist stay the product's; only network creation and the container's join move onto
       the CLI's runArgs.
     refs: [features/egress.feature, docs/charter.md]
+    deferred: >
+      The allowlist on the devcontainer CLI path comes with lock-down (the owner, 2026-12-08).
+      slice-106 runs open egress through the same per-run network and proxy for now, the
+      measure-first baseline. Resume this when lock-down starts.
   - id: slice-100
     title: A devcontainer CLI run delivers the approved credentials and installs the harness when the project lacks it
     phase: 1
-    owner: null
-    status: todo
-    depends_on: [slice-98, slice-99]
+    owner: donvargax
+    status: done
+    depends_on: [slice-98, slice-106]
     kind: slice
-    why: >
-      Step 4 of moving onto the devcontainer CLI, approved by the owner on 2026-12-04 ("Go"). The
-      run names its harness. When the project's configuration does not install it, the generated
-      configuration adds it with --additional-features, pinned and part of the approval fingerprint:
-      Anthropic's claude-code feature for Claude Code, and the product's own local feature for a
-      harness with no official one. A token reaches the container only as remoteEnv NAME set to
-      ${localEnv:NAME}, with its value in the environment of the one devcontainer command that needs
-      it, never in a file or on a command line; it is needed on every exec, so each exec gets it. A
-      file credential, such as Codex's shared auth.json, is a file mount, and the harness home is a
-      volume mount. The spike ran Claude Code headless this way: the setup-token only in the
-      command's environment, a prompt that edited a file in the checkout, and no token in the image,
-      labels or the read-configuration output read with the variable unset. The acceptance run is
-      itos container run -- claude -p on the owner's machine, with the approved setup-token and the
-      allowlist api.anthropic.com, editing a file.
     refs: [features/credentials-run.feature, features/harness-home.feature, docs/charter.md]
   - id: T-121
     title: The engine code and scenarios the devcontainer CLI replaces are deleted, with no feature flag
     phase: 1
     owner: null
     status: todo
-    depends_on: [slice-98, slice-99, slice-100]
+    depends_on: [slice-98, slice-106, slice-100]
     kind: task
     why: >
       Step 4 of moving onto the devcontainer CLI, approved by the owner on 2026-12-04 ("Go"): once
@@ -3699,7 +3641,7 @@ items:
     phase: 1
     owner: null
     status: todo
-    depends_on: [slice-98, slice-100]
+    depends_on: [slice-98, slice-100, slice-104]
     kind: slice
     why: >
       Replaces slice-70, re-scoped into step 4 of moving onto the devcontainer CLI (the owner,
@@ -3715,20 +3657,516 @@ items:
       CLI run, not from slice-70's earlier attempt.
     refs: [docs/plans/workspace-copy-mode.md, docs/charter.md]
   - id: slice-102
-    title: Under copy mode on the devcontainer CLI, one approval at a terminal covers every run of the project (its main clone) until its settings change
+    title: One approval at a terminal covers every clone of a project that its caller names, until the project's settings change
+    phase: 1
+    owner: donvargax
+    status: doing
+    depends_on: [slice-97]
+    kind: slice
+    why: >
+      Decided by the owner 2026-12-08 ("ok agreed on all 4"; docs/charter.md, "A clone is approved
+      through the project its caller names, 2026-12-08"). It replaces slice-88's copy-mode framing;
+      the need is the same as in the refusal review accepted 2026-12-02: a fresh clone per item must
+      not need the person at a terminal each time. A caller that runs each command in a fresh clone
+      names the project: run, approve and doctor take --project <absolute path of the main clone>;
+      without it the project is the command's own checkout, as today. The path must pass the same
+      inspection as the command's own checkout (internal/engine/readiness/disk/checkout.go, Pin and
+      Inspect), or it is a usage error. The approval record stays keyed by the named main clone (path
+      and inode, as slice-87 leaves the key). The fingerprint holds nothing that is a clone's own
+      location: the checkout member leaves it and stays in the project key only;
+      mergedConfiguration.configFilePath is left out; in every string of the bound configuration the
+      checkout root becomes one fixed token and the container workspace folder a second; a local
+      feature is bound by its path relative to the checkout root, with its content digest. Measured
+      with the real CLI 0.86.0 on two clones of one commit: 3 to 6 bound values differ today, every
+      one the clone's location; 0 after the rule, and a changed runArgs still changes the fingerprint.
+      ${localWorkspaceFolderBasename} cannot be made location-free: a configuration that uses it gets
+      one fingerprint per base name, said in docs/CONFIG.md. The canonical settings version goes from
+      1 to 2, so each project needs one new terminal yes. Messages are unchanged: no record, or
+      another fingerprint, is the needs-approval exit with the review of what differs. ID-APPROVAL-16
+      is reworded: a clone cannot use the approval of a project its caller did not name. One scenario
+      in features/approval.feature runs the real devcontainer CLI, not the fake: approve the main
+      clone at a terminal; make two git clone --no-local copies at other paths; run --project <main
+      clone> in each starts with no prompt; change runArgs in one copy and it ends with the
+      needs-approval exit while the other still starts; run in a copy without --project ends with the
+      needs-approval exit. This adds no guard and weakens none: the flag comes from the caller's own
+      command line, which the hostile workload of slice-97's threat model cannot set, and a changed
+      setting still needs a new terminal yes. The terminal rule for network and credential grants
+      stays.
+    refs: [features/approval.feature, docs/charter.md]
+  - id: T-122
+    title: "The hard-link checkout scan has no hard ceiling: a long scan is an accepted limit, not a refusal"
+    phase: 1
+    owner: donvargax
+    status: doing
+    depends_on: []
+    kind: task
+    why: >
+      slice-76's last review repair added hard scan ceilings to
+      internal/engine/readiness/disk/links.go (checkoutHardEntries, checkoutHardDepth and
+      checkoutHardTime: 10x the entry cap, 4x the depth cap and 6x the time cap), with ScanLimited
+      and its port reporter, that refuse the checkout as unavailable once a scan reaches one. That
+      answered a P3 automated review finding: a filesystem-sized checkout can keep ordinary doctor
+      or approve scanning for as long as it likes. The guard traces to no threat model the person
+      approved and no scenario specifies it, and in this project a guard exists only if it does. So
+      it comes out in its own change. Remove the hard ceilings, the limited and scanned bookkeeping,
+      ScanLimited and port.ScanLimitReporter, and the tests and step definitions that exist only for
+      them. Keep the soft entry, depth and time caps and their single warning exactly as slice-76's
+      scenarios specify. Add a decision record, in the form decision 0046 used for the refusal-log
+      cap, that accepts the limit: an ordinary doctor or approve on a very large checkout keeps
+      scanning until it ends or the person interrupts it. It leaves a hard scan limit as an open
+      decision for the person at lock-down. Add one line to docs/security.md saying the same.
+    refs: [slice-76]
+  - id: T-124
+    title: approval.feature is in the other engine shard on main, so slice-97's red tree can run ID-APPROVAL-88
+    phase: 1
+    owner: donvargax
+    status: dropped
+    depends_on: []
+    kind: task
+    refs: [slice-97, T-117]
+  - id: bug-22
+    title: "TestCredentialNamespaceAlias and TestCredentialNamespaceCrossing fail under the changed-code coverage run: the child process cannot write its coverage data"
     phase: 1
     owner: null
     status: todo
-    depends_on: [slice-101, slice-97]
+    depends_on: []
+    kind: bug
+    why: >
+      T-105's namespace-tier tests in
+      internal/engine/readiness/disk/credential_namespace_rows_linux_test.go re-run the test binary
+      as a child (line 119). Under CI's changed-code proof the binary is built with coverage, and
+      the child inherits a GOCOVERDIR it cannot reach from its namespace and temporary directory.
+      The child's subtest passes, then the child exits 2 with 'coverage meta-data emit failed:
+      output directory ... inaccessible', so the parent reports every row failed. T-105 landed green
+      because its own proof did not run these tests with coverage. Any later change to the disk
+      package does, so T-122's pull request fails on these rows (CI run 47773897109). The fix gives
+      the child a coverage directory it can write, or runs it without one, and changes no assertion.
+      Done when go test -cover ./internal/engine/readiness/disk -run
+      'TestCredentialNamespace(Alias|Crossing)' passes on Linux. It blocks T-122.
+  - id: slice-104
+    title: "The checkout hard-link scan is off by default: doctor and run say so, and one project or run setting turns it on"
+    phase: 1
+    owner: donvargax
+    status: todo
+    depends_on: []
     kind: slice
     why: >
-      Replaces slice-88, which moves with copy mode into step 4 of moving onto the devcontainer CLI
-      (the owner, 2026-12-04, "Go"). Refusal review, accepted by the owner 2026-12-02: when copy
-      mode lands, bind the approval to the project, its main clone, and its settings, so a fresh
-      worktree or clone per item does not need the person at a terminal each time. Today an approval
-      belongs to one directory (internal/engine/approval/canonical/json.go:143-145; ID-APPROVAL-16).
-      The settings now include the merged devcontainer configuration and its image ID, feature
-      digests and local feature folders (slice-97), so a changed configuration still needs a new
-      terminal yes. The terminal rule for network and credential grants stays. See docs/charter.md,
-      "Refusal review, accepted 2026-12-02".
-    refs: [features/approval.feature, docs/charter.md]
+      The person, 2026-12-07: 'I'm thinking even on doctor the default should be no scan with also a
+      warning ... how would doctor know for which provider it's running?', then 'yes let's do it, I
+      want to get runs on itos container happening sooner rather than later, that's why copy mode
+      should come after'. Today every pnpm-installed checkout is refused
+      (features/hardlinks.feature, ID-HARDLINK-13's node_modules/.pnpm row), so no pnpm project can
+      run. By default no command scans the checkout for shared inodes: not doctor, not approve, not
+      run. doctor and run each print one line saying the hard-link check is off. One setting, per
+      project or per run, turns it on; then doctor, approve and run scan and refuse a shared inode
+      exactly as they do today, with the same budgets, hard ceilings and diagnostics. itos-container
+      knows nothing about providers for this: whoever launches a run on an untrusted provider turns
+      the check on. It replaces slice-67's refuse-by-default, so the same change amends decision
+      0013 (a new section after 'Caps warn since slice-76'), the charter's slice-67 lines,
+      docs/CLI.md's hard-link lines and the hardlinks scenarios, records the person's call in
+      docs/decisions/STANDING.md, and keeps AGENTS.md in line. It loosens a guard and adds none, so
+      no threat model. The person wants itos-container runs first and copy mode after, so this goes
+      ahead of slice-101 and slice-102. It answers the parked idea p2-revisit-hard-link-rule.
+    refs: [docs/decisions/0013-refuse-shared-checkout-inodes.md, docs/charter.md, docs/CLI.md, features/hardlinks.feature, docs/decisions/STANDING.md]
+  - id: slice-105
+    title: A devcontainer CLI run passes a piped stdin to its command, so a stream-json harness turn can run
+    phase: 1
+    owner: donvargax
+    status: doing
+    depends_on: [slice-98]
+    kind: slice
+    why: >
+      On the path to running agents from an unattended driver inside the sandbox (the owner,
+      2026-12-08). slice-98 runs the command through devcontainer exec with stdin from /dev/null,
+      which a headless claude -p with nothing to read needs. A driver runs Claude Code headless with
+      --input-format stream-json: the prompt and its answers to permission requests arrive on stdin,
+      and it reads the turn from stdout as it streams. When the stdin of itos container run is a
+      pipe or a file, the command gets that stdin through devcontainer exec, and its stdout and
+      stderr pass through as they are written. When stdin is a terminal or closed, /dev/null stays,
+      as slice-98 has it. The run's exit code stays the command's. A scenario pipes two lines into a
+      command that echoes them back in order, and its output shows both before the run exits.
+    refs: [features/run.feature, docs/charter.md]
+  - id: slice-106
+    title: A devcontainer CLI run with network.mode open reaches any host on port 443 through its own internal network and egress proxy
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: [slice-98]
+    kind: slice
+    refs: [features/egress.feature, docs/charter.md, docs/CONFIG.md]
+  - id: slice-107
+    title: A caller can tell a run refused before its command started from the command's own exit, through a result file the run writes
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: [slice-98]
+    kind: slice
+    refs: [features/run.feature, docs/CLI.md, docs/charter.md]
+  - id: slice-108
+    title: A run mounts host directories its caller names at their own absolute paths and passes environment variables its caller names to the command
+    phase: 1
+    owner: donvargax
+    status: doing
+    depends_on: [slice-98]
+    kind: slice
+    why: >
+      On the path to running agents from an unattended driver inside the sandbox (the owner,
+      2026-12-08). The driver prepares a directory on the host for each turn. It holds Claude Code's
+      configuration home (CLAUDE_CONFIG_DIR), its temporary files and files it names by absolute
+      path (such as --append-system-prompt-file), and the driver sets environment variables the turn
+      needs. --mount <absolute host path>, repeatable, bind-mounts that directory read-write at the
+      same absolute path inside the container. --env NAME, repeatable, passes NAME's value from
+      run's own environment to the command as remoteEnv NAME set to ${localEnv:NAME}, never on a
+      command line or in a file, the way slice-100 delivers tokens. When the checkout lies under a
+      mounted directory, the command's working directory is the checkout at that same path, so paths
+      the caller writes in its prompts resolve inside the container. These names come from the
+      caller's own command line, not from the checkout, so they are outside the hostile-workload
+      threat that slice-97's approval covers, and they enter no approval fingerprint: a per-turn
+      path must never need a terminal yes, or every turn would wait for the owner.
+    refs: [features/run.feature, docs/CLI.md, docs/charter.md]
+  - id: bug-23
+    title: image-pin.feature promises a local image named by its image ID, which the real devcontainer CLI cannot read
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-97]
+    kind: bug
+    why: >
+      features/image-pin.feature:4-7 still documents a local image written name@sha256:<image ID>.
+      The real devcontainer CLI 0.86.0 cannot read that form: it tries to pull the reference and
+      fails. slice-97 found this and moved e2e-claude.yml and the docs to the image tag, while the
+      approval still pins the resolved image ID; the owner accepted the tag as the CLI's limit on
+      2026-12-08. The feature's scenarios pass only because they use the fake CLI. Reword them to
+      the tag form and drop the image-ID form.
+    refs: [features/image-pin.feature]
+  - id: bug-24
+    title: devcontainer.unavailable tells the user to install the CLI even when the CLI is present and the image is the problem
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-97]
+    kind: bug
+    why: >
+      The devcontainer.unavailable diagnostic in internal/engine/readiness/port/diagnostic.go says
+      to install the pinned devcontainer CLI for every failure of the configuration read. slice-97
+      saw it on a host where the CLI was installed and the configuration named an image the CLI
+      could not resolve, so the advice sent the user the wrong way. The message should name what
+      failed: the CLI missing, or the CLI's own error.
+    refs: [internal/engine/readiness/port/diagnostic.go]
+  - id: bug-25
+    title: TestPublicRegistryLaunchContracts/disk fails with intent-write-failed when its temporary directory sits on a slow disk
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: bug
+    why: >
+      go test -race -run TestPublicRegistryLaunchContracts/disk ./cmd/itos-container fails at
+      public_registry_test.go:40 with register: intent-write-failed on main at 8d34c17 when TMPDIR
+      is on a disk saturated by other work, and passes with TMPDIR on tmpfs and in CI. The contract
+      test depends on write speed, so a slow host reads as a product failure. Find which bounded
+      write it races and make the test independent of disk speed, without loosening the product's
+      own bounds.
+    refs: [cmd/itos-container/public_registry_test.go]
+  - id: slice-109
+    title: Codex runs in itos-container on the devcontainer CLI, with the host's Codex login shared through a private login directory
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: [slice-100]
+    kind: slice
+    refs: [features/credentials-run.feature, docs/charter.md]
+  - id: T-125
+    title: AGENTS.md names the order of the sandbox path and the two caller calls of 2026-12-08
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+  - id: bug-26
+    title: Renaming a local feature file from one non-UTF-8 name to another leaves the approval fingerprint unchanged
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-97]
+    kind: bug
+    why: >
+      slice-97's local feature folder digest encodes each entry's name with encoding/json, which
+      turns invalid UTF-8 bytes into U+FFFD. Two different non-UTF-8 names therefore encode the
+      same, so renaming a file in a local feature folder from one such name to another leaves the
+      fingerprint, and the approval, unchanged. Found while proving the folder walk for slice-97.
+      The digest should bind the exact bytes of each name, so any rename inside the folder needs a
+      new terminal yes, as slice-97's approved threat model intends for the local feature folders.
+    refs: [internal/engine/readiness/devcontainer/folder.go, features/approval.feature]
+  - id: slice-110
+    title: A devcontainer CLI run puts the itos git shim first on the command's PATH
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-98]
+    kind: slice
+    why: >
+      Split out of slice-98 on 2026-12-08. The owner's step 4 keeps the itos git shim in
+      itos-container's layer, installed to /opt/itos-shim and first on PATH. slice-98 found that the
+      real devcontainer CLI 0.86.0 refuses a local feature whose folder is outside the project's
+      .devcontainer folder ('Resolved path must be a child of the .devcontainer/ folder'), with a
+      copy or a symbolic link too, so the shim cannot be the product's own local feature handed to
+      the CLI from outside the checkout. The spec chooses another way to deliver it that needs no
+      file in the checkout, such as a read-only mount of the shim into the generated configuration,
+      or a feature the product publishes and pins by digest, and binds what it adds into the
+      approval as slice-97 binds features. It adds no guard of its own.
+    refs: [features/run.feature, docs/charter.md]
+  - id: T-126
+    title: Pull requests run a quick CI of the smoke set and the scenarios the change names, and every push to main runs the full suite and the release in cd.yml
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-109]
+    kind: task
+  - id: slice-111
+    title: The approval accepts every devcontainer.json key and feature; the manifest key allowlist goes and the merged configuration's fingerprint approval stays the guard
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: [slice-98]
+    kind: slice
+    refs: [features/approval.feature, features/offline.feature, docs/charter.md]
+  - id: T-127
+    title: The template record names the Go template's new address
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+  - id: p1-run-cleanup-after-killed-product
+    title: A run's container and private directory are found and removed after the product itself was killed
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: idea
+    why: >
+      On the devcontainer CLI path a run removes the container it labelled when it exits, fails or
+      is stopped, but if the product is killed with SIGKILL or the machine stops, the labelled
+      container and the run's private directory stay, and no command finds or stops them: status and
+      stop no longer know the run's containers. The old engine path's recovery rows covered this and
+      were removed as superseded by slice-98. A later run or a stop command should find containers
+      carrying the product's run label with no live owner and remove them.
+  - id: p1-run-tty-on-cli-path
+    title: itos container run --tty gives the command a terminal through the devcontainer CLI
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: idea
+    why: >
+      slice-98 refuses --tty with run.tty-unsupported, because the CLI path runs the command with
+      stdin from /dev/null and no terminal, and removed the old path's terminal scenarios as
+      superseded. An interactive harness session needs a terminal. This brings --tty back on the CLI
+      path, with its own scenarios for terminal size, restoration and hangup.
+  - id: p1-rename-engine-shards
+    title: The engine CI shards are named for what they run
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: idea
+    why: >
+      After slice-98 removed the old path's engine rows, the four engine shards were regrouped to
+      keep each one live, and their names no longer match their contents: offline holds offline and
+      pending credential rows, lifecycle holds session rows, other holds approval, Claude home and
+      hard-link rows, egress holds credential, doctor and socket rows. The shard contract tests pin
+      exactly four named shards with live rows, so renaming or collapsing them means editing those
+      tests and ci.yml together.
+  - id: p1-overlapping-nested-runs
+    title: Overlapping runs on nested checkouts, needs a threat model the person approves before any guard
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: idea
+    why: >
+      The old engine path refused a run whose checkout overlapped another unfinished run and mounted
+      the approved checkout inode non-recursively; the devcontainer CLI path does neither. A review
+      of slice-98 described a hostile workload in one run replacing the path of another run's nested
+      checkout between that run's checks and its container start, so the second container would
+      mount something else. No guard is built until the person approves a threat model naming that
+      attacker, what it gains and what is accepted.
+  - id: T-128
+    title: The Claude E2E workflow runs only when dispatched until slice-100 restores credentials and egress
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+  - id: slice-112
+    title: An initializeCommand's checkout files join the approval fingerprint, and every run warns that it runs on the host
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-111]
+    kind: slice
+    why: >
+      The owner chose on 2026-12-09 to keep initializeCommand supported after a security review of
+      slice-111. The hook runs on the host, outside the sandbox, and the approval binds only its
+      command text, so a workload that rewrites the script it names (./init.sh) after approval runs
+      its own code on the host on the next run. The threat model: the attacker is a hostile workload
+      controlling the checkout between runs; the way in is rewriting a checkout file an approved
+      initializeCommand runs; the gain is code execution on the host as the owner. The guard: files
+      in the checkout that the command names (a command word such as ./init.sh, or a path argument)
+      join the approval fingerprint, so a rewritten script is a changed approval that needs a new
+      terminal yes. Every run with an initializeCommand prints a warning that it runs on the host
+      outside the sandbox, naming the fingerprinted files. It never blocks a run. Accepted gap:
+      files the script reads indirectly are not bound. Red-first scenarios: a script rewritten after
+      approval asks for approval again; the warning is printed; an unchanged script runs without
+      asking. It lands right after slice-111 and before slice-99.
+
+      It also makes a relative initializeCommand (./scripts/setup.sh) work beside a local feature.
+      From slice-111 on, such a run gives the CLI the kept copy as its workspace folder, and the CLI
+      runs initializeCommand there, where the checkout's script is absent, so up fails. The command
+      runs from the checkout again, while the CLI keeps the approved copy. Red-first scenario: a run
+      with a local feature and a relative initializeCommand runs the checkout's script.
+    refs: [features/approval.feature, features/run.feature, docs/charter.md]
+  - id: slice-113
+    title: A local feature folder that is itself a link runs only under an approval that covers its target
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-111]
+    kind: slice
+    why: >
+      The owner decided on 2026-12-09, after slice-111's security review: a local feature whose
+      folder is a link is not refused outright. It runs only under a configuration approval that
+      covers it. Outside the checkout, the link's target path joins the approval fingerprint, with
+      no walk; inside the checkout, the target's contents count like any local feature, inner links
+      kept as links. The approval review names it on its own line, for example 'local feature
+      local-tool is a link to /opt/tools/x (outside the project)'. A changed target asks again;
+      without a covering approval the run is refused with a message naming the link. The threat
+      model: the attacker is a hostile workload controlling the checkout between runs; the way in is
+      a feature folder linked to a host folder; the gain is that folder's files inside the
+      container. Measured with devcontainer CLI 0.86.0: the CLI cannot process a local feature whose
+      folder is a symlink, wherever it points; its own copy fails with 'EINVAL: invalid argument,
+      readlink'. So the product must hand the CLI a real folder at the read and at the run, a
+      private stage holding a copy of the target with inner links kept as links. That copy reads an
+      outside target's files, including its devcontainer-feature.json, which the owner confirms
+      before this is built. Red-first scenarios, run against the real CLI: an unapproved link is
+      refused naming it; an approved outside link runs; a repointed link asks again; an inside link
+      whose contents change asks again. A first attempt that used only the fake CLI is on the
+      slice-111 work branch at 1404045.
+    refs: [features/approval.feature, features/run.feature, docs/charter.md]
+  - id: slice-114
+    title: A run shares the host's Go caches only for an approved provider; a risky provider gets its project's own caches
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-112]
+    kind: slice
+    why: >
+      The owner approved on 2026-12-09 how Go caches work in sandboxes (docs/charter.md, 'Go build
+      caches by provider, approved 2026-12-09'). itos-container's configuration lists the approved
+      providers (Claude, Codex, OpenCode and any the owner adds); any other provider is risky. An
+      approved provider's run mounts the host's GOCACHE and GOMODCACHE read-write, so it is as warm
+      as a host build. A risky run never mounts the host caches: it gets a GOCACHE volume of its
+      project's own, used only by that project's risky runs and kept between them, and a writable
+      GOMODCACHE fed read-only through a file:// GOPROXY that holds only the modules its go.sum
+      names, with go.sum and the checksum database verifying each. The mounts and the GOCACHE,
+      GOMODCACHE and GOPROXY variables go in the product's layer on the devcontainer CLI path, after
+      the project's settings; the approval shows the provider's class. Red-first scenarios: an
+      approved run's build lands in the host cache; a risky run of the same project neither sees nor
+      fills the host cache, and its second run finds its first run's build; a risky run of another
+      project does not see it; a risky run can fetch a module its go.sum names and no other module
+      of the host's download cache.
+    refs: [docs/charter.md, docs/decisions/STANDING.md, features/run.feature]
+  - id: slice-115
+    title: An approved direct-tarball or github-repo feature runs from the bytes the owner approved
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: [slice-111]
+    kind: slice
+    why: >
+      The owner decided on 2026-12-09 (docs/charter.md, 'Slice-111 approval review, approved
+      2026-12-09') that direct-tarball and github-repo devcontainer features stay approvable
+      unpinned for now, shown with the existing 'not pinned' line, and that a follow-up binds their
+      bytes. Today the approval records only the reference, and at up the devcontainer CLI fetches
+      the feature again, so whoever controls the URL or repository can serve benign metadata at
+      approval and privileged, capAdd or host-mount metadata at up: settings the owner never saw.
+      The attacker is the feature's publisher or whoever controls its URL or repository; the guard
+      stops that swap. At approval the product fetches each such feature once, hashes its bytes, and
+      the hash joins the approval fingerprint and is shown in place of 'not pinned'. At up the kept
+      copy serves the approved bytes to the CLI, as local features are served, and never fetches the
+      reference again; bytes that no longer match the hash at approval time ask again. Red-first
+      scenarios: a tarball whose served bytes change between approval and up runs the approved bytes
+      (or asks again on re-approval), the approval shows the hash, and a github-repo feature behaves
+      the same.
+    refs: [docs/charter.md, features/approval.feature, features/run.feature]
+  - id: T-129
+    title: golang.org/x/net and the Go toolchain are raised to the releases that fix GO-2026-7052
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: task
+  - id: T-130
+    title: Every domain rule that scenario-only coverage doesn't reach gets a scenario, dead code goes, and each coverage floor ratchets up from its measured figure
+    phase: 1
+    owner: null
+    status: dropped
+    depends_on: [slice-100]
+    kind: task
+    refs: [https://github.com/donvargax/itos-cc/issues/115]
+  - id: T-131
+    title: Every domain rule scenario-only coverage doesn't reach gets a scenario, the egress proxy and itos-container-init write coverage counters, and each floor ratchets up from its measured figure
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: [slice-100]
+    kind: task
+    refs: [https://github.com/donvargax/itos-cc/issues/115]
+  - id: p1-feature-folder-walk
+    title: Run copies local features from the approval walk's listing
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: idea
+    why: >
+      During slice-111 review, the run copy and the approval digest treated links and file limits
+      differently. Make the approval walk the only reader of local feature folders. Build the digest
+      and the run copy from the same listing and file contents, so neither can interpret names,
+      links or size and entry limits differently. Keep inner symlinks as links. Leave approval of a
+      link at the folder root to slice-113, including its distinction between an inside target's
+      contents and an outside target's path. This refactor adds no guard or new approval
+      requirement.
+    refs: [features/approval.feature, features/offline.feature]
+  - id: slice-116
+    title: Run a two-prompt ACP session over the live standard streams of one container command
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: slice
+    refs: [features/run.feature, docs/CLI.md]
+  - id: slice-117
+    title: Run pi headlessly in an approved devcontainer and report its native ACP support
+    phase: 1
+    owner: donvargax
+    status: doing
+    depends_on: []
+    kind: slice
+    why: >
+      The owner wants the same container entry point for each coding harness. Prove a prompt reaches
+      pi -p and the result reaches stdout. Check the pinned client for a native ACP entry point and
+      exercise two prompts on one session if present. Pi 1.4.0 lists text, json and rpc only. Report
+      that gap without building an adapter. Follow the local login decision and verify how the
+      client saves its login before selecting a mount. Scenarios use fake endpoints and synthetic
+      inputs.
+    refs: [docs/charter.md]
+  - id: slice-118
+    title: Run the unmodified Antigravity CLI headlessly and over ACP in an approved devcontainer
+    phase: 1
+    owner: donvargax
+    status: done
+    depends_on: []
+    kind: slice
+    refs: [docs/charter.md]

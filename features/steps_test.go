@@ -32,6 +32,9 @@ type world struct {
 	dir      string // the scratch folder
 	coverdir string // product coverage, outside the scenario's disposable state
 
+	// exclusive makes this scenario the only one running; see scenarioGate.
+	exclusive func()
+
 	exit           int
 	stdout, stderr string
 	deadline       time.Duration
@@ -57,6 +60,7 @@ type world struct {
 	anchorLocalRecovery *anchorRecoveryLocal
 	recovery            *recoveryNative
 	recoveryLocal       *recoveryLocal
+	recoveryPerson      bool // the next recovery process is an approval at a terminal
 	lifecycle           *lifecycleNative
 	loss                *lifecycleLoss
 	overlap             *overlapFixture
@@ -64,6 +68,20 @@ type world struct {
 	control             *controlFixture
 	egress              *egressWorld
 	duringQuiet         func() // Selected independent cases inside a stable quiet-worker lifetime.
+	devcontainerDir     string // the fake devcontainer CLI's folder, outside dir (slice-97)
+	featureCopyDir      string // a scenario's copy of a local feature folder, outside dir
+	devcontainer        *devcontainerWorld
+	lastArgs            string         // the command line the last plain "runs with" step took
+	slice98World        *slice98World  // the devcontainer CLI run path (slice-98)
+	slice105World       *slice105World // standard input of a run (slice-105)
+	slice116World       *slice116World // an ACP conversation over socket pairs (slice-116)
+	slice111World       *slice111World // the whole approved configuration (slice-111)
+	slice106World       *slice106World // open network on the CLI path (slice-106)
+	slice100World       *slice100World // the Claude token and harness feature (slice-100)
+	slice109World       *slice109World // the codex-login grant and the Codex install (slice-109)
+	slice102World       *slice102World // a clone approved through the project its caller names (slice-102)
+	slice108World       *slice108World // the caller's mounts and environment names (slice-108)
+	slice118World       *slice118World // the shared Antigravity login (slice-118)
 }
 
 func (w *world) fixtureSocketRoot() string {
@@ -73,8 +91,36 @@ func (w *world) fixtureSocketRoot() string {
 	return "/tmp"
 }
 
+// scenarioGate lets scenarios overlap, except one that writes a checkout so large
+// that the disk flush after it stalls every other scenario's product past its
+// call budgets. Each running scenario holds the read side; such a scenario trades
+// it for the write side, so it runs alone. No scenario deadline is lengthened.
+var scenarioGate sync.RWMutex
+
 func initializeScenario(sc *godog.ScenarioContext, root, bin string) *world {
 	w := &world{root: root, bin: bin}
+	held := ""
+	release := func() {
+		switch held {
+		case "r":
+			scenarioGate.RUnlock()
+		case "w":
+			scenarioGate.Unlock()
+		}
+		held = ""
+	}
+	w.exclusive = func() {
+		if held == "r" {
+			scenarioGate.RUnlock()
+			scenarioGate.Lock()
+			held = "w"
+		}
+	}
+	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
+		scenarioGate.RLock()
+		held = "r"
+		return ctx, nil
+	})
 	sc.Before(func(ctx context.Context, scenario *godog.Scenario) (context.Context, error) {
 		if err := w.initializeCoverage(scenario); err != nil {
 			return ctx, err
@@ -91,11 +137,20 @@ func initializeScenario(sc *godog.ScenarioContext, root, bin string) *world {
 	// The scenario's error is godog's already: returned here, it would be
 	// reported twice, as the hook's and as the step's.
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
+		defer func() {
+			if held == "w" {
+				// The next scenario's product must not pay for deleting what this one
+				// wrote: flush the removals before it may start.
+				flushDisks()
+			}
+			release()
+		}()
 		// Before the world is reset, whatever the row's outcome: a failing row is the
 		// one whose offsets matter, and godog skips the steps after a failure.
 		ctx = withSignalOffsets(ctx, w.lifecycle.signalOffsets())
 		sessionErr := errors.Join(w.closeCredentialRun(), w.closeHomeNative(), w.closeLifecycleNative(), w.closeOverlap(), w.closeRecoveryNative(), w.closeOfflineRuntime(), w.closeAnchor(), w.closeSockets(), w.closeSession(), w.closeEgressNative(), w.closeLandlock())
 		w.closeCredentials()
+		w.closeDevcontainer()
 		w.closeDoctor()
 		w.closePolicy()
 		_ = os.RemoveAll(w.dir)
@@ -110,9 +165,7 @@ func initializeScenario(sc *godog.ScenarioContext, root, bin string) *world {
 	// Split before anything else is expanded, so a word with a space in it
 	// stays one argument. Quotes also preserve empty words for completion
 	// requests.
-	sc.Step(`^itos-container runs with "([^"]*)"$`, func(args string) error {
-		return w.runWith(w.env(), args)
-	})
+	sc.Step(`^itos-container runs with "([^"]*)"$`, w.slice108RunsWith)
 	sc.Step(`^itos-container runs with "([^"]*)" and the environment "([^"]*)"$`, func(args, vars string) error {
 		return w.runWith(w.withEnv(vars), args)
 	})
@@ -215,6 +268,12 @@ func initializeScenario(sc *godog.ScenarioContext, root, bin string) *world {
 	w.runExitSteps(sc)
 	w.egressSteps(sc)
 	w.credentialRunSteps(sc)
+	w.slice98Steps(sc)
+	w.slice111Steps(sc)
+	w.slice106Steps(sc)
+	w.slice100Steps(sc)
+	w.slice108Steps(sc)
+	w.loginSteps(sc)
 	return w
 }
 
@@ -224,7 +283,7 @@ func (w *world) setUp() error {
 	if w.dir, err = os.MkdirTemp("", "itos-container-features-"); err != nil {
 		return err
 	}
-	return nil
+	return w.setUpDevcontainer()
 }
 
 // The folder holding go.mod, above the working directory go test gives.
@@ -273,7 +332,7 @@ func (w *world) env() []string {
 		"GIT_COMMITTER_EMAIL=features@localhost",
 		"PATH="+callerPath(),
 	)
-	return w.coverageEnv(w.doctorEnv(w.manifestEnv(w.policyEnv(env))))
+	return w.devcontainerEnv(w.slice108Env(w.coverageEnv(w.doctorEnv(w.manifestEnv(w.policyEnv(env))))))
 }
 
 // withEnv is the scenarios' environment with each NAME=value of vars, a
@@ -293,7 +352,7 @@ func (w *world) withEnv(vars string) []string {
 // run its own policy where a scenario meant only itos-container (itos's
 // T-087), and itos runs and lists every extension it finds, so one installed
 // on the machine would change what a scenario sees (itos's T-080).
-var hiddenAlways = []string{"claude", "itos", "itos-*"}
+var hiddenAlways = []string{"claude", "devcontainer", "itos", "itos-*"}
 
 var (
 	hiddenPathsMu sync.Mutex
@@ -397,7 +456,7 @@ func linkAllBut(folder, links string, entries []os.DirEntry, hidden func(os.DirE
 // runWith runs itos-container in the scratch folder with args, split as a
 // scenario wrote them, in the environment env.
 func (w *world) runWith(env []string, args string) error {
-	fields, err := commandWords(args)
+	fields, err := commandWords(w.resultArgs(w.slice102Expand(args)))
 	if err != nil {
 		return err
 	}

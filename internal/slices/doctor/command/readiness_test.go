@@ -174,6 +174,28 @@ func TestPlainReadinessRetainsRequestedCredentialsOnFailure(t *testing.T) {
 	}
 }
 
+func TestOrdinaryDoctorPrintsOneScanCapWarningOnStderrOnly(t *testing.T) {
+	for _, withJSON := range []bool{false, true} {
+		var plain, capped, stderr bytes.Buffer
+		result := port.Result{Ready: true}
+		c := CLI{Readiness: &porttest.Readiness{Result: result}, JSON: withJSON}
+		if code := c.Run(&cli.UI{Stdout: &plain, Stderr: &bytes.Buffer{}}); code != 0 {
+			t.Fatal(code)
+		}
+		result.ScanCaps, result.ScanRoot = port.ScanEntries, "/checkout"
+		c = CLI{Readiness: &porttest.Readiness{Result: result}, JSON: withJSON}
+		if code := c.Run(&cli.UI{Stdout: &capped, Stderr: &stderr}); code != 0 {
+			t.Fatal(code)
+		}
+		if want := "itos-container: " + port.ScanCapWarningLine("/checkout", port.ScanEntries) + "\n"; !strings.Contains(stderr.String(), want) || strings.Count(stderr.String(), "scan-cap") != 1 {
+			t.Fatalf("json=%t stderr = %q", withJSON, stderr.String())
+		}
+		if plain.String() != capped.String() {
+			t.Fatalf("json=%t stdout changed:\n%s\n%s", withJSON, plain.String(), capped.String())
+		}
+	}
+}
+
 func TestReadinessReportsIgnoredDockerVariablesWithoutChangingTheOutcome(t *testing.T) {
 	const notice = "itos-container: notice: Docker contexts are not read; ignored DOCKER_CONTEXT, DOCKER_API_VERSION; the engine is selected by DOCKER_HOST alone\n"
 	for _, withJSON := range []bool{false, true} {

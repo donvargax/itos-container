@@ -7,13 +7,19 @@ import (
 )
 
 const (
-	IsolationUnverified  Outcome = "isolation-unverified"
-	IsolationInspection  Outcome = "isolation-inspection"
-	ExecutionFailed      Outcome = "execution-unavailable"
-	EnvironmentMissing   Outcome = "engine-environment-missing"
-	CallTimeout          Outcome = "call-timeout"
-	StartupTimeout       Outcome = "startup-timeout"
-	TeardownTimeout      Outcome = "teardown-timeout"
+	IsolationUnverified Outcome = "isolation-unverified"
+	IsolationInspection Outcome = "isolation-inspection"
+	ExecutionFailed     Outcome = "execution-unavailable"
+	EnvironmentMissing  Outcome = "engine-environment-missing"
+	CallTimeout         Outcome = "call-timeout"
+	StartupTimeout      Outcome = "startup-timeout"
+	TeardownTimeout     Outcome = "teardown-timeout"
+	// UpFailed and CheckFailed end a run through the devcontainer CLI before its command starts.
+	UpFailed Outcome = "up-failed"
+	// ConfigurationInvalid is an approved configuration that the run cannot give the engine as it is
+	// approved, found before anything was started and reported with the way on.
+	ConfigurationInvalid Outcome = "invalid"
+	CheckFailed          Outcome = "check-failed"
 	StreamTimeout        Outcome = "stream-timeout"
 	EngineLost           Outcome = "engine-lost"
 	TerminalDisconnected Outcome = "terminal-disconnected"

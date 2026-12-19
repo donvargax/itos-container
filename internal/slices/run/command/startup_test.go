@@ -77,7 +77,7 @@ func TestStartupCancellationPreventsPreflightOrLaunch(t *testing.T) {
 					if a.Inspections != wantPreflight || a.Selections != wantPreflight || len(snapshots.Values) != wantPreflight || runner.Argv != nil || runner.Frozen != (approval.Durable{}) {
 						t.Fatal("cancellation entered a later phase or lost the completed snapshot")
 					}
-					if wantPreflight == 1 && snapshots.Values["p/1"] != (approval.Frozen{Project: "p", Generation: "1", Fingerprint: "hash", Settings: "selected"}) {
+					if wantPreflight == 1 && snapshots.Values["p/1"] != (approval.Frozen{Project: "p", Generation: "1", Fingerprint: "hash", Settings: "selected", Checkout: *af.Ready().Checkout}) {
 						t.Fatal("cancellation changed the published snapshot", snapshots.Values)
 					}
 				})

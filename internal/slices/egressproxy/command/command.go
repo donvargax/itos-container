@@ -23,7 +23,7 @@ func (c CLI) Run(ctx context.Context, proxy port.Proxy, stderr port.Log) int {
 		var typed port.Failure
 		if errors.As(err, &typed) {
 			switch typed {
-			case port.ListInvalid, port.ListenFailed, port.AcceptFailed, port.LogFailed, port.LogExhausted:
+			case port.ListInvalid, port.ListenFailed, port.AcceptFailed, port.LogFailed:
 				failure = typed
 			}
 		}

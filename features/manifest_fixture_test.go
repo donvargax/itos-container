@@ -174,7 +174,7 @@ func main() {
 		return err
 	}
 	bin := filepath.Join(w.manifest.host, "bin")
-	for _, name := range []string{"docker", "devcontainer", "git", "sh", "bash", "npm"} {
+	for _, name := range []string{"docker", "git", "sh", "bash", "npm"} {
 		for _, suffix := range []string{"", ".exe"} {
 			if err := writeManifestFixture(filepath.Join(bin, name+suffix), data, 0o700); err != nil {
 				return err

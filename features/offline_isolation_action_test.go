@@ -89,6 +89,7 @@ func (s *isolationWorld) execute(c isolationConfig) *isolationRun {
 	for k, v := range w.doctor.env {
 		cmd.Env = setEnv(cmd.Env, k, v)
 	}
+	cmd.Env = w.devcontainerEnv(cmd.Env)
 	cmd.Env = setEnv(cmd.Env, "ITOS_ROOT", w.doctor.checkout)
 	var out, errout offlineBuffer
 	cmd.Stdout, cmd.Stderr = &out, &errout

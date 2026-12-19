@@ -41,6 +41,13 @@ const (
 	EgressEngine
 	EgressImage
 	EgressImageMissing
+	// The devcontainer CLI read (slice-97): the CLI cannot answer in a shape this
+	// product knows, its output or configuration passes a bound, a local feature
+	// folder cannot be read completely, or the lock file is unusable.
+	DevcontainerUnavailable
+	DevcontainerComplexity
+	DevcontainerLocalFeature
+	DevcontainerLock
 )
 
 // Issue contains only a typed failure and its safe subject, never source data.
@@ -53,6 +60,10 @@ type Issue struct {
 type Input struct {
 	OS, Architecture, Root                         string
 	Host, Context, TLSVerify, CertPath, APIVersion string
+	// Project is the identity of the main clone a caller names with --project: the key an
+	// approval is kept under, when the checkout that is inspected is another clone of it. Nil
+	// leaves the checkout its own project.
+	Project *CheckoutIdentity
 }
 
 // CheckoutIdentity binds the selected path to its root and embedded Git directory.
@@ -63,7 +74,8 @@ type CheckoutIdentity struct{ Root, Device, Inode, GitDevice, GitInode string }
 // regular file recursively below the root (including Git and ignored files) to
 // have exactly one filesystem link. Unavailable metadata/traversal fails closed.
 // Unchanged rechecks that independence as well as root/Git identity; approval
-// never caches layout safety. Recovery need not re-admit mutable checkout data.
+// never caches layout safety. Passing the scan's entry, depth or time cap only
+// warns (see ScanCapReporter). Recovery need not re-admit mutable checkout data.
 // Close releases the pin. A failed Pin never leaves a usable pin behind.
 type Checkout interface {
 	Pin(root string) Failure
@@ -132,13 +144,24 @@ type Result struct {
 	IgnoredSettings []string
 	ProxyImage      *ImageIdentity
 	Checkout        *CheckoutIdentity
-	Engine          *EngineIdentity
-	Image           *ImageIdentity
-	Policy          *policy.Result
-	Manifest        *manifest.Result
-	Issues          []Issue
-	Ready           bool
-	Credentials     *CredentialResult
+	// Project is Input.Project, carried to the approval's key; nil when none was named.
+	Project     *CheckoutIdentity
+	Engine      *EngineIdentity
+	Image       *ImageIdentity
+	Policy      *policy.Result
+	Manifest    *manifest.Result
+	Issues      []Issue
+	Ready       bool
+	Credentials *CredentialResult
+	// Devcontainer is the merged configuration read after every other check passed;
+	// nil where no reader is assembled or a refusal stopped it.
+	Devcontainer *Devcontainer
+
+	// ScanCaps is the caps the hard-link scans passed since the pin, whatever
+	// the outcome. A failed pin scanned nothing, so it is none.
+	ScanCaps ScanCaps
+	// ScanRoot is the selected checkout root the scans ran on, set with ScanCaps.
+	ScanRoot string
 
 	// EngineDeadline also bounds doctor observations that follow engine readiness.
 	EngineDeadline time.Time

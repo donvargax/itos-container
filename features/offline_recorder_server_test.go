@@ -2,7 +2,6 @@ package features
 
 import (
 	"context"
-	"errors"
 	"net"
 	"net/http"
 	"os"
@@ -50,34 +49,4 @@ func (w *world) startOfflineAPI() error {
 	w.doctor.env["DOCKER_HOST"] = "unix://" + path
 	go func() { a.serveDone <- a.server.Serve(listener) }()
 	return nil
-}
-
-// Stop admission before waiting; no handler can register after the join begins.
-// Forwarded creates retain their existing independent ten-second allowance.
-func (a *offlineAPI) join() error {
-	a.mu.Lock()
-	a.stopping, a.closed = true, true
-	close(a.stopped)
-	a.mu.Unlock()
-	err := a.server.Close()
-	a.closeConnections()
-	deadline := time.NewTimer(engineCreateOutcomeAllowance)
-	defer deadline.Stop()
-	select {
-	case serveErr := <-a.serveDone:
-		if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
-			err = errors.Join(err, serveErr)
-		}
-	case <-deadline.C:
-		return errors.Join(err, errors.New("recorder listener did not finish"))
-	}
-	a.awaitCreates()
-	done := make(chan struct{})
-	go func() { a.handlers.Wait(); close(done) }()
-	select {
-	case <-done:
-	case <-deadline.C:
-		err = errors.Join(err, errors.New("recorder handlers did not finish"))
-	}
-	return err
 }

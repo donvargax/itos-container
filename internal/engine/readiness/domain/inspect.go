@@ -2,6 +2,7 @@
 package domain
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -32,7 +33,10 @@ type Inspector struct {
 	Parser      manifestport.Parser
 	References  manifestport.References
 	Digests     port.Digests
-	Engine      port.Engine
+	// Devcontainers reads the merged devcontainer configuration once the other
+	// checks have passed; nil leaves the approval without that member.
+	Devcontainers port.Devcontainers
+	Engine        port.Engine
 }
 
 // Inspect stops at unsafe prerequisites and retains only facts actually read.
@@ -40,8 +44,8 @@ func (i Inspector) Inspect(input port.Input) port.Result { return i.InspectBefor
 
 // InspectBeforeEngine retains the checkout pin across the local checkpoint and
 // every subsequent engine observation. A refusal never opens an engine session.
-func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result) bool) port.Result {
-	result := port.Result{IgnoredSettings: ignoredSettings(input)}
+func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result) bool) (result port.Result) {
+	result = port.Result{IgnoredSettings: ignoredSettings(input)}
 	if i.AllowVersion3 && len(input.Root) > 4095 {
 		result.Issues = []port.Issue{{Kind: port.CheckoutRoot, Subject: input.Root}}
 		return result
@@ -51,6 +55,13 @@ func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result)
 		return result
 	}
 	defer i.Checkout.Close()
+	defer func() {
+		if reporter, ok := i.Checkout.(port.ScanCapReporter); ok {
+			if caps := reporter.ScanCaps(); caps != 0 {
+				result.ScanCaps, result.ScanRoot = caps, input.Root
+			}
+		}
+	}()
 	p := policy.Inspect(i.Policy, i.Names)
 	if p.Policy != nil && p.Policy.Version != 1 && p.Policy.Version != 2 && (p.Policy.Version != 3 || !i.AllowVersion3) {
 		p = policyport.Result{Issues: []policyport.Issue{{Kind: policyport.Version, Path: []string{"version"}, Version: p.Policy.Version}}}
@@ -105,7 +116,7 @@ func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result)
 		result.Issues = []port.Issue{{Kind: failure, Subject: input.Root}}
 		return result
 	}
-	result.Checkout = &checkout
+	result.Checkout, result.Project = &checkout, input.Project
 	if check != nil && !check(result) {
 		return result
 	}
@@ -125,11 +136,43 @@ func (i Inspector) InspectBeforeEngine(input port.Input, check func(port.Result)
 			return result
 		}
 	}
+	if i.Devcontainers != nil && len(result.Issues) == 0 && len(result.Manifest.Issues) == 0 {
+		// Last of the checks: the CLI is slow, so it runs only for a checkout the other
+		// checks passed, and the unchanged check below covers its whole call.
+		started := time.Now()
+		read, issue := i.Devcontainers.Read(port.DevcontainerRequest{Root: checkout.Root, Manifest: p.Policy.Manifest, Endpoint: session.Endpoint(), Additional: harnessFeature(p.Policy, m.Effective)})
+		// Doctor's later engine observations keep the time they had: the CLI's own
+		// call is not engine time.
+		result.EngineDeadline = result.EngineDeadline.Add(time.Since(started))
+		if issue.Kind != port.None {
+			result.Issues = append(result.Issues, issue)
+		} else {
+			result.Devcontainer = &read
+		}
+	}
 	if !i.Checkout.Unchanged() {
-		result.Issues = append(result.Issues, port.Issue{Kind: port.CheckoutChanged, Subject: checkout.Root})
+		kind := port.CheckoutChanged
+		if reporter, ok := i.Checkout.(port.ScanLimitReporter); ok && reporter.ScanLimited() {
+			kind = port.CheckoutUnavailable
+		}
+		result.Issues = append(result.Issues, port.Issue{Kind: kind, Subject: checkout.Root})
 	}
 	result.Ready = len(result.Issues) == 0 && len(result.Manifest.Issues) == 0
 	return result
+}
+
+// harnessFeature is the feature the product adds for the run's harness: Claude Code's, for a
+// claude-token grant whose project lists no feature of that name under any tag or digest. "" adds none.
+func harnessFeature(p *policyport.Policy, settings *manifestport.Settings) string {
+	if p == nil || settings == nil || !slices.ContainsFunc(p.Credentials, func(c policyport.Credential) bool { return c.Kind == "claude-token" }) {
+		return ""
+	}
+	for key := range settings.Configuration.Fields["features"].Fields {
+		if port.NamesClaudeCode(key) {
+			return ""
+		}
+	}
+	return port.ClaudeCodeKey
 }
 
 // githubToken is the written index of the first github-token request, or -1.
@@ -182,7 +225,7 @@ func (i Inspector) inspectEngine(result *port.Result, session port.Session) {
 		fail(failure)
 		return
 	}
-	if result.Policy.Policy.Network.Mode == "allowlist" && !egressVersion(version) {
+	if routed(result.Policy.Policy.Network.Mode) && !egressVersion(version) {
 		fail(port.EgressEngine)
 		return
 	}
@@ -200,7 +243,7 @@ func (i Inspector) inspectEngine(result *port.Result, session port.Session) {
 	result.Issues = append(result.Issues, i.imageIssues(image, *request, architecture(info.Architecture))...)
 	validated := manifest.WithMetadata(*result.Manifest, image.Label, i.Parser)
 	result.Manifest = &validated
-	if len(result.Issues) == 0 && len(validated.Issues) == 0 && result.Policy.Policy.Network.Mode == "allowlist" {
+	if len(result.Issues) == 0 && len(validated.Issues) == 0 && routed(result.Policy.Policy.Network.Mode) {
 		i.inspectProxy(result, session)
 	}
 	if !session.Unchanged() {

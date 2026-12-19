@@ -62,6 +62,7 @@ type doctorAPI struct {
 	runBarrier               func(int)
 	offline                  *localOfflineAPI
 	egress                   *localEgressAPI
+	cli                      *slice98API // slice-98: lists and removes containers by label
 }
 
 func newDoctorAPI(image string) *doctorAPI {
@@ -187,7 +188,7 @@ func (a *doctorAPI) serveEngine(response http.ResponseWriter, r *http.Request) {
 	history := append([]doctorRequest{}, a.journal...)
 	index := len(a.journal)
 	a.journal = append(a.journal, record)
-	offline, egress := a.offline, a.egress
+	offline, egress, cli := a.offline, a.egress, a.cli
 	a.mu.Unlock()
 	out := response
 	// An allowlist fixture owns its networks, proxy and both image responses.
@@ -195,6 +196,9 @@ func (a *doctorAPI) serveEngine(response http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if offline != nil && offline.serve(out, r) {
+		return
+	}
+	if cli != nil && cli.serve(out, r) {
 		return
 	}
 	out = &doctorStatusWriter{ResponseWriter: response, set: func(status int) {

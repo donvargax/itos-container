@@ -10,6 +10,12 @@ container commands and isolation are not implemented yet.
 short page of this project's settled calls. Read it whole before drafting or deciding; a
 proposal that contradicts a line goes back unless it names a new fact.
 
+Order of the sandbox path (the person, 2026-12-08): slice-97, then slice-98, then the rest of
+Claude Code running in itos-container; then Codex in it (slice-109); then the rest of the work.
+A caller that runs each command in a fresh clone names the project with `--project`
+(slice-102), and a caller's session home is mounted with slice-108's `--mount` for resume.
+STANDING.md and the charter hold the detail.
+
 The person's session coordinates with `itos go`. Follow the assigned brief and role; read
 `itos guide work` and `itos guide commit` before working and committing. Implement directly,
 without subagents. Read the registry with `itos work`; respect its ownership and never edit

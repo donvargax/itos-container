@@ -107,6 +107,18 @@ func (w *world) egressNativeSteps(sc lifecycleStepRegistrar) {
 			return steps
 		})
 	})
+	sc.Step(`^the product's worker sends (\d+) raw CONNECT requests for "([^"]*)" between a canonical control before and one after them$`, func(count int, target string) error {
+		n, err := w.egressNativeWorld()
+		if err != nil {
+			return err
+		}
+		n.original = egressOriginal{fingerprint: w.approval.fingerprint, names: append([]string(nil), n.names...)}
+		run := n.newRun([]egressStep{n.canonicalControl(), {Op: "flood", Method: "CONNECT", Target: target, Count: count}, n.canonicalControl()}, 0)
+		run.wantSession = true
+		_, err = n.driveRun(run)
+		n.controlAll()
+		return err
+	})
 	sc.Step(`^the product's worker CONNECTs to each listed name on 443$`, func() error {
 		return w.egressNativeDrive(0, func(*egressNative) []egressStep {
 			return []egressStep{{Op: "tls", Mode: "connect", Name: "public.example", Nonce: "worker-" + egressNonce()}, {Op: "raw", Method: "CONNECT", Target: "private.example:443"}}

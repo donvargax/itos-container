@@ -15,7 +15,8 @@ requiring passing runtime evidence before any support claim. A policy can reques
 exact host-name egress allowlist and named credential grants. Doctor and approve inspect
 their prerequisites; run uses the matching approved list through an owned CONNECT proxy
 on port 443. Named credential requests, metadata inspection and approval are implemented;
-run delivers an approved `claude-token` as a read-only file and refuses `github-token`. GitHub token
+run delivers an approved `claude-token` as the `CLAUDE_CODE_OAUTH_TOKEN` environment variable of the devcontainer `exec` calls, never as a file, mounts an approved `codex-login` directory read-write, mounts the Antigravity data directory for an
+`agy-login` grant ([Headless Antigravity](#headless-antigravity)), and refuses `github-token`. GitHub token
 delivery, network Git, LAN ingress, Compose and other
 platforms are deferred. Describing later pilot commands here does not authorize their
 implementation or settle an open security decision. Real-engine scenarios run only in CI;
@@ -94,7 +95,7 @@ The charter determines which slices may be built next.
 | `init` | Prepare non-runnable policy and single-worker manifest examples without overwriting existing files. Output paths remain unspecified. |
 | `doctor` | Inspect the policy file, the restricted manifest, selected local engine, cached images/metadata, checkout layout, identity, preparation and approval. Inspect only; do not execute checkout code or change resources. |
 | `approve` | Show effective permissions, differences from prior approval and applicable weaker-mode warnings; record explicit host-user consent in host-owned state outside the writable checkout. Approval cannot start a session. |
-| `run -- <argv...>` | Require an explicit command, validate matching approval and start an approved foreground session with bounded startup. Preserve every argument boundary; use no implicit shell. |
+| `run -- <argv...>` | Require an explicit command, validate matching approval, then bring the project's container up through the pinned devcontainer CLI with a generated configuration outside the checkout (`up` bounded at 600 seconds, exit 75 `run.startup-timeout`), check it with `exec true`, run the command and return its exit code (when the run's standard input is a pipe, a socket (as a Node caller's stdio pipe is on Linux) or a regular file the command reads it, and its standard output and error pass through as they are written; a terminal, a closed descriptor or /dev/null leave standard input as /dev/null, and `up` and the check always read /dev/null); remove the run's labeled container on every ending. A failed `up` or check exits 1 (`run.up-failed`, `run.check-failed`) with the CLI's error output. `--tty` is refused (`run.tty-unsupported`, exit 2). `--result <path>` writes a schema-1 result file (see Implemented run). Preserve every argument boundary; use no implicit shell. |
 | `exec <session> -- <argv...>` | Run an explicit command only in a live owned session, under its frozen policy, identity, mounts and restrictions. Never extend its foreground lifetime. |
 | `status` | Report owned sessions, state, effective policy identity and recovery information without secrets. |
 | `stop <session>` | Stop and remove only the named session's owned resources, preserving checkout edits and project state. Finish interrupted cleanup without pruning foreign resources. |
@@ -172,11 +173,44 @@ The product enters no approval fingerprint. Reporting it establishes no runtime 
 
 ## Implemented run
 
+Ordinary doctor, approve and run need the pinned devcontainer CLI on `PATH`; see
+[CONFIG.md](CONFIG.md) for how they call it and for the image forms it can read.
+
 `itos container run -- <command> [arguments...]` requires a nonempty executable after
 the first separator. Missing or empty commands and commands supplied without `--`
 exit 2 with invocation guidance on stderr and no stdout. Words after the separator
 belong only to the workload, including `--json`, `--help`, empty strings and further
 separators; they cannot enable or cancel wrapper JSON.
+
+`itos container run [--mount <absolute host directory>]... [--env NAME]... -- <command>` lets a
+caller that resumes a session across runs name its per-turn directories and variables. Each
+`--mount` binds that directory read-write at the same absolute path in the container, after the
+product's own settings. When the checkout is the directory or lies below it, the checkout is bound
+and the command works at its own path instead of `/workspace`, so paths the caller writes in its
+prompts resolve inside the container; below the checkout, the approved folder keeps its place. Each
+`--env NAME` sets NAME in the container to `${localEnv:NAME}`, the value in run's own environment, and
+overrides a `remoteEnv` entry of the same name in the project's configuration. The generated
+configuration holds only the reference. For a name the product does not own, the value goes to the
+`exec` calls' environment alone, never to `up`, a command line or a file, and a name that is not set
+passes nothing. These names stay the product's: `HOME` becomes the container's home, the proxy names and
+the approved token variable keep the product's values, `BUILDX_NO_DEFAULT_ATTESTATIONS` is always `1`,
+`DOCKER_HOST` is the inspected local endpoint, and `PATH` replaces the container's search path with the
+host `PATH`. A caller's own value for one of those names is dropped, and the product's values for
+`BUILDX_NO_DEFAULT_ATTESTATIONS`, `DOCKER_HOST` and `PATH` also reach `up`, as they do without the
+flag. Neither flag enters the approval, so a new directory or variable never asks for approval again. After `--` every word still
+belongs to the command.
+
+The names and values a caller gives these flags are the caller's own and are trusted: the host's
+devcontainer CLI also sees every `--env` value in its `exec` environment, and a value may refer to
+more than itself, so a caller must trust each name, each value and what it refers to. Nothing here
+makes an input safe that the checkout controls; the approval and the isolation in
+[the charter](charter.md) are unchanged. A directory name that holds a comma or a quote reaches Docker
+as one quoted CSV field, exactly as written. Docker refuses two mounts with one destination, so a
+`--mount` that names a destination the product already mounts (`/tmp`, the home, `/var/devcontainer`,
+`/etc/environment`) or one that another `--mount` names fails the run at startup; a mount equal to the
+checkout is the exception, bound once for you. Use separate
+directories for the session home, the checkout and the stage's temporary files, as the caller of the
+charter's "A caller's session home is mounted for resume" entry does.
 
 A wrapper `--json` before or after `run`, or inherited `ITOS_JSON=1`, takes precedence
 over missing-command errors. Run emits exactly one schema-1 object with `ok: false`
@@ -195,6 +229,42 @@ Ctrl-P Ctrl-Q detach sequence does too, because run pins one long escape
 sequence the daemon cannot refuse (ctrl-^,ctrl-_,ctrl-^,ctrl-_,ctrl-^,ctrl-_,
 ctrl-^,ctrl-_) and that exact sequence alone detaches. Both worker output
 streams share one raw stream on stdout; controller diagnostics stay on stderr.
+
+A missing or changed approval no longer ends run with exit 1. After its read-only
+inspection, which includes the devcontainer CLI's read of the merged configuration,
+run knows the complete candidate. With stdin and stdout both terminals, and not
+`--tty`, it shows bare approve's review, asks one y/N and, on a yes, publishes exactly
+that candidate as approve does (re-inspection, generation compare, durable write) and
+goes on as if the approval had matched; any other answer, end of input included, is
+`run.approval-declined` (exit 1) and starts nothing. Otherwise, and always under `--tty`,
+run prints the review without a prompt on standard output followed by `Approve it at a
+terminal: itos container approve`, writes the `run.approval-missing` or
+`run.approval-changed` line on standard error ending `needs approval (exit 77)`, records
+nothing and starts no workload. A workload can exit 77 itself; the standard error line
+tells the two apart. An invalid or unsafe record keeps its exit 1 refusal.
+
+`itos container run --result <path> -- <command> [arguments...]` writes one schema-1 object
+to `<path>` before run exits, so a caller can tell a refusal before the command from the
+command's own exit: both can be 77, and the command owns standard output and standard error.
+The file holds one line, `{"schema":1,"started":false,"exit":77,"command_exit":null,"problems":[{"rule":"run.approval-missing","exit":77,"message":"...","fix":"..."}]}`
+for a run that needed approval, or `{"schema":1,"started":true,"exit":77,"command_exit":77,"problems":[]}`
+for a command that exited 77. `started` is true once run invoked the command's own `exec`
+(after `up` and the check): it says the command may have run, not that its exit was seen.
+`command_exit` is the command's exit when run observed it (`RunResult.Exited`) and `null`
+otherwise, such as after a signal; it is never set when `started` is false. `exit` is run's own
+exit code. `problems` lists run's diagnostics with the rule, exit, message and guidance of the
+lines on standard error, and a refusal before start always has one; after the command started it
+holds run's own trouble, such as `run.cleanup-temporary` (exit 75 beside the command's exit 42
+kept as `exit` 42) or `run.cancelled`. The destination opens first, with ordinary file creation
+that replaces what was there, so a usage refusal (`run.command-required`, `run.json-unsupported`,
+`run.tty-unsupported`) also leaves its result; a destination that cannot be opened is exit 3
+`run.result-unwritable` and nothing starts. Streams are byte for byte what they are without the
+flag, `--result` counts only before the separator, and without it nothing is written.
+
+Pass a fresh path in a caller-private directory for every run, outside the checkout and outside
+every mount the workload can write. run does not enforce this: it follows a symbolic link at the
+path and can truncate the link's target, and a workload that can write the path can replace the
+result.
 
 Terminal state is restored on every return. Losing either terminal stops the owned
 workload through the existing bounded cleanup path. Terminal disconnect,
@@ -218,7 +288,8 @@ Successful publication now creates one owned unstarted worker from the frozen
 image config ID. Run durably records its inspected full ID, verifies the approved
 offline or allowlist boundary, attaches streams (merged output for `--tty`), then starts
 the literal argv.
-There is no implicit shell, image acquisition, helper execution or approval prompt.
+Starting the workload involves no implicit shell, image acquisition, helper execution or approval
+prompt. This does not cover the earlier devcontainer image build.
 An explicit shell executes inside the worker. HOME and TMPDIR use `/tmp` tmpfs;
 the checkout is mounted at `/workspace` with the approved working subdirectory.
 
@@ -231,6 +302,17 @@ The implementation targets Linux amd64/native Docker. Runtime support and the
 remaining isolation properties require their CI engine scenarios; local fixtures
 are not isolation evidence.
 
+### Network during image builds
+
+Offline mode applies to the running workload. Approved image builds have network access, including
+when they install harness features automatically. Trust the approved configuration, images and build
+tools before you run them. Build isolation is deferred.
+
+Adding a local feature makes the CLI use a kept copy of the configuration as its workspace folder.
+This includes an automatic harness installation. An `initializeCommand` that names a checkout
+script by a relative path can fail there, even when the project has no local features of its own.
+slice-112 tracks this.
+
 ## Implemented approval
 
 Ordinary `doctor` prints the canonical SHA-256 fingerprint and complete effective
@@ -240,21 +322,29 @@ settings. Its schema-1 JSON adds `approval` with `status` (`missing`, `matching`
 or invalid state is a typed refusal. File-only modes do not inspect identity/state
 or emit a fingerprint.
 
+`doctor`, `approve` and `run` take `--project <absolute path of the main clone>`, for a caller
+that runs each command in a fresh clone of one project. The path must pass the same pin and
+inspection as the command's own checkout, or the command exits 2 with
+"--project must be the absolute path of a checkout". On `run` it goes before the separator;
+after it, it belongs to the workload. The approval record stays under the named clone, and
+a clone whose settings equal it, apart from where the clone lies, uses that approval with no
+prompt. Without `--project` a checkout uses only its own approval. `approve` also refuses
+(`approve.changed`) when the checkout or project key differs from the one it reviewed.
+
 Bare `itos container approve` requires terminal stdin and stdout and plain output.
 It shows all settings, the profile restrictions and changes since the last approval,
 then asks y/N. Only a complete y/yes line consents; other input or EOF declines.
 Matching settings need no further prompt. Without both terminals, bare approve
-refuses. For offline grants without credentials it names `--fingerprint <value>`;
-`doctor` provides that optional exact value. Network grants name only terminal approval.
-A person using the terminal flow never types a hash.
+refuses and names terminal approval only. A person using the terminal flow never types a hash.
 
 `approve --json` or `ITOS_JSON=1` never prompts. `--no-json` overrides inherited JSON.
 JSON approval emits one schema-1 object with `ok`, complete `problems` and `approval`.
-For offline grants without credentials, an exact `--fingerprint` works without a
-terminal; malformed values exit 2 and stale values exit 1. An egress allowlist requires
-the person at a real terminal: any `--fingerprint` refuses with
-`approve.terminal-required` (exit 1), regardless of its value or an existing approval.
-Bare nonterminal or JSON grant requests use `approve.confirmation-required` and name
+Every approval holds a devcontainer configuration, which can hold `initializeCommand`,
+`privileged`, `capAdd` or host mounts, so approval needs the person at a real terminal: any
+`--fingerprint` refuses with `approve.terminal-required` (exit 1), regardless of its value
+(malformed and stale values included) or an existing approval. The flag is kept; it approves
+nothing. An egress allowlist or credential grant needs the terminal for the same reason.
+Bare nonterminal or JSON requests use `approve.confirmation-required` and name
 `itos container approve` at a terminal. Prerequisite failures take precedence.
 Changes during review and concurrent replacement refuse a fresh
 publication. Identity/state refusals exit 1, unavailable observations exit 3, and
@@ -302,12 +392,12 @@ lists `/home/harness` and `approval.fingerprint` is the new digest. Plain `docto
 seed and its target, that each run sets `CODEX_HOME` and rewrites only `config.toml`, what the seed
 turns off, that other files under the target are hostile worker data kept for the next run, that
 `CODEX_HOME` is reserved and that no login, network or credential grant is delivered. Only the
-review adds `/home/harness: null -> {...}`. The matching `--fingerprint` shows no review. Until a run
+review adds `/home/harness: null -> {...}`. Until a run
 can seed the home, `run` refuses the selection as `policy.home_harness` (exit 2) before any engine
 connection; see [CONFIG](CONFIG.md#codex-harness-defaults).
 
-An unsandboxed agent on the host can fake a terminal; the offline fingerprint route
-also permits automation. Approval records what was approved, not who. See
+An unsandboxed agent on the host can fake a terminal, which `--fingerprint` no longer
+permits. Approval records what was approved, not who. See
 [security.md](security.md).
 
 ## Implemented manifest inspection
@@ -412,6 +502,25 @@ The second line appears only when entries are omitted. Doctor prints warnings af
 credential problems and before approval problems. Approve prints them after its
 result. Warnings leave the fingerprint, approval and exit code unchanged.
 
+The hard-link scan of the checkout reads at most 128 entries per batch and has an
+entry cap of 100,000, a depth cap of 64 (the checkout root is depth 0) and a time cap
+of 10 seconds per scan. Passing a cap is a warning, not a refusal: the scan goes on
+to the end and still refuses a multiply linked file or an unreadable directory
+anywhere in the checkout. Ordinary doctor, approve and run write one line to stderr,
+in plain and JSON modes, when any scan since the pin passed a cap. Quoted values
+use Go string quoting; `<root>` is the selected checkout root.
+
+```text
+itos-container: warning checkout.scan-cap "<root>": the hard-link scan passed <caps> and went on to the end
+```
+
+`<caps>` lists the passed caps in this order, joined by `, `: `the 100000-entry cap`,
+`the depth-64 cap`, `the 10-second cap`. The warning leaves the fingerprint, approval,
+JSON stdout and exit code unchanged. Doctor prints it for its one inspection; approve
+once for the review inspection and the inspection after consent together; run as soon
+as its preflight inspection returns, before any other line it writes. Run's own
+ten-second limit on each finite call still ends a slower run scan.
+
 Ordinary doctor/approve reject an effective root or selected state root above 4095 UTF-8
 bytes with `doctor.checkout.root` or `approval.state.location` (exit 2). Both message and
 fix name the limit. Root text is checked before policy pinning; state text after valid
@@ -426,11 +535,15 @@ terminal. An unchanged terminal approval shows its grants and disclosures withou
 prompt or record rewrite. An unsandboxed host agent can fake a terminal: approval records
 what was approved, not who.
 
-Review lists sorted kinds, JSON-escaped literal source paths and fixed targets. It explains
-that the worker will be able to read each listed file, that approval does not limit token
-provider permissions, and that delivery will copy the current source bytes into
-memory-backed staging retained for that worker until teardown. The original source is
-never written. Workload output and traffic are not redacted. With an allowlist, credential
+Review lists sorted kinds and JSON-escaped literal source paths, with the variable name for a
+`claude-token`, the shared directory and its mount target for an `agy-login`, the mounted directory
+for a `codex-login`, and a refusal for any other kind. For a `codex-login` it says the login is
+shared, not copied, and names the Codex install the product adds with its version and SHA-256. It
+explains that the workload will be able to
+read the token's value as that environment variable, that approval does not limit token
+provider permissions, and that each run reads the current source bytes when it starts and gives
+them only to the environment of the devcontainer `exec` calls, so lifecycle hooks that run
+during `up` see no token. The token's original source is never written. Workload output and traffic are not redacted. With an allowlist, credential
 bytes can reach any allowed host; even a refused hostname can contain credential bytes
 and is kept in proxy and host refusal logs. Credential absence from those logs is not
 established. Help previews these prospective limits.
@@ -451,8 +564,9 @@ session <id> warning credential.filesystem "<path>" on "<filesystem>": credentia
 session <id> warning credential.filesystem: <n> more filesystem warnings omitted
 ```
 
-Run delivers an approved `claude-token` and refuses `github-token`; see
-[Headless Claude Code](#headless-claude-code). File-only scopes accept its requests
+Run delivers an approved `claude-token` and an approved `codex-login`, and refuses
+`github-token`; see [Headless Claude Code](#headless-claude-code) and
+[Headless Codex](#headless-codex). File-only scopes accept its requests
 without inspecting the named host files.
 
 ### Headless Claude Code
@@ -470,6 +584,121 @@ harness starts if the read fails. The token never appears in the container's
 configuration, records, status or logs. The image is the manifest's digest-pinned image,
 and the allowlist must name the Anthropic hosts. The person's smoke record is
 [slice-65-claude-smoke.md](proof/slice-65-claude-smoke.md).
+
+### Headless Codex
+
+**Use this grant only for your own repositories and workloads that you trust.** The workload can
+change the directory that holds your login, so it can replace `auth.json` there with a symbolic
+link to another path. Codex on the host follows `~/.codex/auth.json` through that chain when it
+saves a login, so a later refresh can overwrite a different file on the host, any that your user
+can write, with the login. This can happen after the run has ended. The next run refuses the
+link (`credential.symlink`), but nothing stops the host's Codex from following it, or restores
+the overwritten file. This consequence is accepted; the product has no guard against it.
+
+A run with a `codex-login` grant runs Codex with the person's own ChatGPT login, shared with
+the host. The product adds Codex 0.177.3 to the image from its release package
+(`codex-package-x86_64-unknown-linux-musl.tar.gz`, SHA-256
+`385ad23ba6e5c83fecd3dba8e01f03b1aa3f86d183e0828a0e7af8699f0db850`, checked before anything is
+installed), kept whole with its helpers under `/usr/local/lib/itos-container-codex`. It adds
+nothing when a key of the project's `features` has `codex` as its last path element. The image
+needs a way to fetch HTTPS while it is built (`curl`, a Node that has `fetch`, or `apt-get`), and the package is
+for x86_64 only.
+
+The Codex install downloads with network access while the image is built, even in offline mode.
+Offline mode applies to the running workload, so Codex cannot reach OpenAI there. See
+[Network during image builds](#network-during-image-builds) for what you need to trust.
+
+Prepare the login once on the host, with no Codex running:
+
+```sh
+mkdir -m 0700 ~/.codex-login
+mv -T --update=none-fail ~/.codex/auth.json ~/.codex-login/auth.json
+chmod 600 ~/.codex-login/auth.json
+ln -sT ~/.codex-login/auth.json ~/.codex/auth.json
+```
+
+The `mv` is for an absent destination only: with a login already at
+`~/.codex-login/auth.json` it fails and changes nothing. The host's Codex follows the link when
+it saves. `codex logout` removes the link only, and a later login writes a plain file in
+`~/.codex`; decide which login to keep, move the other away, and run the `mv`, `chmod` and `ln`
+again. Keep nothing else in `~/.codex-login`: the workload can read and change every file
+there, and `doctor` warns (`credential.extra-files`) when there is more than the login.
+
+The policy:
+
+```yaml
+version: 3
+manifest: .devcontainer/devcontainer.json
+network:
+  mode: open
+credentials:
+  - kind: codex-login
+```
+
+Then `itos container approve` at a terminal, and:
+
+```sh
+itos container run -- codex exec "<prompt>"
+```
+
+The command's `CODEX_HOME` is `.codex` in the run's private home, over any value the project
+or `--env` sets. Its `auth.json` links to the mounted login, so a refreshed login is saved on
+the host, and its `config.toml` turns off Codex's own sandbox (the container is the sandbox),
+update check, analytics and plugins. Codex's default approval policy stands. Sessions end with
+the run. The person's smoke record is
+[slice-109-codex-smoke.md](proof/slice-109-codex-smoke.md).
+
+### Headless Antigravity
+
+Run the unmodified Antigravity CLI (`agy`) headless or over ACP on the login your host's `agy`
+keeps, from a checkout whose version-3 policy lists an `agy-login` grant. The entry takes no
+`source`: it always names `~/.gemini/antigravity-cli/antigravity-oauth-token` under your account
+home, and the file must exist and pass the source checks. For your own repositories on open
+egress, which reaches any host on port 443, your own network included:
+
+```yaml
+version: 3
+manifest: .devcontainer/devcontainer.json
+network:
+  mode: open
+credentials:
+  - kind: agy-login
+```
+
+```sh
+itos container approve
+itos container run -- agy -p "<prompt>"
+itos container run -- agy acp
+```
+
+**Use this only for your own repositories, never for untrusted code, until a narrower mount
+exists.** The run binds the whole `~/.gemini/antigravity-cli` directory read-write at
+`/run/itos-container/credentials/agy-login`, and `~/.gemini/antigravity-cli` in the run's home is
+a link to it. The workload can read or change your past conversations, logs, login and the
+settings your host's `agy` reads later.
+
+A login refreshed in the container is saved to the login file only. A host `agy` that uses the
+system keyring keeps reading the keyring's copy, and whether Google rotates the refresh token, which
+would leave that copy unusable, is not known. No keyring reaches the container.
+
+The run adds `agy` 1.5.27 to the image from
+`https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.27/agy_cli_linux_x64.tar.gz`
+and checks the archive's SHA-256,
+`7265b9b1ce68fce4e5b29e12bcfbb2c67a04c675d5b1f7698ed6d693e93422d2`, before installing it, adding
+CA certificates when the image has none. The install needs an apt-based image when it has to add
+them. Approval records the version and the SHA-256, so a release of the product with another pin
+asks again. The install is a local feature of the product's own in a kept copy of the
+configuration; nothing is written to the checkout. If a lifecycle hook leaves a file, or a
+directory that holds anything, at the run home's `~/.gemini/antigravity-cli`, the run fails its check
+and does not delete it. The person's smoke
+record is [slice-118-agy-smoke.md](proof/slice-118-agy-smoke.md).
+
+The `agy` download is the Linux x64 archive and supports Linux amd64 only. ARM support is out of
+scope.
+
+The `agy` install downloads with network access while the image is built, even in offline mode.
+Offline mode applies to the running workload, so `agy` cannot reach Google there. See
+[Network during image builds](#network-during-image-builds) for what you need to trust.
 
 ## Names, help and arguments
 
@@ -543,6 +772,7 @@ wrapper codes, which the pilot binds this project to:
 | 3 | Missing environment requirement. |
 | 70 | Unclassified internal error. |
 | 75 | Temporary failure that may succeed when repeated unchanged. |
+| 77 | `run` found its approval missing or changed with no review terminal; it printed the review and started nothing. |
 
 itos-cc's newer [Square-style codes](https://github.com/square/exit) use 80 for
 usage/configuration, 81 for unknown commands, 82 for missing requirements and 100 for

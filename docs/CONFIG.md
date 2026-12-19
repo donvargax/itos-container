@@ -71,10 +71,9 @@ Host-user approval is explicit, held in host-owned state outside the writable ch
 and covers the reviewed effective policy and supported manifest settings. Include
 effective defaults and applicable differences from prior approval in that review.
 Bare terminal approve reviews settings and changes, asks y/N, and remembers approval
-until settings change. The optional `--fingerprint <value>` approves only the exact
-offline settings printed by doctor, without credential grants. An allowlist needs
-the person at a real terminal; any `--fingerprint` refuses with guidance to use bare
-`itos container approve`. An unchanged matching terminal approval needs no new prompt.
+until settings change. Every approval holds a devcontainer configuration, so approval needs
+the person at a real terminal: any `--fingerprint` refuses with `approve.terminal-required`
+and guidance to use bare `itos container approve`. The flag is kept and approves nothing. An unchanged matching terminal approval needs no new prompt.
 State uses canonical JSON SHA-256 under absolute
 `$XDG_STATE_HOME/itos-container`, falling back to `$HOME/.local/state/itos-container`
 when XDG_STATE_HOME is absent or empty. A relative nonempty XDG_STATE_HOME refuses, and so
@@ -110,7 +109,13 @@ directory that is gone or unreadable is `approval.state.unavailable`, and one re
 the same path is `approval.state.path` (exit 1), because the catalog binds the original
 directory's inode. Doctor and approve report those rules, exit 3 and exit 1. Run reports a
 recreated directory as `approval.state.path` and a missing one as `run.approval-invalid`
-(both exit 1; the second one's advice to approve cannot help). `status` takes no control
+(both exit 1; the second one's advice to approve cannot help). The `approval.state.path`
+diagnostic for a recreated directory names the changed directory, the first recorded
+ancestor from `/` whose identity differs, and the entry to move aside: the location's
+record under the coordination directory, or the whole fixed tree when the coordination
+directory itself was replaced. JSON adds the changed path as `path`. The product moves
+nothing; the host user does, after confirming that no worker uses that state, and then
+inspects again with `itos container doctor`. `status` takes no control
 lock and keeps working. `stop` still removes the worker of a session in a surviving
 location, then cannot record its completion and exits 75 (`recovery.temporary`). For
 example, after `XDG_STATE_HOME=/tmp/x itos container approve` and a reboot that clears
@@ -296,7 +301,7 @@ line per name in that order, and JSON gives `network.allow` as a sorted array.
 | `policy.host_name` | `/network/allow/<index>` | Entry is not a full DNS host name |
 | `policy.host_duplicate` | `/network/allow/<index>` | Entry's canonical name repeats an earlier entry's |
 | `policy.allow_empty` | `/network/allow` | Empty list in allowlist mode |
-| `policy.allow_offline` | `/network/allow` | List present in offline mode |
+| `policy.allow_offline` | `/network/allow` | List present in offline mode (version 3: or open mode) |
 
 All exit 2. A refused entry has no canonical name to repeat, so it is never a duplicate,
 and a diagnostic never echoes the rejected value. Independent problems are collected as
@@ -320,6 +325,113 @@ keeps `offline-v1`, with no `allow` or `proxy` member. It preserves the declared
 policy version, so changing 1 to 2 offline still needs one new approval. Reordering
 or equivalently respelling names keeps the same fingerprint; adding, removing or
 changing a name does not. Stored records must satisfy their profile's exact shape.
+
+Canonical settings are schema 2 and say nothing about where the checkout lies: no checkout
+member, no `mergedConfiguration.configFilePath`, and the checkout root and the container
+workspace folder are replaced at path boundaries by two fixed tokens, `<checkout root>` and
+`<workspace folder>`. A path that only continues the root's name or leaves it through a
+parent component, such as `<root>+secrets` or `<root>/../sibling`, stays as written. A local feature is bound by its path relative to the checkout root
+and its content digest. Two clones of one commit therefore share a fingerprint, so one
+terminal approval of the main clone covers each fresh clone until a setting changes. A
+record written as schema 1 reads as changed and needs one new terminal yes per project.
+A literal `<` in a file's text is written twice where a token's name follows it, either the name
+of a text that only looks like a token (`<checkout root>`, `<workspace folder>`) or a place that
+becomes a token. The one `<` of a real token then makes the run of brackets before a name odd, and a
+literal run before a literal name is even, so a text that looks like a token, a literal bracket
+before the checkout path and the location itself never share settings. A run of brackets that no
+name follows is written as it is. A run is read once, left to right, and what it gives is never read
+again, so the run restores the mounts that only the metadata holds with the same rule. A source in `runArgs` (`--mount`, `--volume` or `-v`, joined by `=`
+or as the next argument) is read as the whole of its field exactly as a mount's is, the text before
+the first colon for a volume, so one that leaves the checkout through `..` stays as written even with
+spaces or parentheses in it.
+`${localWorkspaceFolderBasename}` cannot be made location-free: a configuration that uses it
+gets one fingerprint per workspace base name.
+
+A bind source below the checkout root (in `mounts`, `workspaceMount`, or a `--mount` or
+`--volume` of `runArgs`) is bound by where it resolves with every link followed, so a link
+cannot redirect an approved source to other host files. Every such source is represented in
+the settings, in one of two ways. A source that resolves to the place it is written at needs no
+entry: the path the configuration already holds, `<checkout root>/<source>`, is its binding.
+A source that leads elsewhere, through a link at the source or at any parent (a link to a place that
+does not exist leads to that place, the missing part included), has one entry in
+`devcontainer.mountSources` holding the source relative to the root and its resolved place,
+relative to the root when that is below it and a whole path otherwise. Clones with the same links
+share an approval; a clone whose source leads somewhere else, including another folder of the
+checkout, reads as changed and needs a terminal yes, and `run` mounts the approved place. A source
+outside the root is an explicit host mount: it is bound as written, with no entry. File content
+below a source is not bound. The run changes only the source field of a bind mount, however its `./` and `..` components
+are spelled; a target, an environment value or an option that holds the same text is left as
+written. Two forms cannot name the approved place and are written as the equivalent one: an
+object mount whose place needs CSV quoting (the CLI builds an object's text without quotes)
+becomes a string, and a `--volume` or `-v` whose place holds a colon becomes a `--mount` with
+the same target and the options a mount has (`ro` as `readonly`, a propagation as
+`bind-propagation`, `cached`, `consistent` and `delegated` as `consistency`). A bind source that
+only the image's metadata or a feature contributes is not in the file. The CLI keeps the last
+mount of each target and the generated configuration is its last entry, so the run adds a string
+mount of that target with the approved source and the merged mount's other fields as they are.
+Measured with CLI 0.86.0 by `read-configuration --include-merged-configuration` on an image whose
+`devcontainer.metadata` label held two mounts, with and without `--override-config`: a mount of
+the configuration at a metadata mount's target replaced it, including with a quoted source that
+holds a comma, and a metadata mount of another target stayed. That measures the merge only; the
+`up` call, which passes a string mount to the engine as written, was read in the CLI's code and
+not run here.
+
+A `--volume` or `-v` whose approved place holds a colon cannot name it, since a volume names its
+source before the first colon and has no way to escape one, so it is written as the equivalent
+`--mount`. `--mount` has no relabel option, so such a volume that carries the SELinux label `z` or
+`Z` is refused before the engine is called (`itos-container run` exits 2 and says to rename the
+folder or drop the option). Any other option a `--mount` cannot spell leaves the volume as written.
+
+The file of an `--env-file` in `runArgs`, joined by `=` or as the next argument, is bound the same
+way, by where the engine really reads it, and its value is one whole path to the end of its field,
+spaces, parentheses and `..` included, so a path that leaves the checkout is kept as written. The
+engine opens it as the kernel does, so `..` after a link leaves the folder the link leads to, where
+a mount's source is cleaned first: each spelling therefore has its own entry in
+`devcontainer.envFiles`, held by the spelling after the root (`shared/../config` and `config` are
+two entries), or by the whole path for a file outside the root, and an entry exists only where the
+file does not lie where the spelling names it. A relative spelling is read from `/`, where the CLI
+runs. The run gives the engine the resolved place. Clones with the same links share an approval; a
+link that leads somewhere else, outside the root or not, reads as changed and needs a terminal yes.
+The content of the file is not bound: an edit of a file at the approved place asks nothing.
+
+The same binding holds for the other host places that a `runArgs` value hands the docker client or the
+engine to read, each by where it really leads, in `devcontainer.envFiles`, with the run giving the
+resolved place: `--label-file`; the profile file of `--security-opt seccomp=PATH` or `seccomp:PATH`
+(`seccomp=unconfined`, `seccomp=builtin` and the other security options name no file); `--device`;
+the five device limits `--blkio-weight-device`, `--device-read-bps`, `--device-read-iops`,
+`--device-write-bps` and `--device-write-iops`; the log options `syslog-tls-ca-cert`,
+`syslog-tls-cert`, `syslog-tls-key` and `splunk-capath`, and the path of a Unix socket in
+`syslog-address` (`unix` or `unixgram`) and `fluentd-address` (`unix`); and the device option of a
+`--mount` of the local volume driver (`volume-opt=device=` with a path from `/`; remote file systems
+such as nfs and cifs, other volume drivers and values that are no path are left as written). `--cidfile`
+is an output and is not bound. Only `runArgs` is read, not the `mounts` property. Notes on each:
+
+- The client cleans a `--device` that holds only a place, or a place and permissions, before the engine
+  reads it, so those are bound by the cleaned place, and a place beside a place in the container by the
+  place as written. The run writes a device it redirects in the full form `host:container:permissions`,
+  with the place in the container the client would have taken (the cleaned written place, or the one
+  written) and the permissions it would have taken (`rwm` when none), so the container side does not
+  change. A resolved place that holds a colon makes a value with extra parts, which the docker client
+  refuses itself; nothing here refuses it first. A device named as `vendor/class=name` (CDI) is no place.
+- The docker client accepts a device limit only for a place below `/dev/` and splits at its first colon.
+  A place that is not below `/dev/` after resolving, or one holding a colon, is refused by the docker
+  client itself at its own check; the run only passes the resolved place and the limit as written.
+  The approval can be reached below `/dev/` without writing there, as in `/dev/../path`.
+- A socket address is read as a URL: the scheme in any case (kept as written), `unix:/path` as well as
+  `unix:///path` for syslog, the path decoded from `%XX`, and anything from `?` or `#` not read. The run
+  writes the resolved place back as an escaped path, every byte but letters, digits and `-._~/` as `%XX`,
+  and drops what followed `?` or `#`.
+- The docker client splits a `--security-opt` at the first `=`, and at the first `:` only when it holds
+  no `=`, so a `seccomp:` profile whose resolved place holds an `=` is written with `seccomp=`.
+- The keys of a `--mount` are read in any case by the docker client; the run keeps the spelling.
+- As for `--env-file`, a relative spelling is read from `/`, and the content of a file is not bound.
+
+Known limit, timing-dependent: the places above are resolved when the approval is inspected and read
+again when `run` compares, and the engine resolves them when the container starts. A hostile workload
+that already runs with write access to a parent folder of a shared path can swap that folder in
+between, for example while another container of the same project is starting and shares that folder.
+The window between the readiness compare and the engine's mount is not closed here; the deferred work
+is tracked in [#182](https://github.com/donvargax/itos-container/issues/182).
 
 Doctor reports the engine product without refusing its name, including an empty name
 from distro Moby. Native Linux Docker is the runtime evidence target, not a product-name
@@ -382,21 +494,30 @@ retain `manifest.metadata` with image/label attribution. Oversized labels are re
 before copying their raw text into parser bytes. These are inspection limits, not
 worker resource quotas or host-support evidence.
 
+Ordinary doctor, approve and run need the devcontainer CLI (`@devcontainers/cli`, the
+version `mise.toml` pins) on `PATH`. They run `devcontainer read-configuration` from `/`
+with only `PATH`, `HOME` and `DOCKER_HOST`, so `${localEnv:NAME}` references stay
+unresolved, and give it ten seconds. A version manager's shim that picks its version from
+the working directory finds none there: put the CLI's own directory on `PATH`. Without a
+usable CLI they refuse with `devcontainer.unavailable` (exit 3). `--policy-only` and
+`--manifest-only` do not run it.
+
 `github.com/tailscale/hujson v0.0.0-20260727124030-b80ff77dac4f` parses JSON with
 line/block comments and trailing commas. Duplicate decoded keys fail at every depth,
 including unused editor settings. Syntax and duplicates precede semantic checks.
 `github.com/distribution/reference v0.6.0` with `go-digest v1.0.0` validates literal
-named image references carrying a lowercase 64-digit sha256 digest, without lookup
+named image references carrying a tag, a lowercase 64-digit sha256 digest, or both, without lookup
 or normalization. The dependencies' licenses are in THIRD_PARTY_NOTICES.md.
 
 | Field | Request and default |
 | --- | --- |
-| `image` | Required pinned string; no implicit image or approval comparison. The digest may be a locally built image's ID (`worker@sha256:<image ID>`): doctor looks it up by that ID only when the engine does not know the reference, and its RepoDigests are never read. |
+| `image` | Required string: a tag, a digest or both; a name with neither is refused. The approval binds the image ID the reference resolves to (shown on the review's `Image:` line) as well as the reference, so a moved tag needs a new approval. Name a locally built image by its tag. The engine lookup still accepts its ID written as a digest (`worker@sha256:<image ID>`), trying the ID only when the engine does not know the reference and never reading RepoDigests, but the devcontainer CLI cannot read that form: it tries to pull it, so doctor, approve and run refuse it as `devcontainer.unavailable`. |
 | `name` | Nonempty display string without ASCII controls; omitted means null. |
 | `workspaceFolder` | `/workspace`, or an existing real checkout subdirectory below it; default `/workspace`. |
 | `containerEnv` | Literal string values under valid, nonreserved names; default `{}`. |
 | `containerUser`, `remoteUser` | Independent positive decimal UID strings without leading zeros or group suffixes; each defaults to null. |
 | `customizations.vscode` | Optional editor extensions and opaque settings, explicitly unused. |
+| `features` | An object of any options, accepted by doctor and approve only: the pinned devcontainer CLI parses what each feature contributes and the approval binds the merged configuration, each feature's resolved digest or local folder digest, and the lock file. run refuses any `features` member, an empty object included, as `manifest.unsupported` until slice-98. |
 
 Effective strings containing `${` fail without expansion. Other shell-looking text
 stays literal. Reserved environment names and prefixes are matched with ASCII case
@@ -491,10 +612,17 @@ do not establish sandbox argv or credential rules.
 ## Policy version 3: credential requests
 
 [Version 3's schema](schemas/itos-container-v3.schema.json) extends version 2 with
-optional `credentials`. Omission means no grants. A present list is nonempty and each
-entry has exactly `kind` and `source`. The case-sensitive kinds are `claude-token` and
-`github-token`, each at most once. There is no Codex kind, inline value, target override,
-command or environment key. Versions 1 and 2 continue to reject `credentials`.
+optional `credentials`. Omission means no grants. A present list is nonempty. The
+case-sensitive kinds are `claude-token`, `agy-login`, `codex-login` and `github-token`, each at
+most once. An `agy-login` or `codex-login` entry has `kind` alone. Every other entry has exactly
+`kind` and `source`. There is no inline value, target override, command or environment key.
+Versions 1 and 2 continue to reject `credentials`.
+
+A `codex-login` grant's source is always `~/.codex-login/auth.json` under the account
+home, so no policy chooses which directory is mounted; a `source` key on it is
+`policy.unknown_key`. From there it is an ordinary `~/` source: the same source checks
+apply, and the approval binds its expanded path, not its bytes. A run mounts its directory
+read-write; see [Headless Codex](CLI.md#headless-codex).
 
 ```yaml
 version: 3
@@ -520,6 +648,30 @@ an approved absolute source as `~/` to the same file keeps the approval. JSON Sc
 character limit cannot express the UTF-8 byte limit. Network defaults and allowlist
 validation retain version 2's meaning. Effective output sorts requests by kind while
 problem indices retain their written order. Parsing never stats or opens sources.
+
+`agy-login` is the Antigravity CLI's login. Its source is always
+`~/.gemini/antigravity-cli/antigravity-oauth-token` under the account home, so a `source` key is
+`policy.unknown_key` at `/credentials/<i>/source`. The run shares the whole
+`~/.gemini/antigravity-cli` directory read-write; see
+[Headless Antigravity](CLI.md#headless-antigravity) for what that exposes.
+
+### Open mode (version 3)
+
+`network.mode: open` is a version 3 value. Versions 1 and 2 keep their written meaning and
+refuse it as `policy.network_mode`, with their fix texts unchanged ("use offline mode" for
+version 1, "use offline or allowlist mode" for version 2). Version 3's fix says "use offline,
+allowlist or open mode". A list beside `open` is `policy.allow_offline` at `/network/allow`,
+as in offline mode, so a forgotten mode cannot look like a granted list; `open` needs no
+credential request. The mode asks for outbound HTTPS to any host on port 443 and nothing else.
+It is for runs on the owner's existing providers; it lists no host and grants no credential.
+A run in this mode gets its own internal Docker network and its own egress proxy, both removed
+with the container on every ending. The container joins only the internal network
+(`--network=<its name>` in the generated `runArgs`, in place of offline's `--network=none`,
+and replacing any `--network` the project's own `runArgs` carry, since docker refuses a
+second one) and `HTTPS_PROXY` and `https_proxy` in `remoteEnv` name the proxy. The proxy
+forwards a CONNECT to any host on port 443, private addresses included, and refuses every
+other port. A direct connection that skips the proxy has no route. The mode is part of the
+approval fingerprint: changing it asks again. Allowlist mode is not run on this path yet.
 
 New exit-2 policy rules are `policy.credentials_empty` at `/credentials`,
 `policy.credential_kind` and `policy.credential_duplicate` at the entry's `/kind`, and
@@ -628,8 +780,8 @@ the fingerprint unchanged; metadata is still revalidated.
 
 Adding, removing or repointing a grant changes approval. Differences treat the whole
 array as `/credentials`, with absence represented by null; first/last grant changes
-also affect `/profile`. Removing the last grant restores the current request's offline
-fingerprint route when its other settings permit it. No grants omits the member entirely,
+also affect `/profile`. Removing the last grant is approved by a terminal yes like any
+other change. No grants omits the member entirely,
 retaining `offline-v1`/`allowlist-v1` and existing version-1/2 bytes. A no-grant version-3
 policy uses those profiles but retains declared version 3, so a version-only edit changes
 exactly `/policy/version`.
@@ -643,20 +795,24 @@ or approval. No-grant session JSON omits `credentials`.
 
 Any current credential grant requires terminal stdin and stdout and plain output, and
 refuses every `--fingerprint` option. The review explains provider permissions, prospective
-memory-backed copying, lack of workload redaction, allowed-host exfiltration and possible
+environment delivery, lack of workload redaction, allowed-host exfiltration and possible
 credential bytes in hostname refusal logs. An unsandboxed host agent can fake a terminal;
 approval records what, not who. See [CLI](CLI.md) and [security](security.md).
 
 Run accepts version 3. With no grants it runs as the same version-2 file would. With a
-`claude-token` grant and a matching approval it stages the source's current bytes once in
-private memory-backed staging and binds only that copy read-only at
-`/run/itos-container/credentials/claude-token` for that run's worker; the controller sets
-no environment variable from it. A `github-token` request refuses with
+`claude-token` grant and a matching approval the run reads the source's current bytes when it
+starts and gives them only to the environment of the devcontainer `exec` calls, as
+`CLAUDE_CODE_OAUTH_TOKEN`, which the generated `remoteEnv` names by reference; no file is made
+and `devcontainer up`, with its lifecycle hooks, gets no token. A `github-token` request refuses with
 `policy.credential_kind` at `/credentials/<index>/kind`, exit 2, before any engine
 contact, because GitHub credentials stay on the host. A grant added, removed or repointed
 since approval refuses with `run.approval-changed` naming `/credentials` (and `/profile`
 when the first grant is added or the last removed), exit 1, before any engine contact. See
 [CLI](CLI.md#headless-claude-code).
+
+With a `codex-login` grant the run mounts the login's directory read-write at
+`/run/itos-container/credentials/codex-login` and sets `CODEX_HOME` to `.codex` in the
+run's own home; see [Headless Codex](CLI.md#headless-codex).
 
 ## Remaining specification work
 

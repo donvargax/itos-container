@@ -19,6 +19,7 @@ type CLI struct {
 	Readiness       port.Readiness        `kong:"-"`
 	Credentials     port.Credentials      `kong:"-"`
 	Sockets         port.Sockets          `kong:"-"`
+	Project         string                `help:"The absolute path of the main clone whose approval this checkout uses; a caller that runs each command in a fresh clone names it."`
 	PolicyOnly      bool                  `name:"policy-only" negatable:"" help:"Validate only itos-container.yaml, without manifest, host or approval checks."`
 	ManifestOnly    bool                  `name:"manifest-only" negatable:"" help:"Validate policy and manifest only; image metadata, host readiness and approval are not checked."`
 	CredentialsOnly bool                  `name:"credentials-only" negatable:"" help:"Inspect source metadata without reading credential contents; does not approve."`

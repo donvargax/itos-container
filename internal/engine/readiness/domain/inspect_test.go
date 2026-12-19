@@ -547,3 +547,24 @@ func TestSecondImageLookupFailureKeepsItsClassification(t *testing.T) {
 		t.Fatalf("second lookup failure = %#v reads %v", result.Issues, engine.Session.ImageReads)
 	}
 }
+
+// A checkout root of 4095 bytes is the longest the kernel names, and reaches the checkout pin; one
+// byte more is refused before any pin.
+func TestACheckoutRootOf4095BytesReachesThePinAnd4096IsRefused(t *testing.T) {
+	for _, tc := range []struct {
+		length  int
+		refused bool
+	}{{4095, false}, {4096, true}} {
+		i, input, _, checkout := fixture()
+		i.AllowVersion3 = true
+		input.Root = "/" + strings.Repeat("r", tc.length-1)
+		got := i.Inspect(input)
+		refused := len(got.Issues) == 1 && got.Issues[0].Kind == port.CheckoutRoot
+		if refused != tc.refused {
+			t.Errorf("root of %d bytes: refused %v, want %v: %#v", tc.length, refused, tc.refused, got.Issues)
+		}
+		if tc.refused && checkout.Opened {
+			t.Errorf("root of %d bytes reached the checkout", tc.length)
+		}
+	}
+}

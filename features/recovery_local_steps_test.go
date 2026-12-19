@@ -21,7 +21,7 @@ type recoveryLocal struct {
 	id, phase, resource, exit, mode      string
 	invocationDir                        string
 	immutable                            map[string]string
-	ignoreTERM                           bool
+	ignoreTERM, survivesKill             bool
 	unavailable, malformed, stall        bool
 	processes                            []*recoveryProcess
 	fault, boundary                      string
@@ -38,7 +38,7 @@ type recoveryLocal struct {
 	registrations                        []recoveryRegistration
 	markers                              []string
 	mutation, substitution               string
-	inspectionCount                      int
+	inspectionCount, exitAfterInspection int
 	inspectReady, inspectRelease         chan struct{}
 	afterRemoveReady, afterRemoveRelease chan struct{}
 	second                               *world
@@ -54,6 +54,7 @@ func (w *world) recoveryLocalSteps(sc *godog.ScenarioContext) {
 	w.recoveryDiscoverySteps(sc)
 	w.recoveryRunSteps(sc)
 	w.recoveryRaceSteps(sc)
+	w.recoverySurvivorSteps(sc)
 	w.recoveryJSONSteps(sc)
 	w.recoveryReviewSteps(sc)
 	sc.Step(`^a recovery fixture with no engine access and checkout helper sentinels$`, w.recoveryInvocationFixture)

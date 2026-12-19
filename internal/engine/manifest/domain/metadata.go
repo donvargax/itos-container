@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"slices"
 	"strconv"
 
 	"github.com/donvargax/itos-container/internal/engine/manifest/port"
@@ -29,9 +28,7 @@ func WithMetadata(result port.Result, label port.Label, parser port.Parser) port
 			issues = []port.Issue{{Kind: port.MetadataFailure}}
 		} else {
 			for i, entry := range value.Elements {
-				unused, problems := metadataEntry(entry, []string{strconv.Itoa(i)})
-				result.Metadata.Unused = append(result.Metadata.Unused, unused...)
-				issues = append(issues, problems...)
+				issues = append(issues, metadataEntry(entry, []string{strconv.Itoa(i)})...)
 			}
 		}
 	}
@@ -39,7 +36,6 @@ func WithMetadata(result port.Result, label port.Label, parser port.Parser) port
 		issues[i].Kind = port.MetadataFailure
 	}
 	sortIssues(issues)
-	slices.Sort(result.Metadata.Unused)
 	result.Issues = issues
 	if len(issues) != 0 {
 		result.Effective = nil
@@ -47,28 +43,11 @@ func WithMetadata(result port.Result, label port.Label, parser port.Parser) port
 	return result
 }
 
-func metadataEntry(value port.Value, path []string) ([]string, []port.Issue) {
+// metadataEntry accepts an entry of any keys: the merged configuration the approval binds
+// already holds what the label contributes.
+func metadataEntry(value port.Value, path []string) []port.Issue {
 	if value.Kind != port.Object {
-		return nil, []port.Issue{{Kind: port.MetadataFailure, Path: path}}
+		return []port.Issue{{Kind: port.MetadataFailure, Path: path}}
 	}
-	var unused []string
-	var issues []port.Issue
-	for key, value := range value.Fields {
-		at := child(path, key)
-		switch key {
-		case "name":
-			if !validName(value) {
-				issues = append(issues, port.Issue{Kind: port.MetadataFailure, Path: at})
-			} else {
-				unused = append(unused, port.Pointer(at))
-			}
-		case "customizations":
-			pointers, problems := customizations(value, at)
-			unused = append(unused, pointers...)
-			issues = append(issues, problems...)
-		default:
-			issues = append(issues, port.Issue{Kind: port.MetadataFailure, Path: at})
-		}
-	}
-	return unused, issues
+	return nil
 }

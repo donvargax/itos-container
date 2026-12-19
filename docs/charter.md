@@ -215,13 +215,24 @@ Credentials and sandboxes:
   bundle, and the host imports them only into a per-run review ref with a size cap, running no
   hooks; GitHub stays on the host. With no host checkout mount, a workload cannot plant hooks or
   config in the host `.git`, write through hard links, reach checkout sockets or swap the
-  checkout, so those scans are not needed for a copy. Go caches: GOMODCACHE from the host is
-  mounted read-only, and each project gets its own GOCACHE volume instead of the host's.
-  Runs on untrusted or free model providers get no cache mounts.
+  checkout, so those scans are not needed for a copy. Go caches follow the 2026-12-09 entry
+  below, which replaced this model's cache rules.
 - **Workspace copy mode accepted risks.** Returned commits can be hostile; the person reviews
-  them before anything lands. A workload can poison its own project's GOCACHE volume, reaching
-  that project's later runs but not the person's host builds. Uncommitted host edits go into the
-  copy only when the person asks for that on a run.
+  them before anything lands. Uncommitted host edits go into the copy only when the person asks
+  for that on a run.
+- **Go build caches by provider, approved 2026-12-09.** Approved providers (Claude, Codex,
+  OpenCode and any provider the person approves, listed in itos-container's configuration)
+  share the host's GOCACHE and GOMODCACHE read-write. Any provider not on that list is risky.
+  A risky run never mounts the host caches; it gets a GOCACHE volume of its project's own,
+  used only by that project's risky runs, and a writable GOMODCACHE fed read-only through a
+  `file://` GOPROXY holding only the modules its go.sum names, with go.sum and the checksum
+  database verifying each. The attacker is a risky provider's workload; the way in is a cache
+  the host also reads, where Go trusts an entry under a valid key; the gain is code running in
+  the person's host builds, or other projects' compiled code and module source. It replaces
+  the copy-mode cache rules of 2026-12-01.
+- **Go build cache accepted risks.** An approved provider can write the host caches. A risky
+  workload can poison its own project's risky-run volume, which later risky runs of that
+  project use, cached `go test` passes included; sandbox test output is not a gate, CI is.
 - **Per-run GitHub tokens from the person's GitHub App, approved for later (2026-12-02).**
   itos-container would mint a one-hour token for the run's repository only, with no Workflows
   permission for untrusted or free providers, and put it into the run for whatever pushes. It
@@ -285,6 +296,53 @@ Credentials and sandboxes:
   that slice-36, slice-89, slice-91, slice-93, slice-94, slice-95, bug-20 and bug-21 are dropped,
   slice-92 folds into step 3, and slice-70 (copy mode, now through the CLI's workspace mount) and
   slice-88 are re-scoped into step 4. Local Docker comes first; remote targets wait until needed.
+- **Slice-111 approval review, approved 2026-12-09.** The person approved two calls as a threat
+  model. (A) `approve --fingerprint` refuses with `approve.terminal-required` whenever the approval
+  holds a devcontainer configuration, as it already does for a network allowlist or credentials.
+  Protected: the host and the person's accounts. The attacker is a hostile workload that edits
+  `.devcontainer` between runs. The way in is automation approving whatever fingerprint `doctor`
+  reports with `--fingerprint`. The gain is `initializeCommand` on the host, `privileged`, `capAdd`
+  or host mounts. The guard is the refusal: with no terminal, automation gets the needs-approval
+  exit, and the person approves each new or changed configuration at a terminal. (B) A
+  `direct-tarball` or `github-repo` feature stays approvable unpinned, with the existing "not
+  pinned" line in the review. The attacker is the feature's publisher, or whoever controls its URL
+  or repository. The gain is settings the person never saw, not `initializeCommand`. Accepted for
+  now; slice-115 binds the bytes of these features: fetch at approval, hash, and serve the approved
+  copy at `up`. Out of scope here: a relative `initializeCommand` beside a local feature
+  (slice-112) and any other approval key.
+- **A clone is approved through the project its caller names, 2026-12-08.** The person: "ok
+  agreed on all 4". A caller that runs each command in a fresh clone of a project names the
+  project: `run`, `approve` and `doctor` take `--project <main clone>`, and the approval record
+  stays keyed by that main clone. The fingerprint holds nothing that is a clone's own location
+  (the checkout's root, device and inodes, the configuration file's path, a local feature's
+  resolved path, and the checkout root and container workspace folder inside configuration
+  strings), so two clones of one commit share it and a changed setting still needs a new
+  terminal yes. One scenario in `features/approval.feature` runs the real devcontainer CLI, not
+  the fake, because a flag the real CLI refuses passed every scenario that used the fake.
+  itos-container does not try to recognise a clone by itself: the caller says which project it
+  is. slice-102 builds it.
+- **A caller's session home is mounted for resume, 2026-12-08.** The person: "ok agreed on all
+  4". A caller that resumes a harness session from one run to the next mounts the session's home,
+  the run's checkout and its temporary directory into the container with slice-108's `--mount`,
+  and passes the harness's configuration directory (`CLAUDE_CONFIG_DIR`) with `--env`. Nothing is
+  kept after the run. itos-container needs nothing new for it.
+- **Codex comes next after Claude Code, 2026-12-08.** The person: "once claude is running in
+  itos container I think one of the next steps should be to get codex running in itos container,
+  and then we continue with the rest of the work". The order: slice-97, then slice-98, then the
+  rest of what Claude Code needs to run in itos-container (its egress, credentials and the caller's
+  slices); then Codex in itos-container (slice-109); then the rest of the work. Codex's design
+  starts by reading how Codex writes its login and its sessions. Its login follows the threat
+  model the person approved on 2026-12-04 ("Approve, but this has come up many times now iirc"):
+  the host's `auth.json` lives in a private login directory with `~/.codex/auth.json` linked to
+  it, the run binds only that directory read-write and never `~/.codex`, and the container gets
+  its own `CODEX_HOME` with `auth.json` linked into it, because Codex saves the file by a
+  temporary file and a rename that a single-file bind refuses. This replaces the single writable
+  `auth.json` of the second milestone's steps.
+- **`devcontainer up` gets 600 seconds, 2026-12-08.** The person agreed that `devcontainer up`
+  alone may take up to 600 seconds, because a cold `up` builds or pulls the image and installs
+  features (203 to 235 seconds in the spike); past that the run ends with exit 75,
+  `run.startup-timeout`. Every other finite call keeps its ten-second cap, and the rest of the
+  startup scope stays as it is. This changes the startup line of 2026-11-07 for `up` only.
 - Codex uses the ChatGPT subscription, not an API key. 2026-11-20.
 - GitHub credentials stay on the host, and the host pushes and lands. A worker holds no GitHub
   token and no SSH key: an empty `gh` configuration and no SSH agent. If an agent must reach

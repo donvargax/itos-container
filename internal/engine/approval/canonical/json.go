@@ -12,12 +12,17 @@ import (
 	"strings"
 
 	"github.com/donvargax/itos-container/internal/engine/approval/port"
+	manifestport "github.com/donvargax/itos-container/internal/engine/manifest/port"
 	policydomain "github.com/donvargax/itos-container/internal/engine/policy/domain"
+	policyport "github.com/donvargax/itos-container/internal/engine/policy/port"
 	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 )
 
 // JSON is stateless; encoding never reads checkout files or host environment.
-type JSON struct{}
+// JSON is the canonical codec. Selected, when set, is the key of the checkout the caller selected
+// independently of the settings: a schema-2 record holds no checkout, so a frozen record is held
+// to that key. Left empty it holds none (a recovery reads sessions of any project).
+type JSON struct{ Selected string }
 
 type host struct {
 	UID string `json:"uid"`
@@ -59,6 +64,10 @@ type manifest struct {
 	Env           map[string]string `json:"containerEnv"`
 	ContainerUser string            `json:"containerUser"`
 	RemoteUser    string            `json:"remoteUser"`
+	// Configuration is the whole devcontainer.json as written, every number as its literal text,
+	// so the run builds its generated configuration from what the person approved (slice-111).
+	// A record written before it has none and compares as changed.
+	Configuration json.RawMessage `json:"configuration,omitempty"`
 }
 type image struct {
 	Reference    string `json:"reference"`
@@ -67,18 +76,72 @@ type image struct {
 	Architecture string `json:"architecture"`
 }
 type settings struct {
-	Home        *home                  `json:"home,omitempty"`
-	Schema      int                    `json:"schema"`
-	Profile     string                 `json:"profile"`
-	Proxy       *proxy                 `json:"proxy,omitempty"`
-	Host        host                   `json:"host"`
-	Checkout    checkout               `json:"checkout"`
+	Home    *home  `json:"home,omitempty"`
+	Schema  int    `json:"schema"`
+	Profile string `json:"profile"`
+	Proxy   *proxy `json:"proxy,omitempty"`
+	Host    host   `json:"host"`
+	// Checkout is a schema 1 member: where the approved checkout was. Schema 2 holds none, so
+	// two clones of one project share a fingerprint (slice-102); the project key still names it.
+	Checkout    *checkout              `json:"checkout,omitempty"`
 	Engine      engine                 `json:"engine"`
 	Policy      policy                 `json:"policy"`
 	Manifest    manifest               `json:"manifest"`
 	Image       image                  `json:"image"`
 	Credentials []port.CredentialGrant `json:"credentials,omitempty"`
+	// Devcontainer binds the merged configuration, feature sources and lock file the
+	// CLI read (slice-97). A record written before it has none and compares as changed.
+	Devcontainer *devcontainer `json:"devcontainer,omitempty"`
+	// Installs are the programs the product adds to the image for a run's harness, each from its own
+	// pinned release, so a product with another pin asks for approval again (slice-109).
+	Installs []install `json:"installs,omitempty"`
 }
+
+type install struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	SHA256  string `json:"sha256"`
+}
+
+// installs are what the product adds beyond the project's own features: the pinned agy for an
+// agy-login grant, and the pinned Codex for a codex-login grant whose project lists no codex feature.
+func installs(grants []port.CredentialGrant, configuration manifestport.Value) []install {
+	granted := func(kind string) bool {
+		return slices.ContainsFunc(grants, func(g port.CredentialGrant) bool { return g.Kind == kind })
+	}
+	var out []install
+	if granted(port.AntigravityKind) {
+		out = append(out, install{"agy", readiness.AntigravityVersion, readiness.AntigravitySHA256})
+	}
+	if !granted(policyport.CodexLoginKind) {
+		return out
+	}
+	for key := range configuration.Fields["features"].Fields {
+		if readiness.NamesCodex(key) {
+			return out
+		}
+	}
+	return append(out, install{"codex", readiness.CodexVersion, readiness.CodexSHA256})
+}
+
+// validInstalls accepts each install once and only beside the grant that asks for it, and requires
+// agy's beside its grant.
+func validInstalls(list []install, grants []port.CredentialGrant) bool {
+	granted := func(kind string) bool {
+		return slices.ContainsFunc(grants, func(g port.CredentialGrant) bool { return g.Kind == kind })
+	}
+	kinds := map[string]string{"agy": port.AntigravityKind, "codex": policyport.CodexLoginKind}
+	seen := map[string]bool{}
+	for _, i := range list {
+		kind, known := kinds[i.Name]
+		if !known || seen[i.Name] || !granted(kind) || i.Version == "" || !sha("sha256:"+i.SHA256) {
+			return false
+		}
+		seen[i.Name] = true
+	}
+	return seen["agy"] || !granted(port.AntigravityKind)
+}
+
 type home struct {
 	Storage   string        `json:"storage"`
 	Target    string        `json:"target"`
@@ -140,17 +203,20 @@ func canonical(v any) []byte {
 	return result
 }
 func digest(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }
-func project(s settings) string {
-	return digest(canonical(map[string]any{"schema": 1, "uid": s.Host.UID, "checkout": s.Checkout}))
+
+// project is the key of the main clone a caller names, or of the checkout itself: the bytes of
+// schema 1's key, which settings schema 2 keeps.
+func project(uid string, c checkout) string {
+	return digest(canonical(map[string]any{"schema": 1, "uid": uid, "checkout": c}))
 }
 
 // Project uses the same identity binding without loading mutable requests.
 func (JSON) Project(c readiness.CheckoutIdentity, uid string) string {
-	return project(settings{Host: host{UID: uid}, Checkout: checkout{c.Root, c.Device, c.Inode, c.GitDevice, c.GitInode}})
+	return project(uid, checkout{c.Root, c.Device, c.Inode, c.GitDevice, c.GitInode})
 }
-func candidate(s settings) port.Candidate {
+func candidate(s settings, key, root string) port.Candidate {
 	data := canonical(s)
-	return port.Candidate{UID: s.Host.UID, GID: s.Host.GID, Root: s.Checkout.Root, Project: project(s), Fingerprint: "sha256:" + digest(data), Canonical: string(data)}
+	return port.Candidate{UID: s.Host.UID, GID: s.Host.GID, Root: root, Project: key, Fingerprint: "sha256:" + digest(data), Canonical: string(data)}
 }
 
 // Candidate fills every canonical member, including all effective defaults.
@@ -160,10 +226,15 @@ func (JSON) Candidate(r readiness.Result, uid, gid string) port.Candidate {
 	if env == nil {
 		env = map[string]string{}
 	}
-	s := settings{Schema: 1, Profile: "offline-v1", Host: host{uid, gid}, Checkout: checkout{c.Root, c.Device, c.Inode, c.GitDevice, c.GitInode}, Engine: engine{e.Endpoint, e.ID, e.OS, e.Architecture}, Policy: policy{r.Policy.Policy.Version, r.Policy.Policy.Manifest, network{Mode: r.Policy.Policy.Network.Mode}}, Manifest: manifest{m.Name, m.Image, m.WorkspaceFolder, env, uid, uid}, Image: image{i.Reference, i.ID, i.OS, i.Architecture}}
+	s := settings{Schema: 2, Profile: "offline-v1", Host: host{uid, gid}, Engine: engine{e.Endpoint, e.ID, e.OS, e.Architecture}, Policy: policy{r.Policy.Policy.Version, r.Policy.Policy.Manifest, network{Mode: r.Policy.Policy.Network.Mode}}, Manifest: manifest{m.Name, m.Image, m.WorkspaceFolder, env, uid, uid, configuration(m.Configuration)}, Image: image{i.Reference, i.ID, i.OS, i.Architecture}}
 	if s.Policy.Network.Mode == "allowlist" {
 		s.Profile = "allowlist-v1"
 		s.Policy.Network.Allow = r.Policy.Policy.Network.Allow
+		s.Proxy = &proxy{Image: ProxyImage}
+	}
+	if s.Policy.Network.Mode == "open" {
+		// Open binds the mode and the proxy it runs through, as the allowlist does, and no list.
+		s.Profile = "open-v1"
 		s.Proxy = &proxy{Image: ProxyImage}
 	}
 	for _, grant := range r.Policy.Policy.Credentials {
@@ -173,6 +244,7 @@ func (JSON) Candidate(r readiness.Result, uid, gid string) port.Candidate {
 		slices.SortFunc(s.Credentials, func(a, b port.CredentialGrant) int { return strings.Compare(a.Kind, b.Kind) })
 		s.Profile = strings.TrimSuffix(s.Profile, "-v1") + "-credentials-v1"
 	}
+	s.Installs = installs(s.Credentials, m.Configuration)
 	if r.Policy.Policy.Home != nil {
 		h := volumeHome()
 		if r.Policy.Policy.Home.Harness == "codex" {
@@ -185,7 +257,12 @@ func (JSON) Candidate(r readiness.Result, uid, gid string) port.Candidate {
 		s.Home = &h
 		s.Profile = strings.TrimSuffix(s.Profile, "-v1") + "-home-v1"
 	}
-	return candidate(s)
+	s.Devcontainer = member(r.Devcontainer, c.Root, m.WorkspaceFolder)
+	named := checkout{c.Root, c.Device, c.Inode, c.GitDevice, c.GitInode}
+	if r.Project != nil {
+		named = checkout{r.Project.Root, r.Project.Device, r.Project.Inode, r.Project.GitDevice, r.Project.GitInode}
+	}
+	return candidate(s, project(uid, named), c.Root)
 }
 
 // Encode emits compact recursively sorted maps, default HTML escaping, no LF.
@@ -222,10 +299,16 @@ func (JSON) Decode(current port.Candidate, data []byte) (port.Record, port.Failu
 	if json.Unmarshal([]byte(current.Canonical), &expected) != nil {
 		return invalid()
 	}
-	if !valid(s) || s.Host.UID != current.UID || s.Checkout != expected.Checkout {
+	if !valid(s) || s.Host.UID != current.UID {
 		return invalid()
 	}
-	c := candidate(s)
+	// A schema 1 record names its checkout, and that must be the project's; a schema 2 record is
+	// held by its project key alone.
+	key, root := record.Project, current.Root
+	if s.Checkout != nil {
+		key, root = project(s.Host.UID, *s.Checkout), s.Checkout.Root
+	}
+	c := candidate(s, key, root)
 	if record.Project != c.Project || record.Project != current.Project || record.Fingerprint != c.Fingerprint {
 		return invalid()
 	}
@@ -263,12 +346,23 @@ func sha(s string) bool {
 	return strings.HasPrefix(s, "sha256:") && len(s) == 71 && strings.Trim(s[7:], "0123456789abcdef") == ""
 }
 func valid(s settings) bool {
-	return s.Schema == 1 && validProfile(s) && decimal(s.Host.UID) && s.Host.UID != "0" && decimal(s.Host.GID) &&
-		s.Checkout.Root != "" && decimal(s.Checkout.Device) && decimal(s.Checkout.Inode) && decimal(s.Checkout.GitDevice) && decimal(s.Checkout.GitInode) &&
+	return validCheckout(s) && validProfile(s) && validDevcontainer(s.Devcontainer, s.Schema) && decimal(s.Host.UID) && s.Host.UID != "0" && decimal(s.Host.GID) &&
 		s.Engine.Endpoint != "" && s.Engine.ID != "" && s.Engine.OS == "linux" && (s.Engine.Architecture == "amd64" || s.Engine.Architecture == "arm64") &&
 		s.Policy.Manifest != "" &&
-		s.Manifest.ContainerUser == s.Host.UID && s.Manifest.RemoteUser == s.Host.UID && s.Manifest.Env != nil && s.Manifest.Workspace != "" &&
+		s.Manifest.ContainerUser == s.Host.UID && s.Manifest.RemoteUser == s.Host.UID && (s.Manifest.Configuration == nil || object(s.Manifest.Configuration)) && s.Manifest.Env != nil && s.Manifest.Workspace != "" &&
 		s.Manifest.Image == s.Image.Reference && sha(s.Image.ID) && s.Image.OS == "linux" && s.Image.Architecture == s.Engine.Architecture
+}
+
+// validCheckout is the schema's own rule: schema 1 names its checkout and schema 2 holds none.
+func validCheckout(s settings) bool {
+	switch s.Schema {
+	case 1:
+		c := s.Checkout
+		return c != nil && c.Root != "" && decimal(c.Device) && decimal(c.Inode) && decimal(c.GitDevice) && decimal(c.GitInode)
+	case 2:
+		return s.Checkout == nil
+	}
+	return false
 }
 
 func validProfile(s settings) bool {
@@ -280,6 +374,9 @@ func validProfile(s settings) bool {
 		}
 		profile = strings.TrimSuffix(profile, "-home-v1") + "-v1"
 	}
+	if !validInstalls(s.Installs, s.Credentials) {
+		return false
+	}
 	if len(s.Credentials) > 0 {
 		if s.Policy.Version != 3 || !validGrants(s.Credentials) {
 			return false
@@ -289,6 +386,8 @@ func validProfile(s settings) bool {
 			profile = "offline-v1"
 		case "allowlist-credentials-v1":
 			profile = "allowlist-v1"
+		case "open-credentials-v1":
+			profile = "open-v1"
 		default:
 			return false
 		}
@@ -296,12 +395,10 @@ func validProfile(s settings) bool {
 	switch profile {
 	case "offline-v1":
 		return (s.Policy.Version == 1 || s.Policy.Version == 2 || s.Policy.Version == 3) && n.Mode == "offline" && n.Allow == nil && s.Proxy == nil
+	case "open-v1":
+		return s.Policy.Version == 3 && n.Mode == "open" && n.Allow == nil && validProxy(s.Proxy)
 	case "allowlist-v1":
-		if (s.Policy.Version != 2 && s.Policy.Version != 3) || n.Mode != "allowlist" || len(n.Allow) == 0 || s.Proxy == nil {
-			return false
-		}
-		name, digest, ok := strings.Cut(s.Proxy.Image, "@")
-		if !ok || name == "" || !sha(digest) {
+		if (s.Policy.Version != 2 && s.Policy.Version != 3) || n.Mode != "allowlist" || len(n.Allow) == 0 || !validProxy(s.Proxy) {
 			return false
 		}
 		for i, name := range n.Allow {
@@ -315,10 +412,19 @@ func validProfile(s settings) bool {
 	}
 }
 
+// validProxy is a proxy image named by a repository and a sha256 digest.
+func validProxy(p *proxy) bool {
+	if p == nil {
+		return false
+	}
+	name, digest, ok := strings.Cut(p.Image, "@")
+	return ok && name != "" && sha(digest)
+}
+
 func validGrants(grants []port.CredentialGrant) bool {
 	targets := map[string]bool{}
 	for i, g := range grants {
-		if (g.Kind != "claude-token" && g.Kind != "github-token") || (i > 0 && grants[i-1].Kind >= g.Kind) || !policydomain.ValidCredentialPath(g.Source) || !policydomain.ValidCredentialPath(g.Target) {
+		if (g.Kind != "claude-token" && g.Kind != port.AntigravityKind && g.Kind != policyport.CodexLoginKind && g.Kind != "github-token") || (i > 0 && grants[i-1].Kind >= g.Kind) || !policydomain.ValidCredentialPath(g.Source) || !policydomain.ValidCredentialPath(g.Target) {
 			return false
 		}
 		name, ok := strings.CutPrefix(g.Target, "/run/itos-container/credentials/")
@@ -328,4 +434,37 @@ func validGrants(grants []port.CredentialGrant) bool {
 		targets[g.Target] = true
 	}
 	return true
+}
+
+// configuration is the file's whole content as JSON with numbers kept as their literal text.
+func configuration(v manifestport.Value) json.RawMessage {
+	if v.Kind != manifestport.Object {
+		return nil
+	}
+	data, _ := json.Marshal(tree(v)) // the tree holds only strings, numbers, booleans, nulls, lists and maps
+	return data
+}
+
+func tree(v manifestport.Value) any {
+	switch v.Kind {
+	case manifestport.Object:
+		out := make(map[string]any, len(v.Fields))
+		for key, field := range v.Fields {
+			out[key] = tree(field)
+		}
+		return out
+	case manifestport.Array:
+		out := make([]any, 0, len(v.Elements))
+		for _, element := range v.Elements {
+			out = append(out, tree(element))
+		}
+		return out
+	case manifestport.String:
+		return v.Text
+	case manifestport.Number:
+		return json.Number(v.Text)
+	case manifestport.Boolean:
+		return v.Text == "true"
+	}
+	return nil
 }

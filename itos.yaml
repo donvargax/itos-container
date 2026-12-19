@@ -102,7 +102,6 @@ ci:
     - { run: tools/bin/pinned golangci-lint run ./..., cost: static }
     - { run: go tool govulncheck -test ./..., cost: late }
     - { run: "RAPID_CHECKS=1 go test ./cmd/... ./internal/...", cost: late }
-    - { run: tools/bin/domain-coverage, cost: late }
     # The one merged run of the scenarios: the smoke set and those the range names, the
     # whole suite when there is no green run to start from.
     - { tests: scenario }

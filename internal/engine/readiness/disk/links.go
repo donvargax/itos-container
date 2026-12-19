@@ -15,37 +15,65 @@ const (
 	checkoutEntries   = port.MetadataEntryLimit
 	checkoutDepth     = port.MetadataDepthLimit
 	checkoutScanTime  = port.MetadataBudget
+
+	// The soft caps above only warn. These ceilings are the scan's hard stop, so
+	// a hostile or filesystem-sized tree cannot hold the controller for ever; a
+	// scan that reaches one is refused as unavailable, never accepted partial.
+	checkoutHardEntries = 10 * checkoutEntries
+	checkoutHardDepth   = 4 * checkoutDepth
+	checkoutHardTime    = 6 * checkoutScanTime
 )
 
 // One budget spans the entire traversal, never one allowance per directory.
-// Time is checked between synchronous filesystem calls; no abandoned scanner
-// continues consuming resources after refusal. Kernel calls are not preempted.
+// Passing the entry, depth or time cap is recorded in caps and the scan goes on
+// until a hard ceiling refuses it or it ends. Time is checked between
+// synchronous filesystem calls; kernel calls are not preempted.
 type fileScan struct {
+	caps      port.ScanCaps
 	remaining int
+	scanned   int
+	limited   bool
 	deadline  time.Time
+	hard      time.Time
 	now       func() time.Time
 	readDir   func(*os.File, int) ([]os.DirEntry, error)
 	lstat     func(*os.Root, string) (fs.FileInfo, error)
 }
 
 func newFileScan() *fileScan {
-	return &fileScan{remaining: checkoutEntries, deadline: time.Now().Add(checkoutScanTime), now: time.Now, readDir: (*os.File).ReadDir, lstat: (*os.Root).Lstat}
+	start := time.Now()
+	return &fileScan{remaining: checkoutEntries, deadline: start.Add(checkoutScanTime), hard: start.Add(checkoutHardTime), now: time.Now, readDir: (*os.File).ReadDir, lstat: (*os.Root).Lstat}
 }
 
-func (s *fileScan) expired() bool { return !s.now().Before(s.deadline) }
+// late records the time cap when a deadline check finds the deadline reached
+// and reports whether the hard time ceiling is reached too.
+func (s *fileScan) late() bool {
+	now := s.now()
+	if !now.Before(s.deadline) {
+		s.caps |= port.ScanTime
+	}
+	if !now.Before(s.hard) {
+		s.limited = true
+	}
+	return s.limited
+}
 
 // Inspect only metadata for files; read permissions and Git's ignore/tracking
 // rules say nothing about shared writable inodes. Directory pins prevent a
 // replaced intermediate pathname from redirecting traversal. Symlinks are not
 // followed; existing root, Git and selected-file symlink rules still apply.
-func independentFiles(root *os.Root) port.Failure {
-	return newFileScan().inspectFiles(root, 0, 0, (*os.Root).Open)
+// The caps the scan passed are returned whatever its outcome, and whether it
+// stopped at a hard ceiling rather than on what the tree holds.
+func independentFiles(root *os.Root) (port.Failure, port.ScanCaps, bool) {
+	s := newFileScan()
+	failure := s.inspectFiles(root, 0, 0, (*os.Root).Open)
+	return failure, s.caps, s.limited
 }
 
 // Keep handle acquisition separate so adapter tests can exercise disappearing
 // entries and failed handles deterministically, as the checkout pin tests do.
 func (s *fileScan) inspectFiles(root *os.Root, depth int, scope port.LinkScope, open func(*os.Root, string) (*os.File, error)) port.Failure {
-	if s.expired() {
+	if s.late() {
 		return port.CheckoutUnavailable
 	}
 	directory, err := open(root, ".")
@@ -54,7 +82,7 @@ func (s *fileScan) inspectFiles(root *os.Root, depth int, scope port.LinkScope, 
 	}
 	defer func() { _ = directory.Close() }()
 	for {
-		if s.expired() {
+		if s.late() {
 			return port.CheckoutUnavailable
 		}
 		entries, err := s.readDir(directory, checkoutBatchSize)
@@ -62,10 +90,18 @@ func (s *fileScan) inspectFiles(root *os.Root, depth int, scope port.LinkScope, 
 			return port.CheckoutUnavailable
 		}
 		for _, entry := range entries {
-			if s.remaining == 0 || s.expired() {
+			s.scanned++
+			if s.scanned > checkoutHardEntries {
+				s.limited = true
+			}
+			if s.late() {
 				return port.CheckoutUnavailable
 			}
-			s.remaining--
+			if s.remaining == 0 {
+				s.caps |= port.ScanEntries
+			} else {
+				s.remaining--
+			}
 			info, err := s.lstat(root, entry.Name())
 			if err != nil {
 				return port.CheckoutUnavailable
@@ -82,7 +118,7 @@ func (s *fileScan) inspectFiles(root *os.Root, depth int, scope port.LinkScope, 
 				}
 			}
 		}
-		if s.expired() {
+		if s.late() {
 			return port.CheckoutUnavailable
 		}
 		if err == io.EOF {
@@ -92,7 +128,13 @@ func (s *fileScan) inspectFiles(root *os.Root, depth int, scope port.LinkScope, 
 }
 
 func (s *fileScan) inspectDirectory(parent *os.Root, name string, before fs.FileInfo, depth int, scope port.LinkScope, open func(*os.Root, string) (*os.Root, error)) port.Failure {
-	if depth > checkoutDepth || s.expired() {
+	if depth > checkoutDepth {
+		s.caps |= port.ScanDepth
+	}
+	if depth > checkoutHardDepth {
+		s.limited = true
+	}
+	if s.late() {
 		return port.CheckoutUnavailable
 	}
 	child, err := open(parent, name)

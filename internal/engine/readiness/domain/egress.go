@@ -13,6 +13,9 @@ func egressVersion(v port.Version) bool {
 	return ok && api >= 48
 }
 
+// routed is a network mode whose HTTPS goes through the run's own proxy: an allowlist or open.
+func routed(mode string) bool { return mode == "allowlist" || mode == "open" }
+
 func (i Inspector) inspectProxy(r *port.Result, session port.Session) {
 	image, failure := session.Image(i.ProxyImage)
 	if failure != port.None {

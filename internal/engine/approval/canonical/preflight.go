@@ -6,6 +6,7 @@ import (
 	"github.com/donvargax/itos-container/internal/engine/approval/domain"
 	"github.com/donvargax/itos-container/internal/engine/approval/port"
 	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
+	"strings"
 )
 
 // LocalCandidate uses the same canonicalizer, with explicitly unobserved engine
@@ -24,6 +25,8 @@ func (JSON) LocalMatches(c port.Candidate, r port.Record) bool {
 	}
 	requested.Engine, approved.Engine = engine{}, engine{}
 	requested.Image, approved.Image = image{}, image{}
+	// The CLI is read after the engine, so the local comparison cannot judge its member.
+	requested.Devcontainer, approved.Devcontainer = nil, nil
 	return bytes.Equal(canonical(requested), canonical(approved))
 }
 
@@ -40,7 +43,15 @@ func (j JSON) FrozenRecord(f port.Frozen) (port.Record, port.Failure) {
 		// Run cannot seed a Codex home yet, so no frozen input may carry one.
 		return port.Record{}, "state.invalid"
 	}
-	c := candidate(s)
+	key := f.Project
+	if j.Selected != "" && s.Checkout == nil && f.Project != j.Selected {
+		// Schema 2 holds no checkout to derive the key from: it is the one the caller selected.
+		return port.Record{}, "state.invalid"
+	}
+	if s.Checkout != nil {
+		key = project(s.Host.UID, *s.Checkout)
+	}
+	c := candidate(s, key, f.Checkout.Root)
 	if c.Canonical != f.Settings || c.Project != f.Project || c.Fingerprint != f.Fingerprint {
 		return port.Record{}, "state.invalid"
 	}
@@ -51,8 +62,8 @@ func (j JSON) FrozenRecord(f port.Frozen) (port.Record, port.Failure) {
 // ChangedPaths compares decoded settings through the shared difference walk.
 // Before engine inspection, only locally observed fields may explain a refusal.
 func (JSON) ChangedPaths(c port.Candidate, r port.Record, local bool) []string {
-	var requested, approved map[string]any
-	if json.Unmarshal([]byte(c.Canonical), &requested) != nil || json.Unmarshal([]byte(r.Canonical), &approved) != nil {
+	requested, approved := literal(c.Canonical), literal(r.Canonical)
+	if requested == nil || approved == nil {
 		return nil
 	}
 	if local {
@@ -60,10 +71,24 @@ func (JSON) ChangedPaths(c port.Candidate, r port.Record, local bool) []string {
 		delete(approved, "engine")
 		delete(requested, "image")
 		delete(approved, "image")
+		delete(requested, "devcontainer")
+		delete(approved, "devcontainer")
 	}
 	var paths []string
 	for _, change := range domain.Differences(approved, requested) {
 		paths = append(paths, change.Path)
 	}
 	return paths
+}
+
+// literal decodes settings with every number kept as its literal text, so a
+// respelled number is a difference.
+func literal(text string) map[string]any {
+	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder.UseNumber()
+	var object map[string]any
+	if decoder.Decode(&object) != nil {
+		return nil
+	}
+	return object
 }

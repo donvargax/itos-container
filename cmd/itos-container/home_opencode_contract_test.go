@@ -52,7 +52,7 @@ func (f *homeLocalFixture) enableOpenCode(t *testing.T) {
 	f.m.c.Fingerprint = "sha256:" + fmt.Sprintf("%x", sha256.Sum256(data))
 	n, _ := strconv.Atoi(f.m.b.Frozen.Generation)
 	generation := strconv.Itoa(n + 1)
-	f.m.b.Frozen = ap.Frozen{Project: f.m.c.Project, Generation: generation, Fingerprint: f.m.c.Fingerprint, Settings: f.m.c.Canonical}
+	f.m.b.Frozen = ap.Frozen{Project: f.m.c.Project, Generation: generation, Fingerprint: f.m.c.Fingerprint, Settings: f.m.c.Canonical, Checkout: f.m.b.Checkout}
 	record, _ := json.Marshal(map[string]any{"schema": 1, "project": f.m.c.Project, "generation": generation, "fingerprint": f.m.c.Fingerprint, "settings": v})
 	f.m.storage.Directories["snapshots/"+f.m.c.Project].Files[generation+".json"] = record
 }

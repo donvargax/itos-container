@@ -259,3 +259,213 @@ func TestCodexHarnessIsDisclosedBeforeConsentAndByPlainDoctor(t *testing.T) {
 		t.Fatal(plain.RequestedText)
 	}
 }
+
+func devcontainerView(features string, lock string) port.View {
+	canonical := `{"devcontainer":{"configuration":{"n":1.50},"features":` + features + `,"lock":` + lock + `},"image":{"id":"sha256:` + strings.Repeat("b", 64) + `","reference":"reg/team/dev:1"},"policy":{"version":1}}`
+	return port.View{Status: "missing", Candidate: port.Candidate{Canonical: canonical, Fingerprint: "sha256:" + strings.Repeat("f", 64)}}
+}
+
+func TestShowPrintsTheReviewWithTheDevcontainerLinesAndNoPrompt(t *testing.T) {
+	var out strings.Builder
+	view := devcontainerView(`[{"id":"./f","type":"file-path","digest":"sha256:`+strings.Repeat("1", 64)+`","path":"/c/f","resolved":"/c/real"},`+
+		`{"id":"a/b","type":"github-repo","digest":null,"path":null,"resolved":null},`+
+		`{"id":"ghcr.io/x:1","type":"oci","digest":"sha256:`+strings.Repeat("2", 64)+`","path":null,"resolved":null}]`, "null")
+	UI{In: strings.NewReader(""), Out: &out, Err: io.Discard}.Show(view)
+	text := out.String()
+	for _, want := range []string{
+		"Image: reg/team/dev:1 resolves to sha256:" + strings.Repeat("b", 64),
+		"Feature: ./f (file-path) sha256:" + strings.Repeat("1", 64) + ", folder /c/f resolves to /c/real",
+		"Feature: a/b (github-repo) not pinned: its content can change behind this reference",
+		"Feature: ghcr.io/x:1 (oci) sha256:" + strings.Repeat("2", 64),
+		"Lock file: none",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("%q missing from\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "y/N") {
+		t.Fatalf("Show asked: %s", text)
+	}
+}
+
+func TestReviewAsksAfterTheSameLinesAndNamesTheLock(t *testing.T) {
+	var out strings.Builder
+	view := devcontainerView(`[]`, `"sha256:`+strings.Repeat("3", 64)+`"`)
+	if !(UI{In: strings.NewReader("y\n"), Out: &out, Err: io.Discard}).Review(view) {
+		t.Fatal("a yes was not a yes")
+	}
+	if !strings.Contains(out.String(), "Lock file: sha256:"+strings.Repeat("3", 64)) || !strings.HasSuffix(out.String(), "Approve these settings? y/N: ") {
+		t.Fatal(out.String())
+	}
+	out.Reset()
+	if (UI{In: strings.NewReader("n\n"), Out: &out, Err: io.Discard}).Review(view) || (UI{In: strings.NewReader(""), Out: io.Discard, Err: io.Discard}).Review(view) {
+		t.Fatal("a no or end of input was a yes")
+	}
+}
+
+func TestPlainStatusAndReportCarryTheDevcontainerLines(t *testing.T) {
+	var out strings.Builder
+	view := devcontainerView(`[]`, "null")
+	u := UI{Out: &out, Err: io.Discard}
+	u.Print(view, false)
+	if !strings.Contains(out.String(), "Lock file: none") || !strings.Contains(out.String(), "Image: reg/team/dev:1") {
+		t.Fatal(out.String())
+	}
+	report := u.Report(view)
+	if len(report.RequestedText) == 0 || !strings.HasPrefix(report.RequestedText[0], "Image: ") {
+		t.Fatalf("%v", report.RequestedText)
+	}
+	// A candidate without the member shows none of it, and a number keeps its spelling.
+	if lines := devcontainerLines(object(`{"policy":{"version":1}}`)); lines != nil {
+		t.Fatalf("%v", lines)
+	}
+	if got := jsonText(object(`{"n":1.50}`)); got != `{"n":1.50}` {
+		t.Fatalf("%s", got)
+	}
+}
+
+func TestDevcontainerLinesEscapeControls(t *testing.T) {
+	view := devcontainerView(`[{"id":"x\u001b[31m","type":"oci","digest":"sha256:`+strings.Repeat("2", 64)+`","path":null,"resolved":null}]`, "null")
+	lines := devcontainerLines(object(view.Candidate.Canonical))
+	if len(lines) != 3 || !strings.Contains(lines[1], `Feature: x\u001b[31m (oci) sha256:`) {
+		t.Fatalf("the feature line was not written, escaped: %q", lines)
+	}
+	for _, line := range lines {
+		if strings.ContainsRune(line, 0x1b) {
+			t.Fatalf("raw control in %q", line)
+		}
+	}
+}
+
+func TestHostCommandsAreShownWholeOnALineOfTheirOwn(t *testing.T) {
+	for name, c := range map[string]struct {
+		value any
+		want  []string
+	}{
+		"none":                   {nil, nil},
+		"a string":               {"make setup", []string{"make setup"}},
+		"a list of words":        {[]any{"echo", "a b"}, []string{"echo a b"}},
+		"an empty list":          {[]any{}, nil},
+		"a list of commands":     {[]any{"one", []any{"two", "x"}}, []string{"one", "two x"}},
+		"an object by key":       {map[string]any{"b": "second", "a": []any{"first", "1"}}, []string{"first 1", "second"}},
+		"a number is no command": {json.Number("7"), nil},
+		"nested objects":         {map[string]any{"a": map[string]any{"z": "deep"}}, []string{"deep"}},
+	} {
+		if got := hostCommands(c.value); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestTheReviewShowsTheInitializeCommandOfTheMergedConfigurationEscaped(t *testing.T) {
+	view := devcontainerView(`[]`, "null")
+	var candidate map[string]any
+	_ = json.Unmarshal([]byte(view.Candidate.Canonical), &candidate)
+	member := candidate["devcontainer"].(map[string]any)
+	member["configuration"] = map[string]any{"initializeCommand": []any{"curl", "x\u001b[31m"}}
+	data, _ := json.Marshal(candidate)
+	lines := devcontainerLines(object(string(data)))
+	var found []string
+	for _, line := range lines {
+		if strings.Contains(line, "initializeCommand") {
+			found = append(found, line)
+		}
+	}
+	if len(found) != 1 || !strings.HasPrefix(found[0], "runs on the host before the container starts: initializeCommand curl x") || strings.ContainsRune(found[0], 0x1b) {
+		t.Fatalf("%q", lines)
+	}
+	if lines[len(lines)-1] != "Lock file: none" {
+		t.Fatalf("the lock line is not last: %q", lines)
+	}
+}
+
+func TestTheRestrictionLineClaimsOnlyWhatTheLayerHolds(t *testing.T) {
+	const tail = "; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; "
+	for name, c := range map[string]struct{ settings, want string }{
+		"offline": {`{"profile":"offline-v1"}`, "offline-v1: checkout mounted at /workspace" + tail + "network none; no credential grants; ephemeral tmpfs; pids limit 4096"},
+		"allowlist": {`{"profile":"allowlist-v1","policy":{"network":{"allow":["a.example"]}}}`,
+			"allowlist-v1: checkout mounted at /workspace" + tail + "internal network with no route out; no credential grants; ephemeral tmpfs; pids limit 4096"},
+		"open": {`{"profile":"open-v1","policy":{"network":{"mode":"open"}}}`,
+			"open-v1: checkout mounted at /workspace" + tail + "internal network whose only route out is an owned proxy to any host on port 443; no credential grants; ephemeral tmpfs; pids limit 4096"},
+		"open with a home": {`{"profile":"open-home-v1","policy":{"network":{"mode":"open"}}}`,
+			"open-home-v1: checkout mounted at /workspace" + tail + "internal network whose only route out is an owned proxy to any host on port 443; no credential grants; ephemeral tmpfs; pids limit 4096"},
+		"open with credentials": {`{"profile":"open-credentials-v1","policy":{"network":{"mode":"open"}},"credentials":[{"kind":"claude-token","source":"/v/c","target":"/run/itos-container/credentials/claude-token"}]}`,
+			"open-credentials-v1: checkout directory mounted at /workspace plus read-only credential files under /run/itos-container/credentials" + tail + "internal network whose only route out is an owned proxy to any host on port 443; ephemeral tmpfs; pids limit 4096"},
+		"credentials": {`{"profile":"offline-v1","credentials":[{"kind":"claude","source":"/v/c","target":"/run/itos-container/credentials/claude"}]}`,
+			"offline-v1: checkout directory mounted at /workspace plus read-only credential files under /run/itos-container/credentials" + tail + "network none; ephemeral tmpfs; pids limit 4096"},
+	} {
+		got := restriction(object(c.settings))
+		if got != c.want {
+			t.Errorf("%s:\n got %q\nwant %q", name, got, c.want)
+		}
+		for _, claim := range []string{"checkout-only", "no ports", "hooks"} {
+			if strings.Contains(got, claim) {
+				t.Errorf("%s: says %q", name, claim)
+			}
+		}
+	}
+}
+
+func TestTheRestrictionLineNamesTheCapabilitiesTheFileAdds(t *testing.T) {
+	for name, c := range map[string]struct{ configuration, want string }{
+		"none":                 {`{"image":"i"}`, "dropped capabilities"},
+		"privileged false":     {`{"privileged":false}`, "dropped capabilities"},
+		"an empty capAdd":      {`{"capAdd":[]}`, "dropped capabilities"},
+		"runArgs without any":  {`{"runArgs":["--init","--cap-drop=ALL",7]}`, "dropped capabilities"},
+		"privileged":           {`{"privileged":true}`, "capabilities added by the file (privileged)"},
+		"capAdd":               {`{"capAdd":["SYS_ADMIN"]}`, "capabilities added by the file (capAdd)"},
+		"runArgs privileged":   {`{"runArgs":["--init","--privileged"]}`, "capabilities added by the file (runArgs)"},
+		"runArgs privileged=":  {`{"runArgs":["--privileged=true"]}`, "capabilities added by the file (runArgs)"},
+		"runArgs cap-add=":     {`{"runArgs":["--cap-add=ALL","--privileged"]}`, "capabilities added by the file (runArgs)"},
+		"runArgs cap-add word": {`{"runArgs":["--cap-add","ALL"]}`, "capabilities added by the file (runArgs)"},
+		"all three":            {`{"privileged":true,"capAdd":["A"],"runArgs":["--privileged"]}`, "capabilities added by the file (privileged, capAdd, runArgs)"},
+	} {
+		got := restriction(object(`{"profile":"offline-v1","manifest":{"configuration":` + c.configuration + `}}`))
+		if want := "read-only root; " + c.want + "; no-new-privileges; "; !strings.Contains(got, want) {
+			t.Errorf("%s: %q lacks %q", name, got, want)
+		}
+	}
+	if got := restriction(object(`{"profile":"offline-v1"}`)); !strings.Contains(got, "read-only root; dropped capabilities; no-new-privileges; ") {
+		t.Errorf("no manifest: %q", got)
+	}
+}
+
+// An image label or a feature adds its keys to the merged configuration, not to the file's own.
+func TestTheRestrictionLineReadsTheMergedConfigurationToo(t *testing.T) {
+	for name, c := range map[string]struct{ file, merged, want string }{
+		"nothing in either":     {`{"image":"i"}`, `{"image":"i"}`, "dropped capabilities"},
+		"merged privileged":     {`{}`, `{"privileged":true}`, "capabilities added by the file (privileged)"},
+		"merged capAdd":         {`{}`, `{"capAdd":["NET_ADMIN"]}`, "capabilities added by the file (capAdd)"},
+		"merged runArgs":        {`{}`, `{"runArgs":["--cap-add=ALL"]}`, "capabilities added by the file (runArgs)"},
+		"the file and a merge":  {`{"capAdd":["A"]}`, `{"privileged":true}`, "capabilities added by the file (privileged, capAdd)"},
+		"the same key in both":  {`{"privileged":true}`, `{"privileged":true,"capAdd":["B"]}`, "capabilities added by the file (privileged, capAdd)"},
+		"merged privileged off": {`{}`, `{"privileged":false,"capAdd":[]}`, "dropped capabilities"},
+	} {
+		got := restriction(object(`{"profile":"offline-v1","manifest":{"configuration":` + c.file + `},"devcontainer":{"configuration":` + c.merged + `}}`))
+		if want := "read-only root; " + c.want + "; no-new-privileges; "; !strings.Contains(got, want) {
+			t.Errorf("%s: %q lacks %q", name, got, want)
+		}
+	}
+}
+
+func TestShowTitlesAnOpenReviewAsEffectiveSettingsAndNeverNamesNetworkNone(t *testing.T) {
+	view := port.View{Candidate: port.Candidate{Canonical: `{"profile":"open-v1","policy":{"network":{"mode":"open"}}}`}}
+	var out bytes.Buffer
+	UI{In: strings.NewReader(""), Out: &out, Err: io.Discard}.Show(view)
+	text := out.String()
+	if !strings.HasPrefix(text, "Effective settings:") || strings.Contains(text, "Effective offline settings") || strings.Contains(text, "network none") {
+		t.Errorf("review = %q", text)
+	}
+}
+
+func TestShowReadsAnOpenRunFromTheApprovedModeWhateverItsProfileName(t *testing.T) {
+	for _, profile := range []string{"open-v1", "open-home-v1", "open-credentials-v1", "open-credentials-home-v1"} {
+		view := port.View{Candidate: port.Candidate{Canonical: `{"profile":"` + profile + `","policy":{"network":{"mode":"open"}}}`}}
+		var out bytes.Buffer
+		UI{In: strings.NewReader(""), Out: &out, Err: io.Discard}.Show(view)
+		text := out.String()
+		if !strings.HasPrefix(text, "Effective settings:") || strings.Contains(text, "Effective offline settings") || strings.Contains(text, "network none") || !strings.Contains(text, "only route out is an owned proxy") {
+			t.Errorf("%s: review = %q", profile, text)
+		}
+	}
+}

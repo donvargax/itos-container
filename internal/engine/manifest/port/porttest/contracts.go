@@ -117,7 +117,7 @@ func ParserContract(t Reporter, open func(ParserFixture) port.Parser) {
 func ReferenceContract(t Reporter, open func(string, bool) port.References) {
 	t.Helper()
 	digest := "@sha256:" + strings.Repeat("1", 64)
-	for _, image := range []string{"worker" + digest, "registry.example/worker" + digest, "registry.example:5000/team/worker:release" + digest} {
+	for _, image := range []string{"worker" + digest, "registry.example/worker" + digest, "registry.example:5000/team/worker:release" + digest, "worker:latest", "registry.example/team/dev:1"} {
 		ref := open(image, true)
 		for range 2 {
 			if !ref.Valid(image) {
@@ -125,7 +125,7 @@ func ReferenceContract(t Reporter, open func(string, bool) port.References) {
 			}
 		}
 	}
-	for _, image := range []string{"", "worker", "worker:latest", "worker@sha256:1111", "worker@sha512:" + strings.Repeat("1", 128), "sha256:" + strings.Repeat("1", 64), "Worker" + digest, "registry.example/Worker" + digest, "https://registry.example/worker" + digest, "worker@sha256:" + strings.Repeat("A", 64), "worker@sha256:" + strings.Repeat("g", 64), " worker" + digest, "worker" + digest + " "} {
+	for _, image := range []string{"", "worker", "registry.example/worker", "worker@sha256:1111", "worker@sha512:" + strings.Repeat("1", 128), "sha256:" + strings.Repeat("1", 64), "Worker" + digest, "registry.example/Worker" + digest, "https://registry.example/worker" + digest, "worker@sha256:" + strings.Repeat("A", 64), "worker@sha256:" + strings.Repeat("g", 64), " worker" + digest, "worker" + digest + " "} {
 		ref := open(image, false)
 		for range 2 {
 			if ref.Valid(image) {

@@ -15,7 +15,7 @@ import (
 
 type UI struct {
 	Out, Err    io.Writer
-	Credentials func([]approval.CredentialGrant, bool) []string
+	Credentials func(grants []approval.CredentialGrant, network, cli bool) []string
 }
 type Problem struct {
 	Rule    string `json:"rule"`
@@ -62,7 +62,7 @@ func (u UI) Print(r port.RecoveryResult, withJSON bool) int {
 		problems = append(problems, p)
 		code = max(code, p.Exit)
 	}
-	slices.SortFunc(problems, func(a, b Problem) int {
+	slices.SortStableFunc(problems, func(a, b Problem) int {
 		if a.Session != b.Session {
 			if a.Session < b.Session {
 				return -1
@@ -80,7 +80,7 @@ func (u UI) Print(r port.RecoveryResult, withJSON bool) int {
 	if r.Entries == nil {
 		r.Entries = []port.RecoveryEntry{}
 	}
-	slices.SortFunc(r.Entries, func(a, b port.RecoveryEntry) int {
+	slices.SortStableFunc(r.Entries, func(a, b port.RecoveryEntry) int {
 		if a.ID < b.ID {
 			return -1
 		}
@@ -107,7 +107,7 @@ func (u UI) Print(r port.RecoveryResult, withJSON bool) int {
 			_, _ = fmt.Fprintf(u.Out, "session %s project %s fingerprint %s state %s resource %s controller %s cleanup %s workload_exit %s stop_candidate %t\n", e.ID, e.Project, e.Fingerprint, e.State, e.Resource, e.Controller, e.Cleanup, exit, e.StopCandidate)
 			if len(e.Credentials) > 0 && u.Credentials != nil {
 				_, _ = fmt.Fprintf(u.Out, "session %s credential grants:\n", e.ID)
-				for _, line := range u.Credentials(e.Credentials, e.CredentialNetwork) {
+				for _, line := range u.Credentials(e.Credentials, e.CredentialNetwork, e.CredentialCLI) {
 					_, _ = fmt.Fprintln(u.Out, line)
 				}
 			}

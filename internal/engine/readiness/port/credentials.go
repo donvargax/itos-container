@@ -1,13 +1,15 @@
 package port
 
 import (
+	"strconv"
 	"time"
 
 	policy "github.com/donvargax/itos-container/internal/engine/policy/port"
 )
 
 // Checkout metadata inventories share these limits across readiness and source
-// inspection. Reaching the deadline refuses; count and depth limits are inclusive.
+// inspection. The credential scan refuses at its limits; the hard-link scan only
+// reports the caps it passed (ScanCaps). Count and depth limits are inclusive.
 const (
 	MetadataBatchSize  = 128
 	MetadataEntryLimit = 100000
@@ -115,6 +117,17 @@ type CredentialResult struct {
 	Grants   []policy.Credential
 	Issues   []CredentialIssue
 	Warnings CredentialWarnings
+	// ExtraFiles is the codex-login directory when it holds anything besides the login file, all of
+	// which a run's workload can read and change; "" otherwise.
+	ExtraFiles string
+}
+
+// ExtraFilesWarning is doctor's line for that directory, or "" with none.
+func (r *CredentialResult) ExtraFilesWarning() string {
+	if r == nil || r.ExtraFiles == "" {
+		return ""
+	}
+	return "warning credential.extra-files " + strconv.Quote(r.ExtraFiles) + ": the Codex login directory holds files besides the login file, which a run's workload can read and change; move them out"
 }
 
 func (r *CredentialResult) FilesystemWarnings() CredentialWarnings {

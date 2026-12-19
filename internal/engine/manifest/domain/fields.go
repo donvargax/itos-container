@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/donvargax/itos-container/internal/engine/manifest/port"
@@ -72,46 +71,4 @@ func reserved(name string, extra []string) bool {
 		}
 	}
 	return false
-}
-
-func customizations(value port.Value, path []string) ([]string, []port.Issue) {
-	if value.Kind != port.Object {
-		return nil, []port.Issue{{Kind: port.InvalidValue, Path: path}}
-	}
-	var unused []string
-	var issues []port.Issue
-	for key, value := range value.Fields {
-		at := child(path, key)
-		if key != "vscode" {
-			issues = append(issues, port.Issue{Kind: port.Unsupported, Path: at})
-			continue
-		}
-		if value.Kind != port.Object {
-			issues = append(issues, port.Issue{Kind: port.InvalidValue, Path: at})
-			continue
-		}
-		unused = append(unused, port.Pointer(at))
-		for key, value := range value.Fields {
-			path := child(at, key)
-			switch key {
-			case "settings":
-				if value.Kind != port.Object {
-					issues = append(issues, port.Issue{Kind: port.InvalidValue, Path: path})
-				}
-			case "extensions":
-				if value.Kind != port.Array {
-					issues = append(issues, port.Issue{Kind: port.InvalidValue, Path: path})
-					continue
-				}
-				for i, entry := range value.Elements {
-					if entry.Kind != port.String || entry.Text == "" {
-						issues = append(issues, port.Issue{Kind: port.InvalidValue, Path: child(path, strconv.Itoa(i))})
-					}
-				}
-			default:
-				issues = append(issues, port.Issue{Kind: port.Unsupported, Path: path})
-			}
-		}
-	}
-	return unused, issues
 }

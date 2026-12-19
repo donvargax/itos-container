@@ -608,8 +608,8 @@ Feature: Strict offline sandbox policy
   #    the spelling, can tell them apart (a.example.xn--).
   # 3. Remove one trailing dot, after mapping, so an ideographic final dot counts as well.
   # 4. At least two labels, each of 1 to 63 bytes, at most 253 bytes in all. Lookup checks
-  #    none of this: it accepts .example.com, example.com.. and a 64-byte label, and it
-  #    turns xn--.example into .example.
+  #    none of this: it accepts .example.com, example.com.. and a 64-byte label. It refuses
+  #    xn--.example itself, as an empty A-label.
   # 5. The final label is not all digits, nor 0x followed only by hexadecimal digits.
   #    Address parsers read those as IPv4 (127.1, 0x7f.0.0.1, 1.2.3.0X4) and Lookup passes
   #    them. IPv6 already fails step 2 on its colons.
@@ -1768,3 +1768,65 @@ Feature: Strict offline sandbox policy
     And the policy inspection files are unchanged
     And no inspection helper sentinel was executed
     And the engine recorder has no connections
+
+  # Slice-106: network.mode open, a version 3 value (slice-72's reviewed spec settled this: a
+  # retained version keeps its written meaning). It asks for outbound HTTPS to any host on port
+  # 443 through the run's own proxy (egress.feature's slice-106 block); the policy only requests,
+  # and open needs no credential request. Versions 1 and 2 refuse it as policy.network_mode and
+  # keep their fix texts (ID-POLICY-75 stays as it is). In version 3 a list beside open is refused,
+  # as in offline mode, with the existing rule policy.allow_offline at /network/allow, and the
+  # fix of policy.network_mode becomes "use offline, allowlist or open mode".
+
+  @slice-106 @ID-POLICY-79
+  Scenario: an open policy shows its effective mode and no list, and runs nothing
+    Given the policy file contains:
+      """
+      version: 3
+      manifest: .devcontainer/devcontainer.json
+      network:
+        mode: open
+      """
+    And inspection helper sentinels are installed
+    And the policy inspection files are snapshotted
+    When itos-container runs with "doctor --policy-only --json"
+    Then it exits with code 0
+    And its policy JSON contains this effective policy:
+      """
+      {"version":3,"manifest":".devcontainer/devcontainer.json","network":{"mode":"open"}}
+      """
+    And the policy inspection files are unchanged
+    And no inspection helper sentinel was executed
+    And the engine recorder has no connections
+
+  @slice-106 @ID-POLICY-80
+  Scenario Outline: open is refused in versions 1 and 2, as a different case and beside a list
+    Given the policy file contains:
+      """
+      <policy>
+      """
+    When itos-container runs with "doctor --policy-only --json"
+    Then its policy JSON reports exactly these problems:
+      | rule   | path   | exit |
+      | <rule> | <path> | 2    |
+    And it exits with code 2
+    And the engine recorder has no connections
+
+    Examples:
+      | policy                                                                     | rule                 | path           |
+      | {version: 1, manifest: a.json, network: {mode: open}}                      | policy.network_mode  | /network/mode  |
+      | {version: 2, manifest: a.json, network: {mode: open}}                      | policy.network_mode  | /network/mode  |
+      | {version: 3, manifest: a.json, network: {mode: Open}}                      | policy.network_mode  | /network/mode  |
+      | {version: 3, manifest: a.json, network: {mode: open, allow: [a.example]}}  | policy.allow_offline | /network/allow |
+      | {version: 3, manifest: a.json, network: {mode: open, allow: []}}           | policy.allow_offline | /network/allow |
+
+  @slice-106 @ID-POLICY-81
+  Scenario: version 3's wrong-mode fix names open as well
+    Given the policy file contains:
+      """
+      version: 3
+      manifest: a.json
+      network: {mode: bridge}
+      """
+    When itos-container runs with "doctor --policy-only"
+    Then it exits with code 2
+    And its error output says "use offline, allowlist or open mode"

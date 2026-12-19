@@ -71,6 +71,7 @@ func (w *world) sessionProbe(action, reference string, checkpoint func() error) 
 	for key, value := range w.doctor.env {
 		cmd.Env = setEnv(cmd.Env, key, value)
 	}
+	cmd.Env = w.devcontainerEnv(cmd.Env)
 	cmd.Env = setEnv(cmd.Env, "ITOS_ROOT", w.doctor.checkout)
 	cmd.Env = setEnv(cmd.Env, "SLICE_9_PROBE_INPUT", input)
 	cmd.Env = setEnv(cmd.Env, "SLICE_9_SYNTHETIC_PRIVATE", doctorCanary)
@@ -220,6 +221,9 @@ func (w *world) probeAssembly(source, suffix string) (string, error) {
 		if err != nil {
 			return fmt.Errorf("build session test assembly: %w\n%s", err, data)
 		}
+		// The compile leaves many dirty blocks behind: write them out, so a product
+		// call whose ten-second budget runs next does not wait on that journal.
+		flushDisks()
 		return nil
 	})
 }

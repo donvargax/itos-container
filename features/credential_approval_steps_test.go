@@ -104,6 +104,8 @@ func (w *world) credentialApprovalRequestWritten(request, network string) error 
 	add := func(kind, name string) { grants = append(grants, credentialGrant{Kind: kind, Source: c.paths[name]}) }
 	switch request {
 	case "none":
+	case "agy":
+		grants = append(grants, credentialGrant{Kind: "agy-login"})
 	case "claude":
 		add("claude-token", "claude-a")
 	case "github":
@@ -116,6 +118,11 @@ func (w *world) credentialApprovalRequestWritten(request, network string) error 
 	case "swapped sources":
 		add("github-token", "claude-a")
 		add("claude-token", "github-a")
+	case "codex":
+		grants = append(grants, w.slice109Grant())
+	case "claude and codex":
+		add("claude-token", "claude-a")
+		grants = append(grants, w.slice109Grant())
 	default:
 		return fmt.Errorf("unknown credential request %q", request)
 	}
@@ -129,6 +136,8 @@ func (w *world) credentialApprovalRequestWritten(request, network string) error 
 				return err
 			}
 		}
+	} else if network == "open" {
+		w.approval.open = true
 	} else if network != "offline" {
 		return fmt.Errorf("unknown network %q", network)
 	}
@@ -146,6 +155,9 @@ func (w *world) credentialApprovalPolicy() error {
 	if w.approval.allow != nil {
 		p["network"] = map[string]any{"mode": "allowlist", "allow": w.approval.allow}
 	}
+	if w.approval.open {
+		p["network"] = map[string]any{"mode": "open"}
+	}
 	if len(w.credentialApproval.grants) > 0 {
 		grants := slices.Clone(w.credentialApproval.grants)
 		if w.credentialApproval.fromHome {
@@ -158,7 +170,7 @@ func (w *world) credentialApprovalPolicy() error {
 				grants[i].Source = "~/" + rest
 			}
 		}
-		p["credentials"] = grants
+		p["credentials"] = slice109Entries(grants)
 	}
 	return os.WriteFile(filepath.Join(w.doctor.checkout, "itos-container.yaml"), []byte(credentialApprovalEscape(string(approvalJSON(p)))), 0600)
 }

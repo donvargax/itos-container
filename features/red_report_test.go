@@ -114,6 +114,12 @@ func engineRedWorkflowIssues(data []byte) []string {
 				require(step.Env[redReportVariable] == redReportPath, "step-local red report path for "+job)
 				require(step.Run == run, "unchanged test command for "+job)
 				require(!step.ContinueOnError && step.If == "", "step failure propagation for "+job)
+			case "Merge engine counters":
+				// The coverage counters' own steps, not a red report: held by coverageWorkflowIssues.
+				allowed[path+".if"] = counterGuard
+			case "Upload engine counters":
+				allowed[path+".uses"] = redUploadAction
+				allowed[path+".if"] = counterGuard
 			case redUploadStep:
 				uploads++
 				allowed[path+".if"] = redUploadGuard
@@ -127,6 +133,13 @@ func engineRedWorkflowIssues(data []byte) []string {
 		}
 		require(found == 1, "exactly one selected test step for "+job)
 		require(uploads == 1, "exactly one red report upload for "+job)
+	}
+	// A scoped selection leaves the coverage floors unjudged: the job is skipped, and ci accepts that skip.
+	allowed["jobs.coverage.if"] = coverageGuard
+	for i, step := range w.Jobs["ci"].Steps {
+		if step.Name == "Require coverage floors" {
+			allowed["jobs.ci.steps."+strconv.Itoa(i)+".env.RED_SCENARIOS"] = redDispatchExpression
+		}
 	}
 	var node yaml.Node
 	if err := yaml.Unmarshal(data, &node); err != nil {

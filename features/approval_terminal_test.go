@@ -39,9 +39,25 @@ func (w *world) startApproval(mode, streams, consent string) (*approvalProcess, 
 	if consent == "exact fingerprint" {
 		args = append(args, "--fingerprint", w.approval.fingerprint)
 	}
-	cmd := exec.CommandContext(ctx, w.bin, args...)
+	return w.startTerminalCommand(ctx, cancel, master, slave, w.approvalCommand(ctx, env, w.bin, args...), env, streams)
+}
+
+// approvalCommand is the command for a child state location that sets a umask: the same trusted
+// wrapper runEnv uses, which changes only the child umask.
+func (w *world) approvalCommand(ctx context.Context, env []string, program string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, program, args...)
+	if w.approval != nil && w.approval.location != "" && w.landlock == nil {
+		words := append([]string{"-c", `umask 0000; exec "$@"`, "slice-4-umask", program}, args...)
+		cmd = exec.CommandContext(ctx, "/bin/sh", words...)
+	}
 	cmd.Dir = w.doctor.cwd
 	cmd.Env = env
+	return cmd
+}
+
+// startTerminalCommand starts cmd with a terminal as its stdin and stdout and returns once its
+// review prompt is on screen or it has ended.
+func (w *world) startTerminalCommand(ctx context.Context, cancel context.CancelFunc, master, slave *os.File, cmd *exec.Cmd, env []string, streams string) (*approvalProcess, error) {
 	p := &approvalProcess{master: master, cmd: cmd, cancel: cancel, done: make(chan struct{})}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, &p.stderr
 	if strings.HasPrefix(streams, "redirected stdin") {

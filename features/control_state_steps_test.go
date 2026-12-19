@@ -13,6 +13,7 @@ func (w *world) controlStateSteps(sc *godog.ScenarioContext) {
 	w.controlLifecycleSteps(sc)
 	w.controlBootstrapSteps(sc)
 	w.controlTrackingSteps(sc)
+	w.controlPathSteps(sc)
 	w.controlPublicationSteps(sc)
 	w.controlExclusionSteps(sc)
 	w.controlAdmissionSteps(sc)

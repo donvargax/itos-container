@@ -45,9 +45,11 @@ func (l *blocking) Write(p []byte) (int, error) {
 // refusedHead is the shortest refusal there is.
 const refusedHead = "CONNECT other.example:443 HTTP/1.1\r\n\r\n"
 
-// refuseMany sends refusedHead from n concurrent clients and waits for all to end.
-func refuseMany(addr string, n int) {
+// refuseMany sends refusedHead from n concurrent clients, waits for all to end
+// and returns how many read exactly the 403.
+func refuseMany(addr string, n int) int {
 	var wg sync.WaitGroup
+	var answered atomic.Int32
 	for range n {
 		wg.Add(1)
 		go func() {
@@ -59,15 +61,22 @@ func refuseMany(addr string, n int) {
 			defer func() { _ = conn.Close() }()
 			_, _ = conn.Write([]byte(refusedHead))
 			_ = conn.SetReadDeadline(time.Now().Add(testWait))
+			var got []byte
 			buf := make([]byte, 256)
 			for {
-				if _, err := conn.Read(buf); err != nil {
-					return
+				read, err := conn.Read(buf)
+				got = append(got, buf[:read]...)
+				if err != nil {
+					break
 				}
+			}
+			if string(got) == want403 {
+				answered.Add(1)
 			}
 		}()
 	}
 	wg.Wait()
+	return int(answered.Load())
 }
 
 // serveWithin returns what Serve returns for a run that must end by itself.
@@ -176,11 +185,16 @@ func TestServeFailures(t *testing.T) {
 		}
 		second := h.dialClient()
 		_, _ = second.Write([]byte(refusedHead))
-		if answer, _ := readUntilClosed(t, second); len(answer) != 0 {
-			t.Errorf("the refusal that filled the log was answered %q; want no answer", answer)
+		if answer, _ := readUntilClosed(t, second); string(answer) != want403 {
+			t.Errorf("the refusal that filled the log was answered %q; want the 403", answer)
 		}
-		if err := h.wait(); err != port.LogExhausted {
-			t.Errorf("Serve = %v; want %v", err, port.LogExhausted)
+		third := h.dialClient()
+		_, _ = third.Write([]byte(refusedHead))
+		if answer, _ := readUntilClosed(t, third); string(answer) != want403 {
+			t.Errorf("the refusal past the limit was answered %q; want the 403", answer)
+		}
+		if err := h.stop(); err != nil {
+			t.Errorf("Serve = %v after the limit and ctx ended; want nil", err)
 		}
 		records := decodeLines(t, h.mem.Lines())
 		events := []port.Event{port.Ready, port.Refused, port.Refused, port.LogFull}
@@ -223,12 +237,15 @@ func TestTrackAfterClosing(t *testing.T) {
 }
 
 // TestLogFullUnderLoad has 50 concurrent refused clients meet a limit of 5: the log
-// holds exactly ready, five records and log-full, whichever clients came first.
+// holds exactly ready, five records and log-full, whichever clients came first,
+// and every client is answered with the 403.
 func TestLogFullUnderLoad(t *testing.T) {
 	h := start(t, withLimit(5))
-	refuseMany(h.addr, 50)
-	if err := h.wait(); err != port.LogExhausted {
-		t.Errorf("Serve = %v; want %v", err, port.LogExhausted)
+	if got := refuseMany(h.addr, 50); got != 50 {
+		t.Errorf("%d of 50 clients read the 403; want all", got)
+	}
+	if err := h.stop(); err != nil {
+		t.Errorf("Serve = %v; want nil after ctx ended", err)
 	}
 	records := decodeLines(t, h.mem.Lines())
 	if len(records) != 7 {

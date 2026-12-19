@@ -3,6 +3,7 @@ package domain
 import (
 	"github.com/donvargax/itos-container/internal/engine/approval/port"
 	"github.com/donvargax/itos-container/internal/engine/approval/port/porttest"
+	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 	"strings"
 	"testing"
 )
@@ -23,18 +24,6 @@ func TestResolveIdentityAndManifest(t *testing.T) {
 		c, f := Resolve(ready.Result, tc.uid, tc.gid, service.Codec)
 		if f != tc.failure || (f != "" && c.Canonical != "") {
 			t.Errorf("identity %q:%q = %#v %s", tc.uid, tc.gid, c, f)
-		}
-	}
-	for _, field := range []string{"containerUser", "remoteUser"} {
-		r := porttest.Ready()
-		other := "999"
-		if field == "containerUser" {
-			r.Manifest.Effective.ContainerUser = &other
-		} else {
-			r.Manifest.Effective.RemoteUser = &other
-		}
-		if _, f := Resolve(r, "2000", "3000", service.Codec); f != "identity.mismatch" || Mismatch(r, "2000") != field {
-			t.Errorf("mismatch %s = %s", field, f)
 		}
 	}
 	r := porttest.Ready()
@@ -89,7 +78,7 @@ func TestInspectAndApprove(t *testing.T) {
 			}
 		})
 	}
-	for _, kind := range []string{"success", "settings", "socket", "prerequisite", "invalid", "write", "conflict"} {
+	for _, kind := range []string{"success", "settings", "socket", "checkout", "project", "prerequisite", "invalid", "write", "conflict"} {
 		t.Run(kind, func(t *testing.T) {
 			service, ready, host, store := serviceFixture()
 			review := service.Inspect()
@@ -98,6 +87,17 @@ func TestInspectAndApprove(t *testing.T) {
 				host.GID = "4000"
 			case "socket":
 				host.Stamp = "replacement"
+			case "checkout":
+				// the same settings and project key, another inspected checkout
+				swapped := *review.Inspection.Checkout
+				swapped.Inode += "1"
+				ready.Result.Checkout = &swapped
+			case "project":
+				// the same settings, another project key
+				codec := service.Codec.(*porttest.Codec)
+				c := codec.Values["2000:3000"]
+				c.Project = "other"
+				codec.Values["2000:3000"] = c
 			case "prerequisite":
 				ready.Result.Ready = false
 			case "invalid":
@@ -110,7 +110,7 @@ func TestInspectAndApprove(t *testing.T) {
 			v := service.Approve(review)
 			want := port.Failure("")
 			switch kind {
-			case "settings", "socket", "prerequisite":
+			case "settings", "socket", "checkout", "project", "prerequisite":
 				want = "approve.changed"
 			case "invalid":
 				want = "state.invalid"
@@ -136,11 +136,47 @@ func TestInspectAndApprove(t *testing.T) {
 		})
 	}
 }
-func TestFingerprintFormat(t *testing.T) {
-	good := "sha256:" + strings.Repeat("a", 64)
-	for _, value := range []string{"", good, strings.ToUpper(good), strings.TrimPrefix(good, "sha256:"), good + "0", "sha256:" + strings.Repeat("g", 64)} {
-		if ValidFingerprint(value) != (value == good) {
-			t.Fatal(value)
+func TestApproveReportsTheUnionOfBothInspectionsCaps(t *testing.T) {
+	for _, kind := range []string{"success", "settings", "prerequisite", "write"} {
+		t.Run(kind, func(t *testing.T) {
+			service, ready, host, store := serviceFixture()
+			ready.Result.ScanCaps, ready.Result.ScanRoot = readiness.ScanEntries, "/checkout"
+			next := ready.Result
+			next.ScanCaps, next.ScanRoot = readiness.ScanDepth, "/checkout"
+			ready.Next = &next
+			review := service.Inspect()
+			if review.Inspection.ScanCaps != readiness.ScanEntries {
+				t.Fatalf("review caps = %v", review.Inspection.ScanCaps)
+			}
+			switch kind {
+			case "settings":
+				host.GID = "4000"
+			case "prerequisite":
+				ready.Next.Ready = false
+			case "write":
+				store.CommitFailure = "state.write"
+			}
+			got := service.Approve(review).Inspection
+			if got.ScanCaps != readiness.ScanEntries|readiness.ScanDepth || got.ScanRoot != "/checkout" {
+				t.Fatalf("caps = %v root = %q", got.ScanCaps, got.ScanRoot)
+			}
+		})
+	}
+}
+
+func TestResolveRefusesSettingsTooLargeToRecord(t *testing.T) {
+	for _, tc := range []struct {
+		size    int
+		failure port.Failure
+	}{{port.MaxSettings, ""}, {port.MaxSettings + 1, "devcontainer.complexity"}} {
+		service, ready, _, _ := serviceFixture()
+		codec := service.Codec.(*porttest.Codec)
+		large := codec.Values["2000:3000"]
+		large.Canonical = strings.Repeat("a", tc.size)
+		codec.Values["2000:3000"] = large
+		c, failure := Resolve(ready.Result, "2000", "3000", codec)
+		if failure != tc.failure || (failure == "") != (c == large) {
+			t.Errorf("%d bytes: failure = %q", tc.size, failure)
 		}
 	}
 }

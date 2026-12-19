@@ -784,32 +784,37 @@ Feature: Inspect and stop owned offline sessions
       | root replacement | start    |
       | Git replacement  | start    |
 
-  # Native evidence supplements local fault mapping; DELETE failure happens only
-  # after a real observed primary exit and is cleared solely for the public retry.
-  @slice-11 @ID-RECOVERY-21 @engine
-  Scenario: Run's printed stop command removes the native worker left by failed cleanup
-    Given a CI recovery checkout with the cached image a marker workload and a removal-only transient fault
-    When the product runs the workload to exit 7 and a fresh product process executes its printed stop after the fault is cleared
-    Then the run reports exit 7 with a registered retry and the stop returns zero after native full-ID absence and durable completion
-    And status retains workload exit 7 while checkout edits approvals snapshots and unrelated native resources survive
-    And the product creates no replacement worker and harness cleanup is not counted as product completion
+  # T-131: a worker that outlives SIGTERM and SIGKILL is not removed while it runs. The first stop
+  # sends each signal once, reports recovery.temporary (exit 75) and leaves the session failed with
+  # cleanup unknown and the exact retry; once the worker has exited, the retry removes it once and
+  # completes cleanup without inventing a workload exit.
+  @T-131 @ID-RECOVERY-38 @linux
+  Scenario: Stop leaves a worker that survives both signals retryable and removes it only once it has exited
+    Given a recovery fixture with a running worker that survives SIGTERM and SIGKILL
+    When stop is attempted, the worker then exits and a fresh process retries stop
+    Then the first stop sent SIGTERM then SIGKILL, removed nothing and returned recovery.temporary with exit 75
+    And the session stays discoverable as failed with pending cleanup and the exact stop retry
+    And the retry completes cleanup, removing the exited worker once and keeping its unknown workload exit
 
-  # This case proves discovery/action after loss. Slice-15's ID-LIFECYCLE-15
-  # separately proves the network/filesystem boundary still holds, reusing slice-14's
-  # probes; a heartbeat is not isolation evidence.
-  @slice-11 @ID-RECOVERY-22 @engine
-  Scenario: A fresh status finds a native worker whose foreground controller was killed
-    Given a CI recovery checkout with the cached image and a long-lived heartbeat workload
-    When the product starts the workload, the harness kills only its controller, then fresh product status and stop processes run
-    Then status identifies the registered running worker with controller absent unknown workload exit and a concrete stop retry
-    And the observer sees that worker's heartbeat after controller death and before stop
-    And stop removes that exact native worker with confirmed durable completion without claiming successful workload execution
-    And all checkout edits approvals snapshots and unrelated native resources remain intact
+  # T-131: stop persists "stopping" before any destructive operation (slice-11, above). When that
+  # write fails, a validated running worker gets no signal and no removal: the stop reports
+  # recovery.temporary (exit 75) and leaves the session failed with cleanup unknown and the exact
+  # retry; a fresh stop after the fault clears signals once, removes once and completes cleanup.
+  @T-131 @ID-RECOVERY-39 @linux
+  Scenario: A failed write of the stopping state stops nothing and a fresh stop completes cleanup
+    Given a recovery fixture with a validated running worker whose first write of the stopping state fails
+    When stop is attempted, the write fault is cleared and a fresh process retries stop
+    Then the first stop returned recovery.temporary with exit 75 and the engine saw no signal and no removal
+    And the session stays failed with cleanup unknown and the exact stop retry
+    And the fresh stop signals SIGTERM once, removes the worker once and completes cleanup with the exit still unknown
 
-  @slice-11 @ID-RECOVERY-23 @engine
-  Scenario: Native stop is confined to one of two equal-basename projects
-    Given two CI recovery checkouts with equal basenames the cached image and independent heartbeat workloads
-    When both product runs start and two independent stop processes target only the first project's session
-    Then both stops succeed after the first worker's native absence while the second worker continues emitting new heartbeats
-    And each project's status lists only its own session with its original fingerprint and cleanup outcome
-    And both projects retain their edits approvals and snapshots and no shared image network or volume is removed
+  # T-131: created and exited workers need removal only (above). A worker that stop first observes
+  # running and that exits on its own before stop's fresh observation ahead of any signal gets no
+  # signal: stop removes it once by its verified ID, completes cleanup durably and keeps the
+  # workload exit unknown.
+  @T-131 @ID-RECOVERY-40 @linux
+  Scenario: Stop sends no signal to a worker that exits on its own before the fresh observation
+    Given a recovery fixture with a running worker that exits on its own after stop first observes it running
+    When stop is attempted once
+    Then the engine saw no signal and exactly one removal of the worker's verified ID
+    And stop completes cleanup durably with the workload exit unknown

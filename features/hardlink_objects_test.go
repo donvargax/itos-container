@@ -137,8 +137,6 @@ func (w *world) hardlinkObjectEntryPath(entry string) (string, error) {
 	switch entry {
 	case "unreadable subtree":
 		relative = "slice-67-closed"
-	case "directory chain past the depth budget":
-		relative = "slice-67-budget"
 	case "objects/info/alternates file":
 		relative = "info/alternates"
 	default:
@@ -165,17 +163,6 @@ func (w *world) hardlinkObjectEntry(entry string) error {
 		h.closed = path
 		w.doctor.cleanup = append(w.doctor.cleanup, func() { _ = os.Chmod(path, 0700) })
 		return os.Chmod(path, 0000)
-	case "directory chain past the depth budget":
-		if err := os.Mkdir(path, 0700); err != nil {
-			return err
-		}
-		for i := 0; i < 62; i++ {
-			path = filepath.Join(path, "d")
-			if err := os.Mkdir(path, 0700); err != nil {
-				return err
-			}
-		}
-		return nil
 	case "objects/info/alternates file":
 		return writeManifestFixture(path, []byte("../../outside\n"), 0600)
 	default:

@@ -26,9 +26,13 @@ func (w *world) credentialApprovalHistorySteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^run makes no engine connection and publishes no approval snapshot or session$`, func() error {
-		if w.doctor.engine.listener.connections.Load() != 0 {
-			return fmt.Errorf("run contacted engine")
+	sc.Step(`^run makes no engine mutation and publishes no approval snapshot or session$`, func() error {
+		// The review needs the engine's answers, so run reads; it changes nothing.
+		journal := w.doctor.engine.requests()
+		for i, r := range journal {
+			if !doctorAllowedAfter(journal[:i], r, w.doctor.image, true) {
+				return fmt.Errorf("run made the forbidden request %v", r)
+			}
 		}
 		return w.credentialApprovalNoPublication()
 	})
@@ -68,10 +72,12 @@ func (w *world) credentialApprovalHistorySteps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^plain credential status shows the frozen disclosure without claiming new delivery is available$`, func() error {
 		text := w.approval.results[0].stdout
+		w.approval.showsRecorded = true
+		defer func() { w.approval.showsRecorded = false }()
 		if err := w.credentialApprovalDescribe(text, false); err != nil {
 			return err
 		}
-		if !strings.Contains(text, w.recoveryLocal.id) || strings.Contains(text, credentialDisclosure[5]) {
+		if !strings.Contains(text, w.recoveryLocal.id) || strings.Contains(text, credentialDisclosure[5]) || strings.Contains(text, credentialDisclosureEnvironment) {
 			return fmt.Errorf("status disclosure lacks its session or claims the approval gate")
 		}
 		return nil
@@ -128,6 +134,13 @@ func (w *world) credentialApprovalHistorySteps(sc *godog.ScenarioContext) {
 		return nil
 	})
 	sc.Step(`^neither status reads current grants or repairs protected records$`, w.credentialApprovalStatusUnchanged)
+
+	sc.Step(`^run makes no engine connection and publishes no approval snapshot or session$`, func() error {
+		if w.doctor.engine.listener.connections.Load() != 0 {
+			return fmt.Errorf("run contacted engine")
+		}
+		return w.credentialApprovalNoPublication()
+	})
 }
 
 func (w *world) credentialApprovalSession(network string) error {
@@ -149,6 +162,7 @@ func (w *world) credentialApprovalSession(network string) error {
 
 func (w *world) credentialApprovalReplaceSnapshot(settings map[string]any) error {
 	a := w.approval
+	a.recorded = settings
 	fingerprint := "sha256:" + approvalHash(settings)
 	record := map[string]any{"schema": 1, "project": a.project, "generation": "1", "fingerprint": fingerprint, "settings": settings}
 	snapshot := filepath.Join(w.doctor.env["XDG_STATE_HOME"], "itos-container", "snapshots", a.project, "1.json")

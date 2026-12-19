@@ -182,10 +182,10 @@ Feature: A cached worker image is pinned by its image ID, not by a registry dige
     And a local Engine API fixture that knows the image only by its ID
     And the inspected image devcontainer.metadata label is:
       """
-      [{"containerUser":"1000"}]
+      [null]
       """
     When itos-container runs with "doctor --json"
-    Then its JSON output reports an inspected image metadata problem at "/0/containerUser" with exit 2
+    Then its JSON output reports an inspected image metadata problem at "/0" with exit 2
     And no engine mutation or image acquisition was attempted
     And the checkout and host control state are unchanged
 

@@ -27,6 +27,12 @@ func Preflight(a port.Approval, snapshots approval.Snapshots) (approval.Durable,
 }
 
 func PreflightContext(ctx context.Context, a port.Approval, snapshots approval.Snapshots) (approval.Durable, error) {
+	return PreflightObserved(ctx, a, snapshots, nil)
+}
+
+// PreflightObserved calls inspected with the preflight inspection as soon as it
+// returns within the context, before any approval or refusal is decided.
+func PreflightObserved(ctx context.Context, a port.Approval, snapshots approval.Snapshots, inspected func(approval.View)) (approval.Durable, error) {
 	var view approval.View
 	if contextual, ok := a.(approval.ContextPreflight); ok {
 		view = contextual.InspectContext(ctx)
@@ -40,6 +46,9 @@ func PreflightContext(ctx context.Context, a port.Approval, snapshots approval.S
 	if ctx.Err() != nil {
 		return approval.Durable{}, context.Cause(ctx)
 	}
+	if inspected != nil {
+		inspected(view)
+	}
 	if strings.HasPrefix(string(view.Failure), "identity.") || unresolvedByApproval(view.Failure) || hasIssues(view) {
 		return approval.Durable{}, Prerequisite{view}
 	}
@@ -47,7 +56,14 @@ func PreflightContext(ctx context.Context, a port.Approval, snapshots approval.S
 		return approval.Durable{}, ApprovalRefusal{Reason: "invalid"}
 	}
 	if view.Status != "matching" {
-		return approval.Durable{}, ApprovalRefusal{Reason: view.Status, Paths: view.ChangedPaths}
+		refusal := ApprovalRefusal{Reason: view.Status, Paths: view.ChangedPaths}
+		if (view.Status == "missing" || view.Status == "changed") && view.Candidate.Canonical != "" {
+			// The inspection went on to the engine and the CLI: this is what a person
+			// reviews and is asked about.
+			reviewed := view
+			refusal.View = &reviewed
+		}
+		return approval.Durable{}, refusal
 	}
 	if !view.Inspection.Ready {
 		return approval.Durable{}, ApprovalRefusal{Reason: "invalid"}
@@ -65,6 +81,9 @@ func PreflightContext(ctx context.Context, a port.Approval, snapshots approval.S
 	}
 	if ctx.Err() != nil {
 		return approval.Durable{}, context.Cause(ctx)
+	}
+	if view.Inspection.Checkout != nil {
+		frozen.Checkout = *view.Inspection.Checkout
 	}
 	if unresolvedByApproval(failure) {
 		view.Failure = failure
@@ -91,12 +110,15 @@ func PreflightContext(ctx context.Context, a port.Approval, snapshots approval.S
 	return durable, nil
 }
 
-// unresolvedByApproval names the state refusals that fresh consent cannot fix: the
-// person must choose another location or finish recovery. Run presents the shared
-// diagnostic for them instead of the generic invalid-approval request to approve.
-func unresolvedByApproval(f approval.Failure) bool { return f == "state.path" || f == "state.exposed" }
+// unresolvedByApproval names the refusals that fresh consent cannot fix: the person
+// must choose another state location, finish recovery or shrink the configuration.
+// Run presents the shared diagnostic for them instead of the generic
+// invalid-approval request to approve.
+func unresolvedByApproval(f approval.Failure) bool {
+	return f.Rule() == "state.path" || f.Rule() == "state.exposed" || f == approval.TooLarge
+}
 
 func hasIssues(v approval.View) bool {
 	r := v.Inspection
-	return len(r.Issues) > 0 || (r.Policy != nil && len(r.Policy.Issues) > 0) || (r.Manifest != nil && len(r.Manifest.Issues) > 0)
+	return len(r.Issues) > 0 || (r.Policy != nil && len(r.Policy.Issues) > 0) || (r.Manifest != nil && len(r.Manifest.Issues) > 0) || (r.Credentials != nil && len(r.Credentials.Issues) > 0)
 }

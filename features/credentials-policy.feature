@@ -2159,7 +2159,7 @@ Feature: Named credential requests and read-only source inspection
     And run preflight has engine observation "cached image reports another config digest"
     And the run preflight files are snapshotted
     When itos-container runs with "run -- fixture-workload"
-    Then run refuses approval "changed" with exit 1 and names "itos container approve"
+    Then run refuses approval "changed" with exit 77 and names "itos container approve"
     And its error output says "run approval changed at /image/id;"
     And the run Engine API journal contains inspection requests only
     And no engine mutation or image acquisition was attempted

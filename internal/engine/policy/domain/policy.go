@@ -62,7 +62,7 @@ func inspectFields(root port.Value, version int, names port.Names) port.Result {
 		if version == 1 {
 			found = inspectOfflineNetwork(network)
 		} else {
-			policy.Network, found = inspectNetwork(network, names)
+			policy.Network, found = inspectNetwork(network, names, version)
 			for i := range found {
 				found[i].Version = version
 			}

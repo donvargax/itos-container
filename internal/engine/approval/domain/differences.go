@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -46,6 +47,10 @@ func equalJSON(before, after any) bool {
 	case string:
 		a, ok := after.(string)
 		return ok && a == b
+	case fmt.Stringer:
+		// A number kept as its literal text (json.Number): a respelling is a difference.
+		a, ok := after.(fmt.Stringer)
+		return ok && a.String() == b.String()
 	case float64:
 		a, ok := after.(float64)
 		return ok && a == b

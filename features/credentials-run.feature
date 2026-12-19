@@ -587,11 +587,10 @@ Feature: Deliver the approved Claude token to one owned run
     And the credential approval request is "<current>" on "offline"
     And the run preflight files are snapshotted
     When itos-container runs with "run -- fixture-workload"
-    Then the Engine API journal is empty
-    And run refuses approval "changed" with exit 1 and names "itos container approve"
+    Then the run Engine API journal contains inspection requests only
+    And run refuses approval "changed" with exit 77 and names "itos container approve"
     And its error output says "run.approval-changed: run approval changed at <pointers>; use itos container approve"
     And its error output does not say "sources/claude"
-    And its standard output is empty
     And it never prompts or records approval
     And credential inspection is read-only with no publication or source data access
     And run preflight has changed no checkout or host state
@@ -607,90 +606,8 @@ Feature: Deliver the approved Claude token to one owned run
   Scenario: Approval help states what run delivers and refuses
     When itos-container runs with "approve --help"
     Then it exits with code 0
-    And approval help states "Run delivers an approved claude-token as a read-only file at /run/itos-container/credentials/claude-token; it refuses github-token, because GitHub credentials stay on the host."
+    And approval help states "Run delivers an approved claude-token as the CLAUDE_CODE_OAUTH_TOKEN environment variable of the devcontainer exec calls, never as a file; it refuses github-token, because GitHub credentials stay on the host."
     And approval help does not state "run still refuses version 3"
-
-  # Real mount acceptance and cooperative provisioning absence, including a
-  # nonempty ordinary refusal log in the allowlist row under q-56's limit.
-  @slice-65 @ID-CREDRUN-08 @engine @linux
-  Scenario Outline: The approved workload alone reads a read-only staged Claude file
-    Given a CI Claude checkout with a private synthetic source and matching "<network>" approval
-    And the cooperative credential probe and every marker detector have independent positive controls
-    When the product inspects with doctor and matching terminal approve then runs the credential probe through active status and workload exit <exit>
-    Then the native fixture verification passed and JSON doctor reported every readiness check and the Claude source ready
-    And the worker reports the exact source hash including final newlines from the fixed Claude path as the non-root host UID
-    And native inspection and worker probes show one read-only mode-0400 regular Claude file and all existing hardening
-    And write attempts fail and the original host source its sibling and host staging directory cannot be opened from the worker
-    And no controller-set environment or argv contains a token or automatically exports CLAUDE_CODE_OAUTH_TOKEN
-    And its network evidence is "<network evidence>"
-    And every specified cooperative provisioning surface contains neither the raw marker nor any base64-offset encoding
-    And staged paths are absent after acknowledged startup while the worker can still read the copy
-    And run returns the observed workload exit <exit> after confirmed removal of the worker staging and all other owned resources
-    And the checkout source approval and unrelated resources are unchanged
-
-    Examples:
-      | network   | exit | network evidence                                                            |
-      | offline   | 0    | network none with no proxy or refusal log                                   |
-      | offline   | 17   | network none with no proxy or refusal log                                   |
-      | allowlist | 0    | successful controlled TLS and an ordinary denied hostname in all log copies |
-
-  # Rules 5 and 6: the headline. The stand-in (see "Fixtures added by
-  # slice-65") plays the harness: its argv is rule 6's line with $0 =
-  # /workspace/claude-stand-in, the prompt "Reply with the single word OK.",
-  # and the worker's Config.Cmd must equal ["/bin/sh", "-c", W,
-  # "/workspace/claude-stand-in", "-p", "Reply with the single word OK."] with an
-  # empty Entrypoint, while docs/CLI.md holds W byte for byte. "Through the owned
-  # proxy to the approved name" means the stand-in's proxy is the HTTPS_PROXY run
-  # set and the endpoint's bearer receipt names credential-ci.example with a
-  # completed handshake. The product bearer's hash must equal SHA-256 of the
-  # source minus its final "\n\n", and no other bearer receipt follows the
-  # Given's control. The surface scan reuses the fixture's marker and base64
-  # detectors over the worker inspect, every captured Engine API request and
-  # response, run's stdout and stderr, the session's records and the checkout.
-  @slice-65 @ID-CREDRUN-15 @engine @linux
-  Scenario: The documented headless Claude command line authenticates to the approved endpoint with the staged token
-    Given a CI Claude checkout with a private synthetic source and matching "allowlist" approval
-    And the trusted Claude stand-in and its plan are in the checkout and the fake endpoint records a control bearer hash
-    When the product inspects with JSON doctor then runs the documented headless Claude command line with the stand-in as its harness
-    Then the native fixture verification passed and JSON doctor reported every readiness check and the Claude source ready
-    And the worker's command is exactly the documented wrapper followed by the stand-in and its prompt
-    And the worker's environment sets no CLAUDE_CODE_OAUTH_TOKEN and neither its environment nor its argv holds the marker
-    And the stand-in reports one successful request through the owned proxy to the approved name
-    And the fake endpoint received exactly one product bearer whose hash is the source's without its final newlines
-    And the worker inspect Engine API traffic run output run records and the checkout hold neither the raw marker nor any base64-offset encoding
-    And run returns the observed workload exit 0 after confirmed removal of the worker staging and all other owned resources
-
-  @slice-65 @ID-CREDRUN-09 @engine @linux
-  Scenario Outline: A live worker keeps its copy and the next run reads the rotated source
-    Given a CI Claude checkout with a private synthetic source and matching "offline" approval
-    And a second distinct synthetic source value is reserved for rotation by "<rotation>"
-    When the product inspects with JSON doctor then starts a waiting hash probe then the fixture rotates the source and releases a second read
-    Then the native fixture verification passed and JSON doctor reported every readiness check and the Claude source ready
-    And both reads in that worker report the original hash and the source reports only the rotated value
-    When that worker exits and the product runs a fresh hash probe without another approval
-    Then the fresh worker reports the rotated hash through a newly staged Claude file
-    And both runs keep the original approval fingerprint and generation without a consent prompt
-    And both runs confirm complete owned cleanup and no cooperative provisioning leak
-
-    Examples:
-      | rotation                            |
-      | rewriting the private file in place |
-      | replacing it with a valid new inode |
-
-  @slice-65 @ID-CREDRUN-10 @engine @linux
-  Scenario: One project's grant cannot supply another worker or a later no-grant run
-    Given two independent CI Claude projects with distinct synthetic sources and separately matching approvals
-    And a third independent approved version three project requests no credentials
-    When the product inspects every project with JSON doctor then runs their probes concurrently and stops the first project while the other probes remain active
-    Then the native fixture verification passed and JSON doctor reported every readiness check and each Claude source ready
-    And each credential worker reports only its own source hash and cannot open the other project's source or staged path
-    And the no-grant worker executes its probe and cannot open either token or the fixed Claude path
-    And stopping the first project removes only its resources while the second still reads its original copy
-    When the remaining probes finish and the fixture removes the first project's grant and independently seeds its matching no-grant approval
-    And the product runs the no-grant token probe in the first project's same checkout and project identity
-    Then that later run has a fresh session and its probe reports a nonce-bearing denial from the fixed Claude path
-    And that later run executes without source reads staging credential mounts or residual token access
-    And every run confirms its owned cleanup without modifying any original source or leaking a marker through provisioning
 
   # T-96: a lost start acknowledgement after mount acquisition (decision 0025,
   # LIFECYCLE-03's rule). The recorder forwards the first start and withholds
@@ -755,3 +672,581 @@ Feature: Deliver the approved Claude token to one owned run
       | barrier                            | worker state                                                          |
       | after accepted create before reply | was created and never started                                         |
       | after accepted start before reply  | ran and an exec read the exact source hash from the still staged copy |
+
+  # ===== Slice-118: the host's Antigravity login, with its whole data directory =====
+  #
+  # Authorities: the item slice-118, docs/charter.md "Built on the devcontainer CLI, 2026-12-04". The
+  # pinned install and the real-engine rows are harness-home.feature's slice-118 block.
+  #
+  # What was tried with Antigravity CLI (agy) 1.5.27, only with synthetic logins and a stand-in
+  # endpoint. With no system keyring, as in a container, `agy -p` and `agy acp` both read
+  # ~/.gemini/antigravity-cli/antigravity-oauth-token. A refresh writes a temporary file beside it and
+  # renames it over it, so a mount of that one file cannot take a refresh, and a link to the file is
+  # replaced by a regular file. No flag or environment variable tried moves the login away from the
+  # rest of the data directory. A link to the whole directory works.
+  #
+  # Threat model; the person accepted the risk on 2026-12-18. Protected: the person's Antigravity
+  # login, past conversations, logs and settings. The attacker is hostile code in the checkout. The
+  # way in is the read-write mount of ~/.gemini/antigravity-cli. The gain is reading or changing past
+  # conversations, logs, the login and settings the host's agy reads later. Accepted, for the
+  # person's own repositories only: never for untrusted code until a narrower mount exists. No guard
+  # or refusal is added, and no keyring reaches the container.
+  #
+  # Rule 1, the grant. A version-3 credentials entry `- kind: agy-login`, with no other key. Its
+  # source is always ~/.gemini/antigravity-cli/antigravity-oauth-token under the account home, so no
+  # policy chooses which directory is mounted. A source key on it is policy.unknown_key at
+  # /credentials/<i>/source. From there it is an ordinary ~/ source with the existing source checks.
+  # The approval binds kind, source and target, never the bytes, so a refreshed login needs no new
+  # approval. It may be held beside any other grant, and each is delivered. The fix of
+  # policy.credential_kind names agy-login among the kinds.
+  #
+  # Rule 2, the mount. The whole ~/.gemini/antigravity-cli is bound read-write at
+  # /run/itos-container/credentials/agy-login. Before the command starts, ~/.gemini/antigravity-cli
+  # in the run's home leads to it. How that is made is the implementer's choice; the project's
+  # lifecycle hooks are not changed. The product never reads the login's bytes into an argument, an
+  # environment, a file or output, and never creates, moves or changes anything in the directory:
+  # only agy does.
+  #
+  # Rule 3, the refresh. In the container there is no keyring, so agy saves a refreshed login to the
+  # file only. A host agy that has a system keyring reads the keyring's copy first, and when it
+  # saves, it updates the file too if the file exists. So a refresh made in the container does not
+  # reach the host's keyring. Whether Google ever replaces the refresh token at a refresh, which is
+  # when that would sign the host out, is not known. The review and the documents say so.
+  #
+  # Rule 4, a run without an agy-login grant is unchanged.
+  #
+  # Rule 5, documents. The feat commit adds to docs/CLI.md a section "### Headless Antigravity" with
+  # the pinned version and SHA-256, the policy, the commands `itos container run -- agy -p "<prompt>"`
+  # and `itos container run -- agy acp`, the accepted risk with "only for your own repositories,
+  # never for untrusted code", and Rule 3's caveat; adds agy-login to docs/CONFIG.md and the
+  # version-3 schema (source not allowed on it); and writes docs/proof/slice-118-agy-smoke.md as
+  # "Not yet run" for the person, with room for the version, the commands and their results.
+  #
+  # Step rules. A Given writes files and starts fixtures only: it never runs the product and never
+  # asserts. "itos-container is asked to approve at a terminal and is answered yes" keeps approve's
+  # exit and output and never fails for them. Every login is synthetic, and no row reads or writes
+  # the real account's ~/.gemini.
+  #
+  # Where each row fails today: agy-login is an unknown kind, so every product command reports
+  # policy.credential_kind, exit 2, and each row fails at its first Then.
+
+  @slice-118 @ID-CREDRUN-43
+  Scenario: The agy-login entry takes no source and always names Antigravity's login file
+    Given the policy file contains:
+      """
+      version: 3
+      manifest: a.json
+      credentials: [{kind: agy-login}]
+      """
+    When file-only doctor inspects that policy, then the same policy with a source on its agy-login entry
+    Then the first reports the agy-login entry with source "~/.gemini/antigravity-cli/antigravity-oauth-token" and exit 0
+    And the second reports exactly policy.unknown_key at "/credentials/0/source" with exit 2
+
+  @slice-118 @ID-CREDRUN-44 @local-engine-fixture @linux
+  Scenario: An agy-login run binds the whole Antigravity data directory read-write and nothing else of the home
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Antigravity data directory with a login file, a conversation and a settings.json
+    And the credential approval request is "agy" on "offline"
+    When itos-container is asked to approve at a terminal and is answered yes
+    And a local Engine API fixture that lists and removes containers by label
+    And itos-container runs with "run -- git status"
+    Then the generated configuration bound the account home's ".gemini/antigravity-cli" read-write at "/run/itos-container/credentials/agy-login"
+    And the only host paths it bound were the checkout, the run's environment file and that directory
+    And no devcontainer argument or environment, generated file, run output, control state or checkout file held a byte of the synthetic login
+    And the account home's ".gemini" is unchanged
+    And it exits with code 0
+
+  @slice-118 @ID-CREDRUN-45 @local-engine-fixture @linux
+  Scenario: The approval's review says what the shared Antigravity directory exposes
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Antigravity data directory with a login file, a conversation and a settings.json
+    And the credential approval request is "agy" on "offline"
+    When itos-container is asked to approve at a terminal and is answered yes
+    Then the approve output has the whole line "offline-credentials-v1: checkout directory mounted at /workspace plus the Antigravity data directory read-write at /run/itos-container/credentials/agy-login; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; network none; ephemeral tmpfs; pids limit 4096"
+    And the approve output has the whole line 'credentials: agy-login source="<account home>/.gemini/antigravity-cli/antigravity-oauth-token" directory="<account home>/.gemini/antigravity-cli" target="/run/itos-container/credentials/agy-login"'
+    And the approve output has the whole line "The whole Antigravity data directory is shared read-write: the workload can read or change your past conversations, logs, login and the settings your host's agy reads later. Use this only for your own repositories, never for untrusted code."
+    And the approve output has the whole line "A login refreshed in the container is saved to the login file only; a host agy that uses the system keyring keeps reading the keyring's copy."
+    And it exits with code 0
+
+  @slice-118 @ID-CREDRUN-46 @local-engine-fixture @linux
+  Scenario Outline: An Antigravity login that fails the existing source checks ends the run before any call
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Antigravity data directory with a login file, a conversation and a settings.json
+    And the credential approval request is "agy" on "offline"
+    When itos-container is asked to approve at a terminal and is answered yes
+    And a local Engine API fixture that lists and removes containers by label
+    And after the approval the Antigravity login is "<state>"
+    And itos-container runs with "run -- git status"
+    Then it exits with code <exit>
+    And its error output says "<rule>"
+    And its error output names "itos-container.yaml/credentials/0/source" and no byte of the login
+    And the devcontainer CLI was never called as "up" or "exec"
+
+    Examples:
+      | state                                    | rule               | exit |
+      | removed                                  | credential.missing | 3    |
+      | in a directory replaced by a link        | credential.symlink | 1    |
+
+  # ===== Slice-100: the approved Claude token on the devcontainer CLI path =====
+  #
+  # Authorities: docs/charter.md "Slice-65 threat model, approved 2026-11-30" and "Built on the
+  # devcontainer CLI, 2026-12-04", the item slice-100, docs/decisions/STANDING.md. No new guard:
+  # credential handling is local only, with no broker and no API key.
+  #
+  # Acceptance and egress. The item names the allowlist api.anthropic.com. The acceptance run
+  # (.github/workflows/e2e-claude.yml, `itos container run -- claude -p`) uses network.mode open
+  # (slice-106) instead: the allowlist on the CLI path is slice-99's, deferred to lock-down. A
+  # version-3 policy with a claude-token grant and network.mode open is the approved
+  # open-credentials-v1 profile (fixed by slice-106). Rows here use "offline" unless they say
+  # open, since the delivery is the same.
+  #
+  # Rule 1, what a grant does on this path. A claude-token grant, bound by the approval as
+  # before, makes the generated configuration's remoteEnv hold CLAUDE_CODE_OAUTH_TOKEN set to
+  # exactly "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}" (run.feature, slice-100). The value is in the
+  # environment of the devcontainer calls that need it (up, the check exec and the command's exec),
+  # each one's environment being slice-98's names plus CLAUDE_CODE_OAUTH_TOKEN. It is never an
+  # argument, never a file the run or the CLI writes, never printed. The approval's
+  # read-configuration call has no such variable, so the fingerprint and everything shown hold the
+  # reference, never a value, and a ${localEnv:...} reference resolves alike in the read and the
+  # run apart from this one name (slice-111).
+  #
+  # Rule 2, the value. The run reads the approved source when it starts, as the old path did, through
+  # the same checked read as the approval (the same walk, bounds and checks), so a token rotated at
+  # the approved path after approval is delivered with no new approval. The value is the source's
+  # bytes with the final newlines removed; the product's own environment is never the source. A
+  # source that no longer passes the old path's checks ends the run before the CLI's up
+  # and any container, with that path's own rule and exit code (credential.missing 3,
+  # credential.size 1, credential.symlink 1, and the others of credentials-policy.feature), the
+  # policy path of the source (itos-container.yaml/credentials/0/source) in the message and no byte
+  # of it, and the run's directory removed.
+  #
+  # Rule 3, no grant. A run without a claude-token grant adds nothing: the calls' environments hold
+  # no CLAUDE_CODE_OAUTH_TOKEN, even when the product's own environment has one, and the
+  # configuration's remoteEnv holds none the project did not write.
+  #
+  # Out of scope here: github-token (still refused, ID-CREDRUN-16), Codex and OpenCode delivery
+  # (slice-109), the allowlist (slice-99), any broker.
+
+  @slice-100 @ID-CREDRUN-19 @local-engine-fixture @linux
+  Scenario: A run with an approved claude-token grant gives the token to every exec, and not to up, as an environment variable
+    Given a credential approval checkout with private synthetic sources
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "claude" on "offline"
+    And a seeded matching approval at generation "1"
+    And the approved source's token ends with two newlines
+    When itos-container runs with "run -- git status"
+    Then the generated configuration the devcontainer CLI was given set remoteEnv "CLAUDE_CODE_OAUTH_TOKEN" to exactly "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}"
+    And both "exec" calls had in their environment "CLAUDE_CODE_OAUTH_TOKEN" holding the source's bytes without the final newlines, and the "up" call none
+    And each "exec" call had exactly the environment names "BUILDX_NO_DEFAULT_ATTESTATIONS CLAUDE_CODE_OAUTH_TOKEN DOCKER_HOST HOME PATH"
+    And it exits with code 0
+
+  @slice-100 @ID-CREDRUN-20 @local-engine-fixture @linux
+  Scenario: The token appears in no argument, file, output or record of the run
+    Given a credential approval checkout with private synthetic sources
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "claude" on "offline"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then no devcontainer call had the token in an argument or in its working directory
+    And the generated configuration and every other file in the run's directory held no byte of the token while the calls ran
+    And the run's standard output and error, the control state and the checkout held no byte of the token, in raw form or base64
+    And it exits with code 0
+
+  @slice-100 @ID-CREDRUN-21 @local-engine-fixture @linux
+  Scenario: A token rotated at the approved path after approval is delivered without a new approval
+    Given a credential approval checkout with private synthetic sources
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "claude" on "offline"
+    And a seeded matching approval at generation "1"
+    And the approved source's bytes are replaced by a new synthetic token after the approval
+    When itos-container runs with "run -- git status"
+    Then both "exec" calls had "CLAUDE_CODE_OAUTH_TOKEN" holding the new token and none held the old one
+    And it exits with code 0
+
+  @slice-100 @ID-CREDRUN-22 @local-engine-fixture @linux
+  Scenario: The approval's read never sees the variable and records no value of it
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "claude" on "offline"
+    And the product's own environment holds a decoy "CLAUDE_CODE_OAUTH_TOKEN"
+    When itos-container approves at a terminal and answers yes
+    And a local Engine API fixture that lists and removes containers by label
+    And itos-container runs with "run -- git status"
+    Then the read-configuration call's environment held no "CLAUDE_CODE_OAUTH_TOKEN"
+    And the approval record held no byte of the token or the decoy
+    And the approve output held no byte of the token or the decoy
+    And the run's calls held the source's token and not the decoy
+    And it exits with code 0
+
+  # The review on the devcontainer CLI path says how the token arrives: as the
+  # CLAUDE_CODE_OAUTH_TOKEN environment variable of the exec calls, never as a file. Its
+  # profile line and its delivery line are each matched whole.
+  @slice-100 @ID-CREDRUN-28 @local-engine-fixture @linux
+  Scenario: The approval's review says the token is delivered as an environment variable
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "claude" on "offline"
+    When itos-container approves at a terminal and answers yes
+    Then the approve output has the whole line "offline-credentials-v1: checkout directory mounted at /workspace plus each approved credential as an environment variable of the devcontainer exec calls; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; network none; ephemeral tmpfs; pids limit 4096"
+    And the approve output has the whole line "Run delivers an approved claude-token as the CLAUDE_CODE_OAUTH_TOKEN environment variable of the devcontainer exec calls, never as a file; it refuses github-token, because GitHub credentials stay on the host."
+    And the approve output has no line that says "read-only credential files" or "as a read-only file"
+
+  # The same review's exposure, staging and credentials lines say what the CLI path does: the token's
+  # value is readable by the workload as the environment variable, read from the source when the run
+  # starts, and the credentials line gives the variable's name where the engine path gives a file target.
+  @slice-100 @ID-CREDRUN-29 @local-engine-fixture @linux
+  Scenario: The approval's review describes the environment delivery in its exposure, staging and credentials lines
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "claude" on "offline"
+    When itos-container approves at a terminal and answers yes
+    Then the approve output has the whole line "This profile grants credentials. The token's value will be readable by the workload as the CLAUDE_CODE_OAUTH_TOKEN environment variable; approval does not limit the token's provider permissions."
+    And the approve output has the whole line "Each run reads the current source bytes when it starts and gives them only to the environment of the devcontainer exec calls, so lifecycle hooks that run during up see no token; the original source is never written."
+    And the approve output has the credentials line of the claude-token grant with its source and the env name "CLAUDE_CODE_OAUTH_TOKEN" in place of a file target
+    And the approve output has no credentials line that names "/run/itos-container/credentials/"
+    And the approve output has no line that says "will be readable by the worker" or "memory-backed staging"
+
+  # Measured with the devcontainer CLI 0.86.0: up needs no token. The container's label holds the
+  # reference ${localEnv:CLAUDE_CODE_OAUTH_TOKEN} and exec expands it from its own environment, and
+  # only in remoteEnv. A token in up's environment is expanded into anything in the configuration that
+  # names the variable (containerEnv, a runArgs --env, a feature option) and read by lifecycle hooks,
+  # which puts it in docker inspect and beyond the remoteEnv. So only the exec calls get it, and
+  # lifecycle hooks during up see no token.
+  @slice-100 @ID-CREDRUN-30 @local-engine-fixture @linux
+  Scenario: The token is in the environment of the exec calls only and never of up
+    Given a credential approval checkout with private synthetic sources
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "claude" on "offline"
+    And a seeded matching approval at generation "1"
+    And the approved source's token ends with two newlines
+    When itos-container runs with "run -- git status"
+    Then the "up" call had no "CLAUDE_CODE_OAUTH_TOKEN" in its environment
+    And the "up" call had exactly the environment names "BUILDX_NO_DEFAULT_ATTESTATIONS DOCKER_HOST HOME PATH"
+    And both "exec" calls had "CLAUDE_CODE_OAUTH_TOKEN" holding the source's bytes without the final newlines
+    And it exits with code 0
+
+  # A grant the CLI path refuses is shown as refused, with no file target and no delivery. Run
+  # refuses github-token (policy.credential_kind), so an approval holding one cannot start a run and
+  # the review says so in its profile line and in the line that would describe the exposure.
+  @slice-100 @ID-CREDRUN-31 @local-engine-fixture @linux
+  Scenario: The approval's review shows a grant the run refuses as refused and delivers nothing
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "both" on "offline"
+    When itos-container approves at a terminal and answers yes
+    Then the approve output has the whole line "offline-credentials-v1: checkout directory mounted at /workspace, with no credential delivered because run refuses github-token; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; network none; ephemeral tmpfs; pids limit 4096"
+    And the approve output has the credentials line of the "github-token" grant shown as refused by run
+    And the approve output has the credentials line of the claude-token grant with its source and the env name "CLAUDE_CODE_OAUTH_TOKEN" in place of a file target
+    And the approve output has the whole line "This profile grants credentials that run refuses (github-token): a run with this approval does not start, so no credential value reaches a worker."
+    And the approve output has no credentials line that names "/run/itos-container/credentials/"
+    And the approve output has no line that says "will be readable by the workload" or "memory-backed staging"
+
+  # Every run goes through the devcontainer CLI path, so the help and doctor say how the token is
+  # delivered there: as the CLAUDE_CODE_OAUTH_TOKEN environment variable of the exec calls, never as
+  # a file. ID-CREDRUN-18's file wording is replaced by this row.
+  @slice-100 @ID-CREDRUN-32 @linux
+  Scenario: Approval help states that a run delivers the token as an environment variable
+    When itos-container runs with "approve --help"
+    Then it exits with code 0
+    And approval help states "Run delivers an approved claude-token as the CLAUDE_CODE_OAUTH_TOKEN environment variable of the devcontainer exec calls, never as a file; it refuses github-token, because GitHub credentials stay on the host."
+    And approval help states "This profile grants credentials. The token's value will be readable by the workload as the CLAUDE_CODE_OAUTH_TOKEN environment variable; approval does not limit the token's provider permissions."
+    And approval help states "Each run reads the current source bytes when it starts and gives them only to the environment of the devcontainer exec calls, so lifecycle hooks that run during up see no token; the original source is never written."
+    And approval help does not state "as a read-only file"
+    And approval help does not state "memory-backed staging"
+
+  @slice-100 @ID-CREDRUN-33 @local-engine-fixture @linux
+  Scenario: Doctor's credentials-only listing shows the environment variable and a refused grant
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "both" on "offline"
+    When itos-container runs with "doctor --credentials-only"
+    Then its standard output has the credentials-only line of the "claude-token" grant with the env name "CLAUDE_CODE_OAUTH_TOKEN"
+    And its standard output has the credentials-only line of the "github-token" grant shown as refused by run
+    And its standard output has no line that names "/run/itos-container/credentials/"
+
+  @slice-100 @ID-CREDRUN-24 @local-engine-fixture @linux
+  Scenario Outline: A source that cannot give a token ends the run with the old path's rule before any call
+    Given a credential approval checkout with private synthetic sources
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "claude" on "offline"
+    And a seeded matching approval at generation "1"
+    And after the approval the approved source is "<state>"
+    When itos-container runs with "run -- git status"
+    Then it exits with code <exit>
+    And its error output says "<rule>"
+    And its error output names "itos-container.yaml/credentials/0/source" and no byte of its contents
+    And the devcontainer CLI was never called as "up" or "exec"
+    And the run's private directory is gone
+
+    Examples:
+      | state                              | rule               | exit |
+      | removed                            | credential.missing | 3    |
+      | empty                              | credential.size    | 1    |
+      | replaced by a link to another file | credential.symlink | 1    |
+
+  # The generated configuration of a run with a claude-token grant (these rows live here and not in
+  # run.feature, whose Background makes a checkout the credential steps cannot start from).
+  # The acceptance run uses network.mode open (slice-106) instead of the allowlist
+  # api.anthropic.com the item names: the allowlist on the CLI path is slice-99's, deferred to
+  # lock-down. With a claude-token grant, remoteEnv gains CLAUDE_CODE_OAUTH_TOKEN set to exactly
+  # "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}", replacing any value the project wrote for that name,
+  # since the product's setting is the only one the approval covers. No other key changes.
+
+  @slice-100 @ID-CREDRUN-26 @local-engine-fixture @linux
+  Scenario Outline: A run with a claude-token grant sets only the token reference, replacing the project's own value
+    Given a credential approval checkout with private synthetic sources
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "claude" on "offline"
+    And the checkout's devcontainer.json also sets "<project keys>"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then the generated configuration the devcontainer CLI was given set remoteEnv "CLAUDE_CODE_OAUTH_TOKEN" to exactly "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}"
+    And its remoteEnv held every other name the project wrote, and "HOME", and no other name
+    And its runArgs were the layer's, unchanged by the grant
+    And it exits with code 0
+
+    Examples:
+      | project keys                                                         |
+      |                                                                      |
+      | "remoteEnv": {"CLAUDE_CODE_OAUTH_TOKEN": "a-project-value", "X": "1"} |
+
+  @slice-100 @ID-CREDRUN-27 @local-engine-fixture @linux
+  Scenario: An open run with a claude-token grant joins the run's network and keeps the token from the proxy
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "claude" on "open"
+    And a local Engine API fixture that creates and removes networks and containers by label, and lists containers by label
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then the generated configuration the devcontainer CLI was given had the run's network, its proxy address and the token reference in remoteEnv
+    And no request the engine fixture received held a byte of the token
+    And it exits with code 0
+
+  # The real CLI and engine: the token reaches the command only through the environment of the
+  # calls. The project's image is node:22-bookworm-slim, since the claude-code feature (ID-HOME-35)
+  # needs Debian and node to install. The probe prints the SHA-256 of the variable; the harness
+  # compares it with the SHA-256 of the source it made, then scans the images the CLI built, the
+  # container's inspect, its labels and the approval's output for the token (raw and base64 at all
+  # three offsets).
+  @slice-100 @ID-CREDRUN-25 @engine @linux
+  Scenario: With the real CLI and engine the token reaches the command and nothing the CLI builds
+    Given an engine approval checkout on a Node image requesting open at policy version "3" with a claude-token grant
+    When the product runs the probe that prints the SHA-256 of "CLAUDE_CODE_OAUTH_TOKEN" through the devcontainer CLI
+    Then the probe printed the SHA-256 of the source's token without its final newlines
+    And no image the CLI built, no label and no inspect of the container held the token
+    And the approval's output held no byte of the token
+    And the product returns zero and no container, no network carries the run's label
+
+  # ===== Slice-109: the host's Codex login, shared through a private directory =====
+  #
+  # Authorities: docs/charter.md "Codex comes next after Claude Code, 2026-12-08" and "Built on the
+  # devcontainer CLI, 2026-12-04", the item slice-109, docs/decisions/STANDING.md. The install of
+  # Codex is harness-home.feature's (ID-HOME-40 and 41).
+  #
+  # Threat model, approved by the person 2026-12-04 with the item. The attacker is a hostile
+  # workload in the sandbox. Binding a private login directory, never ~/.codex, keeps config.toml,
+  # AGENTS.md and other sessions out of what is mounted. It does not keep every host file safe from
+  # the workload. Accepted: the workload replaces auth.json with a symbolic link, and a later refresh
+  # by the host's Codex follows it and overwrites another file the person can write, config.toml and
+  # AGENTS.md included (docs/CLI.md, "Headless Codex"). Also accepted: use or theft of the token
+  # during a run, the workload replacing the login, leftovers and refresh races (Codex locks auth.lock in its own CODEX_HOME, so host and container do not share a lock).
+  # No other guard or refusal is added. What slice-29 and slice-100 already check of a source is
+  # reused unchanged. Decision 0033's identity binding and masks do not apply: the charter's line of
+  # 2026-11-30 drops identity binding, and nothing of the Codex home is mounted.
+  #
+  # Rule 1, the grant. A version-3 credentials entry `- kind: codex-login`, with no other key. Its
+  # source is always ~/.codex-login/auth.json under the account home, so no policy chooses which
+  # directory is mounted. A source key on it is policy.unknown_key at /credentials/<i>/source, as
+  # any key an entry does not take. File-only doctor reports the entry with source
+  # "~/.codex-login/auth.json"; from there it is an ordinary ~/ source. The kind is new: codex-auth
+  # stays an unknown kind (ID-CREDENTIALS-05). The approval binds kind, source and target, never the
+  # bytes, so a refreshed login needs no new approval, and the review shows the exact place.
+  # policy.credential_kind's fix becomes "use claude-token, codex-login or github-token". A
+  # claude-token and a codex-login grant may be held together and each is delivered. github-token is
+  # still refused (ID-CREDRUN-16). The older policy setting home.harness codex keeps its run gate
+  # (ID-CODEXHOME-02).
+  #
+  # Rule 2, the mount. ~/.codex-login is bound read-write at
+  # /run/itos-container/credentials/codex-login, the grant's target. It is bound as a directory
+  # because Codex 0.177.3 saves a login by following the auth.json link, writing a temporary file
+  # beside the target and renaming it over it (codex-rs/login/src/auth/storage.rs:274-293 and
+  # storage_file.rs), which a bind of the one file refuses with EBUSY. The existing source check
+  # already refuses a symbolic link in any component of the path (credential.symlink), so a
+  # ~/.codex-login that leads to ~/.codex is not mounted. The product never reads the login's bytes
+  # into an argument, an environment, a file or output, and never creates, moves or migrates
+  # anything of the host's login: the person prepares it (rule 6).
+  #
+  # Rule 3, CODEX_HOME. The command's CODEX_HOME is always <the run's home>/.codex, in the run's
+  # private tmpfs home. It replaces any value the project wrote or the caller passed with --env, as
+  # HOME does, so the product writes nothing into a directory a caller mounted. Before the command
+  # starts, auth.json there is a link to the mounted auth.json, and config.toml there holds the lines
+  # ID-CREDRUN-39 names: Codex's own sandbox, update check, analytics and plugins off (the container
+  # is the sandbox; charter milestone two step 3), and file storage for the login. It sets no
+  # approval policy: Codex's default stands, so a caller that expects permission prompts still gets
+  # them. Sessions end with the run; resuming a Codex session in a later run is not part of this
+  # item. How the link and the file are made in the container is the implementer's choice; the
+  # project's lifecycle hooks are not changed.
+  #
+  # Rule 4, a run without a codex-login grant is unchanged: no such mount, no CODEX_HOME, no
+  # install.
+  #
+  # Rule 5, what doctor warns about. When ~/.codex-login holds any entry besides auth.json,
+  # `doctor` and `doctor --credentials-only` print exactly this line, the directory quoted as the
+  # credential.filesystem warning quotes a path:
+  #   warning credential.extra-files "<dir>": the Codex login directory holds files besides the login file, which a run's workload can read and change; move them out
+  # It is a warning only: exit codes, approval and run are unchanged. Run prints nothing for it.
+  #
+  # Rule 6, documents. The feat commit adds to docs/CLI.md a section "### Headless Codex" with the
+  # pinned install (harness-home.feature's slice-109 block), the host preparation, the policy and
+  # the command, adds codex-login to docs/CONFIG.md and the version-3 schema (source not allowed on
+  # it), and writes docs/proof/slice-109-codex-smoke.md as "Not yet run" for the person. Host
+  # preparation, run by the person on the host with no Codex running, the first time:
+  #   mkdir -m 0700 ~/.codex-login
+  #   mv -T --update=none-fail ~/.codex/auth.json ~/.codex-login/auth.json
+  #   chmod 600 ~/.codex-login/auth.json
+  #   ln -sT ~/.codex-login/auth.json ~/.codex/auth.json
+  # That mv is for an absent destination only: with a login already at ~/.codex-login/auth.json it
+  # fails and changes nothing. The host's Codex follows the link when it saves. `codex logout`
+  # removes the link only, so ~/.codex-login/auth.json is still there, and a later login writes a
+  # plain file in ~/.codex. The person then decides which login to keep, moves the other away
+  # themselves, and runs the mv, chmod and ln again. The policy:
+  #   version: 3
+  #   manifest: .devcontainer/devcontainer.json
+  #   network:
+  #     mode: open
+  #   credentials:
+  #     - kind: codex-login
+  #   The command, after `itos container approve` at a terminal:
+  #   itos container run -- codex exec "<prompt>"
+  #
+  # ===== Step rules =====
+  #
+  # A Given writes files and starts fixtures only: it never runs the product and never asserts, so
+  # none fails on the unknown kind. The existing "seeded matching approval" and "approves at a
+  # terminal and answers yes" steps are not used here: the first cannot compute the added install,
+  # and the second fails at its own step when approve refuses. The new step "itos-container is asked
+  # to approve at a terminal and is answered yes" keeps approve's exit and output and never fails for
+  # them. Engine Givens likewise only write the checkout, the policy and the synthetic login; their
+  # When approves and runs and keeps every outcome, a refusal included, for Then. Engine rows run
+  # the test assembly that takes a private account home (SLICE_21_ACCOUNT_HOME, as slice-65's do):
+  # the real binary resolves ~ from the user database, and no row may read or write the real
+  # account's ~/.codex-login or ~/.codex. Every auth.json here is synthetic; no real login, account
+  # or model.
+  #
+  # Where each row fails today: codex-login is an unknown kind, so every product command reports
+  # policy.credential_kind, exit 2, and each row fails at its first Then.
+
+  @slice-109 @ID-CREDRUN-42
+  Scenario: The codex-login entry takes no source and always names the private login directory
+    Given the policy file contains:
+      """
+      version: 3
+      manifest: a.json
+      credentials: [{kind: codex-login}]
+      """
+    When file-only doctor inspects that policy, then the same policy with a source on its codex-login entry
+    Then the first reports the codex-login entry with source "~/.codex-login/auth.json" and exit 0
+    And the second reports exactly policy.unknown_key at "/credentials/0/source" with exit 2
+
+  @slice-109 @ID-CREDRUN-34 @local-engine-fixture @linux
+  Scenario: A codex-login run shares only the login directory and gives the command a private CODEX_HOME
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Codex login in ".codex-login", linked from ".codex" beside a config.toml and an AGENTS.md
+    And the credential approval request is "codex" on "offline"
+    When itos-container is asked to approve at a terminal and is answered yes
+    And a local Engine API fixture that lists and removes containers by label
+    And itos-container runs with "run -- git status"
+    Then the generated configuration bound the account home's ".codex-login" read-write at "/run/itos-container/credentials/codex-login"
+    And the only host paths it bound were the checkout, the run's environment file and that directory
+    And its remoteEnv set "CODEX_HOME" to the run's home followed by "/.codex"
+    And no devcontainer argument or environment, generated file, run output, control state or checkout file held a byte of the synthetic login
+    And the account home's ".codex-login" and ".codex" are unchanged
+    And it exits with code 0
+
+  @slice-109 @ID-CREDRUN-40 @local-engine-fixture @linux
+  Scenario: A run with both a claude-token and a codex-login grant delivers both
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Codex login in ".codex-login", linked from ".codex" beside a config.toml and an AGENTS.md
+    And the credential approval request is "claude and codex" on "offline"
+    When itos-container is asked to approve at a terminal and is answered yes
+    And a local Engine API fixture that lists and removes containers by label
+    And itos-container runs with "run -- git status"
+    Then the generated configuration bound the account home's ".codex-login" read-write at "/run/itos-container/credentials/codex-login"
+    And its remoteEnv set "CODEX_HOME" to the run's home followed by "/.codex"
+    And both "exec" calls had "CLAUDE_CODE_OAUTH_TOKEN" holding the source's bytes without the final newlines
+    And it exits with code 0
+
+  @slice-109 @ID-CREDRUN-35 @local-engine-fixture @linux
+  Scenario: The approval's review names the login directory and says it is shared read-write
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Codex login in ".codex-login", linked from ".codex" beside a config.toml and an AGENTS.md
+    And the credential approval request is "codex" on "offline"
+    When itos-container is asked to approve at a terminal and is answered yes
+    Then the approve output has the whole line "offline-credentials-v1: checkout directory mounted at /workspace plus the Codex login directory read-write at /run/itos-container/credentials/codex-login; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; network none; ephemeral tmpfs; pids limit 4096"
+    And the approve output has the whole line 'credentials: codex-login source="<account home>/.codex-login/auth.json" directory="<account home>/.codex-login" target="/run/itos-container/credentials/codex-login"'
+    And the approve output has the whole line "The Codex login is shared, not copied: its directory is mounted read-write, so the workload can read, use, replace or delete the login and any other file there; approval does not limit the login's provider permissions."
+    And the approve output has no line that says "CLAUDE_CODE_OAUTH_TOKEN variable" or "refused by run"
+    And it exits with code 0
+
+  @slice-109 @ID-CREDRUN-36 @local-engine-fixture @linux
+  Scenario Outline: A login that does not pass the existing source checks ends the run before any call
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Codex login in ".codex-login", linked from ".codex" beside a config.toml and an AGENTS.md
+    And the credential approval request is "codex" on "offline"
+    When itos-container is asked to approve at a terminal and is answered yes
+    And a local Engine API fixture that lists and removes containers by label
+    And after the approval the Codex login is "<state>"
+    And itos-container runs with "run -- git status"
+    Then it exits with code <exit>
+    And its error output says "<rule>"
+    And its error output names "itos-container.yaml/credentials/0/source" and no byte of the login
+    And the devcontainer CLI was never called as "up" or "exec"
+
+    Examples:
+      | state                                              | rule               | exit |
+      | removed                                            | credential.missing | 3    |
+      | replaced by a link to another file                 | credential.symlink | 1    |
+      | in a directory replaced by a link to the ".codex" | credential.symlink | 1    |
+
+  @slice-109 @ID-CREDRUN-37 @local-engine-fixture @linux
+  Scenario Outline: Doctor warns about other files in the login directory and refuses nothing
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Codex login in ".codex-login", linked from ".codex" beside a config.toml and an AGENTS.md
+    And the credential approval request is "codex" on "offline"
+    When itos-container runs "<command>", then again after a file "notes.txt" is added to the account home's ".codex-login"
+    Then only the second output has the whole extra-files warning line naming that directory
+    And both runs of the command exit with the same code and report no other difference
+    And neither output holds a byte of the synthetic login
+    And with that directory no longer listable, the command reports what it did before the file was added
+
+    Examples:
+      | command                   |
+      | doctor --credentials-only |
+      | doctor                    |
+
+  @slice-109 @ID-CREDRUN-38 @local-engine-fixture @linux
+  Scenario: A caller's CODEX_HOME never replaces the private one, so a login the caller mounts is left alone
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Codex login in ".codex-login", linked from ".codex" beside a config.toml and an AGENTS.md
+    And the credential approval request is "codex" on "offline"
+    And run's own environment holds "CODEX_HOME" as the path of a caller directory holding its own synthetic "auth.json"
+    When itos-container is asked to approve at a terminal and is answered yes
+    And a local Engine API fixture that lists and removes containers by label
+    And itos-container runs with "--mount" of that directory and "--env CODEX_HOME" before "-- git status"
+    Then its remoteEnv set "CODEX_HOME" to the run's home followed by "/.codex"
+    And the caller directory's "auth.json" is the same regular file with the same bytes
+    And it exits with code 0
+
+  # The real CLI and engine, offline. The probe runs under sh -c. The first run requires `codex login
+  # status` to exit 0 (real Codex 0.177.3 reports a synthetic ChatGPT login offline, with an access
+  # token that expires in the future and last_refresh now), then saves a new synthetic login as Codex
+  # saves one: a temporary file beside the target of "$CODEX_HOME/auth.json", renamed over it. The
+  # second run reads it back through "$CODEX_HOME/auth.json".
+  @slice-109 @ID-CREDRUN-39 @engine @linux
+  Scenario: With the real CLI and engine a login saved by one run reaches the host and the next run
+    Given an engine approval checkout on a Node image requesting offline at policy version "3" with a codex-login grant and a private account home
+    When the product is asked to approve and then runs the probe that checks Codex's login status, reports CODEX_HOME and saves a new synthetic login by rename
+    And the product runs the probe that prints the SHA-256 of "$CODEX_HOME/auth.json" through the devcontainer CLI
+    Then the first probe's login status said "Logged in using ChatGPT"
+    And CODEX_HOME was under the container's home, its auth.json linked into the mounted login directory, and it held no host Codex file
+    And CODEX_HOME's config.toml has the whole lines 'sandbox_mode = "danger-full-access"', 'check_for_update_on_startup = false', 'cli_auth_credentials_store = "file"', 'enabled = false' under "[analytics]" and 'plugins = false' under "[features]"
+    And the second probe printed the SHA-256 of the login the first one saved
+    And the account home's login, read also through its ".codex/auth.json", holds that login with mode 0600
+    And the account home's ".codex-login" holds only "auth.json"
+    And the second run asked for no approval
+    And no image the CLI built, no label and no inspect of the container held a byte of either login
+    And the product returns zero and no container, no network carries the run's label

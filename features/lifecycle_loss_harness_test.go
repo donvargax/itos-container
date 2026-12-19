@@ -1,11 +1,8 @@
 package features
 
 import (
-	"io"
 	"reflect"
 	"testing"
-
-	"github.com/cucumber/godog"
 )
 
 func TestLifecycleLossGuard(t *testing.T) {
@@ -43,39 +40,6 @@ func TestLifecycleLossPreservationAccountsOnlyForItsControlReconnect(t *testing.
 	after, err = view(r)
 	if err != nil || reflect.DeepEqual(before, after) {
 		t.Fatal("unrelated change was hidden", err)
-	}
-}
-
-func TestLifecycleLossStepsDefined(t *testing.T) {
-	definitions := &lifecycleDefinitions{t: t}
-	(&world{}).lifecycleLossSteps(definitions)
-	(&world{}).lifecycleNativeSteps(definitions)
-	(&world{}).offlineIsolationSteps(definitions)
-	suite := godog.TestSuite{Name: "slice-15-definitions", Options: &godog.Options{Paths: []string{"lifecycle.feature"}, Tags: "@slice-15", Output: io.Discard}}
-	features, err := suite.RetrieveFeatures()
-	if err != nil {
-		t.Fatal(err)
-	}
-	cases, steps := 0, 0
-	for _, feature := range features {
-		for _, scenario := range feature.Pickles {
-			cases++
-			for _, step := range scenario.Steps {
-				steps++
-				matches := 0
-				for _, expression := range definitions.patterns {
-					if expression.MatchString(step.Text) {
-						matches++
-					}
-				}
-				if matches != 1 {
-					t.Errorf("%q has %d definitions", step.Text, matches)
-				}
-			}
-		}
-	}
-	if cases != 1 || steps != 8 {
-		t.Fatalf("transferred case/step totals = %d/%d, want 1/8", cases, steps)
 	}
 }
 

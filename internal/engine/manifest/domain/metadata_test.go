@@ -34,7 +34,7 @@ func TestMetadataNeverMergesAndDistinguishesAbsence(t *testing.T) {
 	}
 	parser.Value = arr(obj(map[string]port.Value{"name": str("unused name")}), obj(map[string]port.Value{"customizations": obj(map[string]port.Value{"vscode": obj(map[string]port.Value{"settings": obj(map[string]port.Value{"literal": str("${HOST}")})})})}))
 	got := domain.WithMetadata(base, port.Label{Present: true, Text: "raw label"}, parser)
-	if len(got.Issues) != 0 || !got.Metadata.Checked || got.Metadata.Present == nil || !*got.Metadata.Present || !reflect.DeepEqual(got.Metadata.Unused, []string{"/0/name", "/1/customizations/vscode"}) || !reflect.DeepEqual(got.Effective, base.Effective) {
+	if len(got.Issues) != 0 || !got.Metadata.Checked || got.Metadata.Present == nil || !*got.Metadata.Present || len(got.Metadata.Unused) != 0 || !reflect.DeepEqual(got.Effective, base.Effective) {
 		t.Fatalf("%#v", got)
 	}
 	if !reflect.DeepEqual(parser.Calls, []porttest.ParseCall{{Data: "raw label", Strict: true}}) {
@@ -53,9 +53,7 @@ func TestInvalidMetadataPathsAndNoPartialSettings(t *testing.T) {
 	}{
 		{value: obj(nil), path: ""}, {value: arr(port.Value{}), path: "/0"},
 		{issues: []port.Issue{{Kind: port.Syntax}}, path: ""}, {issues: []port.Issue{{Kind: port.Duplicate, Path: []string{"0", "a/b~c"}}}, path: "/0/a~1b~0c"},
-		{value: arr(obj(map[string]port.Value{"name": str("")})), path: "/0/name"},
-		{value: arr(obj(nil), obj(map[string]port.Value{"image": str("operational")})), path: "/1/image"},
-		{value: arr(obj(map[string]port.Value{"customizations": obj(map[string]port.Value{"other": obj(nil)})})), path: "/0/customizations/other"},
+		{value: arr(obj(nil), str("x")), path: "/1"},
 	} {
 		base, _, _, _ := inspect(map[string]port.Value{"image": str("literal-image")})
 		parser := &porttest.Parser{Value: tc.value, Issues: tc.issues}
@@ -63,6 +61,15 @@ func TestInvalidMetadataPathsAndNoPartialSettings(t *testing.T) {
 		if got.Effective != nil || got.Image != "literal-image" || len(got.Issues) != 1 || got.Issues[0].Kind != port.MetadataFailure || port.Pointer(got.Issues[0].Path) != tc.path {
 			t.Fatalf("%#v, want metadata problem at %s", got, tc.path)
 		}
+	}
+}
+
+func TestMetadataAcceptsEntriesOfAnyKeys(t *testing.T) {
+	base, _, _, _ := inspect(map[string]port.Value{"image": str("literal-image")})
+	entries := arr(obj(map[string]port.Value{"remoteUser": str("node"), "postCreateCommand": str("x"), "mounts": arr()}), obj(map[string]port.Value{"image": str("other")}))
+	got := domain.WithMetadata(base, port.Label{Present: true}, &porttest.Parser{Value: entries})
+	if len(got.Issues) != 0 || got.Effective == nil {
+		t.Fatalf("%#v", got)
 	}
 }
 

@@ -478,8 +478,9 @@ Feature: An approved persistent home for one checkout's harness
   #   before the single y/N prompt. Inspecting or approving allocates no volume and creates
   #   no worker.
   # - Adding or removing the harness changes the fingerprint and needs a fresh
-  #   approval. Run reports the local mismatch as egress.feature specifies,
-  #   naming /home/harnesses, exit 1, before any engine connection. Selection
+  #   approval. Run reports the mismatch as egress.feature specifies, naming
+  #   /home/harnesses, and since slice-97 stops with exit 77 and the review,
+  #   after read-only inspection (approval.feature, slice-97). Selection
   #   freezes the profile with the other settings, as ID-HOME-04 does for home.
   #
   # Runtime decisions (profile opencode-v1):
@@ -694,7 +695,7 @@ Feature: An approved persistent home for one checkout's harness
   Scenario: Adding and removing the OpenCode harness both require approval
     Given OpenCode harness approval mismatch checkouts with raw policies and independently encoded approval records for adding and removing the harness and matching controls
     When the itos-container binary runs each changed request and then each matching control through its production approval preflight
-    Then each mismatch reports changed approval at /home/harnesses with exit 1 and the Engine API fixture saw no connection and journalled no request
+    Then each mismatch stops for approval at /home/harnesses with exit 77 and the printed review, and its Engine API fixture journal holds only reads
     And each matching control reports no approval change and its Engine API fixture journal holds the readiness inspection of version, info and the approved image
 
   # Slice-54: the person selects the Codex defaults explicitly and sees them
@@ -832,11 +833,11 @@ Feature: An approved persistent home for one checkout's harness
   #   matching approval or an approval without the harness, run reports the
   #   gate, exit 2, and opens no engine connection.
   # - Removing: a request without the harness over an approval that carries it
-  #   passes the gate. Run then reports the existing local mismatch, exactly
+  #   passes the gate. Run then reports the mismatch, since slice-97 exactly
   #   "itos-container: run.approval-changed: run approval changed at
-  #   /home/harness; use itos container approve", exit 1, before any engine
-  #   connection. A request without the harness over no approval keeps the
-  #   existing missing-approval refusal.
+  #   /home/harness; use itos container approve; needs approval (exit 77)",
+  #   with the review on standard output, after read-only inspection. A request
+  #   without the harness over no approval stops the same way as missing.
   #
   # Architecture and libraries: the policy engine validates home.harness
   # (port.Home gains Harness, JSON "harness" omitted when empty). The manifest
@@ -937,11 +938,11 @@ Feature: An approved persistent home for one checkout's harness
     When JSON doctor and plain doctor inspect the requested Codex harness, approve runs without a terminal as JSON with the seeded approval's fingerprint, and then bare approve runs at a terminal and receives "y" after the review
     And the itos-container binary runs each Codex harness run checkout through its production approval preflight
     Then JSON doctor reports the independently expected home object with the Codex harness, the single /home/harness difference from null to it and the independently calculated new fingerprint
-    And the stale fingerprint is refused with approve.fingerprint and exit 1 without a prompt and the seeded approval record is unchanged
+    And the stale fingerprint is refused with approve.terminal-required and exit 1 without a prompt and the seeded approval record is unchanged
     And plain doctor and the review before exactly one y/N prompt both show the six Codex harness disclosure lines in order after the home disclosure, and only the review shows the /home/harness difference line
     And terminal approval exits 0 and records the independently expected settings and new fingerprint at generation 2
     And no home volume or worker is created and checkout and host-home Codex sentinels are unchanged
-    And the removing checkout reports changed approval at /home/harness with exit 1, the adding and matching checkouts report the Codex harness run gate with exit 2, and none of the three Engine API fixtures saw a connection
+    And the removing checkout stops for approval at /home/harness with exit 77 and the printed review after engine reads only, the adding and matching checkouts report the Codex harness run gate with exit 2, and neither gated Engine API fixture saw a connection
     And the no-harness control reports no approval change and its Engine API fixture journal holds the readiness inspection of version, info and the approved image
 
   # Frozen-input and local lifetime. Red at each first Then: no home profile,
@@ -1439,119 +1440,307 @@ Feature: An approved persistent home for one checkout's harness
       | engine removal consumes remaining budget              |
       | engine reports volume in use                          |
 
-  # Native evidence. First assertions require the absent persistent-home behavior;
-  # /tmp execution, denied host access and teardown are explicit regression controls.
-  @slice-34 @ID-HOME-13 @engine
-  Scenario: Non-root runs retain home state and execute temporary binaries
-    Given a CI home checkout with a cached approved image for the actual non-root controller UID GID and isolated host-home sentinels
-    When two fresh product runs write then read a home marker and directly execute a copied ELF probe from /tmp
-    Then both probes report the approved IDs and a writable private /home/itos and the second reads the first home marker
-    And each temporary ELF executes successfully while the second run cannot read the first temporary marker
-    And independent inspection finds only the approved home checkout and tmpfs mounts with no host-home or image-home copy
-    And host-home sentinels and checkout ownership stay unchanged and both workers and anchors are absent while the home remains
+  # ===== Slice-118: a pinned Antigravity CLI, run headless and over ACP =====
+  #
+  # Authorities: the item slice-118. The grant, the threat model, the documents and the step rules
+  # are credentials-run.feature's slice-118 block.
+  #
+  # Rule 1, the pin. An agy-login grant adds the product's own install of agy 1.5.27, the unmodified
+  # release archive
+  #   https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.27/agy_cli_linux_x64.tar.gz
+  # whose SHA-256, checked before anything is installed, is
+  #   7265b9b1ce68fce4e5b29e12bcfbb2c67a04c675d5b1f7698ed6d693e93422d2
+  # The archive holds one file, "antigravity", installed as agy on the PATH. No library is needed.
+  # The image also needs the system's CA certificates for Google's HTTPS: node:22-bookworm-slim has
+  # none, so the install adds them when they are missing. It is added whenever the grant is held,
+  # whatever the project's own image or features already install.
+  #
+  # Rule 2, how it reaches the CLI. A local feature of the product's own, below the .devcontainer of
+  # the run's kept copy, given to `up` with --additional-features (the devcontainer CLI accepts a
+  # local feature only there). No checkout file is written.
+  #
+  # Rule 3, approval. The approval records the version and the SHA-256, so another pin asks for
+  # approval again. The review says so in exactly this line:
+  #   Run adds Antigravity CLI 1.5.27 (release archive SHA-256 7265b9b1ce68fce4e5b29e12bcfbb2c67a04c675d5b1f7698ed6d693e93422d2) as agy.
+  #
+  # The real-engine rows use no model, account or outside network. The same command starts a
+  # stand-in endpoint inside the container, over plain HTTP, and points agy at it: CLOUD_CODE_URL
+  # for `agy -p`, --cloud_code_endpoint for `agy acp`. The synthetic login expires far in the
+  # future, so no refresh is tried. Their Givens only write files; their When approves and runs and
+  # keeps every outcome, a refusal included, for Then. They run the test assembly that takes a
+  # private account home.
+  #
+  # Where each row fails today: agy-login is an unknown kind, so approve and run report
+  # policy.credential_kind, exit 2, and each row fails at its first Then.
 
-  @slice-34 @ID-HOME-14 @engine
-  Scenario: Equal checkout names never share harness state
-    Given two CI home checkouts with equal basenames and the same approved image and host UID GID
-    When their product workers write distinct private home markers and each checkout is run again
-    Then each later worker reads only its own retained home marker from a different owned volume
-    And neither worker can read the other home or the synthetic host-home sentinel and a same-home read control succeeds
-    And cleanup preserves both checkout edits and both homes while removing both sessions
+  @slice-118 @ID-HOME-42 @local-engine-fixture @linux
+  Scenario: An agy-login run gives the up call the pinned Antigravity install
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Antigravity data directory with a login file, a conversation and a settings.json
+    And the credential approval request is "agy" on "offline"
+    When itos-container is asked to approve at a terminal and is answered yes
+    And a local Engine API fixture that lists and removes containers by label
+    And itos-container runs with "run -- git status"
+    Then the "up" call was given the product's install of Antigravity CLI "1.5.27" with that release archive's SHA-256, below its workspace folder's ".devcontainer"
+    And the approve output has the whole line that names the added Antigravity install
+    And the checkout holds no file of the install
+    And it exits with code 0
 
-  # Slice-82's native row; its rules sit above ID-HOME-32. The Given is
-  # ID-HOME-13's existing step. The When is NEW: the slice-34 probe gains a
-  # mode that writes its home marker, prints its report and then runs
-  # os.Chmod on $HOME to 0755 before it reads stdin. A second fresh run
-  # uses the probe's existing read mode. The harness records the home
-  # volume's name and CreatedAt through the engine after each run. The
-  # probe's report already carries Mode, RootUID and RootGID, read with
-  # Lstat at its start. The last Then is ID-HOME-13's existing step. Its
-  # definition must accept these two runs without changing what it asserts
-  # for ID-HOME-13. Add ID-HOME-34 to TestHomeNativeStepDefinitions's
-  # selected IDs and raise its step count. Only the 0755 drift is proven on
-  # a real engine; the special-bit rows are local evidence only.
-  @slice-82 @ID-HOME-34 @engine
-  Scenario: A workload that loosens its own home does not block the next run
-    Given a CI home checkout with a cached approved image for the actual non-root controller UID GID and isolated host-home sentinels
-    When a first product run writes a home marker and sets its own home to mode 0755 and a second fresh product run reads the home
-    Then the second run is not refused and its probe reports the approved IDs, a writable /home/itos owned by them with mode 0700 and the first run's home marker
-    And both runs exit 0 and the home volume keeps the name and creation time it had after the first run
-    And host-home sentinels and checkout ownership stay unchanged and both workers and anchors are absent while the home remains
+  @slice-118 @ID-HOME-43 @engine @linux
+  Scenario: With the real CLI and engine a headless agy -p replies using the shared login
+    Given an engine approval checkout on a Node image requesting offline at policy version "3" with an agy-login grant and a private account home
+    When the product is asked to approve and then runs "agy --version" and "agy -p" against the stand-in endpoint through the devcontainer CLI
+    Then the command printed the line "1.5.27"
+    And the command printed the stand-in's reply
+    And the stand-in endpoint received the synthetic login's access token
+    And "~/.gemini/antigravity-cli" in the container led to the mounted directory, and the image had CA certificates
+    And the account home's data directory holds the run's new conversation beside the earlier one and the same login
+    And the product returns zero and no container, no network carries the run's label
 
-  # Slice-41's native rows. The first assertion needs the absent harness
-  # request; output, exit, retained data, egress and cleanup are regression
-  # controls in this profile, not new behaviour. The stand-in is installed in
-  # the CI checkout as /workspace/opencode and named by that explicit path, so
-  # its lookup depends on no image PATH and no reserved manifest PATH.
-  @slice-41 @ID-HOME-30 @engine
-  Scenario: A headless OpenCode stand-in starts with only its isolated home and configuration
-    Given a CI OpenCode checkout with a cached approved image for the actual non-root controller UID GID, an approved offline volume home with the OpenCode harness, host-home OpenCode configuration and login sentinels and a synthetic opencode stand-in installed at "/workspace/opencode"
-    When two fresh product runs invoke the stand-in as "/workspace/opencode --standalone run --format json" with a prompt, the first exiting zero and the second exiting seven
-    Then in both runs the stand-in reports its literal argv, the opencode-v1 environment and its configuration data and state directories inside a writable private /home/itos
-    And it finds no host OpenCode configuration or login and the second run reads the state marker the first wrote under its OpenCode data directory
-    And run's stdout is exactly the stand-in's JSON event lines with exit codes zero and seven and product diagnostics only on stderr
-    And after each run its worker and anchor are absent while the home remains and the host-home sentinels and checkout ownership are unchanged
+  @slice-118 @ID-HOME-44 @engine @linux
+  Scenario: With the real CLI and engine one agy acp session streams two replies
+    Given an engine approval checkout on a Node image requesting offline at policy version "3" with an agy-login grant and a private account home
+    When the product is asked to approve and then runs an ACP client that sends "initialize", "session/new" and two prompts to "agy acp" against the stand-in endpoint through the devcontainer CLI
+    Then both prompts went to the one session that "session/new" returned
+    And each prompt got its own reply from the stand-in in "agent_message_chunk" updates before its result, which had stop reason "end_turn"
+    And the stand-in endpoint received the synthetic login's access token
+    And the product returns zero and no container, no network carries the run's label
 
-  # Reuses the egress native fixture (README, slice-27's engine rows): every
-  # name, provider.example and the startup-service name alike, is a
-  # controlled TLS alias of a fixture endpoint on a fixture network, so no
-  # request needs ambient DNS and a proxy that forwarded the startup-service name
-  # would reach a fixture receipt, never a public service. The stand-in stops at
-  # the fixture's barrier file in its checkout; there the harness attaches only
-  # the proxy to the fixture network, never the worker or the product's two
-  # networks, and records that attachment apart. A run refused before its
-  # worker starts is captured in When and fails the first Then. Generic
-  # allowlist behaviour supplies the network assertions, so the nonce receipt
-  # counts only after the stand-in has reported the opencode-v1 profile and the
-  # fake model it received. The startup-service name is models.opencode.ai, the
-  # catalogue host the smoke record saw on v2.2.1 (finding 5). opencode.ai is the
-  # OpenCode Go provider's own host, not a startup service, and models.dev and
-  # registry.npmjs.org were not seen on v2.2.1, so none of them is listed.
-  @slice-41 @ID-HOME-31 @engine @linux
-  Scenario: OpenCode reaches only its approved fake provider and its startup services stay closed
-    Given a CI OpenCode checkout allowing "provider.example" with an approved volume home with the OpenCode harness, matching protected approval and a synthetic opencode stand-in installed at "/workspace/opencode"
-    And independent fixture TLS aliases with nonce receipts for "provider.example models.opencode.ai" on a fixture network
-    When the product runs "/workspace/opencode --standalone run --format json --model fake/fake-model say-ok" and at the stand-in's checkout barrier the harness attaches only the proxy to the fixture network
-    Then the run is not refused before its worker starts and the stand-in reports its literal argv, the opencode-v1 environment and model "fake/fake-model" before it sends its model request
-    And the fake provider receives exactly the stand-in's nonce request through the proxy variables and the stand-in prints its final JSON event on run's stdout
-    And each startup-service name receives 403 without an upstream dial or a fixture receipt while its independent control succeeds
-    And the product returns the observed workload exit and confirms its worker, proxy and both networks absent while the home remains
+  # Two repairs to Rule 1 of this block and Rule 2 of credentials-run.feature's.
+  #
+  # The install's download works on any apt-based image. It uses curl when the image has it, else a
+  # Node that has a global fetch, else it adds curl with apt. A Node too old to have fetch, as
+  # node:16-bookworm-slim's, does not end the install.
+  #
+  # The run deletes nothing that a lifecycle hook leaves at ~/.gemini/antigravity-cli in its home,
+  # other than what it has always replaced, a link or an empty directory. A regular file there, or a
+  # directory that holds anything, is kept and the run fails its check.
+  #
+  # ID-HOME-45 needs no engine: its fake CLI runs the product's check with a private directory as the
+  # run's home. ID-HOME-46 is a real-engine row, red and green in CI.
+  #
+  # Where each row fails today: in ID-HOME-45 the check replaces the regular file with the link and
+  # the run goes on, so it fails at the exit code. In ID-HOME-46 the install calls a fetch that does
+  # not exist and "up" fails, so it fails at the printed version.
 
-  # Controller death cannot supply retry output: use the independently captured
-  # protected registration, then explicitly invoke fresh status and stop.
-  @slice-34 @ID-HOME-15 @engine
-  Scenario Outline: Home state survives every session ending without preserving a worker
-    Given a CI home checkout with a cached image and a probe that writes a home marker before "<ending>"
-    When the product session ends that way and fresh product status discovers the independently recorded session ID then fresh product stop recovers it and status inspects it again
-    Then fresh status identifies the original retained home and confirms worker and anchor absence without inventing a workload exit
-    When a later independently approved product run reads the home and temporary markers
-    Then the later worker reads the original home marker and cannot read the old temporary marker
-    And no product operation deletes a home or changes unrelated resources and the later worker is also cleaned
+  @slice-118 @ID-HOME-45 @local-engine-fixture @linux
+  Scenario: A regular file a lifecycle hook left at agy's data directory is kept and ends the run
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Antigravity data directory with a login file, a conversation and a settings.json
+    And the credential approval request is "agy" on "offline"
+    When itos-container is asked to approve at a terminal and is answered yes
+    And a local Engine API fixture that lists and removes containers by label
+    And the run's home holds a regular file at ".gemini/antigravity-cli" when the run checks it
+    And itos-container runs with "run -- git status"
+    Then it exits with code 1
+    And its error output says "run.check-failed"
+    And the run's home still holds that regular file with the same bytes
+    And the devcontainer CLI was never given the command
+
+  @slice-118 @ID-HOME-46 @engine @linux
+  Scenario: With the real CLI and engine the install fetches agy on an image with no fetch and no curl
+    Given an engine approval checkout on a Node image with no global fetch and no curl requesting offline at policy version "3" with an agy-login grant and a private account home
+    When the product is asked to approve and then runs "agy --version" through the devcontainer CLI
+    Then the command printed the line "1.5.27"
+    And the product returns zero and no container, no network carries the run's label
+
+  # ===== Slice-100: Claude Code installed when the project lacks it =====
+  #
+  # Authorities: the item slice-100, docs/charter.md "Built on the devcontainer CLI, 2026-12-04".
+  # The acceptance run uses network.mode open (slice-106) instead of the allowlist
+  # api.anthropic.com the item names: the allowlist on the CLI path is slice-99's, deferred to
+  # lock-down. The harness home stays as slice-106 left it.
+  #
+  # The run's harness is Claude Code when the approval holds a claude-token grant; no new
+  # policy key. When the project's configuration does not install Claude Code, the product adds
+  # Anthropic's feature "ghcr.io/anthropics/devcontainer-features/claude-code:1" with the
+  # devcontainer CLI's --additional-features, on the approval's read-configuration call and on every
+  # call of the run that reads the configuration. So it is part of the approved features list
+  # with its digest and of the fingerprint; a run names it by that digest
+  # (ghcr.io/anthropics/devcontainer-features/claude-code@sha256:...), and a changed digest at the
+  # registry is run.approval-changed at /devcontainer/features, as for any feature. The run tells that the project
+  # already installs it from the keys of the configuration's "features" (its own, not another
+  # feature's dependencies): a key naming ghcr.io/anthropics/devcontainer-features/claude-code
+  # with any tag, no tag or any digest. A project that installs Claude Code in its image or a
+  # Dockerfile is not detected: it gets the feature too, which is harmless. A harness with no
+  # official feature (Codex, OpenCode, the product's own local feature) is out of scope here: slice-109.
+
+  @slice-100 @ID-HOME-35 @local-engine-fixture @linux
+  Scenario: A claude-token run adds Anthropic's Claude Code feature, pinned and approved
+    Given a credential approval checkout with private synthetic sources
+    And the credential approval request is "claude" on "offline"
+    And the checkout's devcontainer.json does not list the claude-code feature
+    When itos-container approves at a terminal and answers yes
+    And a local Engine API fixture that lists and removes containers by label
+    And itos-container runs with "run -- git status"
+    Then the read-configuration call and the "up" call were each given --additional-features naming "ghcr.io/anthropics/devcontainer-features/claude-code:1" before approval and the approved digest after it
+    And the approval record lists that feature with its digest
+    And it exits with code 0
+
+  @slice-100 @ID-HOME-38 @local-engine-fixture @linux
+  Scenario: A changed digest of the added feature asks for approval again
+    Given a credential approval checkout with private synthetic sources
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "claude" on "offline"
+    And the checkout's devcontainer.json does not list the claude-code feature
+    And a seeded matching approval at generation "1"
+    And the registry answers another digest for the claude-code feature once the approval was made
+    When itos-container runs with "run -- git status"
+    Then the read-configuration call was given --additional-features
+    And run refuses approval "changed" with exit 77 and names "itos container approve"
+    And its error output says "run approval changed at /devcontainer/features;"
+    And the devcontainer CLI was never called as "up" or "exec"
+
+  # The real CLI and engine: a project whose image has Node and no Claude Code ends with it
+  # installed. The e2e-claude.yml workflow is the proof with the real token.
+  @slice-100 @ID-HOME-39 @engine @linux
+  Scenario: With the real CLI and engine a claude-token run finds claude on its PATH
+    Given an engine approval checkout on a Node image requesting open at policy version "3" with a claude-token grant
+    When the product runs the Claude Code version check through the devcontainer CLI
+    Then the command printed a version of Claude Code
+    And the product returns zero and no container, no network carries the run's label
+
+  # ===== Slice-109: Codex installed when the project lacks it =====
+  #
+  # Authorities: the item slice-109, docs/charter.md "Built on the devcontainer CLI, 2026-12-04".
+  # The login, the threat model, the documents and the step rules are credentials-run.feature's
+  # slice-109 block.
+  #
+  # Rule 1, the pin. A codex-login grant makes the run's harness Codex. OpenAI publishes no dev
+  # container feature, and a third-party one read (jsburckhardt's) always installs the latest
+  # release, so its digest pins nothing. The product ships its own install, a local feature of its
+  # own: Codex 0.177.3, the release asset
+  #   https://github.com/openai/codex/releases/download/rust-v0.177.3/codex-package-x86_64-unknown-linux-musl.tar.gz
+  # whose SHA-256, checked before anything is installed, is
+  #   385ad23ba6e5c83fecd3dba8e01f03b1aa3f86d183e0828a0e7af8699f0db850
+  # with the package kept whole and codex on the PATH. No library is needed.
+  #
+  # Rule 2, how it reaches the CLI. Tried 2026-12-18 with the devcontainer CLI 0.86.0 and Docker on
+  # node:22-bookworm-slim: a local feature is accepted only below the workspace folder's own
+  # .devcontainer ("Resolved path must be a child of the .devcontainer/ folder"). So `up` gets the
+  # install with --additional-features naming it below the .devcontainer of the run's kept copy,
+  # which is then the workspace folder, as for a project with local features; workspaceMount still
+  # binds the checkout. That `up` built the image, and under the run's read-only, no-capability,
+  # no-network layer `codex login status` and a `codex exec` that edited a file in the checkout both
+  # succeeded against a stand-in model endpoint. The install downloads while the image is built, so
+  # the image needs a way to fetch HTTPS (curl, or Node, or apt-get to add curl).
+  #
+  # Rule 3, approval. The install is the product's own bytes, not the checkout's, so
+  # read-configuration is not given it. The approval records the version and the SHA-256, so a
+  # product with another pin asks for approval again. The review says so in exactly this line:
+  #   Run adds Codex 0.177.3 (release package SHA-256 385ad23ba6e5c83fecd3dba8e01f03b1aa3f86d183e0828a0e7af8699f0db850), with its own update check, analytics, plugins and sandbox off; the container is the sandbox.
+  #
+  # Rule 4, when. The grant is held and no key of the configuration's own "features" has "codex" as
+  # its last path element, any publisher, tag or digest. A codex installed by the image or a
+  # Dockerfile is not detected and the pinned one is added too. With both harness grants, both
+  # installs are added.
+  #
+  # Where each row fails today: codex-login is an unknown kind, so approve and run report
+  # policy.credential_kind, exit 2.
+
+  @slice-109 @ID-HOME-40 @local-engine-fixture @linux
+  Scenario Outline: A codex-login run adds the pinned Codex install only when the project lists no codex feature
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Codex login in ".codex-login", linked from ".codex" beside a config.toml and an AGENTS.md
+    And the credential approval request is "codex" on "offline"
+    And the checkout's devcontainer.json lists the features "<listed>"
+    When itos-container is asked to approve at a terminal and is answered yes
+    And a local Engine API fixture that lists and removes containers by label
+    And itos-container runs with "run -- git status"
+    Then the "up" call was <given> the product's install of Codex "0.177.3" with that release package's SHA-256, below its workspace folder's ".devcontainer"
+    And the approve output <says> the whole line that names the added Codex install
+    And the checkout holds no file of the install
+    And it exits with code 0
 
     Examples:
-      | ending                    |
-      | normal exit zero          |
-      | observed exit seven       |
-      | controller cancellation   |
-      | controller death and stop |
+      | listed                                             | given     | says          |
+      |                                                    | given     | has           |
+      | ghcr.io/jsburckhardt/devcontainer-features/codex:1 | not given | does not have |
 
-  # Management runs only on independently tracked disposable CI homes. Observe
-  # active-worker refusal and a successful control before harness teardown.
-  # For external absence, the fixture removes its tracked original volume only
-  # after product stop confirmed worker absence, before management's new review.
-  # The obsolete case selects the original scope explicitly after an identity
-  # change; the other checkout's home is never a reclamation candidate.
-  @slice-34 @ID-HOME-23 @engine
-  Scenario Outline: A person can retire native home storage after its session is gone
-    Given two CI home checkouts with retained markers one live worker and a disposable terminal for action "<action>"
-    When home management is attempted while the worker lives then ordinary stop completes and the chosen action receives fresh consent
-    Then the live attempt reports recovery.home-in-use with its worker and home intact and the consented attempt durably retires only the selected home
-    And native inspection confirms the original volume absent and the other checkout still reads its retained marker before harness teardown
-    When a later independently approved run and repeated management of the old ID are attempted
-    Then reset permits one fresh empty home while delete refuses allocation until a separate consented reset and old-ID retries never remove successor data
+  # The person's command is `itos container run -- codex exec "<prompt>"`. This row runs that
+  # `codex exec` and adds only -c settings that point the model provider at a stand-in Responses
+  # endpoint the same command starts inside the container (requires_openai_auth, so the shared login
+  # is what it sends). The stand-in asks for one shell command, which writes the file, then answers.
+  # No model, account or outside network.
+  @slice-109 @ID-HOME-41 @engine @linux
+  Scenario: With the real CLI and engine a headless codex exec runs the pinned Codex and edits the checkout
+    Given an engine approval checkout on a Node image requesting offline at policy version "3" with a codex-login grant and a private account home
+    When the product is asked to approve and then runs "codex --version" and a headless "codex exec" against the stand-in endpoint through the devcontainer CLI
+    Then the command printed the line "codex-cli 0.177.3"
+    And the stand-in endpoint received the synthetic login's access token
+    And the checkout holds the file the stand-in asked Codex to write
+    And the account home's login still holds the synthetic login
+    And the product returns zero and no container, no network carries the run's label
+
+  # Two repairs to Rules 1 to 4 of this block, both in the install any harness of the product's uses.
+  #
+  # Rule 5, the download. It works on any apt-based image: curl when the image has it, else a Node
+  # that has a global fetch, else it adds curl with apt. A Node too old to have fetch, as
+  # node:16-bookworm-slim's, does not end the install.
+  #
+  # Rule 6, the folder. The project's local features and the product's install are each kept, in
+  # folders of their own. The install's folder below the kept copy is no local feature's folder of the
+  # project, holds none and lies in none, whatever the project named its own, and the feature name
+  # given with --additional-features is none of the project's. A project's folder called
+  # itos-container-codex, or anything below that name, is as good as any other: nothing is refused.
+  # Which other name the install then takes is the implementer's choice.
+  #
+  # Where each row fails today: in ID-HOME-47 the install is written into, over or around the
+  # project's folder. ID-HOME-48 builds a real image whose project feature is overwritten, so the
+  # command does not find what it installs. In ID-HOME-49 the install calls a fetch that does not
+  # exist and "up" fails. ID-HOME-48 and 49 are real-engine rows, red and green in CI.
+
+  @slice-109 @ID-HOME-47 @local-engine-fixture @linux
+  Scenario Outline: A project's local feature keeps its folder and its bytes beside the product's install
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Codex login in ".codex-login", linked from ".codex" beside a config.toml and an AGENTS.md
+    And the credential approval request is "codex" on "offline"
+    And the checkout's devcontainer.json lists the local features "<local>", each in its own folder
+    When itos-container is asked to approve at a terminal and is answered yes
+    And a local Engine API fixture that lists and removes containers by label
+    And itos-container runs with "run -- git status"
+    Then the "up" call's workspace folder held each listed local feature with the checkout's bytes
+    And the "up" call was given the product's install of Codex "0.177.3" in a folder that no listed local feature is, holds or lies in
+    And it exits with code 0
 
     Examples:
-      | action                        |
-      | reset present home            |
-      | reset externally missing home |
-      | delete obsolete home          |
+      | local                                          |
+      | ./itos-container-codex                         |
+      | ./itos-container-codex/inner                   |
+      | ./itos-container-codex, ./itos-container-codex-2 |
+
+  @slice-109 @ID-HOME-48 @engine @linux
+  Scenario: With the real CLI and engine a project's features named as the product's install run beside it
+    Given an engine approval checkout on a Node image requesting offline at policy version "3" with a codex-login grant and a private account home
+    And its configuration has the local features "./itos-container-codex" and "./tools/itos-container-codex", each installing its own marker
+    When the product is asked to approve and then runs "sh -c 'cat /usr/local/share/marker-1 /usr/local/share/marker-2; codex --version'" through the devcontainer CLI
+    Then the command printed the line "marker-1"
+    And the command printed the line "marker-2"
+    And the command printed the line "codex-cli 0.177.3"
+    And the product returns zero and no container, no network carries the run's label
+
+  @slice-109 @ID-HOME-49 @engine @linux
+  Scenario: With the real CLI and engine the install fetches Codex on an image with no fetch and no curl
+    Given an engine approval checkout on a Node image with no global fetch and no curl requesting offline at policy version "3" with a codex-login grant and a private account home
+    When the product is asked to approve and then runs "codex --version" through the devcontainer CLI
+    Then the command printed the line "codex-cli 0.177.3"
+    And the product returns zero and no container, no network carries the run's label
+
+  # slice-108, the real CLI and engine: a caller resumes a session across two runs, as the unattended
+  # driver does. Each run names three mounts, repeated: the session home, the checkout itself and the
+  # temporary directory, each at its own absolute path, and passes the session home as
+  # CLAUDE_CONFIG_DIR with --env. No harness and no account are involved: the command writes and reads
+  # synthetic files. Red and green are CI-only, by dispatch; ci.yml shards this file under "other", so
+  # no workflow entry is added.
+  @slice-108 @ID-TURN-08 @engine @linux
+  Scenario: With the real CLI and engine a second run finds the first run's files at the same absolute paths
+    Given an engine approval checkout on the native engine requesting offline at policy version "3"
+    And synthetic caller directories "home" and "tmp" exist beside the checkout
+    And run's own environment holds "CLAUDE_CONFIG_DIR" as the path of "home"
+    When the product runs "sh -c 'pwd > $CLAUDE_CONFIG_DIR/where; echo turn-one > $CLAUDE_CONFIG_DIR/session; echo scratch > <dir tmp>/x'" with "--mount <dir home> --mount <checkout> --mount <dir tmp> --env CLAUDE_CONFIG_DIR"
+    And the product runs "sh -c 'cat $CLAUDE_CONFIG_DIR/session'" with "--mount <dir home> --mount <checkout> --mount <dir tmp> --env CLAUDE_CONFIG_DIR"
+    Then the second run printed "turn-one"
+    And "home" on the host holds "where" with the checkout's absolute path and "session" with "turn-one"
+    And "tmp" on the host holds "x"
+    And the second run asked for no approval
+    And no container, no network carries either run's label

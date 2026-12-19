@@ -8,7 +8,7 @@ import (
 )
 
 func TestPreflightOrdersLocalApprovalBeforeFreshObservations(t *testing.T) {
-	for _, condition := range []string{"matching", "missing", "invalid", "locally changed", "engine changed", "engine failure", "host unavailable", "root", "manifest mismatch", "socket unavailable", "local failure", "identity changes during inspection"} {
+	for _, condition := range []string{"matching", "missing", "invalid", "engine changed", "locally changed", "engine failure", "host unavailable", "root", "socket unavailable", "local failure"} {
 		t.Run(condition, func(t *testing.T) {
 			service, ready, host, store := serviceFixture()
 			codec := service.Codec.(*porttest.Codec)
@@ -19,16 +19,11 @@ func TestPreflightOrdersLocalApprovalBeforeFreshObservations(t *testing.T) {
 			case "missing":
 				store.Records = nil
 				wantStatus = "missing"
-				engines = 0
+				// The review of a missing approval needs the complete candidate.
 			case "invalid":
 				store.Failure = "state.invalid"
 				wantStatus = "invalid"
 				wantFailure = "state.invalid"
-				engines = 0
-			case "locally changed":
-				codec.LocalMismatch = true
-				codec.LocalPaths = []string{"/policy/network/allow"}
-				wantStatus = "changed"
 				engines = 0
 			case "engine changed":
 				codec.Local = c
@@ -37,6 +32,14 @@ func TestPreflightOrdersLocalApprovalBeforeFreshObservations(t *testing.T) {
 				codec.Values["2000:3000"] = newCandidate
 				codec.Paths = []string{"/image/id"}
 				wantStatus = "changed"
+			case "locally changed":
+				// A difference local facts show is refused before the engine is read.
+				old := c
+				old.Canonical = "old"
+				store.Records = map[string]port.Record{c.Project: {Candidate: old, Generation: "7"}}
+				codec.LocalPaths = []string{"/manifest"}
+				wantStatus = "changed"
+				engines = 0
 			case "engine failure":
 				local := ready.Result
 				ready.LocalResult = &local
@@ -53,19 +56,6 @@ func TestPreflightOrdersLocalApprovalBeforeFreshObservations(t *testing.T) {
 				wantStatus = "missing"
 				wantFailure = "identity.root"
 				engines = 0
-			case "manifest mismatch":
-				other := "3000"
-				ready.Result.Manifest.Effective.ContainerUser = &other
-				wantStatus = "missing"
-				wantFailure = "identity.mismatch"
-				engines = 0
-			case "identity changes during inspection":
-				local := porttest.Ready()
-				ready.LocalResult = &local
-				other := "3000"
-				ready.Result.Manifest.Effective.RemoteUser = &other
-				wantFailure = "identity.mismatch"
-				wantStatus = "changed"
 			case "socket unavailable":
 				host.Stamp = ""
 				wantFailure = "identity.unavailable"
@@ -80,17 +70,14 @@ func TestPreflightOrdersLocalApprovalBeforeFreshObservations(t *testing.T) {
 			if v.Status != wantStatus || v.Failure != wantFailure || ready.EngineReads != engines || store.Writes != 0 {
 				t.Fatalf("view %#v, engine reads %d writes %d", v, ready.EngineReads, store.Writes)
 			}
-			if condition == "locally changed" && (len(v.ChangedPaths) != 1 || v.ChangedPaths[0] != "/policy/network/allow") {
-				t.Fatalf("lost local change paths: %#v", v)
-			}
 			if condition == "engine changed" && (len(v.ChangedPaths) != 1 || v.ChangedPaths[0] != "/image/id") {
 				t.Fatalf("lost observed change paths: %#v", v)
 			}
+			if condition == "locally changed" && (len(v.ChangedPaths) != 1 || v.ChangedPaths[0] != "/manifest" || v.Candidate != (port.Candidate{})) {
+				t.Fatalf("lost the local paths or made a candidate: %#v", v)
+			}
 			if condition == "matching" && (v.Candidate != c || v.Record.Generation != "7" || v.Socket != "socket") {
 				t.Fatalf("lost fresh candidate/selected generation: %#v", v)
-			}
-			if condition == "manifest mismatch" && v.Field != "containerUser" {
-				t.Fatal(v)
 			}
 			if condition == "engine failure" && (v.Inspection.Ready || v.Inspection.Issues[0].Kind != readiness.ImageMissing) {
 				t.Fatal(v)

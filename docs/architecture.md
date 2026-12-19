@@ -31,7 +31,9 @@ packages inherit their role; an owner needs no empty domain or port directory.
 
 Domains and ports have an exact production standard-library allowlist: `bytes`,
 `context`, `errors`, `fmt`, `maps`, `slices`, `sort`, `strconv`, `strings`, `time`
-(for contract types) and `unicode`. Use their pure APIs; I/O belongs behind ports.
+(for contract types) and `unicode`; domains alone also have `encoding/csv`, only to
+format an argument another program reads as CSV (a Docker `--mount` value). Use their pure
+APIs; I/O belongs behind ports.
 A domain imports its own domain/port and engine domain/port
 APIs; a port imports only its own port subpackages and engine ports. Ports own
 contract values, keeping dependencies acyclic. A command imports its domain,

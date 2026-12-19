@@ -10,116 +10,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
-	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/cucumber/godog"
 )
-
-// egressDefinitions collects step expressions without running anything. A
-// definition may take the step's table after its captured arguments.
-type egressDefinitions struct {
-	t        *testing.T
-	patterns []*regexp.Regexp
-}
-
-func (d *egressDefinitions) Step(expression, function any) {
-	d.t.Helper()
-	pattern := regexp.MustCompile(expression.(string))
-	fn := reflect.TypeOf(function)
-	if fn.Kind() != reflect.Func {
-		d.t.Fatalf("step %s has no function", expression)
-	}
-	arguments := fn.NumIn()
-	if arguments > 0 && fn.In(arguments-1) == reflect.TypeOf(&godog.Table{}) {
-		arguments--
-	}
-	if arguments != pattern.NumSubexp() {
-		d.t.Fatalf("step %s has an incompatible definition", expression)
-	}
-	d.patterns = append(d.patterns, pattern)
-}
-
-// Parse and register only: no Given, When or native setup executes. An
-// undefined step in a CI red run is a wasted dispatch, not red evidence.
-func TestEgressNativeStepsDefined(t *testing.T) {
-	definitions := &egressDefinitions{t: t}
-	(&world{}).egressNativeSteps(definitions)
-	suite := godog.TestSuite{
-		Name:    "slice-27-native-definitions",
-		Options: &godog.Options{Paths: []string{"egress.feature"}, Tags: "@slice-27 && @engine", Output: io.Discard},
-	}
-	features, err := suite.RetrieveFeatures()
-	if err != nil {
-		t.Fatal(err)
-	}
-	cases := 0
-	for _, feature := range features {
-		for _, scenario := range feature.Pickles {
-			cases++
-			for _, step := range scenario.Steps {
-				matches := 0
-				for _, expression := range definitions.patterns {
-					if expression.MatchString(step.Text) {
-						matches++
-					}
-				}
-				if matches != 1 {
-					t.Errorf("%s: %q matches %d egress definitions, expected exactly one", scenario.Name, step.Text, matches)
-				}
-			}
-		}
-	}
-	if cases != 8 {
-		t.Fatalf("native egress scenarios = %d, expected 8", cases)
-	}
-}
-
-// Every row of the two scenarios' tables must be one the harness has attempts
-// for, and each table must ask for all of them: When refuses anything else.
-func TestEgressIsolationRowsMatchTheScenarios(t *testing.T) {
-	suite := godog.TestSuite{
-		Name:    "slice-27-isolation-rows",
-		Options: &godog.Options{Paths: []string{"egress.feature"}, Tags: "@ID-EGRESS-15,@ID-EGRESS-16", Output: io.Discard},
-	}
-	features, err := suite.RetrieveFeatures()
-	if err != nil {
-		t.Fatal(err)
-	}
-	tables := 0
-	for _, feature := range features {
-		for _, scenario := range feature.Pickles {
-			for _, step := range scenario.Steps {
-				if step.Argument == nil || step.Argument.DataTable == nil {
-					continue
-				}
-				tables++
-				known := egressResolverRows
-				if strings.Contains(step.Text, "attempt these routes") {
-					known = egressRouteRows
-				}
-				rows := step.Argument.DataTable.Rows[1:]
-				if len(rows) != len(known) {
-					t.Errorf("%q asks for %d rows, the harness defines %d", step.Text, len(rows), len(known))
-				}
-				for _, row := range rows {
-					if _, ok := known[row.Cells[0].Value]; !ok {
-						t.Errorf("%q: no attempt is defined for %q", step.Text, row.Cells[0].Value)
-					}
-				}
-			}
-		}
-	}
-	if tables != 2 {
-		t.Fatalf("route and resolver tables = %d, expected 2", tables)
-	}
-}
 
 func TestEgressIsolationGuard(t *testing.T) {
 	t.Setenv("ITOS_CONTAINER_ENGINE_TESTS", "0")

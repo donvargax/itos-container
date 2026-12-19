@@ -76,7 +76,7 @@ func diskAdmissionFixture(t *testing.T) sf.AdmissionFixture {
 		if err := os.WriteFile(snapshot, canonical.JSON{}.Encode(record), 0600); err != nil {
 			t.Fatal(err)
 		}
-		durable = ap.Durable{Frozen: ap.Frozen{Project: candidate.Project, Generation: "1", Fingerprint: candidate.Fingerprint, Settings: candidate.Canonical}, Reference: snapshot}
+		durable = ap.Durable{Frozen: ap.Frozen{Project: candidate.Project, Generation: "1", Fingerprint: candidate.Fingerprint, Settings: candidate.Canonical, Checkout: b.Checkout}, Reference: snapshot}
 		storage.Store.StateHome = state
 		store.Storage = storage
 		registry := sessiondisk.Registry{Store: store, Storage: approvaldisk.Registry{Store: storage.Store, IO: approvaldisk.SnapshotIO{FileSync: func(file *os.File) error {

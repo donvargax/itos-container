@@ -21,6 +21,9 @@ type ControlFixture struct {
 	Snapshot       func() string
 	Durable        func() bool
 	Replace        func()
+	// Replaced is what the refusal after Replace says: the replaced directory,
+	// the entry to move aside and the location that entry records.
+	Replaced port.PathChange
 }
 
 func ControlContract(t Reporter, open func() ControlFixture) {
@@ -122,8 +125,11 @@ func ControlContract(t Reporter, open func() ControlFixture) {
 	if tx != nil {
 		tx.Close()
 	}
-	if failure != "state.path" {
+	if failure.Rule() != "state.path" {
 		t.Errorf("replaced cataloged root: %s", failure)
+	}
+	if change, ok := failure.PathChange(); !ok || change != f.Replaced {
+		t.Errorf("replaced cataloged root names %+v, want %+v", change, f.Replaced)
 	}
 }
 

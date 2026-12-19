@@ -22,12 +22,12 @@ func (w *world) controlDeviceSteps(sc *godog.ScenarioContext) {
 		renumbered, err = w.controlRenumbered(which)
 		return err
 	})
-	sc.Step(`^fresh P doctor and exact-fingerprint approve inspect the renumbered catalog as JSON$`, func() {
+	sc.Step(`^fresh P doctor as JSON and terminal approve inspect the renumbered catalog$`, func() {
 		f := w.control
 		f.results = nil
 		f.inspect("doctor", "JSON")
 		f.err = errors.Join(f.err, f.unchanged())
-		f.inspect("approve", "JSON")
+		f.approveAsPerson()
 	})
 	sc.Step(`^both commands report matching approval with exit 0 and no prompt$`, func() error {
 		f := w.control

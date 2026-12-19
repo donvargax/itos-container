@@ -9,6 +9,7 @@ import (
 	af "github.com/donvargax/itos-container/internal/engine/approval/port/porttest"
 	mp "github.com/donvargax/itos-container/internal/engine/manifest/port"
 	mf "github.com/donvargax/itos-container/internal/engine/manifest/port/porttest"
+	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 	sp "github.com/donvargax/itos-container/internal/engine/session/port"
 	sf "github.com/donvargax/itos-container/internal/engine/session/port/porttest"
 )
@@ -286,7 +287,7 @@ func recordValue(t *testing.T, data []byte) mp.Value {
 		switch name {
 		case "schema":
 			result.Fields[name] = mp.Value{Kind: mp.Number, Text: string(raw)}
-		case "anchor", "home":
+		case "anchor", "home", "checkout":
 			result.Fields[name] = recordValue(t, raw)
 		default:
 			var text string
@@ -360,5 +361,79 @@ func TestFrozenEveryAllowlistProfileCarriesTheEgressNames(t *testing.T) {
 		if failure != "" || got.Egress.Names != tc.want {
 			t.Errorf("profile %s: egress names %q (%s), want %q", tc.profile, got.Egress.Names, failure, tc.want)
 		}
+	}
+}
+
+func TestFrozenBindingKnowsWhetherTheApprovalWasMadeOnTheCLIPath(t *testing.T) {
+	for _, cli := range []bool{false, true} {
+		b, _, _ := sf.Fixture()
+		settings := map[string]any{"profile": "offline-credentials-v1", "policy": map[string]any{"network": map[string]any{"mode": "none"}}}
+		if cli {
+			settings["devcontainer"] = map[string]any{"configuration": map[string]any{}}
+		}
+		data, err := json.Marshal(settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Frozen.Settings = string(data)
+		r := ap.Record{Candidate: ap.Candidate{Project: b.Frozen.Project, Fingerprint: b.Frozen.Fingerprint, Canonical: string(data), UID: b.UID, GID: b.GID}, Generation: b.Frozen.Generation}
+		got, failure := (JSON{Approval: af.FrozenRecords{Values: map[ap.Frozen]ap.Record{b.Frozen: r}}}).Frozen(b.Frozen)
+		if failure != "" || got.CredentialCLI != cli {
+			t.Errorf("devcontainer member %v: CredentialCLI %v, failure %q", cli, got.CredentialCLI, failure)
+		}
+	}
+}
+
+// Settings schema 2 holds no checkout: the binding takes the checkout the run inspected.
+func TestFrozenBindsTheInspectedCheckoutWhenSettingsHoldNone(t *testing.T) {
+	settings := `{"schema":2,"engine":{"endpoint":"unix:///e.sock","id":"E"}}`
+	checkout := readiness.CheckoutIdentity{Root: "/clone", Device: "1", Inode: "2", GitDevice: "1", GitInode: "3"}
+	f := ap.Frozen{Project: "p", Generation: "1", Fingerprint: "f", Settings: settings, Checkout: checkout}
+	record := ap.Record{Candidate: ap.Candidate{Project: "p", Fingerprint: "f", Canonical: settings, UID: "1000", GID: "1000"}, Generation: "1"}
+	data := `{"schema":1}`
+	codec := JSON{Approval: af.FrozenRecords{Values: map[ap.Frozen]ap.Record{f: record}, Bytes: map[ap.Record]string{record: data}}}
+	got, failure := codec.Frozen(f)
+	if failure != "" || got.Checkout != checkout || got.Endpoint != "unix:///e.sock" {
+		t.Fatalf("binding = %#v, %s", got, failure)
+	}
+}
+
+// A run's record keeps the identity of the checkout it inspected, which the shared snapshot does not.
+func TestRecordKeepsTheRunsInspectedCheckoutAndRejectsAMalformedOne(t *testing.T) {
+	b, _, _ := sf.Fixture()
+	b.Frozen.Checkout = readiness.CheckoutIdentity{Root: "/clone", Device: "1", Inode: "2", GitDevice: "1", GitInode: "3"}
+	record := b.Intent(strings.Repeat("1", 64))
+	if record.Checkout != b.Frozen.Checkout {
+		t.Fatalf("record checkout = %#v", record.Checkout)
+	}
+	parser := &mf.Parser{}
+	codec := JSON{Parser: parser}
+	data := codec.Encode(record)
+	parser.Value = recordValue(t, data)
+	if got, f := codec.Decode(data); f != "" || got != record {
+		t.Fatal(got, f)
+	}
+	for _, key := range []string{"Root", "Device", "Inode", "GitDevice", "GitInode"} {
+		saved := parser.Value.Fields["checkout"].Fields[key]
+		delete(parser.Value.Fields["checkout"].Fields, key)
+		if _, f := codec.Decode(data); f != sp.Invalid {
+			t.Errorf("record without checkout %s decoded", key)
+		}
+		parser.Value.Fields["checkout"].Fields[key] = saved
+		empty := saved
+		empty.Text = ""
+		parser.Value.Fields["checkout"].Fields[key] = empty
+		if _, f := codec.Decode(data); f != sp.Invalid {
+			t.Errorf("record with an empty checkout %s decoded", key)
+		}
+		parser.Value.Fields["checkout"].Fields[key] = saved
+	}
+	// A binding read from a snapshot takes the record's checkout and then compares as the run's.
+	located := sp.Binding{Frozen: ap.Frozen{Project: "p"}, UID: "1"}.Located(record.Checkout)
+	if located.Checkout != record.Checkout || located.Frozen.Checkout != record.Checkout {
+		t.Fatalf("located = %#v", located)
+	}
+	if kept := b.Located(readiness.CheckoutIdentity{Root: "/other"}); kept.Checkout != b.Checkout {
+		t.Fatal("a binding that holds its checkout was moved")
 	}
 }

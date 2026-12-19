@@ -152,6 +152,32 @@ func (w *world) controlTrackingDefect(defect string) error {
 			return err
 		}
 		return os.Mkdir(other, 0700)
+	case "parent of a cataloged root was replaced at the same path":
+		parent := filepath.Dir(other)
+		if err := os.Rename(parent, parent+"-original"); err != nil {
+			return err
+		}
+		if err := os.Mkdir(parent, 0700); err != nil {
+			return err
+		}
+		return os.Mkdir(other, 0700)
+	case "coordination directory was replaced with copies of its records":
+		if err := os.Rename(f.coordination(), filepath.Join(f.home, "coordination-original")); err != nil {
+			return err
+		}
+		if err := os.Mkdir(f.coordination(), 0700); err != nil {
+			return err
+		}
+		for _, name := range []string{"self.json", filepath.Base(location), "control.lock"} {
+			data, err := os.ReadFile(filepath.Join(f.home, "coordination-original", name))
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(filepath.Join(f.coordination(), name), data, 0600); err != nil {
+				return err
+			}
+		}
+		return nil
 	case "location record has a second hard link":
 		return os.Link(location, filepath.Join(f.home, "outside-target"))
 	case "coordination directory permits another user to write":

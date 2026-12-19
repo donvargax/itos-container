@@ -70,6 +70,9 @@ func Diagnostic(issue Issue) Problem {
 		if issue.Version >= 2 {
 			p.Fix = "use offline or allowlist mode"
 		}
+		if issue.Version >= 3 {
+			p.Fix = "use offline, allowlist or open mode"
+		}
 	case Path:
 		p.Rule, p.Message, p.Fix = "path", "Manifest path is invalid", "use a relative slash-separated path without empty or dot components, drives, backslashes or controls"
 	case HostName:
@@ -83,7 +86,7 @@ func Diagnostic(issue Issue) Problem {
 	case CredentialsEmpty:
 		p.Rule, p.Message, p.Fix = "credentials_empty", "Credential requests are empty", "request at least one source, or omit credentials"
 	case CredentialKind:
-		p.Rule, p.Message, p.Fix = "credential_kind", "Credential kind is unsupported", "use claude-token or github-token"
+		p.Rule, p.Message, p.Fix = "credential_kind", "Credential kind is unsupported", "use claude-token, agy-login, codex-login or github-token"
 	case CredentialDuplicate:
 		p.Rule, p.Message, p.Fix = "credential_duplicate", "Credential kind repeats an earlier entry", "request each credential kind once"
 	case CredentialSource:

@@ -35,6 +35,25 @@ coordinator made. A change to a line is the person's, and it replaces the line.
   dropped; slice-92 folds into step 3; slice-70 and slice-88 move into step 4; the rest land.
   2026-12-04. `docs/charter.md`, "The devcontainer CLI spike reported; steps 3 and 4 approved,
   2026-12-04".
+- A clone is approved through the project its caller names: "ok agreed on all 4". `run`,
+  `approve` and `doctor` take `--project <main clone>`; the approval record stays keyed by the
+  main clone, and the fingerprint holds nothing that is a clone's own location. One approval
+  scenario runs the real devcontainer CLI, not the fake. slice-102 builds it. 2026-12-08.
+  `docs/charter.md`, "A clone is approved through the project its caller names, 2026-12-08".
+- A caller's session home, the run's checkout and its temporary directory are mounted with
+  slice-108's `--mount`, and `CLAUDE_CONFIG_DIR` is passed with `--env`, so a session resumes in
+  the container; nothing is kept after the run, and itos-container needs nothing new for it:
+  "ok agreed on all 4". 2026-12-08. `docs/charter.md`, "A caller's session home is mounted for
+  resume, 2026-12-08".
+- Codex comes next after Claude Code: slice-97, then slice-98, then the rest of Claude Code in
+  itos-container, then Codex in itos-container (slice-109), then the rest of the work. Codex's
+  login is a private host login directory bound read-write, never `~/.codex`, with the
+  container's own `CODEX_HOME` linking `auth.json`. 2026-12-08 and 2026-12-04.
+  `docs/charter.md`, "Codex comes next after Claude Code, 2026-12-08".
+- `devcontainer up` alone may take 600 seconds, then the run ends with exit 75
+  `run.startup-timeout`; every other finite call keeps its ten-second cap. This replaces the
+  startup line below for `up` only. 2026-12-08. `docs/charter.md`, "`devcontainer up` gets 600
+  seconds, 2026-12-08".
 - Proof of concept first: "every project starts without any security work in place, as a
   PoC, and once we have something working we start the lock down". Lock-down starts only once
   the product works end to end, for its real use, on the person's machine; until then no new
@@ -56,14 +75,26 @@ coordinator made. A change to a line is the person's, and it replaces the line.
 - Queue audit: unbuilt guards with no approved threat model are deferred (late host sockets,
   control state through a mount, Codex seeding refusals, extra egress hardening, lint-evasion
   gates); Landlock and gVisor wait for measurements. Built guards stay unless they block
-  benign work, cost real time or are wrong: the hard-link rule skips `.git/objects`, the
-  checkout-alias credential refusals go, and the linked-worktree refusal stays.
-  2026-12-01. `docs/charter.md`, "Queue audit, approved 2026-12-01".
+  benign work, cost real time or are wrong: the checkout-alias credential refusals go, and
+  the linked-worktree refusal stays. 2026-12-01. `docs/charter.md`, "Queue audit, approved
+  2026-12-01". The hard-link rule's part of it is replaced by the hard-link call below.
+- The checkout hard-link scan is off by default: no command scans the checkout for shared
+  inodes, and doctor and run each print one line saying the check is off. One per-project
+  or per-run setting turns it on; then doctor, approve and run scan and refuse a shared
+  inode as before. The product knows nothing about providers for this: whoever launches a
+  run on an untrusted provider turns it on. It replaces slice-67's refuse-by-default; every
+  pnpm-installed checkout was refused. "yes let's do it, I want to get runs on itos
+  container happening sooner rather than later, that's why copy mode should come after".
+  2026-12-07. `tasks/work-items.yaml:3785`
 - Workspace copy mode is the default for agent runs, right after slice-65: a git bundle in,
   new commits back as a bundle imported into a review ref, GitHub on the host. The live mount
-  stays for interactive use. Host GOMODCACHE is mounted read-only and each project gets its own
-  GOCACHE volume; runs on untrusted or free providers get no cache mounts. 2026-12-01.
-  `docs/charter.md`, "Workspace copy mode threat model, approved 2026-12-01".
+  stays for interactive use. 2026-12-01. `docs/charter.md`, "Workspace copy mode threat model,
+  approved 2026-12-01".
+- Go build caches by provider: approved providers, listed in itos-container's configuration,
+  share the host's GOCACHE and GOMODCACHE read-write; any other provider is risky and gets a
+  per-project GOCACHE volume of its own and a go.sum-limited module cache, never the host's.
+  It replaces copy mode's 2026-12-01 cache rules. 2026-12-09. `docs/charter.md`, "Go build
+  caches by provider, approved 2026-12-09".
 - Local sandboxes share the host's own harness login files, refreshed in place. Separate
   logins, API keys and credential brokering are for remote sandboxes only; invent no threat
   model for the local case. 2026-11-20. `docs/charter.md:143`
@@ -179,6 +210,9 @@ coordinator made. A change to a line is the person's, and it replaces the line.
   refuses with `approve.confirmation-required`. A terminal is not authentication. 2026-11-09.
   `docs/decisions/0025-credentials-passed-in.md:360`,
   `docs/decisions/0029-credential-approval.md:25`
+- Every approval holds a devcontainer configuration, so every approval is approved only at a real
+  terminal: every `--fingerprint` refuses with `approve.terminal-required`, and the flag stays.
+  2026-12-09. `docs/charter.md` ("Slice-111 approval review")
 - Doctor, approve and run accept the same version-1 and version-2 settings; version 3 stays
   gated until credential delivery lands. 2026-11-15.
   `docs/decisions/0028-egress-run-wiring.md:8`
@@ -209,8 +243,9 @@ coordinator made. A change to a line is the person's, and it replaces the line.
 - The checkout is bound through a descriptor-backed anchor held until start, and the
   worker's view is compared with the validated identity. 2026-11-07.
   `docs/decisions/0020-descriptor-backed-checkout-anchor.md:25`
-- Every regular file under the checkout has exactly one link; traversal is bounded to 128
-  entries per batch, 100,000 entries, depth 64 and 10 seconds. 2026-11-06.
+- When the hard-link check is on, every regular file under the checkout has exactly one
+  link; traversal is bounded to 128 entries per batch, 100,000 entries, depth 64 and 10
+  seconds. 2026-11-06; off by default since 2026-12-07 (above).
   `docs/decisions/0013-refuse-shared-checkout-inodes.md:9`,
   `docs/decisions/0013-refuse-shared-checkout-inodes.md:20`
 - Strict ancestor or descendant checkouts are refused as `run.checkout-overlap`, across

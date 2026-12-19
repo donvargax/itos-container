@@ -340,7 +340,7 @@ func (w *world) installPolicySentinels() error {
 	if err != nil {
 		return err
 	}
-	for _, name := range []string{"git", "docker", "devcontainer", "sh", "bash", "npm"} {
+	for _, name := range []string{"git", "docker", "sh", "bash", "npm"} {
 		for _, suffix := range []string{"", ".exe"} {
 			if err := os.WriteFile(filepath.Join(bin, name+suffix), data, 0o700); err != nil {
 				return err

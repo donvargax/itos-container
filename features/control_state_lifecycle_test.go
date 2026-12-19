@@ -58,11 +58,11 @@ func (w *world) controlLifecycleSteps(sc *godog.ScenarioContext) {
 				f.workers.stop(r)
 			}
 		}
-		f.inspect("approve", "JSON")
+		f.approveAsPerson()
 	})
 	sc.Step(`^P publishes matching approval only after durable completion and retains W approvals snapshots and completed recovery records$`, func() error {
 		f := w.control
-		if err := errors.Join(f.err, f.workers.err, f.p.approvalSuccess(), f.p.approvalStored("1")); err != nil {
+		if err := errors.Join(f.err, f.workers.err, f.p.approvalConsented(), f.p.approvalStored("1")); err != nil {
 			return err
 		}
 		for _, r := range []*overlapRun{f.workers.first, f.workers.second} {
@@ -238,7 +238,7 @@ func (f *controlFixture) reviewRace() {
 }
 
 func (f *controlFixture) publicationRace() {
-	p := f.p.recoveryStart("approve", "--json", "--fingerprint", f.p.approval.fingerprint)
+	p := f.p.recoveryStartPerson()
 	f.err = errors.Join(f.err, overlapAwait("P enters publication barrier", 12*time.Second, func() bool {
 		data, _ := os.ReadFile(f.p.doctor.env["SLICE_21_READY"])
 		return string(data) == "ready"

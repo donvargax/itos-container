@@ -46,7 +46,7 @@ func (w *world) controlPublicationSteps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^P durably enrolls the selected location before publishing the complete next approval generation without discarding earlier location evidence$`, func() error {
 		f := w.control
-		return errors.Join(f.err, f.p.approvalSuccess(), f.p.approvalStored("5"), f.locationDurable(f.p, f.traces), f.retainedBootstrap())
+		return errors.Join(f.err, f.p.approvalConsented(), f.p.approvalStored("5"), f.locationDurable(f.p, f.traces), f.retainedBootstrap())
 	})
 	sc.Step(`^safe independent control-state projects with "([^"]*)" and one preexisting matching approval$`, w.controlSafe)
 	sc.Step(`^an unrelated W worker stays active while fresh approval processes use distinct XDG state homes and different child HOME values$`, func() {

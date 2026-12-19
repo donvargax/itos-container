@@ -11,6 +11,8 @@ import (
 
 func (w *world) approvalSteps(sc *godog.ScenarioContext) {
 	w.approvalNetworkSteps(sc)
+	w.devcontainerSteps(sc)
+	w.slice102Steps(sc)
 	sc.Step(`^an approval checkout and isolated host state$`, w.approvalCheckout)
 	sc.Step(`^a seeded matching approval at generation "([^"]*)"$`, func(g string) error {
 		if err := w.approvalSeed(g, false); err != nil {
@@ -141,7 +143,7 @@ func (w *world) approvalSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^bare approve runs at a terminal with no answer available$`, func() error { return w.approvalTerminal("plain", "unavailable", "", "") })
 	sc.Step(`^bare approve runs with "([^"]*)" and input "y"$`, func(streams string) error { return w.approvalTerminal("plain", "y", "", streams) })
 	sc.Step(`^approve runs without a terminal with the independently calculated exact fingerprint and "([^"]*)"$`, w.approvalExact)
-	sc.Step(`^approve runs with the exact fingerprint without fchmodat2 and with umask "([^"]*)"$`, w.approvalLegacyKernel)
+	sc.Step(`^approve runs at a terminal and receives "y" without fchmodat2 and with umask "([^"]*)"$`, w.approvalLegacyKernel)
 	sc.Step(`^approve runs without a terminal with fingerprint "([^"]*)" as JSON$`, w.approvalBadFingerprint)
 	sc.Step(`^terminal approve shows its review, the fixture (?:changes|replaces) "([^"]*)", and then answers yes$`, func(edit string) error { return w.approvalTerminal("plain", "yes", edit, "") })
 	sc.Step(`^two terminal approvals review generation "4", the first answers yes, then the second answers yes$`, w.approvalConcurrent)
@@ -216,8 +218,8 @@ func (w *world) approvalSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the first records generation "5" and exits with code 0$`, w.approvalFirstWinner)
 	sc.Step(`^the second reports "approve.conflict" with exit 1 without another write$`, func() error { return w.approvalTerminalRefusal("approve.conflict", 1) })
 	sc.Step(`^the only active record is the first process's complete canonical approval$`, func() error { return w.approvalStored("5") })
-	sc.Step(`^run refuses approval "([^"]*)" with exit 1 and names "itos container approve"$`, func(reason string) error {
-		if err := w.exitsWith(1); err != nil {
+	sc.Step(`^run refuses approval "([^"]*)" with exit (\d+) and names "itos container approve"$`, func(reason string, exit int) error {
+		if err := w.exitsWith(exit); err != nil {
 			return err
 		}
 		return w.approvalContains(reason, "itos container approve")
@@ -273,6 +275,7 @@ func (w *world) approvalExact(mode string) error {
 }
 func (w *world) approvalMode(mode string) ([]string, []string) {
 	env, args := w.env(), []string{"approve"}
+	args = append(args, w.approval.extra...) // slice-102: --project <main clone>
 	if w.approval.location == "unset XDG_STATE_HOME" {
 		var clean []string
 		for _, value := range env {

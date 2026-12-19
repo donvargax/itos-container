@@ -37,6 +37,11 @@ import (
 	socketsdocker "github.com/donvargax/itos-container/internal/engine/checkoutsockets/docker"
 	socketsnative "github.com/donvargax/itos-container/internal/engine/checkoutsockets/native"
 	socketsport "github.com/donvargax/itos-container/internal/engine/checkoutsockets/port"
+	devruncli "github.com/donvargax/itos-container/internal/engine/devrun/cli"
+	devrundisk "github.com/donvargax/itos-container/internal/engine/devrun/disk"
+	devrundocker "github.com/donvargax/itos-container/internal/engine/devrun/docker"
+	devrundomain "github.com/donvargax/itos-container/internal/engine/devrun/domain"
+	devrunport "github.com/donvargax/itos-container/internal/engine/devrun/port"
 	egresstcp "github.com/donvargax/itos-container/internal/engine/egress/tcp"
 	manifestdisk "github.com/donvargax/itos-container/internal/engine/manifest/disk"
 	"github.com/donvargax/itos-container/internal/engine/manifest/jsonc"
@@ -44,6 +49,8 @@ import (
 	"github.com/donvargax/itos-container/internal/engine/policy/disk"
 	policyidna "github.com/donvargax/itos-container/internal/engine/policy/idna"
 	policyyaml "github.com/donvargax/itos-container/internal/engine/policy/yaml"
+
+	readinessdevcontainer "github.com/donvargax/itos-container/internal/engine/readiness/devcontainer"
 	readinessdisk "github.com/donvargax/itos-container/internal/engine/readiness/disk"
 	"github.com/donvargax/itos-container/internal/engine/readiness/docker"
 	readiness "github.com/donvargax/itos-container/internal/engine/readiness/domain"
@@ -67,6 +74,7 @@ import (
 	"github.com/donvargax/itos-container/internal/slices/doctor/inspection"
 	egressproxy "github.com/donvargax/itos-container/internal/slices/egressproxy/command"
 	runcommand "github.com/donvargax/itos-container/internal/slices/run/command"
+	rundisk "github.com/donvargax/itos-container/internal/slices/run/disk"
 	"github.com/donvargax/itos-container/internal/slices/run/signals"
 	statuscommand "github.com/donvargax/itos-container/internal/slices/status/command"
 	stopcommand "github.com/donvargax/itos-container/internal/slices/stop/command"
@@ -143,13 +151,19 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 	c.Count.Files = input.Files{Disk: countdisk.Files{}, In: in}
 	switch command, _, _ := strings.Cut(ctx.Command(), " "); command {
 	case "__egress-proxy":
-		return c.EgressProxy.Run(context.Background(), egresstcp.New(stdout), stderr)
+		proxyCtx, stopProxy := proxyContext(ownCoverage())
+		defer stopProxy()
+		return c.EgressProxy.Run(proxyCtx, egresstcp.New(stdout), stderr)
 	case "count":
 		return c.Count.Run(ui)
 	case "doctor":
+		named, err := projectIdentity(c.Doctor.Project)
+		if err != nil {
+			return ui.Usage(commandName(args), err, wantsJSON(args))
+		}
 		c.Doctor.Policies = doctorPolicies()
 		c.Doctor.Manifests = inspection.Manifests{Files: manifestdisk.Files{}, Parser: jsonc.Parser{}, References: reference.References{}}
-		service, presentation := approvalServices(command, in, stdout, stderr)
+		service, presentation := approvalServices(command, in, stdout, stderr, named)
 		c.Doctor.Readiness = service.Readiness
 		c.Doctor.Approval = service
 		c.Doctor.Sockets = doctorSockets(service.Readiness.(inspection.Readiness).Input)
@@ -167,7 +181,11 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 		})
 		return c.Doctor.Run(ui)
 	case "approve":
-		service, presentation := approvalServices(command, in, stdout, stderr)
+		named, err := projectIdentity(c.Approve.Project)
+		if err != nil {
+			return ui.Usage(commandName(args), err, wantsJSON(args))
+		}
+		service, presentation := approvalServices(command, in, stdout, stderr, named)
 		c.Approve.Service = service
 		c.Approve.Presentation = presentation
 		return c.Approve.Run(ui)
@@ -175,14 +193,20 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 		input, _ := in.(*os.File)
 		output, _ := stdout.(*os.File)
 		c.Run.Terminal = terminalnative.NewPair(input, output, runtime.GOOS)
-		service, _ := approvalServices(command, in, stdout, stderr)
-		c.Run.Approval = approvaldomain.Preflight{Service: service, Local: service.Readiness.(approvalport.StagedReadiness), Canonical: approvalcanonical.JSON{}}
-		c.Run.Snapshots = approvaldisk.Snapshots{Store: service.Store.(approvaldisk.Store), Records: approvalcanonical.JSON{}}
-		runner, _ := sessionServices(service)
-		c.Run.Runner = credentialRunner{Runner: runner, state: readinesssource.SelectedState(os.Getenv("XDG_STATE_HOME"), os.Getenv("HOME")), codec: sessioncodec.JSON{Approval: approvalcanonical.JSON{}, Parser: jsonc.Parser{}}}
+		named, err := projectIdentity(c.Run.Project)
+		if err != nil {
+			return ui.Usage(commandName(args), err, wantsJSON(args))
+		}
+		service, presentation := approvalServices(command, in, stdout, stderr, named)
+		codec := approvalcanonical.JSON{Selected: selectedProject(service, named)}
+		c.Run.Consent = runConsent{UI: presentation, service: service}
+		c.Run.Approval = approvaldomain.Preflight{Service: service, Local: service.Readiness.(approvalport.StagedReadiness), Canonical: codec}
+		c.Run.Snapshots = approvaldisk.Snapshots{Store: service.Store.(approvaldisk.Store), Records: codec}
+		c.Run.Runner = devrundomain.Runner{Files: devrundisk.Files{Root: controlState(service), Digest: readinessdevcontainer.FolderDigest}, CLI: devruncli.CLI{}, Engine: devrundocker.Engine{Coverage: ownCoverage() != ""}, Egress: devrundocker.Egress{Executable: ownExecutable(), Coverage: ownCoverage()}, Entropy: sessionentropy.Random{}, Turn: turnOf(c.Run.Mount, c.Run.Env, os.LookupEnv)}
 		interrupts, release := signals.Capture(context.Background(), c.Run.TTY)
 		defer release()
 		c.Run.Context = interrupts
+		c.Run.Results = rundisk.Results{}
 		ui.Classify = runcommand.Classify
 		c.Run.InheritedJSON = os.Getenv("ITOS_JSON") == "1"
 		return c.Run.Run(ui)
@@ -220,15 +244,23 @@ func sessionServices(service approvaldomain.Service) (sessiondomain.Runner, sess
 	protected := service.Store.(approvaldisk.Store)
 	store := sessiondisk.Store{Storage: approvaldisk.Storage{Store: protected}, Codec: codec, Host: service.Host, Checkout: &readinessdisk.Checkout{}, Input: source.Input}
 	registry := sessiondisk.Registry{Store: store, Storage: approvaldisk.Registry{Store: protected}, Codec: codec, Identity: approvalcanonical.JSON{}}
-	proxyExecutable, _ := os.Executable()
-	proxyExecutable, _ = filepath.EvalSymlinks(proxyExecutable)
-	engine := sessiondocker.Engine{Readiness: docker.Engine{}, Selection: source.Input.Host, Executable: proxyExecutable}
+	engine := sessiondocker.Engine{Readiness: docker.Engine{}, Selection: source.Input.Host, Executable: ownExecutable()}
 	refusals := sessiondisk.RefusalLog{Store: store, Storage: approvaldisk.Registry{Store: protected}}
 	homes := homeServices(service)
 	stager := sessiondisk.Credentials{OS: runtime.GOOS}
 	runner := sessiondomain.Runner{Homes: &homes, Refusals: refusals, Store: store, Registry: registry, Engine: engine, Entropy: sessionentropy.Random{}, Workspace: &sessiondisk.Workspace{},
 		Credentials: stager, StagingEntropy: sessionentropy.Random{}}
 	return runner, sessiondomain.Recovery{Homes: &homes, Refusals: refusals, Registry: registry, Engine: engine, Credentials: stager}
+}
+
+// controlState is the product's own directory in the protected state, outside any checkout.
+func controlState(service approvaldomain.Service) string {
+	protected := service.Store.(approvaldisk.Store)
+	root := protected.StateHome
+	if root == "" {
+		root = filepath.Join(protected.Home, ".local", "state")
+	}
+	return filepath.Join(root, "itos-container")
 }
 
 func homeServices(service approvaldomain.Service) sessiondomain.Homes {
@@ -321,7 +353,7 @@ func loggerFor(w io.Writer, isTerminal func(int) bool) *slog.Logger {
 
 // approvalServices assembles shared inspection and approval adapters. Construction
 // defers policy, engine and approval inspection until the command requests it.
-func approvalServices(command string, in io.Reader, out, errout io.Writer) (approvaldomain.Service, approvalpresentation.UI) {
+func approvalServices(command string, in io.Reader, out, errout io.Writer, project ...*readinessport.CheckoutIdentity) (approvaldomain.Service, approvalpresentation.UI) {
 	checkout := &readinessdisk.Checkout{}
 	root := os.Getenv("ITOS_ROOT")
 	if root == "" {
@@ -337,8 +369,8 @@ func approvalServices(command string, in io.Reader, out, errout io.Writer) (appr
 		Executables: readinessexecutable.Program{}, ProxyImage: approvalcanonical.ProxyImage,
 		Checkout: checkout, Policy: policyyaml.Source{Files: disk.Files{OpenRoot: checkout.OpenRoot}}, Names: policyidna.Names{},
 		Files: manifestdisk.Files{OpenRoot: checkout.OpenRoot}, Parser: jsonc.Parser{}, References: reference.References{}, Engine: docker.Engine{},
-		Digests: readinessreference.Digests{},
-	}, Input: readinessport.Input{Root: root, OS: runtime.GOOS, Architecture: runtime.GOARCH,
+		Digests: readinessreference.Digests{}, Devcontainers: readinessdevcontainer.CLI{},
+	}, Input: readinessport.Input{Root: root, Project: namedProject(project), OS: runtime.GOOS, Architecture: runtime.GOARCH,
 		Host: os.Getenv("DOCKER_HOST"), Context: os.Getenv("DOCKER_CONTEXT"), TLSVerify: os.Getenv("DOCKER_TLS_VERIFY"), CertPath: os.Getenv("DOCKER_CERT_PATH"), APIVersion: os.Getenv("DOCKER_API_VERSION"),
 	}}
 	codec := approvalcanonical.JSON{}
@@ -392,3 +424,39 @@ func coordinatedApproval(service approvaldomain.Service, account approvalport.Ac
 }
 
 var accountLookup approvalport.Account = approvalhost.Process{}
+
+// runConsent is run's way of asking for an approval it found missing or changed: the
+// approve command's own review and publication, not a second implementation.
+type runConsent struct {
+	approvalpresentation.UI
+	service approvaldomain.Service
+}
+
+// Complete reads the engine and the devcontainer CLI for a refusal that local facts
+// alone decided, so the person can review the whole candidate.
+func (r runConsent) Complete(ctx context.Context) approvalport.View {
+	return r.service.Bounded(ctx).Inspect()
+}
+
+func (r runConsent) Approve(ctx context.Context, view approvalport.View) approvalport.View {
+	return r.service.Bounded(ctx).Approve(view)
+}
+
+// ownExecutable is this program's own file, links resolved: what the egress proxy container binds.
+func ownExecutable() string {
+	executable, _ := os.Executable()
+	executable, _ = filepath.EvalSymlinks(executable)
+	return executable
+}
+
+// turnOf is what a caller named on run's command line: its mounts, and each --env name that is set in
+// run's own environment with its value. A name that is not set passes nothing.
+func turnOf(mounts, names []string, lookup func(string) (string, bool)) devrunport.Turn {
+	turn := devrunport.Turn{Mounts: mounts}
+	for _, name := range names {
+		if value, ok := lookup(name); ok {
+			turn.Variables = append(turn.Variables, devrunport.Variable{Name: name, Value: value})
+		}
+	}
+	return turn
+}

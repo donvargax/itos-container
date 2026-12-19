@@ -126,9 +126,9 @@ Feature: Review and remember credential grants without delivering them
   #
   # The exact credential profile line is the base restriction line with its profile
   # name replaced and just these two clauses changed:
-  # "checkout-only host mount at /workspace" becomes
-  # "checkout-only host directory mount at /workspace plus read-only credential files under /run/itos-container/credentials";
-  # "no ports, grants or hooks" becomes "no ports or hooks".
+  # "checkout mounted at /workspace" becomes
+  # "checkout directory mounted at /workspace plus read-only credential files under /run/itos-container/credentials";
+  # "no credential grants" is dropped, and nothing replaces it.
   # Offline retains "network none"; allowlist retains "internal network with no
   # route out" and all slice-26 host-list/CONNECT/SNI/TLS/ECH/fronting/log-loss words.
   # For version 3 replace only the old temporary version-2 run warning with the
@@ -307,13 +307,13 @@ Feature: Review and remember credential grants without delivering them
 
     Examples:
       | prior  | current           | pointers              |
-      | none   | claude            | /credentials /profile |
+      | none   | claude            | /credentials /devcontainer/features /profile |
       | claude | both              | /credentials          |
-      | both   | github            | /credentials          |
+      | both   | github            | /credentials /devcontainer/features |
       | claude | repointed claude  | /credentials          |
-      | claude | github            | /credentials          |
+      | claude | github            | /credentials /devcontainer/features |
       | both   | swapped sources   | /credentials          |
-      | both   | none              | /credentials /profile |
+      | both   | none              | /credentials /devcontainer/features /profile |
 
   @slice-30 @ID-CREDAPPROVAL-04 @local-engine-fixture
   Scenario Outline: Moving a no-grant policy to version 3 changes only the declared version
@@ -540,14 +540,14 @@ Feature: Review and remember credential grants without delivering them
     And credential observations read no source data and leak no synthetic marker
 
   @slice-30 @ID-CREDAPPROVAL-26 @local-engine-fixture
-  Scenario: Removing the last grant restores the offline fingerprint route for the current request
+  Scenario: Removing the last grant is approved by a terminal yes for the current request
     Given a credential approval checkout with private synthetic sources
     And the credential approval request is "both" on "offline"
     And a seeded matching approval at generation "3"
     And the credential approval request is "none" on "offline"
     And the credential approval policy version is 1
-    When approve runs without a terminal with the independently calculated exact fingerprint and "--json"
-    Then it reports matching approval for that fingerprint without a prompt and exits with code 0
+    When bare approve runs at a terminal and receives "y" after the review
+    Then it exits with code 0
     And the no-grant profile is "offline-v1" with no credentials member
     And the sole active approval is the exact candidate at generation "4" in protected host state
     And credential consent writes only approval state and reads no source data
@@ -1264,9 +1264,9 @@ Feature: Review and remember credential grants without delivering them
     And the credential approval request is "none" on "offline"
     And the credential approval policy version is 1
     When itos-container runs with "run -- credential-fixture-never-executed"
-    Then run refuses approval "changed" with exit 1 and names "itos container approve"
+    Then run refuses approval "changed" with exit 77 and names "itos container approve"
     And the run change diagnostic lists exactly "/credentials /policy/version /profile"
-    And run makes no engine connection and publishes no approval snapshot or session
+    And run makes no engine mutation and publishes no approval snapshot or session
     And the active approval bytes and generation are unchanged
 
   @slice-30 @ID-CREDAPPROVAL-19
@@ -1342,6 +1342,17 @@ Feature: Review and remember credential grants without delivering them
       | network   |
       | offline   |
       | allowlist |
+
+  # Status of a session whose approval was made on the devcontainer CLI path says what that run did
+  # with the token: an environment variable read when the run started, never a file.
+  @slice-100 @ID-CREDAPPROVAL-41 @local-engine-fixture
+  Scenario: Status of a CLI-path approval describes the environment delivery
+    Given an independently seeded stopped credential session on "offline" with a claude-token frozen on the devcontainer CLI path
+    When credential session status is invoked in plain and JSON modes
+    Then plain credential status has the credentials line of the claude-token with its source and the env name "CLAUDE_CODE_OAUTH_TOKEN"
+    And plain credential status has the whole line "This profile grants credentials. The token's value will be readable by the workload as the CLAUDE_CODE_OAUTH_TOKEN environment variable; approval does not limit the token's provider permissions."
+    And plain credential status has the whole line "Each run reads the current source bytes when it starts and gives them only to the environment of the devcontainer exec calls, so lifecycle hooks that run during up see no token; the original source is never written."
+    And plain credential status has no line that names "/run/itos-container/credentials/" or "memory-backed staging"
 
   # First prove a valid credential snapshot is readable. An always-invalid decoder
   # must not pass the refusal half before this work exists.

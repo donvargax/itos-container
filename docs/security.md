@@ -63,6 +63,7 @@ the egress object. Approval, status and this document disclose the same limits:
 - It cannot see the HTTP Host inside TLS or anything after that hello, a second hello after a HelloRetryRequest included, so fronting remains a limit, as does a hello the upstream reads differently, and it cannot stop data sent to an allowed service.
 - Clients that omit SNI or send ECH, and SSH over 443, are refused.
 - The proxy logs each refusal, but a stored log is no proof that every refusal was kept: a log that ends early reads as a complete one.
+- After 20,000 refused or upstream-failed records the proxy writes one `log-full` record and records nothing more, and it keeps answering and serving. Worker code can fill the log with cheap refusals, so refusals after `log-full` are not in the stored log, and the marker shows the cut but not what it hides. The allowlist still blocks that traffic; only the audit is lost (decision 0046).
 
 The proxy config ID observed at launch is execution evidence stored beside the
 protected intent, independently of the approved proxy manifest digest. Recovery
@@ -91,14 +92,19 @@ approval flow with temporary host state and a synthetic Engine API. The host ide
 the effective UID, root is refused, and the worker uses the effective host UID/GID.
 Checkout policy and manifest files remain requests, never approval records.
 
+A shared folder's real location is approved, not its content; swapping a parent folder of a shared
+path between inspection and a container start is a known timing-dependent limit, tracked in
+[#182](https://github.com/donvargax/itos-container/issues/182) and described in
+[CONFIG.md](CONFIG.md).
+
 Bare `itos container approve` at a terminal displays the effective settings and,
 on re-approval, changes since the last approval, then asks y/N. A yes records those
 settings; unchanged approved settings need no further prompt. A person never types
-a hash. Without a terminal, bare approve refuses and names the optional
-`--fingerprint <value>` route only for offline grants without credentials. `doctor`
-prints the fingerprint; for those grants the option approves only matching settings.
-Under q-52 an egress allowlist or credential grant requires the person at a real
-terminal. Network and credential approval refuse every `--fingerprint`, even a matching value or
+a hash. Without a terminal, bare approve refuses and names terminal approval only.
+Every approval holds a devcontainer configuration, which can hold `initializeCommand`,
+`privileged`, `capAdd` or host mounts, so approval requires the person at a real terminal
+(the person, 2026-12-09; q-52 had required it for an egress allowlist or credential grant).
+Every approval refuses every `--fingerprint`, even a matching value or
 an already-approved request, with `approve.terminal-required` and a fix naming bare
 `itos container approve` at a terminal. Bare nonterminal or JSON requests retain
 `approve.confirmation-required` and name only that interactive form. Unchanged terminal approvals do not
@@ -135,10 +141,11 @@ prohibited location or unsafe source still refuses. Run records warnings for sta
 Root and selected-state text above 4095 bytes refuses before source observation with
 a diagnostic naming that boundary and limit.
 
-The credential review and help describe prospective exposure. Each listed file will be
-readable by the worker; approval does not restrict token provider permissions. Delivery
-will copy current source bytes into memory-backed staging retained until that worker's
-teardown and never write the original. Workload output and traffic are not redacted.
+The credential review and help describe prospective exposure. The token's value will
+be readable by the workload as the `CLAUDE_CODE_OAUTH_TOKEN` environment variable; approval does
+not restrict token provider permissions. Each run reads the current source bytes when it
+starts and gives them only to the environment of the devcontainer `exec` calls, never writing
+the original. Workload output and traffic are not redacted.
 An allowlisted host can receive credential bytes. A refused hostname can itself contain
 credential bytes and is retained in proxy and host refusal logs; credential absence from
 those logs is not established. Approval help makes these limits visible before a grant

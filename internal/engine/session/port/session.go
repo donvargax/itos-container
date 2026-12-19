@@ -23,6 +23,9 @@ const (
 	IdentityFailed  Outcome = "intent-identity-failed"
 	Uncertain       Outcome = "create-uncertain"
 	Incomplete      Outcome = "cleanup-incomplete"
+	// ApprovalChanged is a local feature folder that no longer holds what was approved, found
+	// as the run began: nothing was started.
+	ApprovalChanged Outcome = "approval-changed"
 )
 
 // A failed result never carries an ID usable as a startup handoff. Cleanup is
@@ -54,6 +57,10 @@ type Record struct {
 	ImageID        string            `json:"image_id"`
 	ContainerID    string            `json:"container_id"`
 	Stage          string            `json:"stage"`
+	// Checkout is the identity of the checkout this run inspected, kept with the run because the
+	// approval and its snapshot, which every clone of a project shares, hold none. A record
+	// written before settings schema 2 has none: its snapshot does.
+	Checkout readiness.CheckoutIdentity `json:"checkout,omitzero"`
 
 	CredentialWarnings readiness.CredentialWarnings `json:"-"`
 }
@@ -67,8 +74,11 @@ type Binding struct {
 	StagingKinds CredentialKinds
 	// Schema-1 credential grants have at most two known kinds. Fixed storage
 	// keeps bindings independently owned and comparable during revalidation.
-	Credentials                                           [2]approval.CredentialGrant
-	CredentialNetwork                                     bool
+	Credentials       [2]approval.CredentialGrant
+	CredentialNetwork bool
+	// CredentialCLI is whether the approval was made on the devcontainer CLI path, where a token is
+	// an environment variable of the exec calls and never a file.
+	CredentialCLI                                         bool
 	Egress                                                EgressGrant
 	Frozen                                                approval.Frozen
 	Checkout                                              readiness.CheckoutIdentity
@@ -79,7 +89,7 @@ type Binding struct {
 func (b Binding) Intent(token string) Record {
 	return Record{Schema: 1, Project: b.Frozen.Project, Generation: b.Frozen.Generation, Fingerprint: b.Frozen.Fingerprint,
 		Snapshot: "snapshots/" + b.Frozen.Project + "/" + b.Frozen.Generation + ".json", UID: b.UID, GID: b.GID,
-		Endpoint: b.Endpoint, EngineID: b.EngineID, Name: "itos-container-" + token, ImageReference: b.ImageReference, ImageID: b.ImageID, Stage: "intent"}
+		Endpoint: b.Endpoint, EngineID: b.EngineID, Name: "itos-container-" + token, ImageReference: b.ImageReference, ImageID: b.ImageID, Stage: "intent", Checkout: b.Frozen.Checkout}
 }
 
 // HexID is the complete lowercase 256-bit identity, never an engine short ID.
@@ -197,4 +207,15 @@ func (r Record) NameToken() string {
 		return ""
 	}
 	return strings.TrimPrefix(r.Name, "itos-container-")
+}
+
+// Located gives a binding read from a snapshot the location of one run. Settings schema 2 hold no
+// checkout, so a snapshot that serves every clone of a project says where none of them lies; the
+// run's own evidence does (the identity its record keeps). A binding that already
+// holds a checkout, as a schema-1 snapshot gives, is left as it is.
+func (b Binding) Located(c readiness.CheckoutIdentity) Binding {
+	if b.Checkout == (readiness.CheckoutIdentity{}) {
+		b.Checkout, b.Frozen.Checkout = c, c
+	}
+	return b
 }

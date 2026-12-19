@@ -74,8 +74,21 @@ func Diagnostic(issue Issue) Problem {
 		p.Image = issue.Subject
 	case EgressImageMissing:
 		p.Rule, p.Exit, p.Message, p.Fix = "image.missing", 3, "Requested proxy image is not cached", "docker pull "+issue.Subject
+	case DevcontainerUnavailable:
+		p.Rule, p.Exit, p.Message, p.Fix = "devcontainer.unavailable", 3, "The devcontainer CLI could not report the merged configuration", "install the pinned devcontainer CLI on the PATH and check that it runs"
+	case DevcontainerComplexity:
+		p.Rule, p.Exit, p.Message, p.Fix = "devcontainer.complexity", 2, "The merged devcontainer configuration is too large or too deeply nested", "reduce what the manifest, its features and the image metadata merge"
+	case DevcontainerLocalFeature:
+		p.Rule, p.Exit, p.Message, p.Fix = "devcontainer.local-feature", 2, "A local feature folder cannot be read completely", "make the feature folder a bounded tree of regular files and folders without loops, pipes or unreadable entries"
+	case DevcontainerLock:
+		p.Rule, p.Exit, p.Message, p.Fix = "devcontainer.lock", 2, "The devcontainer lock file is not a readable regular file of at most 1 MiB", "replace the lock file with a regular file of at most 1 MiB or remove it"
 	default:
 		p.Rule, p.Exit, p.Message, p.Fix = "internal", 70, "Unknown inspection failure", "report this as a bug"
+	}
+	if strings.HasPrefix(p.Rule, "devcontainer.") {
+		// Its own rule namespace, not doctor's.
+		p.Field = issue.Subject
+		return p
 	}
 	switch {
 	case strings.HasPrefix(p.Rule, "checkout."):

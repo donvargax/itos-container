@@ -34,7 +34,7 @@ type ManifestFixture struct {
 func ManifestsContract(t Reporter, open func(ManifestFixture) port.Manifests) {
 	t.Helper()
 	for _, fixture := range []ManifestFixture{
-		{Value: manifest.Value{Kind: manifest.Object, Fields: map[string]manifest.Value{"image": {Kind: manifest.String, Text: "requested"}}}, Result: manifest.Result{Path: "selected.json", Image: "requested", Effective: &manifest.Settings{Image: "requested", WorkspaceFolder: "/workspace", ContainerEnv: map[string]string{}}}},
+		{Value: manifest.Value{Kind: manifest.Object, Fields: map[string]manifest.Value{"image": {Kind: manifest.String, Text: "requested"}}}, Result: manifest.Result{Path: "selected.json", Image: "requested", Effective: &manifest.Settings{Image: "requested", WorkspaceFolder: "/workspace", ContainerEnv: map[string]string{}, Configuration: manifest.Value{Kind: manifest.Object, Fields: map[string]manifest.Value{"image": {Kind: manifest.String, Text: "requested"}}}}}},
 		{Failure: manifest.Missing, Result: manifest.Result{Path: "selected.json", Issues: []manifest.Issue{{Kind: manifest.Missing}}}},
 		{Failure: manifest.Path, Result: manifest.Result{Path: "selected.json", Issues: []manifest.Issue{{Kind: manifest.Path}}}},
 		{Value: manifest.Value{Kind: manifest.Object}, Result: manifest.Result{Path: "selected.json", Issues: []manifest.Issue{{Kind: manifest.Image, Path: []string{"image"}}}}},

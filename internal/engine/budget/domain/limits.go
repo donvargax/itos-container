@@ -8,4 +8,7 @@ const (
 	CallDuration    = 10 * time.Second
 	StartupDuration = 120 * time.Second
 	GraceDuration   = 10 * time.Second
+	// UpDuration bounds devcontainer up alone: it builds or pulls, which a cold build
+	// measured at 203 to 235 seconds. The owner settled it on 2026-12-08 (docs/charter.md).
+	UpDuration = 600 * time.Second
 )

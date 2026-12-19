@@ -134,7 +134,7 @@ func credentialAdmissionCommand(t *testing.T, request credentialAdmissionRequest
 	store := &af.Store{}
 	service := ad.Service{Readiness: readiness, Host: &af.Host{UID: "1000", GID: "1000", Stamp: "socket"}, Codec: codec, Store: store}
 	if request.Argv == "preflight" {
-		approved := credentialIndependentCandidate(request.Approved)
+		approved := credentialIndependentCandidate(request.Approved, keyedCheckout(request.Pin))
 		store.Records = map[string]ap.Record{approved.Project: {Candidate: approved, Generation: "4"}}
 		snapshots := &af.Snapshots{}
 		durable, err := rundomain.Preflight(ad.Preflight{Service: service, Local: readiness, Canonical: codec}, snapshots)

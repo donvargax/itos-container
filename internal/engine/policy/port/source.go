@@ -123,6 +123,13 @@ type Home struct {
 	Harnesses []string `json:"harnesses,omitempty"`
 }
 
+// The codex-login grant takes no source key: it is always this file under the account home, so no
+// policy chooses which directory a run shares with its workload.
+const (
+	CodexLoginKind   = "codex-login"
+	CodexLoginSource = "~/.codex-login/auth.json"
+)
+
 // Credential keeps the written order for located source observations. Display
 // orders requests by kind; neither a parsed request nor a path grants access.
 type Credential struct {

@@ -18,10 +18,11 @@ const (
 	maxLabelBytes = 63
 )
 
-// inspectNetwork is version 2's network: offline, or an allowlist of host names.
+// inspectNetwork is the network of version 2 and later: offline, an allowlist of host names, or,
+// from version 3, open: any host on port 443, with no list.
 // A wrong mode, or a mode of the wrong type, is reported alone: the list means
 // nothing without one, so nothing may judge it before the mode is known.
-func inspectNetwork(value port.Value, names port.Names) (port.Network, []port.Issue) {
+func inspectNetwork(value port.Value, names port.Names, version int) (port.Network, []port.Issue) {
 	issue := func(kind port.Failure, path ...string) port.Issue {
 		return port.Issue{Kind: kind, Path: append([]string{"network"}, path...), Version: 2}
 	}
@@ -42,6 +43,11 @@ func inspectNetwork(value port.Value, names port.Names) (port.Network, []port.Is
 			issues = append(issues, issue(port.AllowOffline, "allow"))
 		}
 		return port.Network{Mode: "offline"}, issues
+	case mode.Text == "open" && version >= 3:
+		if listed {
+			issues = append(issues, issue(port.AllowOffline, "allow"))
+		}
+		return port.Network{Mode: "open"}, issues
 	case mode.Text != "allowlist":
 		return port.Network{}, append(issues, issue(port.NetworkMode, "mode"))
 	case !listed:
@@ -95,8 +101,8 @@ func canonicalHost(text string, names port.Names) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	// Lookup accepts .example.com, example.com.. and a 64-byte label, and turns
-	// xn--.example into .example, so the shape of the name is checked here. The
+	// Lookup accepts .example.com, example.com.. and a 64-byte label (and refuses
+	// xn--.example, an empty A-label, itself), so the shape of the name is checked here. The
 	// dot is removed after mapping, so an ideographic final dot counts as well.
 	// A final xn-- would read as that dot, so the port refuses it before this point.
 	name := strings.TrimSuffix(ascii, ".")

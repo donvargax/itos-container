@@ -36,6 +36,7 @@ func (w *world) egressFixture() *egressWorld {
 }
 
 func (w *world) egressSteps(sc *godog.ScenarioContext) {
+	sc.Step(`^the egress run Engine API journal contains inspection requests only$`, w.egressInspectionOnly)
 	sc.Step(`^an egress-capable local Engine API fixture$`, w.localEgressFixture)
 	sc.Step(`^the egress request is edited to "([^"]*)"$`, w.egressEdit)
 	sc.Step(`^the egress request has equivalent spelling "([^"]*)"$`, w.egressSpelling)
@@ -270,8 +271,10 @@ func (w *world) egressChangedMessage(text string) error {
 	if !found {
 		return fmt.Errorf("no changed-approval message\n%s", w.report())
 	}
+	// The review on standard output shows every effective setting, the lists included;
+	// the refusal on standard error names only the changed pointers.
 	for _, name := range append(append([]string(nil), e.approved...), e.requested...) {
-		if strings.Contains(w.stdout+w.stderr, name) {
+		if strings.Contains(w.stderr, name) {
 			return fmt.Errorf("refusal echoes the listed value %q\n%s", name, w.report())
 		}
 	}
@@ -396,6 +399,20 @@ func (w *world) egressEach(check func(egressResult) error) error {
 	for _, r := range results {
 		if err := check(r); err != nil {
 			return fmt.Errorf("%s: %w\nexit %d\n--- stdout\n%s--- stderr\n%s", r.command, err, r.result.exit, r.result.stdout, r.result.stderr)
+		}
+	}
+	return nil
+}
+
+// egressInspectionOnly is run's read-only inspection of an allowlist request: the
+// requested image's and the proxy image's inspection are the only reads beyond the
+// engine's own. A run that stops for approval starts nothing.
+func (w *world) egressInspectionOnly() error {
+	journal := w.doctor.engine.requests()
+	for i, r := range journal {
+		proxy := r.Method == "GET" && r.Query == "" && doctorRequestPath(r.Path) == "/images/"+busyboxFixturePin+"/json"
+		if !proxy && !doctorAllowedAfter(journal[:i], r, w.doctor.image, true) {
+			return fmt.Errorf("forbidden API request: %v", r)
 		}
 	}
 	return nil

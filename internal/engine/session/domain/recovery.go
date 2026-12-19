@@ -69,7 +69,7 @@ func (s Recovery) status(ctx context.Context, id string) port.RecoveryResult {
 			e.Credentials = append(e.Credentials, grant)
 		}
 	}
-	e.CredentialNetwork = binding.CredentialNetwork
+	e.CredentialNetwork, e.CredentialCLI = binding.CredentialNetwork, binding.CredentialCLI
 	warnings := entry.Intent().Record().CredentialWarnings
 	e.CredentialWarnings, e.CredentialWarningsOmitted = warnings.Values(), warnings.Omitted
 	ctx = context.WithValue(ctx, recoveryAnchorKey{}, recoveryAnchorState{session: entry, entry: &e})

@@ -58,8 +58,17 @@ func TestPreflightReturnsSelectedValueAndDurableReference(t *testing.T) {
 	a.View.Candidate.Canonical = "changed"
 	bytes := h.Frozen.Bytes()
 	bytes[0] = 'X'
-	if err != nil || h.Reference != "snapshots/p/1.json" || h.Frozen.Settings != "selected" || h.Frozen.Generation != "1" || h.Frozen.Fingerprint != "hash" || snapshots.Values["p/1"] != h.Frozen {
+	if err != nil || h.Reference != "snapshots/p/1.json" || h.Frozen.Settings != "selected" || h.Frozen.Generation != "1" || h.Frozen.Fingerprint != "hash" || h.Frozen.Checkout.Root != "/checkout" || snapshots.Values["p/1"] != h.Frozen {
 		t.Fatal(h, err)
+	}
+}
+
+func TestPreflightKeepsTheSizeRefusalThatApprovingCannotFix(t *testing.T) {
+	a := &porttest.Approval{View: approval.View{Status: "missing", Inspection: af.Ready(), Failure: approval.TooLarge}}
+	_, err := Preflight(a, &af.Snapshots{})
+	var prerequisite Prerequisite
+	if !errors.As(err, &prerequisite) || prerequisite.View.Failure != approval.TooLarge || a.Selections != 0 {
+		t.Fatalf("size refusal lost its diagnostic: %v", err)
 	}
 }
 
@@ -211,5 +220,47 @@ func TestPreflightCarriesFreshProxyObservationWithoutChangingFrozenApproval(t *t
 	a.View.Inspection.ProxyImage.ID = "replacement"
 	if err != nil || h.ProxyImageID != "fresh proxy config" || snapshots.Values["p/7"] != h.Frozen || h.Frozen.Settings != "selected" {
 		t.Fatal(h, err)
+	}
+}
+
+func TestPreflightKeepsThePathDetailOfAControlPathRefusal(t *testing.T) {
+	failure := approval.PathFailure(approval.PathChange{Changed: "/state", Repair: "/fixed"})
+	a := &porttest.Approval{View: approval.View{Status: "invalid", Inspection: af.Ready(), Failure: failure}}
+	_, err := Preflight(a, &af.Snapshots{})
+	var prerequisite Prerequisite
+	if !errors.As(err, &prerequisite) || prerequisite.View.Failure != failure {
+		t.Fatalf("path detail was lost: %v", err)
+	}
+	if a.Selections != 0 {
+		t.Fatal("refusal reached approval selection")
+	}
+}
+
+func TestMissingOrChangedApprovalCarriesTheReviewedView(t *testing.T) {
+	for _, status := range []string{"missing", "changed"} {
+		a := &porttest.Approval{View: approval.View{Status: status, Inspection: af.Ready(), Candidate: approval.Candidate{Project: "p", Fingerprint: "hash", Canonical: "selected"}, ChangedPaths: []string{"/devcontainer"}}}
+		_, err := Preflight(a, &af.Snapshots{})
+		var refusal ApprovalRefusal
+		if !errors.As(err, &refusal) || refusal.Reason != status || refusal.View == nil || refusal.View.Candidate.Canonical != "selected" {
+			t.Fatalf("%s: %#v", status, err)
+		}
+	}
+	// A refusal decided on local facts alone has no candidate, so nothing to review.
+	a := &porttest.Approval{View: approval.View{Status: "changed", Inspection: af.Ready(), ChangedPaths: []string{"/policy/version"}}}
+	_, err := Preflight(a, &af.Snapshots{})
+	var refusal ApprovalRefusal
+	if !errors.As(err, &refusal) || refusal.View != nil {
+		t.Fatalf("%#v", err)
+	}
+	if (ApprovalDeclined{}).Error() == "" {
+		t.Fatal("no message")
+	}
+}
+
+func TestPreflightPresentsAnUnusableCredentialSourceAsAPrerequisite(t *testing.T) {
+	a := &porttest.Approval{View: approval.View{Status: "missing", Inspection: af.Ready()}}
+	a.View.Inspection.Credentials = &readiness.CredentialResult{Issues: []readiness.CredentialIssue{{Rule: "credential.missing", Index: 0}}}
+	if _, err := Preflight(a, &af.Snapshots{}); !errors.As(err, new(Prerequisite)) {
+		t.Fatalf("an unusable credential source gave %v, want the prerequisite diagnostic", err)
 	}
 }

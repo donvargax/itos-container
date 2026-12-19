@@ -8,6 +8,7 @@ import (
 	"golang.org/x/term"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf16"
@@ -31,7 +32,10 @@ func object(text string) any {
 		return nil
 	}
 	var value any
-	_ = json.Unmarshal([]byte(text), &value)
+	// Numbers stay their literal text, so a respelled number is a difference.
+	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder.UseNumber()
+	_ = decoder.Decode(&value)
 	return value
 }
 func jsonText(value any) string { data, _ := json.Marshal(value); return terminalText(string(data)) }
@@ -58,7 +62,7 @@ func terminalText(text string) string {
 func (u UI) Report(v port.View) port.Report {
 	report := port.Report{Status: v.Status, Fingerprint: v.Candidate.Fingerprint, Effective: object(v.Candidate.Canonical), Differences: []port.Change{}}
 	report.EffectiveText = jsonText(report.Effective)
-	report.RequestedText = append(grantLines(requested(v)), harnessLines(report.Effective)...)
+	report.RequestedText = append(append(devcontainerLines(report.Effective), grantLines(requested(v))...), harnessLines(report.Effective)...)
 	if v.Record.Generation != "" {
 		g := v.Record.Generation
 		report.Generation = &g
@@ -106,6 +110,9 @@ func (u UI) Print(v port.View, withJSON bool) int {
 		}
 		u.credentialDisclosure(report.Effective)
 		u.homeDisclosure(report.Effective)
+		for _, line := range devcontainerLines(report.Effective) {
+			_, _ = fmt.Fprintln(u.Out, line)
+		}
 		for _, line := range grantLines(requested(v)) {
 			_, _ = fmt.Fprintln(u.Out, line)
 		}
@@ -119,8 +126,22 @@ func (u UI) Print(v port.View, withJSON bool) int {
 // Review shows all data before accepting only a complete yes line. Display-only
 // escaping prevents terminal controls from altering the review or its differences.
 func (u UI) Review(v port.View) bool {
+	u.Show(v)
+	_, _ = fmt.Fprint(u.Out, "Approve these settings? y/N: ")
+	line, err := bufio.NewReader(io.LimitReader(u.In, 4097)).ReadString('\n')
+	if err != nil {
+		return false
+	}
+	answer := strings.ToLower(strings.TrimSpace(line))
+	return answer == "y" || answer == "yes"
+}
+
+// Show prints the whole review, every effective setting, the restrictions, what the
+// devcontainer CLI contributed and the sorted old-to-new differences, and asks
+// nothing: run prints it when no terminal is there to answer.
+func (u UI) Show(v port.View) {
 	effective := object(v.Candidate.Canonical)
-	if allowlist(effective) != nil || len(grants(effective)) > 0 {
+	if allowlist(effective) != nil || open(effective) || len(grants(effective)) > 0 {
 		_, _ = fmt.Fprintln(u.Out, "Effective settings:", terminalText(v.Candidate.Canonical))
 	} else {
 		_, _ = fmt.Fprintln(u.Out, "Effective offline settings:", terminalText(v.Candidate.Canonical))
@@ -132,6 +153,9 @@ func (u UI) Review(v port.View) bool {
 	}
 	u.credentialDisclosure(effective)
 	u.homeDisclosure(effective)
+	for _, line := range devcontainerLines(effective) {
+		_, _ = fmt.Fprintln(u.Out, line)
+	}
 	if m := v.Inspection.Manifest; m != nil {
 		for _, unused := range append(append([]string{}, m.Unused...), m.Metadata.Unused...) {
 			_, _ = fmt.Fprintln(u.Out, "Unused field:", jsonText(unused))
@@ -140,13 +164,6 @@ func (u UI) Review(v port.View) bool {
 	for _, change := range u.Report(v).Differences {
 		_, _ = fmt.Fprintf(u.Out, "%s: %s -> %s\n", terminalText(change.Path), jsonText(change.Before), jsonText(change.After))
 	}
-	_, _ = fmt.Fprint(u.Out, "Approve these settings? y/N: ")
-	line, err := bufio.NewReader(io.LimitReader(u.In, 4097)).ReadString('\n')
-	if err != nil {
-		return false
-	}
-	answer := strings.ToLower(strings.TrimSpace(line))
-	return answer == "y" || answer == "yes"
 }
 
 // allowlist reads only the validated candidate, never a previous approval.
@@ -159,6 +176,15 @@ func allowlist(effective any) []any {
 	n, _ := p["network"].(map[string]any)
 	names, _ := n["allow"].([]any)
 	return names
+}
+
+// open reads only the validated candidate: whether its approved network mode is open, whatever the
+// profile's name says of a home or credentials besides.
+func open(effective any) bool {
+	s, _ := effective.(map[string]any)
+	p, _ := s["policy"].(map[string]any)
+	n, _ := p["network"].(map[string]any)
+	return n["mode"] == "open"
 }
 
 func (u UI) homeDisclosure(effective any) {
@@ -241,4 +267,84 @@ func (u UI) networkDisclosure(effective any) {
 	_, _ = fmt.Fprintln(u.Out, "It cannot see the HTTP Host inside TLS or anything after that hello, a second hello after a HelloRetryRequest included, so fronting remains a limit, as does a hello the upstream reads differently, and it cannot stop data sent to an allowed service.")
 	_, _ = fmt.Fprintln(u.Out, "Clients that omit SNI or send ECH, and SSH over 443, are refused.")
 	_, _ = fmt.Fprintln(u.Out, "The proxy logs each refusal, but a stored log is no proof that every refusal was kept: a log that ends early reads as a complete one.")
+}
+
+// devcontainerLines say what the approval binds beyond the policy and the manifest:
+// the image tag and the image ID it resolves to, each feature source with the
+// digest that pins it or the warning that none does, and the lock file. Each value
+// is escaped as the rest of the review. A candidate without the member shows none.
+func devcontainerLines(effective any) []string {
+	s, _ := effective.(map[string]any)
+	member, ok := s["devcontainer"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	text := func(value any) string { name, _ := value.(string); return terminalText(name) }
+	image, _ := s["image"].(map[string]any)
+	lines := []string{"Image: " + text(image["reference"]) + " resolves to " + text(image["id"])}
+	features, _ := member["features"].([]any)
+	for _, raw := range features {
+		feature, _ := raw.(map[string]any)
+		id, kind := text(feature["id"]), text(feature["type"])
+		switch digest, pinned := feature["digest"].(string); {
+		case !pinned:
+			lines = append(lines, "Feature: "+id+" ("+kind+") not pinned: its content can change behind this reference")
+		case feature["path"] != nil:
+			lines = append(lines, "Feature: "+id+" ("+kind+") "+terminalText(digest)+", folder "+text(feature["path"])+" resolves to "+text(feature["resolved"]))
+		default:
+			lines = append(lines, "Feature: "+id+" ("+kind+") "+terminalText(digest))
+		}
+	}
+	// initializeCommand runs on the host before the container starts, so each command is shown
+	// whole, on a line of its own, from the merged configuration: a feature or an image label can add one.
+	configuration, _ := member["configuration"].(map[string]any)
+	for _, command := range hostCommands(configuration["initializeCommand"]) {
+		lines = append(lines, "runs on the host before the container starts: initializeCommand "+terminalText(command))
+	}
+	if lock, ok := member["lock"].(string); ok {
+		return append(lines, "Lock file: "+terminalText(lock))
+	}
+	return append(lines, "Lock file: none")
+}
+
+// hostCommands are the commands an initializeCommand value holds: a string is one command, a list of
+// strings is one command's words, and a list of other values or an object is one command for each entry.
+func hostCommands(value any) []string {
+	switch v := value.(type) {
+	case string:
+		return []string{v}
+	case []any:
+		if len(v) == 0 {
+			return nil
+		}
+		words := make([]string, 0, len(v))
+		for _, word := range v {
+			text, ok := word.(string)
+			if !ok {
+				words = nil
+				break
+			}
+			words = append(words, text)
+		}
+		if words != nil {
+			return []string{strings.Join(words, " ")}
+		}
+		var commands []string
+		for _, entry := range v {
+			commands = append(commands, hostCommands(entry)...)
+		}
+		return commands
+	case map[string]any:
+		keys := make([]string, 0, len(v))
+		for key := range v {
+			keys = append(keys, key)
+		}
+		slices.Sort(keys)
+		var commands []string
+		for _, key := range keys {
+			commands = append(commands, hostCommands(v[key])...)
+		}
+		return commands
+	}
+	return nil
 }

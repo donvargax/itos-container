@@ -84,6 +84,7 @@ func (w *world) offlineFrozenFixture() error {
 		l.settingsB = approvalClone(a.settings)
 		object(l.settingsB["manifest"])["workspaceFolder"] = manifest["workspaceFolder"]
 		object(l.settingsB["manifest"])["containerEnv"] = manifest["containerEnv"]
+		object(l.settingsB["manifest"])["configuration"] = manifest
 		l.approvalB = approvalJSON(map[string]any{"schema": 1, "project": a.project, "generation": "2", "fingerprint": "sha256:" + approvalHash(l.settingsB), "settings": l.settingsB})
 		return nil
 	})

@@ -120,6 +120,12 @@ func present(u *cli.UI, result port.Result, withJSON bool, approvalReport *appro
 	}
 	warnings := result.Credentials.FilesystemWarnings()
 	printCredentialWarnings(u, warnings)
+	if line := result.Credentials.ExtraFilesWarning(); line != "" {
+		_, _ = fmt.Fprintln(u.Stderr, line) // a warning line of its own, with no program name
+	}
+	if line := result.ScanCapWarning(); line != "" {
+		u.Line(line)
+	}
 	for _, p := range approvalProblems {
 		problems = append(problems, p)
 		code = max(code, p.Exit)
