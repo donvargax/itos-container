@@ -918,6 +918,50 @@ Feature: Run invocation refusals
       | 42   |
       | 126  |
 
+  # Slice-116: a socket counts as live input, as a pipe and a regular file do (slice-105 above).
+  # A Linux Node child started with stdio "pipe" gets a Unix socket pair, not a FIFO (Node 26.15.1:
+  # fd 0 isSocket true, isFIFO false), so a chat client that starts "run" for a long-lived ACP agent
+  # is read as closed input today. The command's "exec" is given the socket; a terminal, a closed
+  # descriptor and /dev/null keep /dev/null, and up and the check exec still read /dev/null.
+  # ID-RUN-56 and ID-OFFLINE-51 stay as the FIFO rows. Measured with the devcontainer CLI 0.86.0:
+  # its exec hands a Node socket stdin on, and both replies of a two-line exchange came back before
+  # end of input with standard error separate, so no copying by the product is needed.
+  # The callers are ACP adapters ("codex-acp" of @agentclientprotocol/codex-acp, "opencode acp").
+  # Both rows run a deterministic stand-in, never a harness, a model or a credential.
+  # NEW Given: the devcontainer CLI's command exec is a stand-in ACP agent. It reads newline-ended
+  #   JSON-RPC requests and answers each as it reads it: initialize, session/new (a session id fresh
+  #   to this process) and session/prompt (a session/update notification naming the session, then
+  #   the result). A prompt naming another session gets a JSON-RPC error. For each request it writes
+  #   one line "diagnostic <method>" to standard error. At end of input it exits with 0 at once.
+  # NEW When: a chat client runs itos-container with "<arguments>" over socket pairs and holds an ACP
+  #   conversation of two prompts. Standard input, output and error are each one end of a Unix
+  #   socket pair, as Node's stdio "pipe" makes them. The client sends initialize, session/new, a
+  #   first and a second session/prompt, each only after it read the reply to the one before, then
+  #   closes its input and reads the exit. A reply that does not come, or a run already over, is
+  #   recorded for the Then to judge, never a failure of the When; every wait is bounded. The step
+  #   keeps the arguments for the step that compares the exec's words.
+  # NEW Then: the client read all four replies, each while the run was alive and its input open; the
+  #   two prompts were answered as results, not errors, in the session that session/new returned;
+  #   standard output held only JSON-RPC lines and standard error the four diagnostic lines in order.
+  @slice-116 @ID-RUN-60 @local-engine-fixture @linux
+  Scenario Outline: A chat client on a socket pair gets two prompt replies from one command before it closes its input
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that lists and removes containers by label
+    And the devcontainer CLI's command exec is a stand-in ACP agent
+    And a seeded matching approval at generation "1"
+    When a chat client runs itos-container with "<arguments>" over socket pairs and holds an ACP conversation of two prompts
+    Then the chat client read the replies to initialize, session/new and both prompts, each before it sent anything further
+    And both prompts were answered in the one session that session/new returned
+    And the diagnostic lines were on standard error alone, in request order
+    And the devcontainer CLI's command exec received exactly the words after the separator, in order, as its command and arguments
+    And the check "exec true" and "up" had standard input from /dev/null
+    And it exits with code 0
+
+    Examples:
+      | arguments           |
+      | run -- codex-acp    |
+      | run -- opencode acp |
+
   # Cleanup on every ending, and a failure of the CLI's own steps.
   @slice-98 @ID-RUN-24 @local-engine-fixture @linux
   Scenario Outline: The container the run labeled is removed on every ending and no other is touched

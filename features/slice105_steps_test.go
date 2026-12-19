@@ -40,10 +40,11 @@ func (l *liveOutput) text() string {
 
 // slice105World is a scenario's slice-105 state.
 type slice105World struct {
-	kind        string // "pipe" or "file": what the next run gets as standard input
+	kind        string // "pipe", "file" or "socket" (slice-116): what the next run gets as standard input
 	text        string // what it carries
 	pipe        io.WriteCloser
 	file        *os.File
+	sockets     *slice116Streams
 	out, err    liveOutput
 	showed      bool   // both echoes were on both streams while the run was alive
 	exitedEarly bool   // the run was already over when they were looked for
@@ -86,6 +87,12 @@ func (w *world) slice105Attach(p *runProcess) error {
 		}
 		s.file = f
 		p.cmd.Stdin = f
+	case "socket":
+		sockets, err := slice116Attach(p.cmd, p.cmd.Stdout, p.cmd.Stderr)
+		if err != nil {
+			return err
+		}
+		s.sockets = sockets
 	}
 	return nil
 }

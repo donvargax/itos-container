@@ -161,7 +161,7 @@ type Reader interface{ Read([]byte) (int, error) }
 
 // Call is one run of the CLI: its arguments after the program name, the engine it
 // is pointed at, and where its output goes. Its standard input is empty unless In is
-// set, and the CLI adapter takes In only when it is a pipe or a regular file (slice-105).
+// set, and the CLI adapter takes In only when it is a pipe, a socket or a regular file (slice-105, slice-116).
 type Call struct {
 	Args     []string
 	Endpoint string
