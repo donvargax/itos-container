@@ -1521,7 +1521,7 @@ Feature: An approved persistent home for one checkout's harness
   # Where each row fails today: pi-login is an unknown kind, so approve and run exit 2 with
   # policy.credential_kind. The steps about each call require that the call was made.
 
-  @wip @slice-117 @ID-PI-02 @local-engine-fixture @linux
+  @slice-117 @ID-PI-02 @local-engine-fixture @linux
   Scenario Outline: A pi-login run adds the pinned pi install only when the project lists no pi feature
     Given a credential approval checkout with private synthetic sources
     And a synthetic pi agent folder of mode 0755 holding a synthetic login beside settings and a session
@@ -1542,7 +1542,7 @@ Feature: An approved persistent home for one checkout's harness
       |                               | given     | binds         | has           |
       | ghcr.io/example/features/pi:1 | not given | does not bind | does not have |
 
-  @wip @slice-117 @ID-PI-05 @engine @linux
+  @slice-117 @ID-PI-05 @engine @linux
   Scenario: With the real CLI and engine a pi-login run finds the pinned pi on its PATH
     Given an engine approval checkout on a Node image requesting offline at policy version "3" with a pi-login grant
     When the product runs "pi --version" through the devcontainer CLI

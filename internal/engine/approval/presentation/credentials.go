@@ -20,7 +20,13 @@ func CredentialLines(grants []port.CredentialGrant, network, cli bool) []string 
 	}
 	lines, exposure := grantLines(grants), []string{port.CredentialExposure, port.CredentialStaging}
 	if cli {
-		lines, exposure = environmentGrantLines(grants), []string{port.CredentialExposureEnvironment, port.CredentialStagingEnvironment}
+		lines, exposure = environmentGrantLines(grants), nil
+		if granted(grants, "claude-token") {
+			exposure = []string{port.CredentialExposureEnvironment, port.CredentialStagingEnvironment}
+		}
+		if granted(grants, "pi-login") {
+			exposure = append(exposure, port.CredentialExposurePi)
+		}
 		if refused := refusedKinds(grants); len(refused) > 0 {
 			exposure = []string{"This profile grants credentials that run refuses (" + strings.Join(refused, ", ") + "): a run with this approval does not start, so no credential value reaches a worker."}
 		}
@@ -32,12 +38,16 @@ func CredentialLines(grants []port.CredentialGrant, network, cli bool) []string 
 	return lines
 }
 
+func granted(grants []port.CredentialGrant, kind string) bool {
+	return slices.ContainsFunc(grants, func(g port.CredentialGrant) bool { return g.Kind == kind })
+}
+
 // refusedKinds are the kinds of the grants a run on the CLI path refuses: every kind but the
-// claude-token, the only one it delivers.
+// claude-token and the pi-login, the ones it delivers.
 func refusedKinds(grants []port.CredentialGrant) []string {
 	var kinds []string
 	for _, g := range grants {
-		if g.Kind != "claude-token" && !slices.Contains(kinds, g.Kind) {
+		if g.Kind != "claude-token" && g.Kind != "pi-login" && !slices.Contains(kinds, g.Kind) {
 			kinds = append(kinds, g.Kind)
 		}
 	}
@@ -53,14 +63,16 @@ func grantLines(grants []port.CredentialGrant) []string {
 }
 
 // environmentGrantLines are grantLines for the CLI path: env="NAME" in place of target= for a
-// claude-token, the only kind a run delivers, whose value is the environment variable named
-// TokenVariable, and no target for a grant the run refuses.
+// claude-token, whose value is the environment variable named TokenVariable, the target of a
+// pi-login, whose file is mounted there, and no target for a grant the run refuses.
 func environmentGrantLines(grants []port.CredentialGrant) []string {
 	lines := grantLines(grants)
 	for i, g := range grants {
-		if g.Kind == "claude-token" {
+		switch g.Kind {
+		case "claude-token":
 			lines[i] = fmt.Sprintf("credentials: %s source=%s env=%s", g.Kind, jsonText(g.Source), jsonText("CLAUDE_CODE_OAUTH_TOKEN"))
-		} else {
+		case "pi-login":
+		default:
 			lines[i] = fmt.Sprintf("credentials: %s source=%s refused by run, not delivered", g.Kind, jsonText(g.Source))
 		}
 	}
@@ -107,6 +119,13 @@ func restriction(effective any) string {
 			mount = "checkout directory mounted at /workspace plus each approved credential as an environment variable of the devcontainer exec calls"
 			if refused := refusedKinds(grants(effective)); len(refused) > 0 {
 				mount = "checkout directory mounted at /workspace, with no credential delivered because run refuses " + strings.Join(refused, ", ")
+			} else if granted(grants(effective), "pi-login") {
+				file := "the pi login file read-write at " + piTarget(grants(effective))
+				if granted(grants(effective), "claude-token") {
+					mount += " and " + file
+				} else {
+					mount = "checkout directory mounted at /workspace plus " + file
+				}
 			}
 		}
 		denied = ""
@@ -123,6 +142,16 @@ func restriction(effective any) string {
 		network = "internal network whose only route out is an owned proxy to any host on port 443"
 	}
 	return profile + ": " + mount + "; UID:GID override; no supplementary groups; read-only root; " + capabilities + "; no-new-privileges; " + network + "; " + denied + "ephemeral tmpfs; pids limit 4096"
+}
+
+// piTarget is where the pi-login grant's file is mounted.
+func piTarget(grants []port.CredentialGrant) string {
+	for _, g := range grants {
+		if g.Kind == "pi-login" {
+			return terminalText(g.Target)
+		}
+	}
+	return ""
 }
 
 // cliPath is whether the settings are for a run on the devcontainer CLI path, which they say by
@@ -143,8 +172,20 @@ func (u UI) credentialDisclosure(effective any) {
 		gate := port.CredentialGate
 		if cliPath(effective) {
 			gate = port.CredentialGateEnvironment
+			if granted(grants(effective), "pi-login") && !granted(grants(effective), "claude-token") {
+				gate = port.CredentialGatePi
+			}
 		}
 		_, _ = fmt.Fprintln(u.Out, gate)
+	}
+	installed, _ := s["installs"].([]any)
+	for _, raw := range installed {
+		add, _ := raw.(map[string]any)
+		if add["name"] == "pi" {
+			version, _ := add["version"].(string)
+			integrity, _ := add["integrity"].(string)
+			_, _ = fmt.Fprintf(u.Out, "Run adds pi %s (npm package integrity %s); its dependencies are not pinned.\n", terminalText(version), terminalText(integrity))
+		}
 	}
 }
 

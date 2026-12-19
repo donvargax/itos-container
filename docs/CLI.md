@@ -192,7 +192,8 @@ overrides a `remoteEnv` entry of the same name in the project's configuration. T
 configuration holds only the reference. For a name the product does not own, the value goes to the
 `exec` calls' environment alone, never to `up`, a command line or a file, and a name that is not set
 passes nothing. These names stay the product's: `HOME` becomes the container's home, the proxy names and
-the approved token variable keep the product's values, `BUILDX_NO_DEFAULT_ATTESTATIONS` is always `1`,
+the approved token variable keep the product's values, so does `PI_CODING_AGENT_DIR` while a
+`pi-login` grant is held, `BUILDX_NO_DEFAULT_ATTESTATIONS` is always `1`,
 `DOCKER_HOST` is the inspected local endpoint, and `PATH` replaces the container's search path with the
 host `PATH`. A caller's own value for one of those names is dropped, and the product's values for
 `BUILDX_NO_DEFAULT_ATTESTATIONS`, `DOCKER_HOST` and `PATH` also reach `up`, as they do without the
@@ -548,8 +549,8 @@ session <id> warning credential.filesystem "<path>" on "<filesystem>": credentia
 session <id> warning credential.filesystem: <n> more filesystem warnings omitted
 ```
 
-Run delivers an approved `claude-token` and refuses `github-token`; see
-[Headless Claude Code](#headless-claude-code). File-only scopes accept its requests
+Run delivers an approved `claude-token` and `pi-login`, and refuses `github-token`; see
+[Headless Claude Code](#headless-claude-code) and [Headless pi](#headless-pi). File-only scopes accept its requests
 without inspecting the named host files.
 
 ### Headless Claude Code
@@ -567,6 +568,54 @@ harness starts if the read fails. The token never appears in the container's
 configuration, records, status or logs. The image is the manifest's digest-pinned image,
 and the allowlist must name the Anthropic hosts. The person's smoke record is
 [slice-65-claude-smoke.md](proof/slice-65-claude-smoke.md).
+
+### Headless pi
+
+Run pi headlessly on your own pi login, from a checkout whose version-3 policy is:
+
+```yaml
+version: 3
+manifest: .devcontainer/devcontainer.json
+network:
+  mode: open
+credentials:
+  - kind: pi-login
+    source: ~/.pi/agent/auth.json
+```
+
+After `itos container approve`:
+
+```sh
+itos container run -- pi -p --model <provider/model> "<prompt>"
+```
+
+The result is on stdout. Open mode is for logins of the existing providers (Anthropic, OpenAI) only:
+another provider needs the allowlist, which this run path does not apply yet.
+
+**Install.** When no key of the configuration's own `features` has `pi` as its last path element, the
+product adds pi 1.4.0 at `up` with a local feature of its own, kept outside the checkout: the npm
+package `@earendil-works/pi-coding-agent`, whose tarball is checked against
+`sha512-Z41LpZ3yYHSC/UUps6Mr39UMFPwH8elhJBG9DY1P7kuzsE5qSK/6eMj2EHzO5evJRQWLbKSqUMw+4nCNtIyiQg==`.
+The package has no shrinkwrap, so its dependencies are not pinned. The image needs Node 22.19 or
+later and npm. The approval records the version and the integrity. A pi that the image or a Dockerfile
+installs is not detected. With the install, the run's configuration is a copy kept in the product's
+own state, and that copy is the CLI's workspace folder, so an `initializeCommand` runs there; the
+checkout is still what the container mounts.
+
+**Login.** The login file alone is mounted read-write at `/run/itos-container/credentials/pi-login`.
+`PI_CODING_AGENT_DIR` is `.pi/agent` in the run's temporary home, where `auth.json` links to that
+file; the product's value replaces the project's and a `--env` value. pi writes the host's file in
+place. Settings and sessions of the host's pi folder are not shared, and a run's sessions end with it
+unless you keep them with `--mount <directory> --env PI_CODING_AGENT_SESSION_DIR`.
+
+**What you accept.** The file holds every provider pi is signed in to, so the workload gets all of
+them. pi locks the login beside the path it was given, so the host's pi and the container's do not
+lock each other out: both refreshing at once can lose a new token, and you then sign in again. A login
+entry whose key is a command or an environment reference is resolved inside the container.
+
+pi 1.4.0 has no native ACP mode (`--mode` takes `text`, `json` or `rpc`), and no adapter is provided.
+
+The person's smoke record is [slice-117-pi-smoke.md](proof/slice-117-pi-smoke.md).
 
 ## Names, help and arguments
 

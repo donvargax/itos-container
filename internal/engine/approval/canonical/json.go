@@ -91,7 +91,45 @@ type settings struct {
 	// Devcontainer binds the merged configuration, feature sources and lock file the
 	// CLI read (slice-97). A record written before it has none and compares as changed.
 	Devcontainer *devcontainer `json:"devcontainer,omitempty"`
+	// Installs are the programs the product adds to the image for a run's harness, each from its own
+	// pinned release, so a product with another pin asks for approval again.
+	Installs []install `json:"installs,omitempty"`
 }
+
+// install is one pinned program: a release named by its SHA-256, or a package named by the
+// integrity its registry gives it.
+type install struct {
+	Name      string `json:"name"`
+	Package   string `json:"package,omitempty"`
+	Version   string `json:"version"`
+	Integrity string `json:"integrity,omitempty"`
+}
+
+// installs are what the product adds beyond the project's own features: the pinned pi, for a
+// pi-login grant whose project lists no pi feature.
+func installs(grants []port.CredentialGrant, configuration manifestport.Value) []install {
+	if !slices.ContainsFunc(grants, isPiLogin) {
+		return nil
+	}
+	for key := range configuration.Fields["features"].Fields {
+		if readiness.NamesPi(key) {
+			return nil
+		}
+	}
+	return []install{{"pi", readiness.PiPackage, readiness.PiVersion, readiness.PiIntegrity}}
+}
+
+// validInstalls accepts the one install, only beside the grant that asks for it.
+func validInstalls(list []install, grants []port.CredentialGrant) bool {
+	if len(list) == 0 {
+		return true
+	}
+	return len(list) == 1 && list[0].Name == "pi" && list[0].Package != "" && list[0].Version != "" &&
+		strings.HasPrefix(list[0].Integrity, "sha512-") && slices.ContainsFunc(grants, isPiLogin)
+}
+
+func isPiLogin(g port.CredentialGrant) bool { return g.Kind == "pi-login" }
+
 type home struct {
 	Storage   string        `json:"storage"`
 	Target    string        `json:"target"`
@@ -194,6 +232,7 @@ func (JSON) Candidate(r readiness.Result, uid, gid string) port.Candidate {
 		slices.SortFunc(s.Credentials, func(a, b port.CredentialGrant) int { return strings.Compare(a.Kind, b.Kind) })
 		s.Profile = strings.TrimSuffix(s.Profile, "-v1") + "-credentials-v1"
 	}
+	s.Installs = installs(s.Credentials, m.Configuration)
 	if r.Policy.Policy.Home != nil {
 		h := volumeHome()
 		if r.Policy.Policy.Home.Harness == "codex" {
@@ -323,6 +362,9 @@ func validProfile(s settings) bool {
 		}
 		profile = strings.TrimSuffix(profile, "-home-v1") + "-v1"
 	}
+	if !validInstalls(s.Installs, s.Credentials) {
+		return false
+	}
 	if len(s.Credentials) > 0 {
 		if s.Policy.Version != 3 || !validGrants(s.Credentials) {
 			return false
@@ -370,7 +412,7 @@ func validProxy(p *proxy) bool {
 func validGrants(grants []port.CredentialGrant) bool {
 	targets := map[string]bool{}
 	for i, g := range grants {
-		if (g.Kind != "claude-token" && g.Kind != "github-token") || (i > 0 && grants[i-1].Kind >= g.Kind) || !policydomain.ValidCredentialPath(g.Source) || !policydomain.ValidCredentialPath(g.Target) {
+		if (g.Kind != "claude-token" && g.Kind != "github-token" && g.Kind != "pi-login") || (i > 0 && grants[i-1].Kind >= g.Kind) || !policydomain.ValidCredentialPath(g.Source) || !policydomain.ValidCredentialPath(g.Target) {
 			return false
 		}
 		name, ok := strings.CutPrefix(g.Target, "/run/itos-container/credentials/")

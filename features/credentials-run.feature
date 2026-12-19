@@ -930,7 +930,7 @@ Feature: Deliver the approved Claude token to one owned run
   # policy.credential_kind and no devcontainer call is made. Each row fails at its first Then. The
   # fixtures themselves, a seeded approval included, are made by the harness without the product.
 
-  @wip @slice-117 @ID-PI-01 @local-engine-fixture @linux
+  @slice-117 @ID-PI-01 @local-engine-fixture @linux
   Scenario: A pi-login run shares only the login file and points pi at a private agent folder
     Given a credential approval checkout with private synthetic sources
     And a synthetic pi agent folder of mode 0755 holding a synthetic login beside settings and a session
@@ -948,7 +948,7 @@ Feature: Deliver the approved Claude token to one owned run
     And the synthetic pi agent folder holds the same files with the same bytes, modes and inodes as before the run
     And it exits with code 0
 
-  @wip @slice-117 @ID-PI-03 @local-engine-fixture @linux
+  @slice-117 @ID-PI-03 @local-engine-fixture @linux
   Scenario: The approval's review says every pi provider login is shared read-write
     Given a credential approval checkout with private synthetic sources
     And a synthetic pi agent folder of mode 0755 holding a synthetic login beside settings and a session
@@ -959,7 +959,7 @@ Feature: Deliver the approved Claude token to one owned run
     And the approve output has the whole line "The pi login file is shared, not copied: it is mounted read-write and holds the login of every provider pi is signed in to, so the workload can read, use, replace or empty all of them; approval does not limit their permissions."
     And the approve output has no line that says "CLAUDE_CODE_OAUTH_TOKEN variable" or "refused by run"
 
-  @wip @slice-117 @ID-PI-04 @local-engine-fixture @linux
+  @slice-117 @ID-PI-04 @local-engine-fixture @linux
   Scenario Outline: A pi login that no longer passes the source checks ends the run before any call
     Given a credential approval checkout with private synthetic sources
     And a synthetic pi agent folder of mode 0755 holding a synthetic login beside settings and a session
@@ -982,7 +982,7 @@ Feature: Deliver the approved Claude token to one owned run
   # models.json in its own agent folder that points a provider at a fake model it starts on loopback,
   # then runs pi -p. The second row's probe rewrites "$PI_CODING_AGENT_DIR/auth.json" in place, as pi
   # saves a login.
-  @wip @slice-117 @ID-PI-06 @engine @linux
+  @slice-117 @ID-PI-06 @engine @linux
   Scenario: With the real CLI and engine a prompt reaches pi -p on the host's login and the reply reaches stdout
     Given an engine approval checkout on a Node image requesting offline at policy version "3" with a pi-login grant
     When the product runs pi -p with a synthetic prompt against a fake model in the container through the devcontainer CLI
@@ -990,7 +990,7 @@ Feature: Deliver the approved Claude token to one owned run
     And run's standard output was the fake model's reply
     And the product returns zero and no container, no network carries the run's label
 
-  @wip @slice-117 @ID-PI-07 @engine @linux
+  @slice-117 @ID-PI-07 @engine @linux
   Scenario: With the real CLI and engine a login written in place by the container reaches the host file
     Given an engine approval checkout on a Node image requesting offline at policy version "3" with a pi-login grant
     When the product runs a probe that lists pi's agent folder and rewrites the login in place through the devcontainer CLI
