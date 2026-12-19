@@ -72,9 +72,9 @@ CI alone judges fresh changed-code proof:
 up to ten mutation sites across changed functions, plus measured coverage of added or
 changed lines, including functions without sites. Core itos supplies the judged range's
 base for both selection and seed; the same base and eligible sites give the same draw.
-Own tests and listed live scenarios contribute coverage. Surviving mutants are
-reported, never failed; uncovered code needs tests. Until the fix for donvargax/itos-cc#121 is
-pinned, the check only reports uncovered changed lines; the coverage floors still block.
+Own tests and listed live scenarios contribute coverage. The proof runs
+`--report-only` with an explicit `--fail-uncovered=lines`: surviving mutants are reported, never
+failed, and an uncovered changed line still fails.
 Agents commit and stop, with no local mutation runs or committed mutation/coverage evidence.
 The sampled proof is not a full baseline. T-8's [foundation report](docs/proof/T-8-foundation-baseline.md)
 retains the historical full measurement; T-4's earlier sample judged zero eligible records.

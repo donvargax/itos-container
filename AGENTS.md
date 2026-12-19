@@ -92,8 +92,7 @@ Agents make no local mutation run and commit no generated mutation or coverage e
 `.metrics/mutate/` and `.metrics/coverage/` are ignored and must not be restored into CI.
 Surviving mutants are reported, never failed
 (decisions.md:275). Cover uncovered changed lines with tests; uncovered code needs tests, never
-exceptions. Never redraw to escape a failure. Until the fix for donvargax/itos-cc#121 is pinned,
-this check only reports uncovered changed lines; scenario coverage floors still block.
+exceptions. Never redraw to escape a failure.
 Never reshape code merely to remove mutation sites or
 hand-edit evidence. Documentation-only work touches no `proof.code` path and fabricates no
 mutation results. Scenario red-first runs remain required as described above.

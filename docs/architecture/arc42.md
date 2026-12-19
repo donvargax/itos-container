@@ -1342,10 +1342,9 @@ CI alone runs pinned itos-cc for fresh changed-code proof over the judged range:
 ten mutation sites across changed functions, with core itos supplying the same `{base}`
 to `--since` and `--seed`, plus measured coverage of added/changed lines, including
 functions without mutation sites. The same base and eligible sites give the same draw;
-changing the candidate set can change it. Surviving mutants are reported, never failed.
-Tests must cover uncovered lines, and uncovered code never receives an exception. Until the
-fix for donvargax/itos-cc#121 is pinned, this check only reports uncovered changed lines;
-scenario coverage floors still block. Never redraw to escape failure or reshape code to
+changing the candidate set can change it. Under `--report-only` surviving mutants are
+reported, never failed, while the explicit `--fail-uncovered=lines` still fails an uncovered
+changed line. Tests must cover those lines, and uncovered code never receives an exception. Never redraw to escape failure or reshape code to
 remove sites. Agents run no local mutation proof and commit no
 generated mutation/coverage evidence. This document touches no `proof.code` path.
 Ordinary proof remains engine-disabled: use the HTTP Engine API fixture to cover
