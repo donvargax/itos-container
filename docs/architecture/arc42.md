@@ -1342,10 +1342,10 @@ CI alone runs pinned itos-cc for fresh changed-code proof over the judged range:
 ten mutation sites across changed functions, with core itos supplying the same `{base}`
 to `--since` and `--seed`, plus measured coverage of added/changed lines, including
 functions without mutation sites. The same base and eligible sites give the same draw;
-changing the candidate set can change it. Tests must kill survivors and cover uncovered
-lines. Never redraw to escape failure or reshape code to remove sites. Only truly
-equivalent mutants may have reasoned exceptions for the person to review; uncovered
-code never receives an exception. Agents run no local mutation proof and commit no
+changing the candidate set can change it. Under `--report-only` surviving mutants are
+reported, never failed, while the explicit `--fail-uncovered=lines` still fails an uncovered
+changed line. Tests must cover those lines, and uncovered code never receives an exception. Never redraw to escape failure or reshape code to
+remove sites. Agents run no local mutation proof and commit no
 generated mutation/coverage evidence. This document touches no `proof.code` path.
 Ordinary proof remains engine-disabled: use the HTTP Engine API fixture to cover
 future Docker-client adapter lines and kill their mutants, never enable Docker in

@@ -67,12 +67,14 @@ go test ./features -count=1
 ```
 
 The inherited CI configuration runs Go gates and tests on Linux, macOS and Windows.
-Domain coverage must stay at least 80 percent. CI alone judges fresh changed-code proof:
+CI enforces the per-package scenario coverage floors listed in [itos-cc.yaml](itos-cc.yaml).
+CI alone judges fresh changed-code proof:
 up to ten mutation sites across changed functions, plus measured coverage of added or
 changed lines, including functions without sites. Core itos supplies the judged range's
 base for both selection and seed; the same base and eligible sites give the same draw.
-Own tests and listed live scenarios contribute coverage. Survivors need tests, with only
-truly equivalent mutants excepted for the person's review; uncovered code needs tests.
+Own tests and listed live scenarios contribute coverage. The proof runs
+`--report-only` with an explicit `--fail-uncovered=lines`: surviving mutants are reported, never
+failed, and an uncovered changed line still fails.
 Agents commit and stop, with no local mutation runs or committed mutation/coverage evidence.
 The sampled proof is not a full baseline. T-8's [foundation report](docs/proof/T-8-foundation-baseline.md)
 retains the historical full measurement; T-4's earlier sample judged zero eligible records.

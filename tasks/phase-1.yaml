@@ -10115,8 +10115,51 @@
     the project instructions with the decision. Use the existing proof entry point without a
     wrapper. Ordinary test failures still fail CI. Provide the normal pull request and a CI run that
     actually emits the report, including the outcome when a finding is present.
+
+    Approved 2026-12-19. Land itos-cc 0.65.3 in this item. --report-only with an explicit
+    --fail-uncovered=lines reports surviving mutants without failing and still fails an uncovered
+    changed line (donvargax/itos-cc#121; upstream ID-MUT-444 to 446 at eaea2de1). This replaces
+    "let items pass with those findings" for uncovered changed lines.
+
+    The work, a ci commit with Task T-100 citing the decision of 2026-11-30.
+    (1) itos.yaml proof.code.check has --report-only right after "mutation run" and keeps --count 10,
+    the {base} range and seed, --fail-uncovered=lines, --json and "cmd internal". No wrapper and no
+    change to the workflows or the coverage floors. Failed baselines, missing coverage evidence,
+    failed trials, stale exceptions, early stops and ordinary tests still fail.
+    (2) tools/bin/pinned: the itos-cc case moves to 0.65.3 on all five platforms, each sum and
+    asset_id verified against the release's checksums.txt and the release API as the launcher's
+    header requires. docs/upgrading.md records the move in "## itos-cc 0.64.0 to 0.65.3".
+    (3) AGENTS.md, Finishing, reads exactly: "Surviving mutants are reported, never failed
+    (decisions.md:275). Cover uncovered changed lines with tests; uncovered code needs tests, never
+    exceptions. Never redraw to escape a failure." The generated itos block stays as it is.
+    (4) README.md, docs/ORCHESTRATING.md (Proof), docs/architecture/arc42.md (code proof) and
+    docs/upgrading.md (Tooling and the T-100 note) say that survivors do not fail and uncovered
+    changed lines still do, with no temporary advisory note. Historical sections and records stay.
+    Stay within tools/bin/doc-caps.
+
+    CI evidence on the final pin, two isolated workflow_dispatch runs of ci.yml without
+    red_scenarios. Each is a chore commit (Task T-100) on its own local branch from the item's final
+    commit, which the host pushes, records and deletes; neither ever merges. The fixture is one
+    function with two branches and its test, in internal/slices/count/command, under no coverage
+    floor, with the results unchecked. A dispatched run judges from the nearest green first parent
+    (itos ci range), not the fork point: first wait for the pull request's CI to succeed on the
+    item's head, then check FROM in the run's log. Judge the ci job.
+    (a) Covered survivor: the test runs both branches. The ci job succeeds, its log holds an
+    "itos-cc: survived" line naming the fixture, and "Code proof summary" counts survived at least 1.
+    (b) Uncovered line: the test runs one branch only. The ci job fails in the code proof, and the
+    log names the uncovered line of the fixture as the finding. If either run does not match, or
+    the log of (b) does not name the line, stop and report the URL and the log.
   done_when:
     - run: itos config check
+    - run: grep -qF 'itos-cc mutation run --report-only --count 10 --since {base} --seed {base} --fail-uncovered=lines --json cmd internal"' itos.yaml
+    - run: test "$(grep -c 'for_version=0.65.3 ;;$' tools/bin/pinned)" -eq 5 && grep -q '^.version=0\.65\.3$' tools/bin/pinned
+    - run: tools/bin/pinned itos-cc --version | grep -qx 'itos-cc 0.65.3'
+    - run: tr '\n' ' ' < AGENTS.md | grep -qF 'Surviving mutants are reported, never failed (decisions.md:275). Cover uncovered changed lines with tests; uncovered code needs tests, never exceptions. Never redraw to escape a failure.'
+    - run: for f in AGENTS.md README.md docs/ORCHESTRATING.md docs/architecture/arc42.md docs/upgrading.md; do if tr '\n' ' ' < "$f" | grep -qiE 'until (the fix for )?donvargax/itos-cc#121 is pinned'; then exit 1; fi; done
+    - run: "! grep -qi -e 'kill survivors' -e 'survivors need tests' AGENTS.md README.md docs/ORCHESTRATING.md docs/architecture/arc42.md && ! sed -n '/^## Tooling$/,/^## Binary releases/p' docs/upgrading.md | grep -qi 'kill survivors'"
+    - run: for f in README.md docs/ORCHESTRATING.md docs/architecture/arc42.md docs/upgrading.md; do grep -qF -- '--fail-uncovered=lines' "$f" || exit 1; done
+    - run: grep -qx '## itos-cc 0.64.0 to 0.65.3' docs/upgrading.md && grep -qF 'donvargax/itos#304' docs/upgrading.md
+    - run: tools/bin/doc-caps
 - id: T-101
   type: ci
   title: Restore Cursor Bugbot as the sole requested PR reviewer during the Codex pause

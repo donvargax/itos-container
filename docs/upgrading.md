@@ -44,9 +44,10 @@ does not by itself prove its GitHub App is installed or the bot is running.
 `itos ci run` alone judges fresh changed-code proof through `proof.code`, as specified by T-13.
 Agents commit and stop: no local mutation runs, no generated mutation or coverage records in Git,
 and no evidence restored into CI from another machine. The ignored `.metrics/mutate/` and
-`.metrics/coverage/` directories are not handoff artifacts. Kill survivors with tests and cover
-uncovered changed lines; never redraw to escape a failure. Only truly equivalent mutants may
-be excepted with a reason for the person to review; uncovered code needs tests, never exceptions.
+`.metrics/coverage/` directories are not handoff artifacts. Since T-100, surviving mutants
+are reported, never failed; see [the report-only code proof](#report-only-code-proof-t-100).
+With the explicit `--fail-uncovered=lines`, an uncovered changed line still fails; cover it with
+tests. Uncovered code needs tests, never exceptions. Never redraw to escape a failure.
 A workflow/docs-only change touches no `proof.code` path and fabricates no mutation results.
 The no-start message from `itos ci plan --whole` is not a proof pass. Scenario red-first
 obligations remain separate and unchanged.
@@ -212,3 +213,32 @@ package at 97.8 can no longer fall to 80 unseen. `tools/bin/scenario-coverage-ru
 scenario command: the non-engine `TestFeatures`, plus, in CI, the counters the four engine
 shards wrote in the same workflow run, so one report judges both tiers. The Linux platform job
 skips `TestFeatures`, which the coverage job runs once; every other test runs there as before.
+
+## itos-cc 0.64.0 to 0.65.3
+
+T-100 pins the launcher to [0.65.3](https://github.com/donvargax/itos-cc/releases/tag/v0.65.3),
+where an explicit `--fail-uncovered=lines` still fails under `--report-only`
+([donvargax/itos-cc#121](https://github.com/donvargax/itos-cc/issues/121)). The five archive
+hashes are the release API's asset digests and equal the
+[release manifest](https://github.com/donvargax/itos-cc/releases/download/v0.65.3/checksums.txt),
+whose SHA-256 is `8ddde13ddabe49a9114d538d41e5fb3494cad25d0b44f6993bfe2a8e4930b5c2`. Platforms
+are unchanged: Linux and macOS amd64/arm64 and Windows amd64.
+
+The upgrade sections of 0.65.0 to 0.65.3 were read. 0.65.0 adds optional `tests report --passed`
+and `tests plan --prior-checks`, unused here; 0.65.1 fixes such a plan; 0.65.2 only rebuilds with
+a newer `golang.org/x/sys`; 0.65.3 is the fix above. `itos-cc.yaml`, the workflows and the
+coverage floors need no change.
+
+## Report-only code proof (T-100)
+
+`proof.code.check` runs with `--report-only`:
+
+```sh
+tools/bin/pinned itos-cc mutation run --report-only --count 10 --since {base} --seed {base} --fail-uncovered=lines --json cmd internal
+```
+
+Surviving and flaky mutants are reported and do not fail. The explicit `--fail-uncovered=lines`
+still fails an uncovered changed line. Failed baselines, missing coverage evidence, failed trials,
+stale exceptions, early stops and ordinary tests still fail. A passing run's log does not list
+the locations of uncovered sampled mutants
+([donvargax/itos#304](https://github.com/donvargax/itos/issues/304)).
