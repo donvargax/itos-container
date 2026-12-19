@@ -50,7 +50,7 @@ func inspectCredentials(value port.Value) ([]port.Credential, []port.Issue) {
 			issues = append(issues, issue(port.Required, index, "kind"))
 		case kind.Kind != port.String:
 			issues = append(issues, issue(port.Type, index, "kind"))
-		case kind.Text != "claude-token" && kind.Text != "github-token" && fixed == "":
+		case fixed == "" && kind.Text != "claude-token" && kind.Text != "github-token" && kind.Text != "pi-login":
 			issues = append(issues, issue(port.CredentialKind, index, "kind"))
 		case seen[kind.Text]:
 			issues = append(issues, issue(port.CredentialDuplicate, index, "kind"))

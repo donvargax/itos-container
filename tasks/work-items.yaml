@@ -4151,16 +4151,9 @@ items:
     title: Run pi headlessly in an approved devcontainer and report its native ACP support
     phase: 1
     owner: donvargax
-    status: doing
+    status: done
     depends_on: []
     kind: slice
-    why: >
-      The owner wants the same container entry point for each coding harness. Prove a prompt reaches
-      pi -p and the result reaches stdout. Check the pinned client for a native ACP entry point and
-      exercise two prompts on one session if present. Pi 1.4.0 lists text, json and rpc only. Report
-      that gap without building an adapter. Follow the local login decision and verify how the
-      client saves its login before selecting a mount. Scenarios use fake endpoints and synthetic
-      inputs.
     refs: [docs/charter.md]
   - id: slice-118
     title: Run the unmodified Antigravity CLI headlessly and over ACP in an approved devcontainer

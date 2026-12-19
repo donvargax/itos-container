@@ -31,6 +31,9 @@ func CredentialLines(grants []port.CredentialGrant, network, cli bool) []string 
 		if granted(grants, "codex-login") {
 			exposure = append(exposure, port.CodexLoginShared)
 		}
+		if granted(grants, "pi-login") {
+			exposure = append(exposure, port.CredentialExposurePi)
+		}
 		if refused := refusedKinds(grants); len(refused) > 0 {
 			exposure = []string{"This profile grants credentials that run refuses (" + strings.Join(refused, ", ") + "): a run with this approval does not start, so no credential value reaches a worker."}
 		}
@@ -49,7 +52,7 @@ func granted(grants []port.CredentialGrant, kind string) bool {
 // delivered is how the profile line says a run on the CLI path delivers the grants.
 func delivered(grants []port.CredentialGrant) string {
 	var how []string
-	agy, codex := granted(grants, port.AntigravityKind), granted(grants, "codex-login")
+	agy, codex, pi := granted(grants, port.AntigravityKind), granted(grants, "codex-login"), granted(grants, "pi-login")
 	switch {
 	case granted(grants, "claude-token") && codex:
 		how = append(how, "the claude-token as an environment variable of the devcontainer exec calls")
@@ -62,15 +65,18 @@ func delivered(grants []port.CredentialGrant) string {
 	if codex {
 		how = append(how, "the Codex login directory read-write at /run/itos-container/credentials/codex-login")
 	}
+	if pi {
+		how = append(how, "the pi login file read-write at "+piTarget(grants))
+	}
 	return strings.Join(how, " and ")
 }
 
 // refusedKinds are the kinds of the grants a run on the CLI path refuses: every kind but the
-// claude-token and the two logins, which it delivers.
+// claude-token and the three logins, which it delivers.
 func refusedKinds(grants []port.CredentialGrant) []string {
 	var kinds []string
 	for _, g := range grants {
-		if g.Kind != "claude-token" && g.Kind != port.AntigravityKind && g.Kind != "codex-login" && !slices.Contains(kinds, g.Kind) {
+		if g.Kind != "claude-token" && g.Kind != port.AntigravityKind && g.Kind != "codex-login" && g.Kind != "pi-login" && !slices.Contains(kinds, g.Kind) {
 			kinds = append(kinds, g.Kind)
 		}
 	}
@@ -87,13 +93,15 @@ func grantLines(grants []port.CredentialGrant) []string {
 
 // environmentGrantLines are grantLines for the CLI path: env="NAME" in place of target= for a
 // claude-token, whose value is the environment variable named TokenVariable; the mounted directory
-// beside the source for a login; and no target for a grant the run refuses.
+// beside the source for an agy-login or codex-login; the target of a pi-login, whose file is mounted
+// there; and no target for a grant the run refuses.
 func environmentGrantLines(grants []port.CredentialGrant) []string {
 	lines := grantLines(grants)
 	for i, g := range grants {
 		switch g.Kind {
 		case "claude-token":
 			lines[i] = fmt.Sprintf("credentials: %s source=%s env=%s", g.Kind, jsonText(g.Source), jsonText("CLAUDE_CODE_OAUTH_TOKEN"))
+		case "pi-login":
 		case port.AntigravityKind, "codex-login":
 			lines[i] = fmt.Sprintf("credentials: %s source=%s directory=%s target=%s", g.Kind, jsonText(g.Source), jsonText(path.Dir(g.Source)), jsonText(g.Target))
 		default:
@@ -161,6 +169,16 @@ func restriction(effective any) string {
 	return profile + ": " + mount + "; UID:GID override; no supplementary groups; read-only root; " + capabilities + "; no-new-privileges; " + network + "; " + denied + "ephemeral tmpfs; pids limit 4096"
 }
 
+// piTarget is where the pi-login grant's file is mounted.
+func piTarget(grants []port.CredentialGrant) string {
+	for _, g := range grants {
+		if g.Kind == "pi-login" {
+			return terminalText(g.Target)
+		}
+	}
+	return ""
+}
+
 // cliPath is whether the settings are for a run on the devcontainer CLI path, which they say by
 // holding what the CLI read; settings without it are for the engine path's file delivery.
 func cliPath(effective any) bool {
@@ -179,6 +197,9 @@ func (u UI) credentialDisclosure(effective any) {
 		gate := port.CredentialGate
 		if cliPath(effective) {
 			gate = port.CredentialGateEnvironment
+			if granted(grants(effective), "pi-login") && !granted(grants(effective), "claude-token") && !granted(grants(effective), "codex-login") && !granted(grants(effective), port.AntigravityKind) {
+				gate = port.CredentialGatePi
+			}
 		}
 		_, _ = fmt.Fprintln(u.Out, gate)
 	}
@@ -188,6 +209,9 @@ func (u UI) credentialDisclosure(effective any) {
 		version, _ := add["version"].(string)
 		sum, _ := add["sha256"].(string)
 		switch add["name"] {
+		case "pi":
+			integrity, _ := add["integrity"].(string)
+			_, _ = fmt.Fprintf(u.Out, "Run adds pi %s (npm package integrity %s); its dependencies are not pinned.\n", terminalText(version), terminalText(integrity))
 		case "agy":
 			_, _ = fmt.Fprintf(u.Out, "Run adds Antigravity CLI %s (release archive SHA-256 %s) as agy.\n", terminalText(version), terminalText(sum))
 		case "codex":

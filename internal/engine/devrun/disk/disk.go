@@ -138,13 +138,15 @@ func (Files) Plan(settings, root string) (port.Plan, error) {
 	if s.Devcontainer.Lock != nil {
 		lock = port.Lock{Source: lockPath(config), Digest: *s.Devcontainer.Lock}
 	}
-	var token, login, antigravity string
+	var token, piLogin, login, antigravity string
 	for _, grant := range s.Credentials {
 		switch grant.Kind {
 		case "claude-token":
 			token = grant.Source
 		case "codex-login":
 			login = filepath.Dir(grant.Source)
+		case "pi-login":
+			piLogin = grant.Source
 		case "agy-login":
 			antigravity = filepath.Dir(grant.Source)
 		}
@@ -162,7 +164,7 @@ func (Files) Plan(settings, root string) (port.Plan, error) {
 		return port.Plan{}, err
 	}
 	sum := sha256.Sum256([]byte(settings))
-	return port.Plan{Token: token, CodexLogin: login, AntigravityData: antigravity, Installs: installs, Additional: additional, Project: project, Root: root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, MountSources: mounts, EnvFiles: envFiles, Inherited: inherited, Pins: pinsOf(s.Devcontainer.Features, claude != "")}, nil
+	return port.Plan{Token: token, CodexLogin: login, PiLogin: piLogin, AntigravityData: antigravity, Installs: installs, Additional: additional, Project: project, Root: root, Config: config, Endpoint: s.Engine.Endpoint, UID: s.Host.UID.String(), GID: s.Host.GID.String(), Workspace: s.Manifest.WorkspaceFolder, Key: hex.EncodeToString(sum[:]), Open: s.Policy.Network.Mode == "open", Locals: locals, ConfigDir: configDir, Lock: lock, MountSources: mounts, EnvFiles: envFiles, Inherited: inherited, Pins: pinsOf(s.Devcontainer.Features, claude != "")}, nil
 }
 
 // spelled is a mount with the tokens of the approved settings written out in each text it holds.

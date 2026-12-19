@@ -190,6 +190,9 @@ func TestDeliveryNamesTheVariableOfAClaudeTokenAndRefusesEveryOtherKind(t *testi
 	if got := delivery("claude-token"); got != " env: CLAUDE_CODE_OAUTH_TOKEN" {
 		t.Errorf("claude-token: %q", got)
 	}
+	if got := delivery("pi-login"); got != " target: /run/itos-container/credentials/pi-login read-write" {
+		t.Errorf("pi-login: %q", got)
+	}
 	if got := delivery("agy-login"); got != " directory: /run/itos-container/credentials/agy-login" {
 		t.Errorf("agy-login: %q", got)
 	}

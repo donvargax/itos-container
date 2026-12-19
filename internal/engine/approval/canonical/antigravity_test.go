@@ -20,7 +20,7 @@ func TestAnAgyLoginCandidateBindsThePinnedInstallAndAnotherGrantNone(t *testing.
 		if err := json.Unmarshal([]byte(c.Canonical), &s); err != nil {
 			t.Fatal(err)
 		}
-		want := install{"agy", "1.5.27", "7265b9b1ce68fce4e5b29e12bcfbb2c67a04c675d5b1f7698ed6d693e93422d2"}
+		want := install{Name: "agy", Version: "1.5.27", SHA256: "7265b9b1ce68fce4e5b29e12bcfbb2c67a04c675d5b1f7698ed6d693e93422d2"}
 		if pinned && (len(s.Installs) != 1 || s.Installs[0] != want) || !pinned && s.Installs != nil {
 			t.Errorf("%s: installs %+v", kind, s.Installs)
 		}

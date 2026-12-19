@@ -151,6 +151,9 @@ func (w *world) slice100Run(script string) error {
 	if err := w.slice98Person(); err != nil {
 		return err
 	}
+	if w.slice117Refused() {
+		return nil
+	}
 	if w.exit != 0 {
 		return fmt.Errorf("the person's approval failed\n%s", w.report())
 	}

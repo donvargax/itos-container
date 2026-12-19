@@ -120,14 +120,21 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 	}
 	config := Compose(project, dir.Environment(), plan.UID+":"+plan.GID, plan.Root, plan.Workspace, route, plan.Token != "", r.Turn)
 	ready := antigravity(plan, config)
+	// The check also makes each harness's folder, in the run's own home, before the command starts.
+	var setup []string
+	if plan.AntigravityData != "" {
+		setup = append(setup, antigravityLink)
+	}
 	if plan.CodexLogin != "" {
 		config = WithCodexLogin(config, plan.CodexLogin)
-		// The check also makes CODEX_HOME, in the run's own home, before the command starts.
-		script := codexHome
-		if plan.AntigravityData != "" {
-			script = antigravityLink + " && " + codexHome
-		}
-		ready = []string{"--", "sh", "-c", script}
+		setup = append(setup, codexHome)
+	}
+	if plan.PiLogin != "" {
+		config = withPiLogin(config, plan.PiLogin)
+		setup = append(setup, linkPiLogin)
+	}
+	if plan.CodexLogin != "" || plan.PiLogin != "" {
+		ready = []string{"--", "sh", "-c", strings.Join(setup, " && ")}
 	}
 	override, err := dir.Write(config)
 	if err != nil {
@@ -157,6 +164,10 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 	}
 	upCtx, end := context.WithTimeout(ctx, up)
 	var shown tail
+	// Ahead of up, whose lifecycle commands already find the login mounted.
+	if plan.PiLogin != "" && streams.Err != nil {
+		_, _ = streams.Err.Write([]byte(piLoginWarning))
+	}
 	started := call(upCtx, "up", nil, nil, nil, &shown)
 	timedOut := upCtx.Err() != nil
 	end()

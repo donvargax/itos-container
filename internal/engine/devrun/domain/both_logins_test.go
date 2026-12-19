@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -50,5 +51,22 @@ func TestARunWithBothLoginsMountsBothAndChecksBoth(t *testing.T) {
 		if got, err := os.Readlink(filepath.Join(home, link)); err != nil || got != target {
 			t.Errorf("%s leads to %q, %v", link, got, err)
 		}
+	}
+}
+
+func TestARunWithAllThreeLoginsSetsUpEachInOneCheckAndWarnsOfPi(t *testing.T) {
+	r := newRig()
+	r.files.PlanValue.AntigravityData = "/home/p/.gemini/antigravity-cli"
+	r.files.PlanValue.CodexLogin = "/home/p/.codex-login"
+	r.files.PlanValue.PiLogin = "/home/p/.pi/agent/auth.json"
+	var errs strings.Builder
+	r.run(context.Background(), session.Streams{Err: &errs}, "true")
+	check := r.cli.Calls[1].Args
+	want := []string{"--", "sh", "-c", antigravityLink + " && " + codexHome + " && " + linkPiLogin}
+	if len(check) < 4 || !slices.Equal(check[len(check)-4:], want) {
+		t.Errorf("check = %q", check)
+	}
+	if errs.String() != piLoginWarning {
+		t.Errorf("stderr = %q", errs.String())
 	}
 }

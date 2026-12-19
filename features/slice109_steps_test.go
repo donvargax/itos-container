@@ -258,18 +258,6 @@ func (w *world) slice109Steps(sc *godog.ScenarioContext) {
 }
 
 func (w *world) slice109RunSteps(sc *godog.ScenarioContext) {
-	sc.Step(`^its remoteEnv set "([^"]*)" to the run's home followed by "([^"]*)"$`, func(name, suffix string) error {
-		over, _, _, err := w.slice98Override()
-		if err != nil {
-			return err
-		}
-		env, _ := over["remoteEnv"].(map[string]any)
-		home, _ := env["HOME"].(string)
-		if home == "" || env[name] != home+suffix {
-			return fmt.Errorf("remoteEnv %s is %v, want the run's home %q followed by %q", name, env[name], home, suffix)
-		}
-		return nil
-	})
 	sc.Step(`^the account home's "([^"]*)" and "([^"]*)" are unchanged$`, func(first, second string) error {
 		for _, dir := range []string{first, second} {
 			tree, err := doctorTree(filepath.Join(w.slice109AccountHome(), dir))
@@ -407,16 +395,6 @@ func (w *world) slice109DoctorSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the checkout's devcontainer\.json lists the features "([^"]*)"$`, func(listed string) error {
-		if listed != "" {
-			w.doctor.manifest["features"] = map[string]any{listed: map[string]any{}}
-			w.dc().sets = append(w.dc().sets, devcontainerSet{kind: "oci", id: listed, digest: slice100Digest})
-		}
-		if err := w.approvalManifest(); err != nil {
-			return err
-		}
-		return w.devcontainerWrite()
-	})
 	sc.Step(`^the "up" call was (given|not given) the product's install of Codex "([^"]*)" with that release package's SHA-256, below its workspace folder's "([^"]*)"$`, func(given, version, folder string) error {
 		calls, err := w.slice98After()
 		if err != nil || len(calls) == 0 || calls[0].Verb != "up" {
@@ -446,4 +424,28 @@ func (w *world) slice109DoctorSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+}
+
+func (w *world) sharedRemoteEnv(name, suffix string) error {
+	over, _, _, err := w.slice98Override()
+	if err != nil {
+		return err
+	}
+	env, _ := over["remoteEnv"].(map[string]any)
+	home, _ := env["HOME"].(string)
+	if home == "" || env[name] != home+suffix {
+		return fmt.Errorf("remoteEnv %s is %v, want the run's home %q followed by %q", name, env[name], home, suffix)
+	}
+	return nil
+}
+
+func (w *world) slice109ListsFeatures(listed string) error {
+	if listed != "" {
+		w.doctor.manifest["features"] = map[string]any{listed: map[string]any{}}
+		w.dc().sets = append(w.dc().sets, devcontainerSet{kind: "oci", id: listed, digest: slice100Digest})
+	}
+	if err := w.approvalManifest(); err != nil {
+		return err
+	}
+	return w.devcontainerWrite()
 }
