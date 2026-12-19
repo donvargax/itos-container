@@ -958,10 +958,11 @@ Feature: Deliver the approved Claude token to one owned run
   # private tmpfs home. It replaces any value the project wrote or the caller passed with --env, as
   # HOME does, so the product writes nothing into a directory a caller mounted. Before the command
   # starts, auth.json there is a link to the mounted auth.json, and config.toml there holds the lines
-  # ID-CREDRUN-39 names: approvals never asked, Codex's own sandbox, update check, analytics and
-  # plugins off (the container is the sandbox; charter milestone two step 3), and file storage for
-  # the login. Sessions end with the run; resuming a Codex session in a later run is not part of
-  # this item. How the link and the file are made in the container is the implementer's choice; the
+  # ID-CREDRUN-39 names: Codex's own sandbox, update check, analytics and plugins off (the container
+  # is the sandbox; charter milestone two step 3), and file storage for the login. It sets no
+  # approval policy: Codex's default stands, so a caller that expects permission prompts still gets
+  # them. Sessions end with the run; resuming a Codex session in a later run is not part of this
+  # item. How the link and the file are made in the container is the implementer's choice; the
   # project's lifecycle hooks are not changed.
   #
   # Rule 4, a run without a codex-login grant is unchanged: no such mount, no CODEX_HOME, no
@@ -977,13 +978,16 @@ Feature: Deliver the approved Claude token to one owned run
   # pinned install (harness-home.feature's slice-109 block), the host preparation, the policy and
   # the command, adds codex-login to docs/CONFIG.md and the version-3 schema (source not allowed on
   # it), and writes docs/proof/slice-109-codex-smoke.md as "Not yet run" for the person. Host
-  # preparation, run once by the person on the host with no Codex running:
+  # preparation, run by the person on the host with no Codex running, the first time:
   #   mkdir -m 0700 ~/.codex-login
-  #   mv ~/.codex/auth.json ~/.codex-login/auth.json
+  #   mv -T --update=none-fail ~/.codex/auth.json ~/.codex-login/auth.json
   #   chmod 600 ~/.codex-login/auth.json
-  #   ln -s ~/.codex-login/auth.json ~/.codex/auth.json
-  # The host's Codex follows the link when it saves. `codex logout` removes the link only, and a
-  # later login then writes a plain file in ~/.codex again, so the steps are repeated. The policy:
+  #   ln -sT ~/.codex-login/auth.json ~/.codex/auth.json
+  # That mv is for an absent destination only: with a login already at ~/.codex-login/auth.json it
+  # fails and changes nothing. The host's Codex follows the link when it saves. `codex logout`
+  # removes the link only, so ~/.codex-login/auth.json is still there, and a later login writes a
+  # plain file in ~/.codex. The person then decides which login to keep, moves the other away
+  # themselves, and runs the mv, chmod and ln again. The policy:
   #   version: 3
   #   manifest: .devcontainer/devcontainer.json
   #   network:
@@ -1122,7 +1126,7 @@ Feature: Deliver the approved Claude token to one owned run
     And the product runs the probe that prints the SHA-256 of "$CODEX_HOME/auth.json" through the devcontainer CLI
     Then the first probe's login status said "Logged in using ChatGPT"
     And CODEX_HOME was under the container's home, its auth.json linked into the mounted login directory, and it held no host Codex file
-    And CODEX_HOME's config.toml has the whole lines 'approval_policy = "never"', 'sandbox_mode = "danger-full-access"', 'check_for_update_on_startup = false', 'cli_auth_credentials_store = "file"', 'enabled = false' under "[analytics]" and 'plugins = false' under "[features]"
+    And CODEX_HOME's config.toml has the whole lines 'sandbox_mode = "danger-full-access"', 'check_for_update_on_startup = false', 'cli_auth_credentials_store = "file"', 'enabled = false' under "[analytics]" and 'plugins = false' under "[features]"
     And the second probe printed the SHA-256 of the login the first one saved
     And the account home's login, read also through its ".codex/auth.json", holds that login with mode 0600
     And the account home's ".codex-login" holds only "auth.json"
