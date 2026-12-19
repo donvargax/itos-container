@@ -352,6 +352,10 @@ func (w *world) slice98Steps2(sc *godog.ScenarioContext) {
 		return w.approvalManifest()
 	})
 	sc.Step(`^the product runs "([^"]*)" through the devcontainer CLI$`, func(command string) error {
+		if w.slice117World != nil {
+			// slice-117: the row keeps its own Node image.
+			return w.slice117Run(append([]string{"run", "--"}, strings.Fields(command)...)...)
+		}
 		if err := w.slice98Approved(); err != nil {
 			return err
 		}

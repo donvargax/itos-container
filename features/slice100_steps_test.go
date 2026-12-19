@@ -193,7 +193,7 @@ func (w *world) slice100Steps(sc *godog.ScenarioContext) {
 		if err := w.approvalTerminal("plain", "y", "", ""); err != nil {
 			return err
 		}
-		if w.exit != 0 {
+		if w.exit != 0 && !w.slice117Refused() {
 			return fmt.Errorf("approve at a terminal failed\n%s", w.report())
 		}
 		w.slice100().approved = w.stdout + "\n" + w.stderr

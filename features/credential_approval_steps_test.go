@@ -113,6 +113,8 @@ func (w *world) credentialApprovalRequestWritten(request, network string) error 
 		add("claude-token", "claude-a")
 	case "repointed claude":
 		add("claude-token", "claude-b")
+	case "pi":
+		add("pi-login", "pi")
 	case "swapped sources":
 		add("github-token", "claude-a")
 		add("claude-token", "github-a")

@@ -79,6 +79,7 @@ type world struct {
 	slice100World       *slice100World // the Claude token and harness feature (slice-100)
 	slice102World       *slice102World // a clone approved through the project its caller names (slice-102)
 	slice108World       *slice108World // the caller's mounts and environment names (slice-108)
+	slice117World       *slice117World // pi on the host's own login file (slice-117)
 }
 
 func (w *world) fixtureSocketRoot() string {
@@ -270,6 +271,7 @@ func initializeScenario(sc *godog.ScenarioContext, root, bin string) *world {
 	w.slice106Steps(sc)
 	w.slice100Steps(sc)
 	w.slice108Steps(sc)
+	w.slice117Steps(sc)
 	return w
 }
 

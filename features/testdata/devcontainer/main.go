@@ -80,6 +80,8 @@ type record struct {
 	RunDir   map[string]string `json:"run_dir,omitempty"`
 	// slice-108: the SHA-256 of every environment variable as the call saw it, never a value.
 	EnvSHA map[string]string `json:"env_sha,omitempty"`
+	// slice-117: the content of the files beside --config, to read what an install installs.
+	ConfigText map[string]string `json:"config_text,omitempty"`
 }
 
 func main() { os.Exit(run()) }
@@ -140,6 +142,7 @@ func run() int {
 				if filepath.Base(dir) == ".devcontainer" {
 					rec.ConfigFiles = observeFolder(dir)
 					rec.ConfigLinks = observeLinks(dir)
+					rec.ConfigText = observeText(dir, rec.ConfigFiles)
 					break
 				}
 			}
@@ -331,6 +334,17 @@ func observeFolder(dir string) map[string]string {
 		out[filepath.ToSlash(rel)] = fmt.Sprintf("%o:%x", info.Mode().Perm(), sum)
 		return nil
 	})
+	return out
+}
+
+// observeText is the content of each listed file below dir.
+func observeText(dir string, files map[string]string) map[string]string {
+	out := map[string]string{}
+	for name := range files {
+		if data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name))); err == nil {
+			out[name] = string(data)
+		}
+	}
 	return out
 }
 
