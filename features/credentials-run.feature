@@ -992,7 +992,7 @@ Feature: Deliver the approved Claude token to one owned run
     And a seeded matching approval at generation "1"
     And the "<call>" call writes "<printed>" to standard output and "itos-synthetic-later-line" to standard error and exits <code>
     When itos-container runs with "run -- git status"
-    Then its error output has, before "itos-synthetic-later-line", the whole line "warning: this run shares pi's login file, auth.json, read-write with the workload, which can change it so that a later pi run on your host runs a command as you; use it only with repositories and workloads you trust."
+    Then its error output has, before "itos-synthetic-later-line", the whole line "warning: Use pi only with repositories and workloads you trust. The workload can edit your shared auth.json so that pi later runs a command as you on the host."
     And its standard output is exactly "<printed>"
     And it exits with code <code>
 
