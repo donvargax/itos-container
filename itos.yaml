@@ -122,7 +122,7 @@ ci:
 proof:
   code:
     paths: ["{cmd,internal}/**/*.go"]
-    check: "tools/bin/pinned itos-cc mutation run --count 10 --since {base} --seed {base} --fail-uncovered=lines --json cmd internal"
+    check: "tools/bin/pinned itos-cc mutation run --report-only --count 10 --since {base} --seed {base} --fail-uncovered=lines --json cmd internal"
 
 # An item's work reaches main through one pull request, a draft until it is marked
 # ready, merged once its checks and Cursor Bugbot's review pass. Docs-only commits outside

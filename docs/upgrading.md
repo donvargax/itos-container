@@ -44,9 +44,11 @@ does not by itself prove its GitHub App is installed or the bot is running.
 `itos ci run` alone judges fresh changed-code proof through `proof.code`, as specified by T-13.
 Agents commit and stop: no local mutation runs, no generated mutation or coverage records in Git,
 and no evidence restored into CI from another machine. The ignored `.metrics/mutate/` and
-`.metrics/coverage/` directories are not handoff artifacts. Kill survivors with tests and cover
-uncovered changed lines; never redraw to escape a failure. Only truly equivalent mutants may
-be excepted with a reason for the person to review; uncovered code needs tests, never exceptions.
+`.metrics/coverage/` directories are not handoff artifacts. Since T-100, surviving mutants
+are reported, never failed; see [the report-only code proof](#report-only-code-proof-t-100).
+Cover uncovered changed lines with tests; uncovered code needs tests, never exceptions. Until
+donvargax/itos-cc#121 is pinned, the check only reports those lines, and scenario coverage
+floors still block. Never redraw to escape a failure.
 A workflow/docs-only change touches no `proof.code` path and fabricates no mutation results.
 The no-start message from `itos ci plan --whole` is not a proof pass. Scenario red-first
 obligations remain separate and unchanged.
@@ -212,3 +214,21 @@ package at 97.8 can no longer fall to 80 unseen. `tools/bin/scenario-coverage-ru
 scenario command: the non-engine `TestFeatures`, plus, in CI, the counters the four engine
 shards wrote in the same workflow run, so one report judges both tiers. The Linux platform job
 skips `TestFeatures`, which the coverage job runs once; every other test runs there as before.
+
+## Report-only code proof (T-100)
+
+The pinned itos-cc 0.64.0 now runs with `--report-only`; no pin changes. `proof.code.check` is:
+
+```sh
+tools/bin/pinned itos-cc mutation run --report-only --count 10 --since {base} --seed {base} --fail-uncovered=lines --json cmd internal
+```
+
+Surviving and flaky mutants are reported and do not fail. Failed baselines, missing coverage
+evidence, failed trials, stale exceptions, early stops and ordinary tests still fail.
+
+Temporary limit: on this release `--report-only` also turns `--fail-uncovered=lines` into advice,
+so uncovered changed lines pass this check
+([donvargax/itos-cc#121](https://github.com/donvargax/itos-cc/issues/121)). Tests are still
+required for them, and the scenario coverage floors still block. A passing run's log does not
+list the uncovered lines
+([donvargax/itos#304](https://github.com/donvargax/itos/issues/304)).

@@ -69,10 +69,10 @@ eligible sites give the same draw; changing candidates can change it. The `ci` j
 own tests and listed live scenarios, using the harness's individual-test `GOCOVERDIR` fallback.
 
 Agents commit and stop: no local mutation runs or generated evidence committed or restored
-into CI. `.metrics/mutate/` and `.metrics/coverage/` are ignored. Kill survivors and cover
-uncovered changed lines with tests. Only equivalent mutants may have reasoned exceptions for
-the person's review; never except uncovered code, redraw, remove sites or hand-edit evidence
-to pass.
+into CI. `.metrics/mutate/` and `.metrics/coverage/` are ignored. Survivors are reported,
+not failed. Cover uncovered changed lines with tests; until donvargax/itos-cc#121 is pinned the
+check only reports them, and coverage floors still block. Never except uncovered code, redraw,
+remove sites or hand-edit evidence to pass.
 
 T-8's [report and reproduction commands](proof/T-8-foundation-baseline.md) are historical,
 not handoff instructions. A sample or empty range proves neither a full baseline nor
