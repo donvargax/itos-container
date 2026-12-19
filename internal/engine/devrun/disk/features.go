@@ -33,7 +33,8 @@ const lockBound = 1 << 20
 // local feature only below its workspace folder's .devcontainer folder and reads it from there at
 // up, so a copy in the control state, which the workload cannot reach, is what the approval's
 // digests describe. Its name is the approval's, so the CLI derives the same image name for every
-// run of it. Each run checks the copy first and builds it again when it fails the check.
+// run of it. Each run checks the copy first and builds it again when it fails the check. The
+// product's own installs are local features too, written into the copy beside its configuration.
 //
 // A published copy is never deleted or written to: two runs of one approval may be using it. A
 // copy that fails its check is left where it lies and the next place is tried, so the runs agree on
@@ -41,7 +42,7 @@ const lockBound = 1 << 20
 // on. The cost is a damaged copy kept until someone clears the folder, which needs the control
 // state to be changed from outside the product.
 func (f Files) Prepare(plan port.Plan) (port.Folders, error) {
-	if len(plan.Locals) == 0 && len(plan.Pins) == 0 {
+	if len(plan.Locals) == 0 && len(plan.Pins) == 0 && len(plan.Installs) == 0 {
 		return port.Folders{Workspace: plan.Root, Config: plan.Config}, nil
 	}
 	if (len(plan.Locals) > 0 && f.Digest == nil) || len(plan.Key) != 64 {
@@ -59,7 +60,7 @@ func (f Files) Prepare(plan port.Plan) (port.Folders, error) {
 			dir += "." + strconv.Itoa(slot)
 		}
 		folders := port.Folders{Workspace: dir, Config: filepath.Join(dir, ".devcontainer", plan.ConfigDir, "devcontainer.json")}
-		if len(plan.Locals) == 0 {
+		if len(plan.Locals) == 0 && len(plan.Installs) == 0 {
 			// No local feature needs the copy as its workspace, so the checkout stays the workspace
 			// folder, as every path the CLI takes from it expects, and only the configuration and its
 			// lock file come from the copy. The CLI reads the lock beside the configuration it is given.
@@ -101,6 +102,9 @@ func (f Files) intact(dir string, plan port.Plan, config []byte) bool {
 			return false
 		}
 	}
+	if !installed(filepath.Join(devcontainer, plan.ConfigDir), plan.Installs) {
+		return false
+	}
 	for _, local := range plan.Locals {
 		if _, digest, ok := f.Digest(filepath.Join(devcontainer, local.Relative)); !ok || digest != local.Digest {
 			return false
@@ -119,6 +123,9 @@ func (f Files) build(dir string, plan port.Plan, config []byte) error {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(folder, "devcontainer.json"), config, 0o600); err != nil {
+		return err
+	}
+	if err := install(folder, plan.Installs); err != nil {
 		return err
 	}
 	if plan.Lock.Digest != "" || len(plan.Pins) > 0 {

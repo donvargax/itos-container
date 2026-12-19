@@ -730,7 +730,7 @@ Feature: Deliver the approved Claude token to one owned run
   # Where each row fails today: agy-login is an unknown kind, so every product command reports
   # policy.credential_kind, exit 2, and each row fails at its first Then.
 
-  @wip @slice-118 @ID-CREDRUN-43
+  @slice-118 @ID-CREDRUN-43
   Scenario: The agy-login entry takes no source and always names Antigravity's login file
     Given the policy file contains:
       """
@@ -742,7 +742,7 @@ Feature: Deliver the approved Claude token to one owned run
     Then the first reports the agy-login entry with source "~/.gemini/antigravity-cli/antigravity-oauth-token" and exit 0
     And the second reports exactly policy.unknown_key at "/credentials/0/source" with exit 2
 
-  @wip @slice-118 @ID-CREDRUN-44 @local-engine-fixture @linux
+  @slice-118 @ID-CREDRUN-44 @local-engine-fixture @linux
   Scenario: An agy-login run binds the whole Antigravity data directory read-write and nothing else of the home
     Given a credential approval checkout with private synthetic sources
     And the account home holds a synthetic Antigravity data directory with a login file, a conversation and a settings.json
@@ -756,7 +756,7 @@ Feature: Deliver the approved Claude token to one owned run
     And the account home's ".gemini" is unchanged
     And it exits with code 0
 
-  @wip @slice-118 @ID-CREDRUN-45 @local-engine-fixture @linux
+  @slice-118 @ID-CREDRUN-45 @local-engine-fixture @linux
   Scenario: The approval's review says what the shared Antigravity directory exposes
     Given a credential approval checkout with private synthetic sources
     And the account home holds a synthetic Antigravity data directory with a login file, a conversation and a settings.json
@@ -768,7 +768,7 @@ Feature: Deliver the approved Claude token to one owned run
     And the approve output has the whole line "A login refreshed in the container is saved to the login file only; a host agy that uses the system keyring keeps reading the keyring's copy."
     And it exits with code 0
 
-  @wip @slice-118 @ID-CREDRUN-46 @local-engine-fixture @linux
+  @slice-118 @ID-CREDRUN-46 @local-engine-fixture @linux
   Scenario Outline: An Antigravity login that fails the existing source checks ends the run before any call
     Given a credential approval checkout with private synthetic sources
     And the account home holds a synthetic Antigravity data directory with a login file, a conversation and a settings.json

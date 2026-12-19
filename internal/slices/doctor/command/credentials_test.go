@@ -190,6 +190,9 @@ func TestDeliveryNamesTheVariableOfAClaudeTokenAndRefusesEveryOtherKind(t *testi
 	if got := delivery("claude-token"); got != " env: CLAUDE_CODE_OAUTH_TOKEN" {
 		t.Errorf("claude-token: %q", got)
 	}
+	if got := delivery("agy-login"); got != " directory: /run/itos-container/credentials/agy-login" {
+		t.Errorf("agy-login: %q", got)
+	}
 	for _, kind := range []string{"github-token", "git", ""} {
 		if got := delivery(kind); got != " refused by run, not delivered" {
 			t.Errorf("%q: %q", kind, got)

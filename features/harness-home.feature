@@ -1473,7 +1473,7 @@ Feature: An approved persistent home for one checkout's harness
   # Where each row fails today: agy-login is an unknown kind, so approve and run report
   # policy.credential_kind, exit 2, and each row fails at its first Then.
 
-  @wip @slice-118 @ID-HOME-42 @local-engine-fixture @linux
+  @slice-118 @ID-HOME-42 @local-engine-fixture @linux
   Scenario: An agy-login run gives the up call the pinned Antigravity install
     Given a credential approval checkout with private synthetic sources
     And the account home holds a synthetic Antigravity data directory with a login file, a conversation and a settings.json
@@ -1486,7 +1486,7 @@ Feature: An approved persistent home for one checkout's harness
     And the checkout holds no file of the install
     And it exits with code 0
 
-  @wip @slice-118 @ID-HOME-43 @engine @linux
+  @slice-118 @ID-HOME-43 @engine @linux
   Scenario: With the real CLI and engine a headless agy -p replies using the shared login
     Given an engine approval checkout on a Node image requesting offline at policy version "3" with an agy-login grant and a private account home
     When the product is asked to approve and then runs "agy --version" and "agy -p" against the stand-in endpoint through the devcontainer CLI
@@ -1497,7 +1497,7 @@ Feature: An approved persistent home for one checkout's harness
     And the account home's data directory holds the run's new conversation beside the earlier one and the same login
     And the product returns zero and no container, no network carries the run's label
 
-  @wip @slice-118 @ID-HOME-44 @engine @linux
+  @slice-118 @ID-HOME-44 @engine @linux
   Scenario: With the real CLI and engine one agy acp session streams two replies
     Given an engine approval checkout on a Node image requesting offline at policy version "3" with an agy-login grant and a private account home
     When the product is asked to approve and then runs an ACP client that sends "initialize", "session/new" and two prompts to "agy acp" against the stand-in endpoint through the devcontainer CLI

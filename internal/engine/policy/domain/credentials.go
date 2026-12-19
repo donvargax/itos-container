@@ -7,6 +7,10 @@ import (
 	"github.com/donvargax/itos-container/internal/engine/policy/port"
 )
 
+// Antigravity's login is one file in its data directory, so an agy-login entry names no source:
+// no policy chooses which directory a run mounts.
+const agyLogin, agyLoginSource = "agy-login", "~/.gemini/antigravity-cli/antigravity-oauth-token"
+
 func inspectCredentials(value port.Value) ([]port.Credential, []port.Issue) {
 	issue := func(kind port.Failure, path ...string) port.Issue {
 		return port.Issue{Kind: kind, Path: append([]string{"credentials"}, path...), Version: 3}
@@ -26,19 +30,28 @@ func inspectCredentials(value port.Value) ([]port.Credential, []port.Issue) {
 			issues = append(issues, issue(port.Type, index))
 			continue
 		}
-		issues = append(issues, unknown(entry, []string{"credentials", index}, 3, "kind", "source")...)
 		kind, exists := entry.Fields["kind"]
+		fixed := exists && kind.Kind == port.String && kind.Text == agyLogin
+		keys := []string{"kind", "source"}
+		if fixed {
+			keys = keys[:1]
+		}
+		issues = append(issues, unknown(entry, []string{"credentials", index}, 3, keys...)...)
 		switch {
 		case !exists:
 			issues = append(issues, issue(port.Required, index, "kind"))
 		case kind.Kind != port.String:
 			issues = append(issues, issue(port.Type, index, "kind"))
-		case kind.Text != "claude-token" && kind.Text != "github-token":
+		case kind.Text != "claude-token" && kind.Text != "github-token" && !fixed:
 			issues = append(issues, issue(port.CredentialKind, index, "kind"))
 		case seen[kind.Text]:
 			issues = append(issues, issue(port.CredentialDuplicate, index, "kind"))
 		default:
 			seen[kind.Text] = true
+		}
+		if fixed {
+			grants = append(grants, port.Credential{Kind: agyLogin, Source: agyLoginSource})
+			continue
 		}
 		source, exists := entry.Fields["source"]
 		switch {

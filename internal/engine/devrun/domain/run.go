@@ -118,7 +118,9 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 		}
 		route = &started
 	}
-	override, err := dir.Write(Compose(project, dir.Environment(), plan.UID+":"+plan.GID, plan.Root, plan.Workspace, route, plan.Token != "", r.Turn))
+	config := Compose(project, dir.Environment(), plan.UID+":"+plan.GID, plan.Root, plan.Workspace, route, plan.Token != "", r.Turn)
+	ready := antigravity(plan, config)
+	override, err := dir.Write(config)
 	if err != nil {
 		result.Outcome = session.IntentWrite
 		return result
@@ -162,7 +164,7 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 	}
 	checkCtx, end := context.WithTimeout(ctx, check)
 	shown = tail{}
-	checked := call(checkCtx, "exec", []string{"true"}, nil, nil, &shown)
+	checked := call(checkCtx, "exec", ready, nil, nil, &shown)
 	timedOut = checkCtx.Err() != nil
 	end()
 	if stopped, done := r.stopped(ctx, timedOut, "devcontainer exec check", result); done {

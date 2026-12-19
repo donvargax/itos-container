@@ -88,9 +88,16 @@ type settings struct {
 	Manifest    manifest               `json:"manifest"`
 	Image       image                  `json:"image"`
 	Credentials []port.CredentialGrant `json:"credentials,omitempty"`
+	// Installs are the programs the product adds to the image for the grants, each pinned.
+	Installs []install `json:"installs,omitempty"`
 	// Devcontainer binds the merged configuration, feature sources and lock file the
 	// CLI read (slice-97). A record written before it has none and compares as changed.
 	Devcontainer *devcontainer `json:"devcontainer,omitempty"`
+}
+type install struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	SHA256  string `json:"sha256"`
 }
 type home struct {
 	Storage   string        `json:"storage"`
@@ -189,6 +196,9 @@ func (JSON) Candidate(r readiness.Result, uid, gid string) port.Candidate {
 	}
 	for _, grant := range r.Policy.Policy.Credentials {
 		s.Credentials = append(s.Credentials, port.CredentialGrant{Kind: grant.Kind, Source: grant.Source, Target: "/run/itos-container/credentials/" + grant.Kind})
+		if grant.Kind == port.AntigravityKind {
+			s.Installs = append(s.Installs, install{"agy", readiness.AntigravityVersion, readiness.AntigravitySHA256})
+		}
 	}
 	if len(s.Credentials) > 0 {
 		slices.SortFunc(s.Credentials, func(a, b port.CredentialGrant) int { return strings.Compare(a.Kind, b.Kind) })
@@ -314,7 +324,20 @@ func validCheckout(s settings) bool {
 	return false
 }
 
+// validInstalls is a pinned agy exactly when the settings grant an Antigravity login.
+func validInstalls(s settings) bool {
+	granted := slices.ContainsFunc(s.Credentials, func(g port.CredentialGrant) bool { return g.Kind == port.AntigravityKind })
+	i := slices.IndexFunc(s.Installs, func(i install) bool { return i.Name == "agy" })
+	if i < 0 {
+		return !granted
+	}
+	return granted && s.Installs[i].Version != "" && len(s.Installs[i].SHA256) == 64
+}
+
 func validProfile(s settings) bool {
+	if !validInstalls(s) {
+		return false
+	}
 	n := s.Policy.Network
 	profile := s.Profile
 	if s.Home != nil {
@@ -370,7 +393,7 @@ func validProxy(p *proxy) bool {
 func validGrants(grants []port.CredentialGrant) bool {
 	targets := map[string]bool{}
 	for i, g := range grants {
-		if (g.Kind != "claude-token" && g.Kind != "github-token") || (i > 0 && grants[i-1].Kind >= g.Kind) || !policydomain.ValidCredentialPath(g.Source) || !policydomain.ValidCredentialPath(g.Target) {
+		if (g.Kind != "claude-token" && g.Kind != "github-token" && g.Kind != port.AntigravityKind) || (i > 0 && grants[i-1].Kind >= g.Kind) || !policydomain.ValidCredentialPath(g.Source) || !policydomain.ValidCredentialPath(g.Target) {
 			return false
 		}
 		name, ok := strings.CutPrefix(g.Target, "/run/itos-container/credentials/")

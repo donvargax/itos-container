@@ -29,6 +29,17 @@ var ErrToken = errors.New("the claude-token source cannot give a token")
 // ErrSocket is a Unix socket found in the checkout.
 var ErrSocket = errors.New("the checkout holds a Unix socket")
 
+// Install is one of the product's own local features, added to the image at up: it is written to
+// the folder Name beside the kept copy's configuration, which --additional-features names as
+// "./Name". Files are its files by name, devcontainer-feature.json and install.sh.
+type Install struct {
+	Name  string
+	Files map[string]string
+}
+
+// AntigravityTarget is where the agy-login grant's directory is mounted.
+const AntigravityTarget = "/run/itos-container/credentials/agy-login" // #nosec G101 -- a path, never a credential value.
+
 // Plan is what a run takes from its approved settings: the checkout root, the
 // project's configuration file as an absolute path, the engine endpoint, and the
 // approved host user and group IDs the command runs as, and the approved workspace
@@ -55,9 +66,13 @@ type Plan struct {
 	// Token is the source of the approved claude-token grant, "" when the approval holds none. Its
 	// bytes are read for each run, never kept in the plan.
 	Token string
-	// Additional is the --additional-features value of a run that adds the claude-code feature, named
-	// by its approved digest; "" when the project installs Claude Code or the approval holds no grant.
+	// Additional is the --additional-features value of a run that adds features: the claude-code
+	// feature, named by its approved digest, and each of Installs. "" adds none.
 	Additional string
+	// Installs are the approved installs of the product's own, such as the pinned Codex.
+	Installs []Install
+	// AntigravityData is the host directory of the approved agy-login grant, "" without one.
+	AntigravityData string
 	// MountSources are the approved bind sources whose links lead elsewhere than where they are
 	// written: each Source below the root is mounted at the approved place, Resolved, which is
 	// relative to the root or a whole path.
