@@ -4193,3 +4193,18 @@ items:
       client saves its login before selecting a mount. Scenarios use fake endpoints and synthetic
       inputs.
     refs: [docs/charter.md]
+  - id: slice-118
+    title: Run the unmodified Antigravity CLI headlessly and over ACP in an approved devcontainer
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: slice
+    why: >
+      The owner requested headless and ACP use on 2026-12-18. This is separate from the older
+      interactive TTY idea. Prove a reply to agy -p and two streamed replies on one agy acp session
+      after initialize and session/new. Only the unmodified client uses its own sign-in files. Check
+      how it persists its login before selecting a mount. No token extraction, forwarding or model
+      proxy. Use synthetic fixtures in scenarios and record the version, commands and real smoke
+      results.
+    refs: [docs/charter.md]
