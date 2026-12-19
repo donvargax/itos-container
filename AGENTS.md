@@ -97,6 +97,11 @@ Never reshape code merely to remove mutation sites or
 hand-edit evidence. Documentation-only work touches no `proof.code` path and fabricates no
 mutation results. Scenario red-first runs remain required as described above.
 
+Tests never ask the person for terminal approval, and no brief or completion criterion requires a
+person-approved local smoke run. Live test evidence comes from CI: the Headless Claude Code E2E
+workflow (`.github/workflows/e2e-claude.yml`) or another CI job that approves the test checkout in
+CI. Terminal-only approval stays for real workloads.
+
 Report commits, checks, behavior scenarios' failing-then-passing evidence when applicable, and
 remaining gaps. Stop after committing: the loop owns push, CI watching and closure. It closes
 an item only after the actual pushed head is green and required proof passes. Generated rules
