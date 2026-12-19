@@ -865,6 +865,68 @@ Feature: Deliver the approved Claude token to one owned run
       | empty                              | credential.size    | 1    |
       | replaced by a link to another file | credential.symlink | 1    |
 
+  # ===== Slice-117: pi headlessly, on the host's own pi login =====
+  #
+  # Authorities: the item slice-117, docs/charter.md ("Built on the devcontainer CLI, 2026-12-04",
+  # "Open network for the existing providers, 2026-12-02"), docs/decisions/STANDING.md (local
+  # sandboxes share the host's own harness login files, refreshed in place). No new guard, refusal,
+  # credential kind or host login change. No real account, model or credential: every login here is
+  # synthetic and the model is a fake.
+  #
+  # Rule 1, install. pi is the project's own: a .devcontainer on node:22-bookworm-slim (pi needs Node
+  # 22.19 or later) with one local feature that installs @earendil-works/pi-coding-agent at exactly
+  # 1.4.0. The product adds no pi feature, since it has no pi credential kind to add one for. The
+  # documented folder is docs/examples/pi/.devcontainer, and the rows copy that folder into their
+  # checkout, so what is documented is what runs.
+  #
+  # Rule 2, login. pi keeps it in <agent dir>/auth.json and writes it in place. The example's
+  # devcontainer.json binds only the host's file, read-write, and points pi at a writable folder:
+  #   "containerEnv": {"PI_CODING_AGENT_DIR": "/tmp"}
+  #   "mounts": ["type=bind,source=${localEnv:HOME}/.pi/agent/auth.json,target=/tmp/auth.json"]
+  # The target is directly in /tmp because pi makes its lock folder, auth.json.lock, beside the
+  # file, and the container user can write there. The host's settings.json, sessions, extensions and
+  # models stay outside. The approval shows the mount, and a terminal yes accepts it as any other.
+  #
+  # Accepted limit: the lock folder is beside the container's path, not the host's file, so a host pi
+  # and a container pi do not lock each other out. Both refreshing one login at once can lose one of
+  # the two new tokens; the person then logs in again.
+  #
+  # Rule 3, policy and command. The documented itos-container.yaml is version 3 with network.mode
+  # open and no credentials, for a login of the existing providers (Anthropic, OpenAI) only; another
+  # provider needs the allowlist, which the devcontainer CLI path does not run yet. The command is
+  #   itos container run -- pi -p --model <provider/model> "<prompt>"
+  # Sessions are written under /tmp and go with the container.
+  #
+  # Rule 4, ACP. pi 1.4.0 has no native ACP mode (--mode takes text, json or rpc). docs/CLI.md says
+  # so beside the command. No adapter is built.
+  #
+  # The rows run offline, with the fake model on the container's own loopback: the proxy path of an
+  # open run is egress.feature's (ID-EGRESS-28 to 30), and pi 1.4.0 reads HTTPS_PROXY. The real
+  # open run is the person's smoke check.
+  #
+  # No product code change is expected. Before the work each row stops at its first Given, which
+  # finds no documented .devcontainer to copy.
+
+  @wip @slice-117 @ID-PI-01 @engine @linux
+  Scenario: With the real CLI and engine a prompt reaches pi -p on the host's login and the reply reaches stdout
+    Given an engine approval checkout holding the documented pi devcontainer, requesting offline at policy version "3"
+    And the account home holds a synthetic pi login beside synthetic pi settings and a synthetic session
+    When the product runs pi -p with a synthetic prompt against a fake model in the container through the devcontainer CLI
+    Then the fake model received that prompt, authorized by the key of the synthetic login
+    And run's standard output was the fake model's reply
+    And pi reported its version as "1.4.0"
+    And the product returns zero and no container, no network carries the run's label
+
+  @wip @slice-117 @ID-PI-02 @engine @linux
+  Scenario: With the real CLI and engine only pi's login file is shared and a write in place reaches the host
+    Given an engine approval checkout holding the documented pi devcontainer, requesting offline at policy version "3"
+    And the account home holds a synthetic pi login beside synthetic pi settings and a synthetic session
+    When the product runs a probe that lists pi's agent folder and rewrites the login file in place through the devcontainer CLI
+    Then the probe found the synthetic login and neither the host's pi settings nor its session
+    And the host's login file holds the rewritten bytes and is still the same file
+    And the approval's review showed the mount of the login file
+    And the product returns zero and no container, no network carries the run's label
+
   # The generated configuration of a run with a claude-token grant (these rows live here and not in
   # run.feature, whose Background makes a checkout the credential steps cannot start from).
   # The acceptance run uses network.mode open (slice-106) instead of the allowlist
