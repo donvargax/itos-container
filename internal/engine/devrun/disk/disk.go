@@ -329,19 +329,49 @@ func (d *directory) file(name string, data []byte, mode os.FileMode) error {
 // makes has its mode set once it exists. The umask itself is left alone.
 
 // mkdirPrivate is os.MkdirAll for the product's own folders: each one it makes has mode 0700, and
-// one that exists keeps its mode.
+// one that exists keeps its mode. Runs that start together share some of these folders.
 func mkdirPrivate(path string) error {
-	err := mkdirNew(path)
+	err := publishDir(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		if err = mkdirPrivate(filepath.Dir(path)); err == nil {
-			err = mkdirNew(path)
+			err = publishDir(path)
 		}
 	}
-	if errors.Is(err, fs.ErrExist) {
+	if err != nil {
 		// Made before, or by another run just now.
 		if info, statErr := os.Stat(path); statErr == nil && info.IsDir() {
 			return nil
 		}
+	}
+	return err
+}
+
+// publishDir makes a folder that must not exist. It takes its name only once it has mode 0700,
+// so another run never finds it with what the umask left of that. It replaces nothing.
+func publishDir(path string) error {
+	if _, err := os.Lstat(path); err == nil {
+		return fs.ErrExist
+	}
+	made, err := os.MkdirTemp(filepath.Dir(path), ".new-")
+	if err != nil {
+		return err
+	}
+	err = os.Chmod(made, 0o700) // #nosec G302 -- a folder, for its owner alone.
+	if err == nil {
+		err = renameNew(made, path)
+	}
+	if err != nil {
+		_ = os.Remove(made)
+	}
+	return err
+}
+
+// renameNew renames a folder to a name nothing has. A file system without the call that
+// guarantees that gets os.Rename, which looks for a folder at the name first.
+func renameNew(from, to string) error {
+	err := renameExclusive(from, to)
+	if err != nil && !errors.Is(err, fs.ErrExist) {
+		err = os.Rename(from, to)
 	}
 	return err
 }

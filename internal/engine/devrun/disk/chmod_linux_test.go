@@ -216,3 +216,38 @@ func createUnderRefusal(t *testing.T, name string, call uint32) {
 		t.Errorf("Create left its directory behind: %v", err)
 	}
 }
+
+// A new folder whose mode or name the system refuses leaves nothing behind.
+func TestAFolderThatCannotBePublishedLeavesNothing(t *testing.T) {
+	refused := map[string][]uint32{
+		"mode": {unix.SYS_FCHMODAT},
+		"name": {unix.SYS_RENAMEAT2, unix.SYS_RENAMEAT},
+	}
+	for kind, numbers := range refused {
+		t.Run(kind, func(t *testing.T) {
+			var state string
+			if !underFilter(t, "TestAFolderThatCannotBePublishedLeavesNothing/"+kind, func(bool) []uint32 { return numbers }, func() { state = t.TempDir() }) {
+				return
+			}
+			if err := mkdirPrivate(filepath.Join(state, "runs")); err == nil || !strings.Contains(err.Error(), "not permitted") {
+				t.Fatalf("err = %v, want the refused call", err)
+			}
+			if entries, err := os.ReadDir(state); err != nil || len(entries) != 0 {
+				t.Errorf("left %v behind, %v", entries, err)
+			}
+		})
+	}
+}
+
+// Where the file system has no rename that refuses to replace, the folder is published all the same.
+func TestAFolderIsPublishedWithoutTheExclusiveRename(t *testing.T) {
+	var state string
+	if !underFilter(t, "TestAFolderIsPublishedWithoutTheExclusiveRename", func(bool) []uint32 { return []uint32{unix.SYS_RENAMEAT2} }, func() { state = t.TempDir() }) {
+		return
+	}
+	runs := filepath.Join(state, "runs")
+	if err := mkdirPrivate(runs); err != nil {
+		t.Fatal(err)
+	}
+	modes(t, map[string]os.FileMode{runs: 0o700})
+}

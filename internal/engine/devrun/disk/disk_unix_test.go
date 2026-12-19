@@ -3,8 +3,11 @@
 package disk
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"testing"
 
@@ -136,4 +139,75 @@ func TestAKeptCopyHasItsModesAndTheApprovedOnesUnderAnyUmask(t *testing.T) {
 		copied: 0o750, filepath.Join(copied, "lib"): 0o500,
 		filepath.Join(copied, "install.sh"): 0o755, filepath.Join(copied, "lib", "x"): 0o640,
 	})
+}
+
+// atOnce runs both calls the adapter shares folders between, many times over, each from several
+// goroutines released together, and reports the first failure.
+func atOnce(t *testing.T, call func(i int) error) {
+	t.Helper()
+	start, failed := make(chan struct{}), make(chan error, 16)
+	for i := range cap(failed) {
+		go func() {
+			<-start
+			failed <- call(i)
+		}()
+	}
+	close(start)
+	var first error
+	for range cap(failed) {
+		if err := <-failed; err != nil && first == nil {
+			first = err
+		}
+	}
+	if first != nil {
+		t.Fatal(first)
+	}
+}
+
+// Two runs that start together on a fresh state root make its folders at the same time: neither
+// may find one the other has not yet given its mode.
+func TestRunsAtOnceUseAFreshStateRootUnderAnyUmask(t *testing.T) {
+	base := t.TempDir()
+	underMask(t, 0o777)
+	for round := range 200 {
+		files := Files{Root: filepath.Join(base, strconv.Itoa(round), "state")}
+		atOnce(t, func(i int) error {
+			_, err := files.Create("token" + strconv.Itoa(i))
+			return err
+		})
+	}
+}
+
+func TestRunsAtOnceKeepACopyInAFreshStateRootUnderAnyUmask(t *testing.T) {
+	r := newCopyRig(t)
+	base := t.TempDir()
+	underMask(t, 0o777)
+	for round := range 50 {
+		files := Files{Root: filepath.Join(base, strconv.Itoa(round), "state"), Digest: content}
+		atOnce(t, func(int) error {
+			_, err := files.Prepare(r.plan)
+			return err
+		})
+	}
+}
+
+// A folder that appears between the look and the rename, as another run's does, is not replaced.
+func TestANewFolderNeverTakesTheNameOfAnExistingOne(t *testing.T) {
+	root := t.TempDir()
+	from, to := filepath.Join(root, "from"), filepath.Join(root, "to")
+	for _, path := range []string{from, to} {
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before, err := os.Lstat(to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := renameNew(from, to); !errors.Is(err, fs.ErrExist) {
+		t.Errorf("err = %v, want that the name is taken", err)
+	}
+	if after, err := os.Lstat(to); err != nil || !os.SameFile(before, after) {
+		t.Errorf("the folder was replaced: %v", err)
+	}
 }
