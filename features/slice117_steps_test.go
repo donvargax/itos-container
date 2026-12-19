@@ -496,6 +496,17 @@ func (w *world) slice117Steps(sc *godog.ScenarioContext) {
 			return err
 		})
 	})
+	sc.Step(`^the "(up|exec)" call writes "([^"]*)" to standard output and "([^"]*)" to standard error and exits (\d+)$`, func(call, stdout, stderr string, code int) error {
+		return w.slice98Verb(call, map[string]any{"stdout": stdout, "stderr": stderr + "\n", "code": code})
+	})
+	sc.Step(`^its error output has, before "([^"]*)", the whole line "([^"]*)"$`, func(later, line string) error {
+		text := strings.ReplaceAll(w.stderr, "\r", "")
+		after := strings.Index(text, later)
+		if after < 0 || !slice98Lines(text[:after])[line] {
+			return fmt.Errorf("the error output has no line %q before %q\n%s", line, later, w.report())
+		}
+		return nil
+	})
 	sc.Step(`^the command printed exactly "([^"]*)"$`, func(want string) error {
 		if err := w.exitsWith(0); err != nil {
 			return err
