@@ -1095,6 +1095,7 @@ Feature: Deliver the approved Claude token to one owned run
     Then only the second output has the whole extra-files warning line naming that directory
     And both runs of the command exit with the same code and report no other difference
     And neither output holds a byte of the synthetic login
+    And with that directory no longer listable, the command reports what it did before the file was added
 
     Examples:
       | command                   |

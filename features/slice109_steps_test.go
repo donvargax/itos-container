@@ -43,6 +43,7 @@ type slice109World struct {
 	policy  []slice109Result             // ID-CREDRUN-42: the two inspections
 	doctor  []slice109Result             // ID-CREDRUN-37: the two runs of the command
 	warning string
+	command string // ID-CREDRUN-37: the command both runs ran
 	caller  string // ID-CREDRUN-38: the caller's directory
 	callers []byte
 	callee  os.FileInfo
@@ -485,6 +486,7 @@ func (w *world) slice109DoctorSteps(sc *godog.ScenarioContext) {
 		s := w.slice109()
 		private := filepath.Join(w.slice109AccountHome(), dir)
 		s.warning = fmt.Sprintf("warning credential.extra-files %q: the Codex login directory holds files besides the login file, which a run's workload can read and change; move them out", private)
+		s.command = command
 		for i := range 2 {
 			if i == 1 {
 				if err := os.WriteFile(filepath.Join(private, file), []byte("synthetic note\n"), 0o600); err != nil {
@@ -518,6 +520,22 @@ func (w *world) slice109DoctorSteps(sc *godog.ScenarioContext) {
 		a, b := s.doctor[0], s.doctor[1]
 		if a.exit != b.exit || a.stdout != without(b.stdout) || a.stderr != without(b.stderr) {
 			return fmt.Errorf("the runs differ beyond the warning: exit %d and %d\n%s%s\n---\n%s%s", a.exit, b.exit, a.stdout, a.stderr, b.stdout, b.stderr)
+		}
+		return nil
+	})
+	sc.Step(`^with that directory no longer listable, the command reports what it did before the file was added$`, func() error {
+		s := w.slice109()
+		private := filepath.Join(w.slice109AccountHome(), ".codex-login")
+		// Write and search stay, so the login still opens by name.
+		if err := os.Chmod(private, 0o300); err != nil {
+			return err
+		}
+		w.doctor.cleanup = append(w.doctor.cleanup, func() { _ = os.Chmod(private, 0o700) })
+		if err := w.runWith(w.env(), s.command); err != nil {
+			return err
+		}
+		if a := s.doctor[0]; a.exit != w.exit || a.stdout != w.stdout || a.stderr != w.stderr {
+			return fmt.Errorf("the unlistable directory changed the report: exit %d and %d\n%s%s\n---\n%s%s", a.exit, w.exit, a.stdout, a.stderr, w.stdout, w.stderr)
 		}
 		return nil
 	})
