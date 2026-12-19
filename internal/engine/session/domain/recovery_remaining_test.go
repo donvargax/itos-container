@@ -16,7 +16,6 @@ func TestStopRetainsUncertaintyWhenAuthorityOrDurabilityFails(t *testing.T) {
 		{"session changed", port.Refused},
 		{"daemon changed before inspect", port.Refused},
 		{"daemon changed during inspect", port.Refused},
-		{"exit write failed", port.IntentWrite},
 		{"stopping write failed", port.IntentWrite},
 		{"daemon changed before remove", port.Refused},
 		{"absence write failed", port.CompletionWrite},
@@ -30,7 +29,6 @@ func TestStopRetainsUncertaintyWhenAuthorityOrDurabilityFails(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			original, writes := registry.Records[id], registry.Writes
-			var exit *int
 			switch tc.name {
 			case "session changed":
 				registry.AfterOpen = func(string) {
@@ -42,10 +40,6 @@ func TestStopRetainsUncertaintyWhenAuthorityOrDurabilityFails(t *testing.T) {
 				engine.AfterOpen = func() { engine.Replaced = true }
 			case "daemon changed during inspect":
 				engine.BeforeInspect = func() { engine.Replaced = true }
-			case "exit write failed":
-				n := 7
-				exit = &n
-				registry.SaveFailure = port.IntentWrite
 			case "stopping write failed":
 				registry.SaveFailure = port.IntentWrite
 			case "daemon changed before remove", "removal inspection unavailable":
@@ -66,14 +60,14 @@ func TestStopRetainsUncertaintyWhenAuthorityOrDurabilityFails(t *testing.T) {
 				engine.AfterOpen = cancel
 			}
 
-			result := (Recovery{Registry: registry, Engine: engine}).stop(ctx, id, "SIGTERM", exit, true)
+			result := (Recovery{Registry: registry, Engine: engine}).stop(ctx, id)
 			if len(result.Failures) != 1 || result.Failures[0].Session != id || result.Failures[0].Outcome != tc.want || len(result.Entries) != 1 {
 				t.Fatal("stop lost the boundary failure", result)
 			}
 			e := result.Entries[0]
 			wantResource := "unknown"
 			switch tc.name {
-			case "exit write failed", "stopping write failed":
+			case "stopping write failed":
 				wantResource = "running"
 			case "daemon changed before remove":
 				wantResource = "created"
