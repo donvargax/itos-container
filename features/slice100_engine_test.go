@@ -42,7 +42,7 @@ func (w *world) slice100Real() *slice100Engine {
 
 func (w *world) slice100EngineSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^an engine approval checkout on a Node image requesting open at policy version "([^"]*)" with a claude-token grant$`, w.slice100Checkout)
-	sc.Step(`^the product runs the probe that prints the SHA-256 of "([^"]*)" through the devcontainer CLI$`, func(name string) error {
+	sc.Step(`^the product runs the probe that prints the SHA-256 of "([A-Z][A-Z0-9_]*)" through the devcontainer CLI$`, func(name string) error {
 		return w.slice100Run(`while [ ! -e go ]; do sleep 0.1; done` + "\n" + `echo "token:$(printf %s "$` + name + `" | sha256sum | cut -d' ' -f1)"`)
 	})
 	sc.Step(`^the product runs the Claude Code version check through the devcontainer CLI$`, func() error {

@@ -116,6 +116,11 @@ func (w *world) credentialApprovalRequestWritten(request, network string) error 
 	case "swapped sources":
 		add("github-token", "claude-a")
 		add("claude-token", "github-a")
+	case "codex":
+		grants = append(grants, w.slice109Grant())
+	case "claude and codex":
+		add("claude-token", "claude-a")
+		grants = append(grants, w.slice109Grant())
 	default:
 		return fmt.Errorf("unknown credential request %q", request)
 	}
@@ -163,7 +168,7 @@ func (w *world) credentialApprovalPolicy() error {
 				grants[i].Source = "~/" + rest
 			}
 		}
-		p["credentials"] = grants
+		p["credentials"] = slice109Entries(grants)
 	}
 	return os.WriteFile(filepath.Join(w.doctor.checkout, "itos-container.yaml"), []byte(credentialApprovalEscape(string(approvalJSON(p)))), 0600)
 }
