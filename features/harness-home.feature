@@ -1586,7 +1586,7 @@ Feature: An approved persistent home for one checkout's harness
   # command does not find what it installs. In ID-HOME-49 the install calls a fetch that does not
   # exist and "up" fails. ID-HOME-48 and 49 are real-engine rows, red and green in CI.
 
-  @wip @slice-109 @ID-HOME-47 @local-engine-fixture @linux
+  @slice-109 @ID-HOME-47 @local-engine-fixture @linux
   Scenario Outline: A project's local feature keeps its folder and its bytes beside the product's install
     Given a credential approval checkout with private synthetic sources
     And the account home holds a synthetic Codex login in ".codex-login", linked from ".codex" beside a config.toml and an AGENTS.md
@@ -1605,7 +1605,7 @@ Feature: An approved persistent home for one checkout's harness
       | ./itos-container-codex/inner                   |
       | ./itos-container-codex, ./itos-container-codex-2 |
 
-  @wip @slice-109 @ID-HOME-48 @engine @linux
+  @slice-109 @ID-HOME-48 @engine @linux
   Scenario: With the real CLI and engine a project's features named as the product's install run beside it
     Given an engine approval checkout on a Node image requesting offline at policy version "3" with a codex-login grant and a private account home
     And its configuration has the local features "./itos-container-codex" and "./tools/itos-container-codex", each installing its own marker
@@ -1615,7 +1615,7 @@ Feature: An approved persistent home for one checkout's harness
     And the command printed the line "codex-cli 0.177.3"
     And the product returns zero and no container, no network carries the run's label
 
-  @wip @slice-109 @ID-HOME-49 @engine @linux
+  @slice-109 @ID-HOME-49 @engine @linux
   Scenario: With the real CLI and engine the install fetches Codex on an image with no fetch and no curl
     Given an engine approval checkout on a Node image with no global fetch and no curl requesting offline at policy version "3" with a codex-login grant and a private account home
     When the product is asked to approve and then runs "codex --version" through the devcontainer CLI

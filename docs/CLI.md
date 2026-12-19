@@ -594,7 +594,7 @@ the host. The product adds Codex 0.177.3 to the image from its release package
 `385ad23ba6e5c83fecd3dba8e01f03b1aa3f86d183e0828a0e7af8699f0db850`, checked before anything is
 installed), kept whole with its helpers under `/usr/local/lib/itos-container-codex`. It adds
 nothing when a key of the project's `features` has `codex` as its last path element. The image
-needs a way to fetch HTTPS while it is built (`curl`, Node, or `apt-get`), and the package is
+needs a way to fetch HTTPS while it is built (`curl`, a Node that has `fetch`, or `apt-get`), and the package is
 for x86_64 only.
 
 The Codex install downloads with network access while the image is built, even in offline mode.

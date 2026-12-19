@@ -151,7 +151,7 @@ func (Files) Plan(settings, root string) (port.Plan, error) {
 	if err != nil {
 		return port.Plan{}, err
 	}
-	installs, err := installsOf(s.Installs)
+	installs, err := installsOf(s.Installs, locals, configDir)
 	if err != nil {
 		return port.Plan{}, err
 	}
