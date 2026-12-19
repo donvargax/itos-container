@@ -916,3 +916,188 @@ Feature: Deliver the approved Claude token to one owned run
     And no image the CLI built, no label and no inspect of the container held the token
     And the approval's output held no byte of the token
     And the product returns zero and no container, no network carries the run's label
+
+  # ===== Slice-109: the host's Codex login, shared through a private directory =====
+  #
+  # Authorities: docs/charter.md "Codex comes next after Claude Code, 2026-12-08" and "Built on the
+  # devcontainer CLI, 2026-12-04", the item slice-109, docs/decisions/STANDING.md. The install of
+  # Codex is harness-home.feature's (ID-HOME-40 and 41).
+  #
+  # Threat model, approved by the person 2026-12-04 with the item. The attacker is a hostile
+  # workload in the sandbox. Binding a private login directory, never ~/.codex, stops it rewriting
+  # config.toml or AGENTS.md, which the host's Codex runs, and reading other sessions. Accepted:
+  # use or theft of the token during a run, the workload replacing the login, leftovers and refresh
+  # races (Codex locks auth.lock in its own CODEX_HOME, so host and container do not share a lock).
+  # No other guard or refusal is added. What slice-29 and slice-100 already check of a source is
+  # reused unchanged. Decision 0033's identity binding and masks do not apply: the charter's line of
+  # 2026-11-30 drops identity binding, and nothing of the Codex home is mounted.
+  #
+  # Rule 1, the grant. A version-3 credentials entry of kind codex-login, whose source is the login
+  # file itself (the person's is ~/.codex-login/auth.json). The kind is new: codex-auth stays an
+  # unknown kind (ID-CREDENTIALS-05). The approval binds kind, source and target as for every grant
+  # and never the bytes, so a refreshed login needs no new approval. policy.credential_kind's fix
+  # becomes "use claude-token, codex-login or github-token". A claude-token and a codex-login grant
+  # may be held together and each is delivered. github-token is still refused (ID-CREDRUN-16). The
+  # older policy setting home.harness codex keeps its run gate (ID-CODEXHOME-02).
+  #
+  # Rule 2, the mount. The directory that holds the source is bound read-write at
+  # /run/itos-container/credentials/codex-login, the grant's target. It is bound as a directory
+  # because Codex 0.177.3 saves a login by following the auth.json link, writing a temporary file
+  # beside the target and renaming it over it (codex-rs/login/src/auth/storage.rs:274-293 and
+  # storage_file.rs), which a bind of the one file refuses with EBUSY. The product never reads the
+  # login's bytes into an argument, an environment, a file or output. It never creates, moves or
+  # migrates anything of the host's login: the person prepares it (rule 6).
+  #
+  # Rule 3, CODEX_HOME. The command's CODEX_HOME is <the run's home>/.codex, in the run's tmpfs
+  # home, replacing any value the project wrote. Before the command starts, auth.json there is a
+  # link to the source's name in the mounted directory, and config.toml there holds the lines
+  # ID-CREDRUN-39 names: Codex's update check, analytics, plugins and own sandbox off (the container
+  # is the sandbox; charter milestone two step 3), and file storage for the login. Sessions stay in
+  # CODEX_HOME and end with the run. A caller that resumes passes its own CODEX_HOME with --env over
+  # a directory it mounts (the charter's "A caller's session home is mounted for resume"): then that
+  # directory is CODEX_HOME, auth.json in it is replaced by the link, and a config.toml it already
+  # holds is left as it is (one is written when it holds none). How the link and the file are made
+  # in the container is the implementer's choice; the project's lifecycle hooks are not changed.
+  #
+  # Rule 4, a run without a codex-login grant is unchanged: no such mount, no CODEX_HOME, no
+  # install.
+  #
+  # Rule 5, what doctor warns about. When the login directory holds any entry besides the source,
+  # `doctor` and `doctor --credentials-only` print exactly this line, the directory quoted as the
+  # credential.filesystem warning quotes a path:
+  #   warning credential.extra-files "<dir>": the Codex login directory holds files besides the login file, which a run's workload can read and change; move them out
+  # It is a warning only: exit codes, approval and run are unchanged. Run prints nothing for it.
+  # A source left in ~/.codex is not refused: its whole directory would be mounted, which the
+  # review shows and this warning reports.
+  #
+  # Rule 6, documents. The feat commit adds to docs/CLI.md a section "### Headless Codex" with the
+  # pinned install (rule 1 of harness-home.feature's slice-109 block), the host preparation, the
+  # policy and the command, adds codex-login to docs/CONFIG.md and the version-3 schema, and writes
+  # docs/proof/slice-109-codex-smoke.md as "Not yet run" for the person. Host preparation, run once
+  # by the person on the host with no Codex running:
+  #   mkdir -m 0700 ~/.codex-login
+  #   mv ~/.codex/auth.json ~/.codex-login/auth.json
+  #   chmod 600 ~/.codex-login/auth.json
+  #   ln -s ~/.codex-login/auth.json ~/.codex/auth.json
+  # The host's Codex follows the link when it saves. `codex logout` removes the link only, and a
+  # later login then writes a plain file in ~/.codex again, so the steps are repeated. The policy:
+  #   version: 3
+  #   manifest: .devcontainer/devcontainer.json
+  #   network:
+  #     mode: open
+  #   credentials:
+  #     - kind: codex-login
+  #       source: ~/.codex-login/auth.json
+  # The command, after `itos container approve`: itos container run -- codex exec "<prompt>"
+  #
+  # Where each row fails today: codex-login is an unknown kind, so every product command exits 2
+  # with policy.credential_kind. Each row fails at its first Then. No real login, account or model:
+  # every auth.json here is synthetic.
+
+  @wip @slice-109 @ID-CREDRUN-34 @local-engine-fixture @linux
+  Scenario: A codex-login run shares only the login directory and gives the command a private CODEX_HOME
+    Given a credential approval checkout with private synthetic sources
+    And a private Codex login directory holding a synthetic login, linked from the account home's ".codex" beside a config.toml and an AGENTS.md
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "codex" on "offline"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then the generated configuration bound the Codex login directory read-write at "/run/itos-container/credentials/codex-login"
+    And the only host paths it bound were the checkout, the run's environment file and that directory
+    And its remoteEnv set "CODEX_HOME" to the run's home followed by "/.codex"
+    And no devcontainer argument or environment, generated file, run output, control state or checkout file held a byte of the synthetic login
+    And the login directory and the account home's ".codex" are unchanged
+    And it exits with code 0
+
+  @wip @slice-109 @ID-CREDRUN-40 @local-engine-fixture @linux
+  Scenario: A run with both a claude-token and a codex-login grant delivers both
+    Given a credential approval checkout with private synthetic sources
+    And a private Codex login directory holding a synthetic login, linked from the account home's ".codex" beside a config.toml and an AGENTS.md
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "claude and codex" on "offline"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "run -- git status"
+    Then the generated configuration bound the Codex login directory read-write at "/run/itos-container/credentials/codex-login"
+    And its remoteEnv set "CODEX_HOME" to the run's home followed by "/.codex"
+    And both "exec" calls had "CLAUDE_CODE_OAUTH_TOKEN" holding the source's bytes without the final newlines
+    And it exits with code 0
+
+  @wip @slice-109 @ID-CREDRUN-35 @local-engine-fixture @linux
+  Scenario: The approval's review says the login directory is shared read-write
+    Given a credential approval checkout with private synthetic sources
+    And a private Codex login directory holding a synthetic login, linked from the account home's ".codex" beside a config.toml and an AGENTS.md
+    And the credential approval request is "codex" on "offline"
+    When itos-container approves at a terminal and answers yes
+    Then the approve output has the whole line "offline-credentials-v1: checkout directory mounted at /workspace plus the Codex login directory read-write at /run/itos-container/credentials/codex-login; UID:GID override; no supplementary groups; read-only root; dropped capabilities; no-new-privileges; network none; ephemeral tmpfs; pids limit 4096"
+    And the approve output has the credentials line of the "codex-login" grant with its source, its directory and the target "/run/itos-container/credentials/codex-login"
+    And the approve output has the whole line "The Codex login is shared, not copied: its directory is mounted read-write, so the workload can read, use, replace or delete the login and any other file there; approval does not limit the login's provider permissions."
+    And the approve output has no line that says "CLAUDE_CODE_OAUTH_TOKEN variable" or "refused by run"
+
+  @wip @slice-109 @ID-CREDRUN-36 @local-engine-fixture @linux
+  Scenario Outline: A login source that no longer passes the source checks ends the run before any call
+    Given a credential approval checkout with private synthetic sources
+    And a private Codex login directory holding a synthetic login, linked from the account home's ".codex" beside a config.toml and an AGENTS.md
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "codex" on "offline"
+    And a seeded matching approval at generation "1"
+    And after the approval the Codex login source is "<state>"
+    When itos-container runs with "run -- git status"
+    Then it exits with code <exit>
+    And its error output says "<rule>"
+    And its error output names "itos-container.yaml/credentials/0/source" and no byte of its contents
+    And the devcontainer CLI was never called as "up" or "exec"
+
+    Examples:
+      | state                              | rule               | exit |
+      | removed                            | credential.missing | 3    |
+      | replaced by a link to another file | credential.symlink | 1    |
+
+  @wip @slice-109 @ID-CREDRUN-37 @local-engine-fixture @linux
+  Scenario Outline: Doctor warns about other files in the login directory and refuses nothing
+    Given a credential approval checkout with private synthetic sources
+    And a private Codex login directory holding a synthetic login, linked from the account home's ".codex" beside a config.toml and an AGENTS.md
+    And the credential approval request is "codex" on "offline"
+    And a seeded matching approval at generation "1"
+    When itos-container runs with "<command>", then again after a file "notes.txt" is added to the Codex login directory
+    Then only the second output has the whole extra-files warning line naming the Codex login directory
+    And both runs of the command exit with the same code and report no other difference
+    And neither output holds a byte of the synthetic login
+
+    Examples:
+      | command                   |
+      | doctor --credentials-only |
+      | doctor                    |
+
+  @wip @slice-109 @ID-CREDRUN-38 @local-engine-fixture @linux
+  Scenario: A caller's own CODEX_HOME is the command's CODEX_HOME
+    Given a credential approval checkout with private synthetic sources
+    And a private Codex login directory holding a synthetic login, linked from the account home's ".codex" beside a config.toml and an AGENTS.md
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "codex" on "offline"
+    And a seeded matching approval at generation "1"
+    And run's own environment holds "CODEX_HOME" as the path of a synthetic caller directory beside the checkout
+    When itos-container runs with "--mount" of that directory and "--env CODEX_HOME" before "-- git status"
+    Then its remoteEnv set "CODEX_HOME" to exactly "${localEnv:CODEX_HOME}"
+    And the generated configuration bound the Codex login directory read-write at "/run/itos-container/credentials/codex-login"
+    And it exits with code 0
+
+  # The real CLI and engine. The probe runs under sh -c. The first run requires `codex login status`
+  # to exit 0 (real Codex 0.177.3 reports a synthetic ChatGPT login offline, with an access token
+  # that expires in the future and last_refresh now, so it asks no provider), then saves a new
+  # synthetic login as Codex saves one: a temporary file beside the target of
+  # "$CODEX_HOME/auth.json", renamed over it. The second run reads it back through
+  # "$CODEX_HOME/auth.json". No model is called and nothing refreshes a real login.
+  @wip @slice-109 @ID-CREDRUN-39 @engine @linux
+  Scenario: With the real CLI and engine a login saved by one run reaches the host and the next run
+    Given an engine approval checkout on a Node image requesting open at policy version "3" with a codex-login grant
+    When the product runs the probe that checks Codex's login status, reports CODEX_HOME and saves a new synthetic login by rename
+    And the product runs the probe that prints the SHA-256 of "$CODEX_HOME/auth.json" through the devcontainer CLI
+    Then the first probe's login status said "Logged in using ChatGPT"
+    And CODEX_HOME was under the container's home, its auth.json linked into the mounted login directory, and it held no host Codex file
+    And CODEX_HOME's config.toml has the whole lines 'sandbox_mode = "danger-full-access"', 'check_for_update_on_startup = false', 'cli_auth_credentials_store = "file"', 'enabled = false' under "[analytics]" and 'plugins = false' under "[features]"
+    And the second probe printed the SHA-256 of the login the first one saved
+    And the host's login file, read also through the account home's ".codex/auth.json", holds that login with mode 0600
+    And the login directory holds only the login file
+    And the second run asked for no approval
+    And no image the CLI built, no label and no inspect of the container held a byte of either login
+    And the product returns zero and no container, no network carries the run's label
