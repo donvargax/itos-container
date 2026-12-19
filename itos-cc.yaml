@@ -204,6 +204,15 @@ mutation:
       replacement: <=
       reason: The comparison a.Session < b.Session sits inside if a.Session != b.Session, so it runs only for two session strings that are not equal. For unequal strings a <= b holds exactly when a < b, so the changed operator returns the same -1 or 1 for every input that reaches it; the equal case, where the two differ, is excluded by the enclosing guard and is handled by the rule comparison below it. The ordering is pinned by TestRecoveryPresentationOrdersEveryProblemAndSession and TestRecoveryPresentationClassifiesAndSortsWithoutRawErrors (sessions a before b from both input orders) and by TestEqualProblemsAndEntriesKeepTheOrderRecoveryReportedThem and TestProblemsOfOneSessionAreOrderedByRuleWhateverTheReportedOrder.
       line_text: if a.Session < b.Session {
+    - file: internal/engine/devrun/cli/cli.go
+      function: github.com/donvargax/itos-container/internal/engine/devrun/cli#stdin
+      hash: 4891af87390f32ab
+      line_in_function: 3
+      column: 9
+      original: "||"
+      replacement: "&&"
+      reason: "A failed type assertion leaves file nil, so !ok implies file == nil and the mutant returns nil there as before. The only other case is a typed nil *os.File (ok, file == nil): the mutant goes on to file.Stat(), which returns os.ErrInvalid for a nil receiver, and stdin returns nil. Every input gives the same result."
+      line_text: if !ok || file == nil {
 
 # Coverage floors (T-131): itos-cc coverage floors holds each package below to the figure
 # the end-to-end scenarios reach and nothing else; unit tests do not count. The target is 80
