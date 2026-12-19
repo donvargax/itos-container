@@ -92,7 +92,7 @@
     "credentials": {
       "type": "array",
       "minItems": 1,
-      "maxItems": 3,
+      "maxItems": 4,
       "description": "Optional requests, each kind at most once. Omission means no grants. Parsing neither opens nor stats source files.",
       "items": {
         "type": "object",
@@ -103,7 +103,7 @@
         "if": {
           "properties": {
             "kind": {
-              "const": "codex-login"
+              "enum": ["agy-login", "codex-login"]
             }
           },
           "required": [
@@ -127,6 +127,7 @@
             "type": "string",
             "enum": [
               "claude-token",
+              "agy-login",
               "codex-login",
               "github-token"
             ]
@@ -159,6 +160,20 @@
             "properties": {
               "kind": {
                 "const": "claude-token"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "minContains": 0,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "properties": {
+              "kind": {
+                "const": "agy-login"
               }
             },
             "required": [

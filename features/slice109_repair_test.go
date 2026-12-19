@@ -15,8 +15,9 @@ import (
 	"github.com/cucumber/godog"
 )
 
-// slice109OldNodeImage has a Node with no global fetch, and no curl.
-const slice109OldNodeImage = "node:16-bookworm-slim"
+// slice109OldNodeImage is Node 16 on bookworm-slim, pinned by digest: it has no global fetch, no
+// curl and no wget, and it has apt. Both harness installs are proven on it.
+const slice109OldNodeImage = "node:16-bookworm-slim@sha256:89061680359f5d9103d24f0066e2c96a8018c24d5c4fe8eb8d59d16dd4ab64ba"
 
 // slice109LocalFeature makes a local feature at rel below the checkout's .devcontainer folder, with
 // its own feature ID, and lists it in the configuration.

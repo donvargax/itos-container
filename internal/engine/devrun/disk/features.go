@@ -33,7 +33,8 @@ const lockBound = 1 << 20
 // local feature only below its workspace folder's .devcontainer folder and reads it from there at
 // up, so a copy in the control state, which the workload cannot reach, is what the approval's
 // digests describe. Its name is the approval's, so the CLI derives the same image name for every
-// run of it. Each run checks the copy first and builds it again when it fails the check.
+// run of it. Each run checks the copy first and builds it again when it fails the check. The
+// product's own installs are local features too, written into the copy beside its configuration.
 //
 // A published copy is never deleted or written to: two runs of one approval may be using it. A
 // copy that fails its check is left where it lies and the next place is tried, so the runs agree on

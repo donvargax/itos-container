@@ -613,10 +613,10 @@ do not establish sandbox argv or credential rules.
 
 [Version 3's schema](schemas/itos-container-v3.schema.json) extends version 2 with
 optional `credentials`. Omission means no grants. A present list is nonempty. The
-case-sensitive kinds are `claude-token`, `codex-login` and `github-token`, each at most
-once. A `codex-login` entry has `kind` alone; every other entry has exactly `kind` and
-`source`. There is no inline value, target override, command or environment key. Versions
-1 and 2 continue to reject `credentials`.
+case-sensitive kinds are `claude-token`, `agy-login`, `codex-login` and `github-token`, each at
+most once. An `agy-login` or `codex-login` entry has `kind` alone. Every other entry has exactly
+`kind` and `source`. There is no inline value, target override, command or environment key.
+Versions 1 and 2 continue to reject `credentials`.
 
 A `codex-login` grant's source is always `~/.codex-login/auth.json` under the account
 home, so no policy chooses which directory is mounted; a `source` key on it is
@@ -648,6 +648,12 @@ an approved absolute source as `~/` to the same file keeps the approval. JSON Sc
 character limit cannot express the UTF-8 byte limit. Network defaults and allowlist
 validation retain version 2's meaning. Effective output sorts requests by kind while
 problem indices retain their written order. Parsing never stats or opens sources.
+
+`agy-login` is the Antigravity CLI's login. Its source is always
+`~/.gemini/antigravity-cli/antigravity-oauth-token` under the account home, so a `source` key is
+`policy.unknown_key` at `/credentials/<i>/source`. The run shares the whole
+`~/.gemini/antigravity-cli` directory read-write; see
+[Headless Antigravity](CLI.md#headless-antigravity) for what that exposes.
 
 ### Open mode (version 3)
 

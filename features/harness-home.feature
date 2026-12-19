@@ -1440,6 +1440,110 @@ Feature: An approved persistent home for one checkout's harness
       | engine removal consumes remaining budget              |
       | engine reports volume in use                          |
 
+  # ===== Slice-118: a pinned Antigravity CLI, run headless and over ACP =====
+  #
+  # Authorities: the item slice-118. The grant, the threat model, the documents and the step rules
+  # are credentials-run.feature's slice-118 block.
+  #
+  # Rule 1, the pin. An agy-login grant adds the product's own install of agy 1.5.27, the unmodified
+  # release archive
+  #   https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.27/agy_cli_linux_x64.tar.gz
+  # whose SHA-256, checked before anything is installed, is
+  #   7265b9b1ce68fce4e5b29e12bcfbb2c67a04c675d5b1f7698ed6d693e93422d2
+  # The archive holds one file, "antigravity", installed as agy on the PATH. No library is needed.
+  # The image also needs the system's CA certificates for Google's HTTPS: node:22-bookworm-slim has
+  # none, so the install adds them when they are missing. It is added whenever the grant is held,
+  # whatever the project's own image or features already install.
+  #
+  # Rule 2, how it reaches the CLI. A local feature of the product's own, below the .devcontainer of
+  # the run's kept copy, given to `up` with --additional-features (the devcontainer CLI accepts a
+  # local feature only there). No checkout file is written.
+  #
+  # Rule 3, approval. The approval records the version and the SHA-256, so another pin asks for
+  # approval again. The review says so in exactly this line:
+  #   Run adds Antigravity CLI 1.5.27 (release archive SHA-256 7265b9b1ce68fce4e5b29e12bcfbb2c67a04c675d5b1f7698ed6d693e93422d2) as agy.
+  #
+  # The real-engine rows use no model, account or outside network. The same command starts a
+  # stand-in endpoint inside the container, over plain HTTP, and points agy at it: CLOUD_CODE_URL
+  # for `agy -p`, --cloud_code_endpoint for `agy acp`. The synthetic login expires far in the
+  # future, so no refresh is tried. Their Givens only write files; their When approves and runs and
+  # keeps every outcome, a refusal included, for Then. They run the test assembly that takes a
+  # private account home.
+  #
+  # Where each row fails today: agy-login is an unknown kind, so approve and run report
+  # policy.credential_kind, exit 2, and each row fails at its first Then.
+
+  @slice-118 @ID-HOME-42 @local-engine-fixture @linux
+  Scenario: An agy-login run gives the up call the pinned Antigravity install
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Antigravity data directory with a login file, a conversation and a settings.json
+    And the credential approval request is "agy" on "offline"
+    When itos-container is asked to approve at a terminal and is answered yes
+    And a local Engine API fixture that lists and removes containers by label
+    And itos-container runs with "run -- git status"
+    Then the "up" call was given the product's install of Antigravity CLI "1.5.27" with that release archive's SHA-256, below its workspace folder's ".devcontainer"
+    And the approve output has the whole line that names the added Antigravity install
+    And the checkout holds no file of the install
+    And it exits with code 0
+
+  @slice-118 @ID-HOME-43 @engine @linux
+  Scenario: With the real CLI and engine a headless agy -p replies using the shared login
+    Given an engine approval checkout on a Node image requesting offline at policy version "3" with an agy-login grant and a private account home
+    When the product is asked to approve and then runs "agy --version" and "agy -p" against the stand-in endpoint through the devcontainer CLI
+    Then the command printed the line "1.5.27"
+    And the command printed the stand-in's reply
+    And the stand-in endpoint received the synthetic login's access token
+    And "~/.gemini/antigravity-cli" in the container led to the mounted directory, and the image had CA certificates
+    And the account home's data directory holds the run's new conversation beside the earlier one and the same login
+    And the product returns zero and no container, no network carries the run's label
+
+  @slice-118 @ID-HOME-44 @engine @linux
+  Scenario: With the real CLI and engine one agy acp session streams two replies
+    Given an engine approval checkout on a Node image requesting offline at policy version "3" with an agy-login grant and a private account home
+    When the product is asked to approve and then runs an ACP client that sends "initialize", "session/new" and two prompts to "agy acp" against the stand-in endpoint through the devcontainer CLI
+    Then both prompts went to the one session that "session/new" returned
+    And each prompt got its own reply from the stand-in in "agent_message_chunk" updates before its result, which had stop reason "end_turn"
+    And the stand-in endpoint received the synthetic login's access token
+    And the product returns zero and no container, no network carries the run's label
+
+  # Two repairs to Rule 1 of this block and Rule 2 of credentials-run.feature's.
+  #
+  # The install's download works on any apt-based image. It uses curl when the image has it, else a
+  # Node that has a global fetch, else it adds curl with apt. A Node too old to have fetch, as
+  # node:16-bookworm-slim's, does not end the install.
+  #
+  # The run deletes nothing that a lifecycle hook leaves at ~/.gemini/antigravity-cli in its home,
+  # other than what it has always replaced, a link or an empty directory. A regular file there, or a
+  # directory that holds anything, is kept and the run fails its check.
+  #
+  # ID-HOME-45 needs no engine: its fake CLI runs the product's check with a private directory as the
+  # run's home. ID-HOME-46 is a real-engine row, red and green in CI.
+  #
+  # Where each row fails today: in ID-HOME-45 the check replaces the regular file with the link and
+  # the run goes on, so it fails at the exit code. In ID-HOME-46 the install calls a fetch that does
+  # not exist and "up" fails, so it fails at the printed version.
+
+  @slice-118 @ID-HOME-45 @local-engine-fixture @linux
+  Scenario: A regular file a lifecycle hook left at agy's data directory is kept and ends the run
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Antigravity data directory with a login file, a conversation and a settings.json
+    And the credential approval request is "agy" on "offline"
+    When itos-container is asked to approve at a terminal and is answered yes
+    And a local Engine API fixture that lists and removes containers by label
+    And the run's home holds a regular file at ".gemini/antigravity-cli" when the run checks it
+    And itos-container runs with "run -- git status"
+    Then it exits with code 1
+    And its error output says "run.check-failed"
+    And the run's home still holds that regular file with the same bytes
+    And the devcontainer CLI was never given the command
+
+  @slice-118 @ID-HOME-46 @engine @linux
+  Scenario: With the real CLI and engine the install fetches agy on an image with no fetch and no curl
+    Given an engine approval checkout on a Node image with no global fetch and no curl requesting offline at policy version "3" with an agy-login grant and a private account home
+    When the product is asked to approve and then runs "agy --version" through the devcontainer CLI
+    Then the command printed the line "1.5.27"
+    And the product returns zero and no container, no network carries the run's label
+
   # ===== Slice-100: Claude Code installed when the project lacks it =====
   #
   # Authorities: the item slice-100, docs/charter.md "Built on the devcontainer CLI, 2026-12-04".

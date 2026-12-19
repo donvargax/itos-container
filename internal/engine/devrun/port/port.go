@@ -40,6 +40,9 @@ type Install struct {
 	Files map[string]string
 }
 
+// AntigravityTarget is where the agy-login grant's directory is mounted.
+const AntigravityTarget = "/run/itos-container/credentials/agy-login" // #nosec G101 -- a path, never a credential value.
+
 // Plan is what a run takes from its approved settings: the checkout root, the
 // project's configuration file as an absolute path, the engine endpoint, and the
 // approved host user and group IDs the command runs as, and the approved workspace
@@ -71,6 +74,8 @@ type Plan struct {
 	Additional string
 	// Installs are the approved installs of the product's own, such as the pinned Codex.
 	Installs []Install
+	// AntigravityData is the host directory of the approved agy-login grant, "" without one.
+	AntigravityData string
 	// CodexLogin is the host directory of the approved codex-login grant, "" without one.
 	CodexLogin string
 	// MountSources are the approved bind sources whose links lead elsewhere than where they are

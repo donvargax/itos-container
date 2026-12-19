@@ -313,18 +313,6 @@ func (w *world) slice109EngineThens(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the command printed the line "([^"]*)"$`, func(line string) error {
-		if !slice98Lines(w.stdout)[line] {
-			return w.slice109Failed("the output lacks the line " + line)
-		}
-		return nil
-	})
-	sc.Step(`^the stand-in endpoint received the synthetic login's access token$`, func() error {
-		if !slice98Lines(w.stdout)["standin-auth:"+slice100SHA("Bearer "+w.slice109().login.access)] {
-			return w.slice109Failed("the stand-in did not receive the access token")
-		}
-		return nil
-	})
 	sc.Step(`^the checkout holds the file the stand-in asked Codex to write$`, func() error {
 		data, err := os.ReadFile(filepath.Join(w.doctor.checkout, "edited-by-codex.txt"))
 		if err != nil || string(data) != "edited-by-codex\n" {

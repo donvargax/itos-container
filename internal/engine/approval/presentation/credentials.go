@@ -25,6 +25,9 @@ func CredentialLines(grants []port.CredentialGrant, network, cli bool) []string 
 		if granted(grants, "claude-token") {
 			exposure = []string{port.CredentialExposureEnvironment, port.CredentialStagingEnvironment}
 		}
+		if granted(grants, port.AntigravityKind) {
+			exposure = append(exposure, port.AntigravityExposure, port.AntigravityRefresh)
+		}
 		if granted(grants, "codex-login") {
 			exposure = append(exposure, port.CodexLoginShared)
 		}
@@ -43,12 +46,31 @@ func granted(grants []port.CredentialGrant, kind string) bool {
 	return slices.ContainsFunc(grants, func(g port.CredentialGrant) bool { return g.Kind == kind })
 }
 
+// delivered is how the profile line says a run on the CLI path delivers the grants.
+func delivered(grants []port.CredentialGrant) string {
+	var how []string
+	agy, codex := granted(grants, port.AntigravityKind), granted(grants, "codex-login")
+	switch {
+	case granted(grants, "claude-token") && codex:
+		how = append(how, "the claude-token as an environment variable of the devcontainer exec calls")
+	case granted(grants, "claude-token"):
+		how = append(how, "each approved credential as an environment variable of the devcontainer exec calls")
+	}
+	if agy {
+		how = append(how, "the Antigravity data directory read-write at /run/itos-container/credentials/"+port.AntigravityKind)
+	}
+	if codex {
+		how = append(how, "the Codex login directory read-write at /run/itos-container/credentials/codex-login")
+	}
+	return strings.Join(how, " and ")
+}
+
 // refusedKinds are the kinds of the grants a run on the CLI path refuses: every kind but the
-// claude-token and the codex-login, which it delivers.
+// claude-token and the two logins, which it delivers.
 func refusedKinds(grants []port.CredentialGrant) []string {
 	var kinds []string
 	for _, g := range grants {
-		if g.Kind != "claude-token" && g.Kind != "codex-login" && !slices.Contains(kinds, g.Kind) {
+		if g.Kind != "claude-token" && g.Kind != port.AntigravityKind && g.Kind != "codex-login" && !slices.Contains(kinds, g.Kind) {
 			kinds = append(kinds, g.Kind)
 		}
 	}
@@ -65,14 +87,14 @@ func grantLines(grants []port.CredentialGrant) []string {
 
 // environmentGrantLines are grantLines for the CLI path: env="NAME" in place of target= for a
 // claude-token, whose value is the environment variable named TokenVariable; the mounted directory
-// beside the source for a codex-login; and no target for a grant the run refuses.
+// beside the source for a login; and no target for a grant the run refuses.
 func environmentGrantLines(grants []port.CredentialGrant) []string {
 	lines := grantLines(grants)
 	for i, g := range grants {
 		switch g.Kind {
 		case "claude-token":
 			lines[i] = fmt.Sprintf("credentials: %s source=%s env=%s", g.Kind, jsonText(g.Source), jsonText("CLAUDE_CODE_OAUTH_TOKEN"))
-		case "codex-login":
+		case port.AntigravityKind, "codex-login":
 			lines[i] = fmt.Sprintf("credentials: %s source=%s directory=%s target=%s", g.Kind, jsonText(g.Source), jsonText(path.Dir(g.Source)), jsonText(g.Target))
 		default:
 			lines[i] = fmt.Sprintf("credentials: %s source=%s refused by run, not delivered", g.Kind, jsonText(g.Source))
@@ -118,14 +140,7 @@ func restriction(effective any) string {
 	if len(grants(effective)) > 0 {
 		mount = "checkout directory mounted at /workspace plus read-only credential files under /run/itos-container/credentials"
 		if cliPath(effective) {
-			mount = "checkout directory mounted at /workspace plus each approved credential as an environment variable of the devcontainer exec calls"
-			if granted(grants(effective), "codex-login") {
-				login := "the Codex login directory read-write at /run/itos-container/credentials/codex-login"
-				mount = "checkout directory mounted at /workspace plus " + login
-				if granted(grants(effective), "claude-token") {
-					mount = "checkout directory mounted at /workspace plus the claude-token as an environment variable of the devcontainer exec calls and " + login
-				}
-			}
+			mount = "checkout directory mounted at /workspace plus " + delivered(grants(effective))
 			if refused := refusedKinds(grants(effective)); len(refused) > 0 {
 				mount = "checkout directory mounted at /workspace, with no credential delivered because run refuses " + strings.Join(refused, ", ")
 			}
@@ -170,9 +185,12 @@ func (u UI) credentialDisclosure(effective any) {
 	installed, _ := s["installs"].([]any)
 	for _, raw := range installed {
 		add, _ := raw.(map[string]any)
-		if add["name"] == "codex" {
-			version, _ := add["version"].(string)
-			sum, _ := add["sha256"].(string)
+		version, _ := add["version"].(string)
+		sum, _ := add["sha256"].(string)
+		switch add["name"] {
+		case "agy":
+			_, _ = fmt.Fprintf(u.Out, "Run adds Antigravity CLI %s (release archive SHA-256 %s) as agy.\n", terminalText(version), terminalText(sum))
+		case "codex":
 			_, _ = fmt.Fprintf(u.Out, "Run adds Codex %s (release package SHA-256 %s), with its own update check, analytics, plugins and sandbox off; the container is the sandbox.\n", terminalText(version), terminalText(sum))
 		}
 	}

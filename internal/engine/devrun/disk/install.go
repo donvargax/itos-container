@@ -20,7 +20,7 @@ type approvedInstall struct{ Name, Version, SHA256 string }
 
 // scripts are the install.sh of each program the product can add, given its approved version and the
 // SHA-256 of its release package as the variables version and sum.
-var scripts = map[string]string{"codex": codexScript}
+var scripts = map[string]string{"agy": agyScript, "codex": codexScript}
 
 // codexScript installs the release package whole under /usr/local/lib, since codex runs the helpers
 // beside it, such as codex-code-mode-host. The package's SHA-256 is checked before it is opened.
@@ -42,7 +42,7 @@ ln -sf "$dir/bin/codex" /usr/local/bin/codex
 `
 
 // installsOf makes each approved install's local feature. The version and the SHA-256 are the
-// approved ones, written into the script. Each takes a folder of its own below configDir, apart
+// approved ones, written into the script: the version also wherever it says @version@. Each takes a folder of its own below configDir, apart
 // from every local feature of the project.
 func installsOf(approved []approvedInstall, locals []port.Local, configDir string) ([]port.Install, error) {
 	var installs []port.Install
@@ -55,7 +55,7 @@ func installsOf(approved []approvedInstall, locals []port.Local, configDir strin
 		feature, _ := json.Marshal(map[string]any{"id": name, "version": a.Version, "name": a.Name + " " + a.Version}) // texts only: it never fails
 		installs = append(installs, port.Install{Name: name, Files: map[string]string{
 			"devcontainer-feature.json": string(feature),
-			"install.sh":                "#!/bin/sh\nset -eu\nversion=" + a.Version + "\nsum=" + a.SHA256 + "\n" + script,
+			"install.sh":                "#!/bin/sh\nset -eu\nversion=" + a.Version + "\nsum=" + a.SHA256 + "\n" + strings.ReplaceAll(script, "@version@", a.Version),
 		}})
 	}
 	return installs, nil

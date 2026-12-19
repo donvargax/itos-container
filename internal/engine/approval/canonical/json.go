@@ -103,27 +103,43 @@ type install struct {
 	SHA256  string `json:"sha256"`
 }
 
-// installs are what the product adds beyond the project's own features: the pinned Codex, for a
-// codex-login grant whose project lists no codex feature.
+// installs are what the product adds beyond the project's own features: the pinned agy for an
+// agy-login grant, and the pinned Codex for a codex-login grant whose project lists no codex feature.
 func installs(grants []port.CredentialGrant, configuration manifestport.Value) []install {
-	if !slices.ContainsFunc(grants, func(g port.CredentialGrant) bool { return g.Kind == policyport.CodexLoginKind }) {
-		return nil
+	granted := func(kind string) bool {
+		return slices.ContainsFunc(grants, func(g port.CredentialGrant) bool { return g.Kind == kind })
+	}
+	var out []install
+	if granted(port.AntigravityKind) {
+		out = append(out, install{"agy", readiness.AntigravityVersion, readiness.AntigravitySHA256})
+	}
+	if !granted(policyport.CodexLoginKind) {
+		return out
 	}
 	for key := range configuration.Fields["features"].Fields {
 		if readiness.NamesCodex(key) {
-			return nil
+			return out
 		}
 	}
-	return []install{{"codex", readiness.CodexVersion, readiness.CodexSHA256}}
+	return append(out, install{"codex", readiness.CodexVersion, readiness.CodexSHA256})
 }
 
-// validInstalls accepts the one install, only beside the grant that asks for it.
+// validInstalls accepts each install once and only beside the grant that asks for it, and requires
+// agy's beside its grant.
 func validInstalls(list []install, grants []port.CredentialGrant) bool {
-	if len(list) == 0 {
-		return true
+	granted := func(kind string) bool {
+		return slices.ContainsFunc(grants, func(g port.CredentialGrant) bool { return g.Kind == kind })
 	}
-	return len(list) == 1 && list[0].Name == "codex" && list[0].Version != "" && sha("sha256:"+list[0].SHA256) &&
-		slices.ContainsFunc(grants, func(g port.CredentialGrant) bool { return g.Kind == policyport.CodexLoginKind })
+	kinds := map[string]string{"agy": port.AntigravityKind, "codex": policyport.CodexLoginKind}
+	seen := map[string]bool{}
+	for _, i := range list {
+		kind, known := kinds[i.Name]
+		if !known || seen[i.Name] || !granted(kind) || i.Version == "" || !sha("sha256:"+i.SHA256) {
+			return false
+		}
+		seen[i.Name] = true
+	}
+	return seen["agy"] || !granted(port.AntigravityKind)
 }
 
 type home struct {
@@ -408,7 +424,7 @@ func validProxy(p *proxy) bool {
 func validGrants(grants []port.CredentialGrant) bool {
 	targets := map[string]bool{}
 	for i, g := range grants {
-		if (g.Kind != "claude-token" && g.Kind != policyport.CodexLoginKind && g.Kind != "github-token") || (i > 0 && grants[i-1].Kind >= g.Kind) || !policydomain.ValidCredentialPath(g.Source) || !policydomain.ValidCredentialPath(g.Target) {
+		if (g.Kind != "claude-token" && g.Kind != port.AntigravityKind && g.Kind != policyport.CodexLoginKind && g.Kind != "github-token") || (i > 0 && grants[i-1].Kind >= g.Kind) || !policydomain.ValidCredentialPath(g.Source) || !policydomain.ValidCredentialPath(g.Target) {
 			return false
 		}
 		name, ok := strings.CutPrefix(g.Target, "/run/itos-container/credentials/")

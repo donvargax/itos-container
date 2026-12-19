@@ -123,9 +123,13 @@ func (w *world) slice100Checkout(version string) error {
 // slice100Pull pulls the Node image through the engine and waits for its end.
 func (w *world) slice100Pull() error { return w.slice100PullImage(slice100Image) }
 
-// slice100PullImage pulls a public image named as repository:tag.
+// slice100PullImage pulls a public image named as repository:tag or repository:tag@digest.
 func (w *world) slice100PullImage(image string) error {
-	repository, tag, _ := strings.Cut(image, ":")
+	name, digest, pinned := strings.Cut(image, "@")
+	repository, tag, _ := strings.Cut(name, ":")
+	if pinned {
+		tag = digest
+	}
 	response, err := w.doctor.real.client.Post("http://engine/images/create?fromImage="+repository+"&tag="+tag, "application/json", nil)
 	if err != nil {
 		return err
