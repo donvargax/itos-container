@@ -84,6 +84,14 @@ type record struct {
 	RunDir   map[string]string `json:"run_dir,omitempty"`
 	// slice-108: the SHA-256 of every environment variable as the call saw it, never a value.
 	EnvSHA map[string]string `json:"env_sha,omitempty"`
+	// slice-109: the local features --additional-features named, with their files.
+	LocalFeatures []localFeature `json:"local_features,omitempty"`
+}
+
+type localFeature struct {
+	Key   string            `json:"key"`
+	Dir   string            `json:"dir"`
+	Files map[string]string `json:"files"`
 }
 
 func main() { os.Exit(run()) }
@@ -149,6 +157,7 @@ func run() int {
 			}
 		}
 	}
+	rec.LocalFeatures = observeLocalFeatures(os.Args[1:])
 	line, err := json.Marshal(rec)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "fake devcontainer: cannot encode the call:", err)
@@ -315,6 +324,48 @@ func observeOverride(rec *record, path string) {
 	if info, err := os.Stat(filepath.Join(filepath.Dir(path), "environment")); err == nil {
 		rec.EnvExists, rec.EnvMode, rec.EnvSize = true, uint32(info.Mode().Perm()), info.Size()
 	}
+}
+
+// observeLocalFeatures reads the folder of each --additional-features key that is a path. A relative
+// key is looked for beside the configuration the call was given and below the workspace folder's
+// .devcontainer; one found in neither has no directory and no files.
+func observeLocalFeatures(argv []string) []localFeature {
+	options := map[string]string{}
+	for i := 0; i+1 < len(argv); i++ {
+		options[argv[i]] = argv[i+1]
+	}
+	var features map[string]any
+	_ = json.Unmarshal([]byte(options["--additional-features"]), &features)
+	var out []localFeature
+	for key := range features {
+		if !strings.HasPrefix(key, ".") && !filepath.IsAbs(key) {
+			continue
+		}
+		feature := localFeature{Key: key, Files: map[string]string{}}
+		candidates := []string{key}
+		if !filepath.IsAbs(key) {
+			candidates = []string{
+				filepath.Join(options["--workspace-folder"], ".devcontainer", key),
+				filepath.Join(filepath.Dir(options["--config"]), key),
+				filepath.Join(filepath.Dir(options["--override-config"]), key),
+			}
+		}
+		for _, dir := range candidates {
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				continue
+			}
+			feature.Dir = dir
+			for _, entry := range entries {
+				if data, err := os.ReadFile(filepath.Join(dir, entry.Name())); err == nil {
+					feature.Files[entry.Name()] = string(data)
+				}
+			}
+			break
+		}
+		out = append(out, feature)
+	}
+	return out
 }
 
 // observeFolder lists every regular file below dir, links followed, as its path relative to dir

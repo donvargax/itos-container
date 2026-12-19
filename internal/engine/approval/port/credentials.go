@@ -17,6 +17,9 @@ const CredentialGateEnvironment = "Run delivers an approved claude-token as the 
 const CredentialExposureEnvironment = "This profile grants credentials. The token's value will be readable by the workload as the CLAUDE_CODE_OAUTH_TOKEN environment variable; approval does not limit the token's provider permissions."
 const CredentialStagingEnvironment = "Each run reads the current source bytes when it starts and gives them only to the environment of the devcontainer exec calls, so lifecycle hooks that run during up see no token; the original source is never written." //nolint:gosec // G101: a disclosure sentence shown to the person, not a credential
 
+// CodexLoginShared is what the review says of a codex-login grant.
+const CodexLoginShared = "The Codex login is shared, not copied: its directory is mounted read-write, so the workload can read, use, replace or delete the login and any other file there; approval does not limit the login's provider permissions." //nolint:gosec // G101: a disclosure sentence shown to the person, not a credential
+
 // CredentialHelp previews the prospective delivery and exposure limits of a run, which always
 // delivers a token through the devcontainer CLI path.
 func CredentialHelp() string {

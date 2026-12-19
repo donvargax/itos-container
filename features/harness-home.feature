@@ -1496,6 +1496,132 @@ Feature: An approved persistent home for one checkout's harness
     Then the command printed a version of Claude Code
     And the product returns zero and no container, no network carries the run's label
 
+  # ===== Slice-109: Codex installed when the project lacks it =====
+  #
+  # Authorities: the item slice-109, docs/charter.md "Built on the devcontainer CLI, 2026-12-04".
+  # The login, the threat model, the documents and the step rules are credentials-run.feature's
+  # slice-109 block.
+  #
+  # Rule 1, the pin. A codex-login grant makes the run's harness Codex. OpenAI publishes no dev
+  # container feature, and a third-party one read (jsburckhardt's) always installs the latest
+  # release, so its digest pins nothing. The product ships its own install, a local feature of its
+  # own: Codex 0.177.3, the release asset
+  #   https://github.com/openai/codex/releases/download/rust-v0.177.3/codex-package-x86_64-unknown-linux-musl.tar.gz
+  # whose SHA-256, checked before anything is installed, is
+  #   385ad23ba6e5c83fecd3dba8e01f03b1aa3f86d183e0828a0e7af8699f0db850
+  # with the package kept whole and codex on the PATH. No library is needed.
+  #
+  # Rule 2, how it reaches the CLI. Tried 2026-12-18 with the devcontainer CLI 0.86.0 and Docker on
+  # node:22-bookworm-slim: a local feature is accepted only below the workspace folder's own
+  # .devcontainer ("Resolved path must be a child of the .devcontainer/ folder"). So `up` gets the
+  # install with --additional-features naming it below the .devcontainer of the run's kept copy,
+  # which is then the workspace folder, as for a project with local features; workspaceMount still
+  # binds the checkout. That `up` built the image, and under the run's read-only, no-capability,
+  # no-network layer `codex login status` and a `codex exec` that edited a file in the checkout both
+  # succeeded against a stand-in model endpoint. The install downloads while the image is built, so
+  # the image needs a way to fetch HTTPS (curl, or Node, or apt-get to add curl).
+  #
+  # Rule 3, approval. The install is the product's own bytes, not the checkout's, so
+  # read-configuration is not given it. The approval records the version and the SHA-256, so a
+  # product with another pin asks for approval again. The review says so in exactly this line:
+  #   Run adds Codex 0.177.3 (release package SHA-256 385ad23ba6e5c83fecd3dba8e01f03b1aa3f86d183e0828a0e7af8699f0db850), with its own update check, analytics, plugins and sandbox off; the container is the sandbox.
+  #
+  # Rule 4, when. The grant is held and no key of the configuration's own "features" has "codex" as
+  # its last path element, any publisher, tag or digest. A codex installed by the image or a
+  # Dockerfile is not detected and the pinned one is added too. With both harness grants, both
+  # installs are added.
+  #
+  # Where each row fails today: codex-login is an unknown kind, so approve and run report
+  # policy.credential_kind, exit 2.
+
+  @slice-109 @ID-HOME-40 @local-engine-fixture @linux
+  Scenario Outline: A codex-login run adds the pinned Codex install only when the project lists no codex feature
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Codex login in ".codex-login", linked from ".codex" beside a config.toml and an AGENTS.md
+    And the credential approval request is "codex" on "offline"
+    And the checkout's devcontainer.json lists the features "<listed>"
+    When itos-container is asked to approve at a terminal and is answered yes
+    And a local Engine API fixture that lists and removes containers by label
+    And itos-container runs with "run -- git status"
+    Then the "up" call was <given> the product's install of Codex "0.177.3" with that release package's SHA-256, below its workspace folder's ".devcontainer"
+    And the approve output <says> the whole line that names the added Codex install
+    And the checkout holds no file of the install
+    And it exits with code 0
+
+    Examples:
+      | listed                                             | given     | says          |
+      |                                                    | given     | has           |
+      | ghcr.io/jsburckhardt/devcontainer-features/codex:1 | not given | does not have |
+
+  # The person's command is `itos container run -- codex exec "<prompt>"`. This row runs that
+  # `codex exec` and adds only -c settings that point the model provider at a stand-in Responses
+  # endpoint the same command starts inside the container (requires_openai_auth, so the shared login
+  # is what it sends). The stand-in asks for one shell command, which writes the file, then answers.
+  # No model, account or outside network.
+  @slice-109 @ID-HOME-41 @engine @linux
+  Scenario: With the real CLI and engine a headless codex exec runs the pinned Codex and edits the checkout
+    Given an engine approval checkout on a Node image requesting offline at policy version "3" with a codex-login grant and a private account home
+    When the product is asked to approve and then runs "codex --version" and a headless "codex exec" against the stand-in endpoint through the devcontainer CLI
+    Then the command printed the line "codex-cli 0.177.3"
+    And the stand-in endpoint received the synthetic login's access token
+    And the checkout holds the file the stand-in asked Codex to write
+    And the account home's login still holds the synthetic login
+    And the product returns zero and no container, no network carries the run's label
+
+  # Two repairs to Rules 1 to 4 of this block, both in the install any harness of the product's uses.
+  #
+  # Rule 5, the download. It works on any apt-based image: curl when the image has it, else a Node
+  # that has a global fetch, else it adds curl with apt. A Node too old to have fetch, as
+  # node:16-bookworm-slim's, does not end the install.
+  #
+  # Rule 6, the folder. The project's local features and the product's install are each kept, in
+  # folders of their own. The install's folder below the kept copy is no local feature's folder of the
+  # project, holds none and lies in none, whatever the project named its own, and the feature name
+  # given with --additional-features is none of the project's. A project's folder called
+  # itos-container-codex, or anything below that name, is as good as any other: nothing is refused.
+  # Which other name the install then takes is the implementer's choice.
+  #
+  # Where each row fails today: in ID-HOME-47 the install is written into, over or around the
+  # project's folder. ID-HOME-48 builds a real image whose project feature is overwritten, so the
+  # command does not find what it installs. In ID-HOME-49 the install calls a fetch that does not
+  # exist and "up" fails. ID-HOME-48 and 49 are real-engine rows, red and green in CI.
+
+  @slice-109 @ID-HOME-47 @local-engine-fixture @linux
+  Scenario Outline: A project's local feature keeps its folder and its bytes beside the product's install
+    Given a credential approval checkout with private synthetic sources
+    And the account home holds a synthetic Codex login in ".codex-login", linked from ".codex" beside a config.toml and an AGENTS.md
+    And the credential approval request is "codex" on "offline"
+    And the checkout's devcontainer.json lists the local features "<local>", each in its own folder
+    When itos-container is asked to approve at a terminal and is answered yes
+    And a local Engine API fixture that lists and removes containers by label
+    And itos-container runs with "run -- git status"
+    Then the "up" call's workspace folder held each listed local feature with the checkout's bytes
+    And the "up" call was given the product's install of Codex "0.177.3" in a folder that no listed local feature is, holds or lies in
+    And it exits with code 0
+
+    Examples:
+      | local                                          |
+      | ./itos-container-codex                         |
+      | ./itos-container-codex/inner                   |
+      | ./itos-container-codex, ./itos-container-codex-2 |
+
+  @slice-109 @ID-HOME-48 @engine @linux
+  Scenario: With the real CLI and engine a project's features named as the product's install run beside it
+    Given an engine approval checkout on a Node image requesting offline at policy version "3" with a codex-login grant and a private account home
+    And its configuration has the local features "./itos-container-codex" and "./tools/itos-container-codex", each installing its own marker
+    When the product is asked to approve and then runs "sh -c 'cat /usr/local/share/marker-1 /usr/local/share/marker-2; codex --version'" through the devcontainer CLI
+    Then the command printed the line "marker-1"
+    And the command printed the line "marker-2"
+    And the command printed the line "codex-cli 0.177.3"
+    And the product returns zero and no container, no network carries the run's label
+
+  @slice-109 @ID-HOME-49 @engine @linux
+  Scenario: With the real CLI and engine the install fetches Codex on an image with no fetch and no curl
+    Given an engine approval checkout on a Node image with no global fetch and no curl requesting offline at policy version "3" with a codex-login grant and a private account home
+    When the product is asked to approve and then runs "codex --version" through the devcontainer CLI
+    Then the command printed the line "codex-cli 0.177.3"
+    And the product returns zero and no container, no network carries the run's label
+
   # slice-108, the real CLI and engine: a caller resumes a session across two runs, as the unattended
   # driver does. Each run names three mounts, repeated: the session home, the checkout itself and the
   # temporary directory, each at its own absolute path, and passes the session home as
