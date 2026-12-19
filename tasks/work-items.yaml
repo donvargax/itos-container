@@ -4181,8 +4181,8 @@ items:
   - id: slice-117
     title: Run pi headlessly in an approved devcontainer and report its native ACP support
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: []
     kind: slice
     why: >
