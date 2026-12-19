@@ -38,6 +38,19 @@ func (w *world) egressFixture() *egressWorld {
 func (w *world) egressSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the egress run Engine API journal contains inspection requests only$`, w.egressInspectionOnly)
 	sc.Step(`^an egress-capable local Engine API fixture$`, w.localEgressFixture)
+	// Both engine fixtures record here, whichever of them answered.
+	sc.Step(`^the whole Engine API journal holds no request to create, start or connect anything$`, func() error {
+		journal := w.doctor.engine.requests()
+		if len(journal) == 0 {
+			return fmt.Errorf("the run asked the engine nothing")
+		}
+		for _, r := range journal {
+			if r.Method == "POST" {
+				return fmt.Errorf("the run asked for an engine effect: %v", r)
+			}
+		}
+		return nil
+	})
 	sc.Step(`^the egress request is edited to "([^"]*)"$`, w.egressEdit)
 	sc.Step(`^the egress request has equivalent spelling "([^"]*)"$`, w.egressSpelling)
 	sc.Step(`^the egress refusal says exactly "([^"]*)" without either list's values$`, w.egressChangedMessage)
@@ -286,8 +299,8 @@ func (w *world) egressChangedMessage(text string) error {
 // may be consulted for an offline one.
 func (w *world) egressOfflineOnly() error {
 	d := w.doctor
-	if d.engine.offline == nil || d.engine.egress != nil {
-		return fmt.Errorf("the offline control needs the plain local foreground fixture")
+	if d.engine.egress != nil {
+		return fmt.Errorf("the offline control needs a fixture that serves no proxy image")
 	}
 	d.engine.mu.Lock()
 	d.engine.version["Version"], d.engine.version["ApiVersion"], d.engine.version["MinAPIVersion"] = "27.5.1", "1.47", "1.24"

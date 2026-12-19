@@ -785,3 +785,45 @@ Feature: Run through the approved egress proxy
       | v6literal  | CONNECT [::1]:443 HTTP/1.1          | 502    |
     Then the proxy answers each head as its row says and the server saw no connection
     And the product returns zero and no container, no network carries the run's label
+
+  # T-121, ADR-0048: what the devcontainer CLI path gives an allowlist or version-2 approval today.
+  # It does not apply the allowlist (docs/CLI.md): the worker gets no network and the product makes
+  # no network and no proxy.
+  @T-121 @ID-EGRESS-37 @local-engine-fixture @linux
+  Scenario Outline: A remembered allowlist grant runs the exact command with no network and no new consent
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that creates and removes networks and containers by label, and lists containers by label
+    And the checkout requests the allowlist "api.example.com xn--bcher-kva.example"
+    And a seeded matching approval at generation "7"
+    And the egress request has equivalent spelling "<spelling>"
+    When itos-container runs with "run -- fixture-workload '' 'two words' --json"
+    Then it exits with code 0
+    And the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "fixture-workload '' 'two words' --json" after "--", each with the project's file as --config and the generated file as --override-config
+    And the protected run snapshot is exactly the independently calculated approval at generation "7"
+    And the generated configuration the devcontainer CLI was given had runArgs with "--network=none" and no other "--network" argument
+    And its remoteEnv held no "HTTPS_PROXY" or "https_proxy" the project did not write
+    And the whole Engine API journal holds no request to create, start or connect anything
+    And the active approval bytes and generation are unchanged
+    And it never prompts or records approval
+
+    Examples:
+      | spelling                                               |
+      | unchanged from the approval written before run support |
+      | reversed list order and comments                       |
+      | API.Example.COM. and BÜCHER.example                    |
+
+  @T-121 @ID-EGRESS-38 @local-engine-fixture @linux
+  Scenario: A version two offline run needs no egress prerequisite on the devcontainer CLI path
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that creates and removes networks and containers by label, and lists containers by label
+    And the checkout requests offline at policy version "2"
+    And a seeded matching approval at generation "1"
+    And the egress-only prerequisites are unavailable while offline readiness is supported
+    When itos-container runs with "run -- fixture-workload"
+    Then it exits with code 0
+    And the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "fixture-workload" after "--", each with the project's file as --config and the generated file as --override-config
+    And the generated configuration the devcontainer CLI was given had runArgs with "--network=none" and no other "--network" argument
+    And its remoteEnv held no "HTTPS_PROXY" or "https_proxy" the project did not write
+    And the whole Engine API journal holds no request to create, start or connect anything
+    And no proxy image or executable inspection was attempted
+    And the active approval bytes and generation are unchanged
