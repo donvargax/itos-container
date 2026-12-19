@@ -101,3 +101,25 @@ func TestAnInstallIsWrittenBesideTheCopysConfigurationWhichBecomesTheWorkspace(t
 		t.Errorf("a missing install was used again: %+v, %v", next, err)
 	}
 }
+
+func TestAHarnessValueThatIsNotJSONFailsBesideThePiInstall(t *testing.T) {
+	if got, err := additionalFeatures("not JSON", []port.Install{{Name: "itos-container-pi"}}); err == nil {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestAPiInstallThatCannotBeWrittenIsAnError(t *testing.T) {
+	installs := []port.Install{{Name: "itos-container-pi", Files: map[string]string{"install.sh": "script"}}}
+	for name, block := range map[string]func(dir string) error{
+		"a file for the folder": func(dir string) error { return os.WriteFile(dir, nil, 0o600) },
+		"a folder for the file": func(dir string) error { return os.MkdirAll(filepath.Join(dir, "install.sh"), 0o700) },
+	} {
+		folder := t.TempDir()
+		if err := block(filepath.Join(folder, "itos-container-pi")); err != nil {
+			t.Fatal(err)
+		}
+		if err := install(folder, installs); err == nil {
+			t.Errorf("%s: written", name)
+		}
+	}
+}

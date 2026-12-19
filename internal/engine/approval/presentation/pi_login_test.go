@@ -75,3 +75,9 @@ func TestARefusedGrantBesideAPiLoginDeliversNothing(t *testing.T) {
 		t.Errorf("profile line = %q", got)
 	}
 }
+
+func TestNoPiTargetIsNamedWithoutAPiLoginGrant(t *testing.T) {
+	if got := piTarget([]port.CredentialGrant{{Kind: "claude-token", Target: "/t"}}); got != "" {
+		t.Errorf("got %q", got)
+	}
+}

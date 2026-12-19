@@ -57,14 +57,11 @@ func installsOf(approved []approvedInstall) ([]port.Install, error) {
 			return nil, errors.New("approved settings hold an install the product cannot make")
 		}
 		name := installPrefix + a.Name
-		feature, err := json.Marshal(map[string]any{
+		feature, _ := json.Marshal(map[string]any{ // texts only: it never fails
 			"id": name, "version": a.Version, "name": a.Name + " " + a.Version,
 			// a Node the project's own features install must be there first
 			"installsAfter": []string{"ghcr.io/devcontainers/features/node"},
 		})
-		if err != nil {
-			return nil, err
-		}
 		installs = append(installs, port.Install{Name: name, Files: map[string]string{
 			"devcontainer-feature.json": string(feature),
 			"install.sh":                "#!/bin/sh\nset -eu\npackage=" + a.Package + "\nversion=" + a.Version + "\nsum=" + a.Integrity + "\n" + script,
