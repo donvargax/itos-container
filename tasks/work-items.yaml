@@ -4196,8 +4196,8 @@ items:
   - id: slice-118
     title: Run the unmodified Antigravity CLI headlessly and over ACP in an approved devcontainer
     phase: 1
-    owner: null
-    status: todo
+    owner: donvargax
+    status: doing
     depends_on: []
     kind: slice
     why: >
