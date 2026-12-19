@@ -223,6 +223,21 @@ func TestRunKeepsDevNullForEveryOtherInput(t *testing.T) {
 	}
 }
 
+// Reading /dev/null looks the same as being given nothing, so these are judged by what stdin hands
+// on: a descriptor that is no pipe, socket or regular file is not the command's.
+func TestStdinHandsOnNoDeviceAndNoDirectory(t *testing.T) {
+	for _, path := range []string{os.DevNull, t.TempDir()} {
+		file, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = file.Close() })
+		if got := stdin(file); got != nil {
+			t.Errorf("%s: handed on %v, want nothing", path, got)
+		}
+	}
+}
+
 func writeTemp(t *testing.T, text string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "stdin")
