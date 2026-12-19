@@ -529,7 +529,7 @@ adds with its version and SHA-256. It explains that the workload will be able to
 read the token's value as that environment variable, that approval does not limit token
 provider permissions, and that each run reads the current source bytes when it starts and gives
 them only to the environment of the devcontainer `exec` calls, so lifecycle hooks that run
-during `up` see no token. The original source is never written. Workload output and traffic are not redacted. With an allowlist, credential
+during `up` see no token. The token's original source is never written. Workload output and traffic are not redacted. With an allowlist, credential
 bytes can reach any allowed host; even a refused hostname can contain credential bytes
 and is kept in proxy and host refusal logs. Credential absence from those logs is not
 established. Help previews these prospective limits.
@@ -572,6 +572,14 @@ and the allowlist must name the Anthropic hosts. The person's smoke record is
 [slice-65-claude-smoke.md](proof/slice-65-claude-smoke.md).
 
 ### Headless Codex
+
+**Use this grant only for your own repositories and workloads that you trust.** The workload can
+change the directory that holds your login, so it can replace `auth.json` there with a symbolic
+link to another path. Codex on the host follows `~/.codex/auth.json` through that chain when it
+saves a login, so a later refresh can overwrite a different file on the host, any that your user
+can write, with the login. This can happen after the run has ended. The next run refuses the
+link (`credential.symlink`), but nothing stops the host's Codex from following it, or restores
+the overwritten file. This consequence is accepted; the product has no guard against it.
 
 A run with a `codex-login` grant runs Codex with the person's own ChatGPT login, shared with
 the host. The product adds Codex 0.177.3 to the image from its release package
