@@ -19,6 +19,7 @@ import (
 func (w *world) slice98Steps(sc *godog.ScenarioContext) {
 	w.slice98Steps2(sc)
 	w.slice105Steps(sc)
+	w.slice116Steps(sc)
 	w.slice107Steps(sc)
 	sc.Step(`^a local Engine API fixture that lists and removes containers by label$`, func() error { return w.slice98Fixture(false, false) })
 	sc.Step(`^a local Engine API fixture that lists and removes containers by label and holds an unrelated one$`, func() error { return w.slice98Fixture(true, false) })

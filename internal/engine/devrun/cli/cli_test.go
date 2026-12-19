@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -152,9 +153,9 @@ func TestACallersVariableNeverReplacesTheNamesTheProductOwns(t *testing.T) {
 	}
 }
 
-// slice-105: a pipe or a regular file is the command's input as the same descriptor; a terminal,
+// slice-105, slice-116: a pipe, a socket or a regular file is the command's input as the same descriptor; a terminal,
 // a closed descriptor, /dev/null and any other reader leave /dev/null.
-func TestRunGivesAPipeOrAFileAsStandardInput(t *testing.T) {
+func TestRunGivesAPipeASocketOrAFileAsStandardInput(t *testing.T) {
 	read := program(t, `cat`)
 	pr, pw, err := os.Pipe()
 	if err != nil {
@@ -172,13 +173,34 @@ func TestRunGivesAPipeOrAFileAsStandardInput(t *testing.T) {
 		name string
 		in   port.Reader
 		want string
-	}{{"pipe", pr, "from a pipe\n"}, {"file", file, "from a file\n"}} {
+	}{{"pipe", pr, "from a pipe\n"}, {"socket", socketHolding(t, "from a socket\n"), "from a socket\n"}, {"file", file, "from a file\n"}} {
 		var out bytes.Buffer
 		got := CLI{Getenv: read}.Run(context.Background(), port.Call{In: c.in, Out: &out})
 		if got.Code != 0 || out.String() != c.want {
 			t.Errorf("%s: result %+v, output %q, want %q", c.name, got, out.String(), c.want)
 		}
 	}
+}
+
+// socketHolding is one end of a Unix socket pair whose other end wrote text and closed, as a Node
+// caller's stdio "pipe" is.
+func socketHolding(t *testing.T, text string) *os.File {
+	t.Helper()
+	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	syscall.CloseOnExec(fds[0])
+	syscall.CloseOnExec(fds[1])
+	peer, file := os.NewFile(uintptr(fds[0]), "peer"), os.NewFile(uintptr(fds[1]), "socket")
+	t.Cleanup(func() { _ = file.Close() })
+	if _, err := peer.WriteString(text); err != nil {
+		t.Fatal(err)
+	}
+	if err := peer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return file
 }
 
 func TestRunKeepsDevNullForEveryOtherInput(t *testing.T) {
@@ -197,6 +219,21 @@ func TestRunKeepsDevNullForEveryOtherInput(t *testing.T) {
 		got := CLI{Getenv: program(t, `cat; echo end`)}.Run(context.Background(), port.Call{In: in, Out: &out})
 		if got.Code != 0 || out.String() != "end\n" {
 			t.Errorf("%s: result %+v, output %q, want only the program's own line", name, got, out.String())
+		}
+	}
+}
+
+// Reading /dev/null looks the same as being given nothing, so these are judged by what stdin hands
+// on: a descriptor that is no pipe, socket or regular file is not the command's.
+func TestStdinHandsOnNoDeviceAndNoDirectory(t *testing.T) {
+	for _, path := range []string{os.DevNull, t.TempDir()} {
+		file, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = file.Close() })
+		if got := stdin(file); got != nil {
+			t.Errorf("%s: handed on %v, want nothing", path, got)
 		}
 	}
 }

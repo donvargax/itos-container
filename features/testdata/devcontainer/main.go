@@ -7,6 +7,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -32,6 +33,9 @@ type verb struct {
 	// standard error as it reads it, record what it read, and, when it read a line, wait for the
 	// harness to create the file "release" beside the fake before it exits with Code.
 	Echo bool `json:"echo"`
+	// ACP (slice-116) makes the call a stand-in ACP agent: it answers each JSON-RPC request line of
+	// its standard input as it reads it, and exits with Code at end of input.
+	ACP bool `json:"acp"`
 }
 
 type report struct {
@@ -192,6 +196,9 @@ func run() int {
 		}
 		if v.Echo {
 			return echoStdin(dir, v.Code)
+		}
+		if v.ACP {
+			return serveACP(v.Code)
 		}
 		if v.Hang {
 			stop := make(chan os.Signal, 1)
@@ -442,6 +449,48 @@ func observeLock(config string) string {
 		return ""
 	}
 	return string(data)
+}
+
+// serveACP is slice-116's agent. Its session id is fresh to this process, so a prompt answered in it
+// was answered by the process that answered session/new. Each request gets one diagnostic line on
+// standard error.
+func serveACP(code int) int {
+	session := "session-" + rand.Text()
+	in := bufio.NewReader(os.Stdin)
+	out := json.NewEncoder(os.Stdout)
+	send := func(id json.RawMessage, key string, value any) {
+		_ = out.Encode(map[string]any{"jsonrpc": "2.0", "id": id, key: value})
+	}
+	for {
+		line, err := in.ReadBytes('\n')
+		var request struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Params struct {
+				SessionID string `json:"sessionId"`
+			} `json:"params"`
+		}
+		if json.Unmarshal(line, &request) == nil {
+			fmt.Fprintln(os.Stderr, "diagnostic "+request.Method)
+			switch {
+			case request.Method == "initialize":
+				send(request.ID, "result", map[string]any{"protocolVersion": 1})
+			case request.Method == "session/new":
+				send(request.ID, "result", map[string]any{"sessionId": session})
+			case request.Method == "session/prompt" && request.Params.SessionID == session:
+				_ = out.Encode(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
+					"sessionId": session,
+					"update":    map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "synthetic reply"}},
+				}})
+				send(request.ID, "result", map[string]any{"stopReason": "end_turn"})
+			default:
+				send(request.ID, "error", map[string]any{"code": -32602, "message": "unknown session or method"})
+			}
+		}
+		if err != nil {
+			return code
+		}
+	}
 }
 
 // echoStdin is slice-105's command: it echoes each line of standard input at once, writes what it
