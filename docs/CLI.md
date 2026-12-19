@@ -287,7 +287,8 @@ Successful publication now creates one owned unstarted worker from the frozen
 image config ID. Run durably records its inspected full ID, verifies the approved
 offline or allowlist boundary, attaches streams (merged output for `--tty`), then starts
 the literal argv.
-There is no implicit shell, image acquisition, helper execution or approval prompt.
+Starting the workload involves no implicit shell, image acquisition, helper execution or approval
+prompt. This does not cover the earlier devcontainer image build.
 An explicit shell executes inside the worker. HOME and TMPDIR use `/tmp` tmpfs;
 the checkout is mounted at `/workspace` with the approved working subdirectory.
 
@@ -299,6 +300,12 @@ status/stop recovery using the original grant.
 The implementation targets Linux amd64/native Docker. Runtime support and the
 remaining isolation properties require their CI engine scenarios; local fixtures
 are not isolation evidence.
+
+### Network during image builds
+
+Offline mode applies to the running workload. Approved image builds have network access, including
+when they install harness features automatically. Trust the approved configuration, images and build
+tools before you run them. Build isolation is deferred.
 
 ## Implemented approval
 
@@ -589,6 +596,10 @@ installed), kept whole with its helpers under `/usr/local/lib/itos-container-cod
 nothing when a key of the project's `features` has `codex` as its last path element. The image
 needs a way to fetch HTTPS while it is built (`curl`, Node, or `apt-get`), and the package is
 for x86_64 only.
+
+The Codex install downloads with network access while the image is built, even in offline mode.
+Offline mode applies to the running workload, so Codex cannot reach OpenAI there. See
+[Network during image builds](#network-during-image-builds) for what you need to trust.
 
 Prepare the login once on the host, with no Codex running:
 
