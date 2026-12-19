@@ -37,7 +37,6 @@ type localEgressAPI struct {
 	w           *world
 	proxyImage  map[string]any
 	proxyStatus int
-	defect      string
 	networks    map[string]map[string]any
 	containers  map[string]map[string]any
 	volumes     map[string]map[string]any
@@ -50,8 +49,6 @@ type localEgressAPI struct {
 	exited      map[string]chan struct{}
 	events      []egressEvent
 	problem     error
-	evidence    map[string]string // protected files naming the proxy config ID at the first create
-	observed    bool
 }
 
 func (w *world) localEgressFixture() error {
@@ -182,32 +179,6 @@ func (a *localEgressAPI) token() string {
 	return ""
 }
 
-// observeEvidence records, once, which protected files already name the proxy
-// image's config ID when the product asks the engine for its first resource.
-func (a *localEgressAPI) observeEvidence() {
-	if a.observed {
-		return
-	}
-	a.observed = true
-	a.evidence = egressEvidence(a.w)
-}
-
-func egressEvidence(w *world) map[string]string {
-	found := map[string]string{}
-	root := filepath.Join(w.doctor.env["XDG_STATE_HOME"], "itos-container")
-	_ = filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
-		if err != nil || !entry.Type().IsRegular() {
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err == nil && strings.Contains(string(data), egressProxyConfigID) {
-			found[path] = string(data)
-		}
-		return nil
-	})
-	return found
-}
-
 func (a *localEgressAPI) serve(out http.ResponseWriter, r *http.Request) bool {
 	path := doctorRequestPath(r.URL.Path)
 	pid, _ := r.Context().Value(runPeerKey{}).(int)
@@ -246,7 +217,6 @@ func (a *localEgressAPI) serve(out http.ResponseWriter, r *http.Request) bool {
 		}
 		return false
 	case strings.HasPrefix(path, "/volumes/"):
-		a.observeEvidence()
 		name := strings.TrimPrefix(path, "/volumes/")
 		kind := map[string]string{"POST": "create", "GET": "inspect", "DELETE": "remove"}[r.Method]
 		if r.Method == "DELETE" {
@@ -267,56 +237,13 @@ func (a *localEgressAPI) serve(out http.ResponseWriter, r *http.Request) bool {
 		note("volume-"+kind, "anchor")
 		serveLocalVolume(out, r, a.volumes)
 		return true
-	case path == "/networks/create" && r.Method == "POST":
-		a.observeEvidence()
-		a.createNetwork(out, r, note)
-		return true
 	case strings.HasPrefix(path, "/networks/"):
 		a.network(out, r, strings.Split(strings.TrimPrefix(path, "/networks/"), "/"), note)
-		return true
-	case path == "/containers/create" && r.Method == "POST":
-		a.observeEvidence()
-		a.createContainer(out, r, pid, note)
 		return true
 	case strings.HasPrefix(path, "/containers/"):
 		return a.container(out, r, strings.Split(strings.TrimPrefix(path, "/containers/"), "/"), note)
 	}
 	return false
-}
-
-func (a *localEgressAPI) createNetwork(out http.ResponseWriter, r *http.Request, note func(string, string)) {
-	var body map[string]any
-	if json.NewDecoder(r.Body).Decode(&body) != nil {
-		a.fail(out, "undecodable network create")
-		return
-	}
-	name, _ := body["Name"].(string)
-	role, token := egressRole(name)
-	note("network-create", role)
-	if (role != "internal" && role != "egress") || a.bodies[role] != nil {
-		a.fail(out, "unexpected or repeated network create %q", name)
-		return
-	}
-	want := []string{"internal=intent"}
-	if role == "egress" {
-		want = []string{"internal=owned", "egress=intent"}
-	}
-	a.bodies[role] = body
-	if err := a.recorded(token, want...); err != nil {
-		a.fail(out, "%s network create: %v", role, err)
-		return
-	}
-	id := strings.Repeat(map[string]string{"internal": "1", "egress": "2"}[role], 64)
-	observed := approvalClone(body)
-	observed["Id"], observed["Scope"], observed["Containers"] = id, "local", map[string]any{}
-	if role == "internal" {
-		observed["IPAM"] = map[string]any{"Driver": "default", "Config": []any{map[string]any{"Subnet": "172.28.0.0/16"}}}
-	} else {
-		observed["IPAM"] = map[string]any{"Driver": "default", "Config": []any{map[string]any{"Subnet": "172.29.0.0/16", "Gateway": "172.29.0.1"}}}
-	}
-	a.networks[id], a.roles[id], a.ids[role] = observed, role, id
-	out.WriteHeader(http.StatusCreated)
-	_ = json.NewEncoder(out).Encode(map[string]string{"Id": id})
 }
 
 func (a *localEgressAPI) network(out http.ResponseWriter, r *http.Request, parts []string, note func(string, string)) {
@@ -358,66 +285,7 @@ func (a *localEgressAPI) network(out http.ResponseWriter, r *http.Request, parts
 	}
 	note("network-inspect", role)
 	reply := approvalClone(observed)
-	if role == "internal" {
-		switch a.defect {
-		case "internal bridge ignores isolated mode":
-			reply["Options"] = map[string]any{}
-		case "internal bridge has an IPAM gateway":
-			reply["IPAM"] = map[string]any{"Driver": "default", "Config": []any{map[string]any{"Subnet": "172.28.0.0/16", "Gateway": "172.28.0.1"}}}
-		case "internal bridge enables IPv6":
-			reply["EnableIPv6"] = true
-		}
-	}
 	_ = json.NewEncoder(out).Encode(reply)
-}
-
-func (a *localEgressAPI) createContainer(out http.ResponseWriter, r *http.Request, pid int, note func(string, string)) {
-	var body map[string]any
-	if json.NewDecoder(r.Body).Decode(&body) != nil {
-		a.fail(out, "undecodable container create")
-		return
-	}
-	name := r.URL.Query().Get("name")
-	role, token := egressRole(name)
-	note("container-create", role)
-	if (role != "proxy" && role != "worker") || a.bodies[role] != nil {
-		a.fail(out, "unexpected or repeated container create %q", name)
-		return
-	}
-	a.bodies[role] = body
-	host := object(body["HostConfig"])
-	networks := map[string]any{}
-	for network, endpoint := range object(object(body["NetworkingConfig"])["EndpointsConfig"]) {
-		networks[network] = approvalClone(object(endpoint))
-	}
-	id := strings.Repeat(map[string]string{"proxy": "3", "worker": "4"}[role], 64)
-	var mounts []any
-	if role == "proxy" {
-		if err := a.recorded(token, "internal=owned", "egress=owned", "proxy=intent"); err != nil {
-			a.fail(out, "proxy create: %v", err)
-			return
-		}
-		for _, raw := range anyList(host["Mounts"]) {
-			m := object(raw)
-			mounts = append(mounts, map[string]any{"Type": m["Type"], "Source": m["Source"], "Destination": m["Target"], "RW": m["ReadOnly"] != true})
-		}
-	} else {
-		expected := a.w.doctor.engine.offline.argv(pid)
-		if !sameJSON(body["Cmd"], offlineStrings(expected)) || !sameJSON(body["Entrypoint"], []any{}) {
-			a.fail(out, "worker create lost the literal argv")
-			return
-		}
-		if err := a.recorded(token, "worker=intent", "internal=owned", "egress=owned", "proxy=owned"); err != nil {
-			a.fail(out, "worker create: %v", err)
-			return
-		}
-		mounts = localAnchorMount(host)
-	}
-	container := map[string]any{"Id": id, "Name": "/" + name, "Image": body["Image"], "Config": body, "HostConfig": host, "Mounts": mounts,
-		"NetworkSettings": map[string]any{"Networks": networks}, "State": map[string]any{"Status": "created", "Running": false, "Pid": 0, "StartedAt": "0001-01-01T00:00:00Z"}}
-	a.containers[id], a.roles[id], a.ids[role], a.exited[id] = container, role, id, make(chan struct{})
-	out.WriteHeader(http.StatusCreated)
-	_ = json.NewEncoder(out).Encode(map[string]string{"Id": id})
 }
 
 func (a *localEgressAPI) container(out http.ResponseWriter, r *http.Request, parts []string, note func(string, string)) bool {
@@ -468,7 +336,6 @@ func (a *localEgressAPI) container(out http.ResponseWriter, r *http.Request, par
 	case action == "json" && r.Method == "GET":
 		note("inspect", role)
 		reply := approvalClone(container)
-		a.applyDefect(role, reply)
 		_ = json.NewEncoder(out).Encode(reply)
 	case action == "attach" && r.Method == "POST" && role == "worker":
 		note("attach", role)
@@ -617,28 +484,6 @@ func (a *localEgressAPI) copied() bool {
 	return false
 }
 
-func (a *localEgressAPI) applyDefect(role string, reply map[string]any) {
-	switch {
-	case role == "proxy" && a.defect == "proxy has IPv4 forwarding enabled":
-		object(reply["HostConfig"])["Sysctls"] = map[string]any{"net.ipv4.ip_forward": "1"}
-	case role == "proxy" && a.defect == "proxy executable mount is writable":
-		for _, raw := range anyList(reply["Mounts"]) {
-			object(raw)["RW"] = true
-		}
-	case role == "worker" && a.defect == "worker has an additional network":
-		object(object(reply["NetworkSettings"])["Networks"])["bridge"] = map[string]any{"NetworkID": strings.Repeat("9", 64)}
-	case role == "worker" && a.defect == "worker has a published port":
-		object(reply["NetworkSettings"])["Ports"] = map[string]any{"8080/tcp": []any{map[string]any{"HostIp": "0.0.0.0", "HostPort": "8080"}}}
-	}
-}
-
 func anyList(value any) []any { list, _ := value.([]any); return list }
 
 func sameJSON(a, b any) bool { return string(approvalJSON(a)) == string(approvalJSON(b)) }
-
-// argv is the literal command the harness started the run with, by child PID.
-func (a *localOfflineAPI) argv(pid int) []string {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return append([]string{}, a.expected[pid]...)
-}

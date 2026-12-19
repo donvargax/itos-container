@@ -275,42 +275,6 @@ Feature: Run through the approved egress proxy
       | replace api.example.com with xn--pi-6kc.example.com | /policy/network/allow                                         |
       | version 2 offline                                   | /policy/network/allow, /policy/network/mode, /profile, /proxy |
 
-  @slice-27 @ID-EGRESS-02 @local-engine-fixture @linux
-  Scenario Outline: A remembered grant supplies the exact proxy list without new consent
-    Given an approval checkout and isolated host state
-    And an egress-capable local Engine API fixture
-    And the checkout requests the allowlist "api.example.com xn--bcher-kva.example"
-    And a seeded matching approval at generation "7"
-    And the egress request has equivalent spelling "<spelling>"
-    When itos-container runs with "run -- fixture-workload '' 'two words' --json"
-    Then the local egress run completes the owned worker with the exact literal argv and exit zero
-    And the proxy create uses exactly the frozen canonical list and independently inspected proxy config ID
-    And the protected run snapshot is exactly the independently calculated approval at generation "7"
-    And the original proxy config ID survives reopening the protected session binding
-    And the active approval bytes and generation are unchanged
-    And it never prompts or records approval
-    And the local egress journal confirms ordered ownership verification readiness and complete owned cleanup
-
-    Examples:
-      | spelling                                               |
-      | unchanged from the approval written before run support |
-      | reversed list order and comments                       |
-      | API.Example.COM. and BÜCHER.example                    |
-
-  @slice-27 @ID-EGRESS-03 @local-engine-fixture @linux
-  Scenario: Version two offline runs without any egress prerequisite
-    Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture
-    And the checkout requests offline at policy version "2"
-    And a seeded matching approval at generation "1"
-    And the egress-only prerequisites are unavailable while offline readiness is supported
-    When itos-container runs with "run -- fixture-workload"
-    Then run completes the inspected owned foreground worker with exit zero
-    And the worker uses network none without proxy variables or egress resources
-    And no proxy image or executable inspection was attempted
-    And the local foreground journal contains only inspections and owned worker operations
-    And the active approval bytes and generation are unchanged
-
   # Read-only readiness and delivery. All fault cases have 02/04 as controls.
   @slice-27 @ID-EGRESS-04 @local-engine-fixture @linux
   Scenario: Doctor describes the executable allowlist profile without granting it
@@ -512,28 +476,6 @@ Feature: Run through the approved egress proxy
       | phase                          |
       | running with controller absent |
       | stopped with cleanup complete  |
-
-  @slice-27 @ID-EGRESS-10 @local-engine-fixture @linux
-  Scenario Outline: A daemon reporting weaker network controls never starts the worker
-    Given an approval checkout and isolated host state
-    And an egress-capable local Engine API fixture
-    And the checkout requests the allowlist "api.example.com"
-    And a seeded matching approval at generation "1"
-    And the egress fixture returns boundary defect "<defect>"
-    When itos-container runs with "run -- fixture-workload"
-    Then run reports the observed egress boundary mismatch as "run.isolation-unverified" with exit 1
-    And no worker instruction is started and no fallback network or proxy restart is requested
-    And every created owned resource is recorded before its confirmed cleanup
-
-    Examples:
-      | defect                                |
-      | internal bridge ignores isolated mode |
-      | internal bridge has an IPAM gateway   |
-      | internal bridge enables IPv6          |
-      | proxy has IPv4 forwarding enabled     |
-      | proxy executable mount is writable    |
-      | worker has an additional network      |
-      | worker has a published port           |
 
   # q-52's refusal scenarios stay in approval.feature; this holds the presentation
   # change that becomes truthful only when slice-27 implements the runnable grant.

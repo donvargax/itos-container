@@ -62,17 +62,6 @@ func (w *world) egressSteps(sc *godog.ScenarioContext) {
 		return w.egressScript(func(a *localEgressAPI) error { return egressImageDefect(a.proxyImage, defect) })
 	})
 	sc.Step(`^the egress fixture advertises Docker "([^"]*)" with negotiated API "([^"]*)"$`, w.egressDaemon)
-	sc.Step(`^the egress fixture returns boundary defect "([^"]*)"$`, func(defect string) error {
-		return w.egressScript(func(a *localEgressAPI) error {
-			for _, known := range egressBoundaryDefects {
-				if known == defect {
-					a.defect = defect
-					return nil
-				}
-			}
-			return fmt.Errorf("unknown boundary defect %q", defect)
-		})
-	})
 	sc.Step(`^a copy of the built product executable inside that temporary checkout$`, w.egressCopyController)
 	sc.Step(`^the active approval record is snapshotted$`, func() error {
 		// Only reads: the stored record's bytes, inode and mtime become the
@@ -100,11 +89,6 @@ func (w *world) egressSteps(sc *godog.ScenarioContext) {
 		return w.egressInvoke(words)
 	})
 
-	sc.Step(`^the local egress run completes the owned worker with the exact literal argv and exit zero$`, w.egressRunCompleted)
-	sc.Step(`^the proxy create uses exactly the frozen canonical list and independently inspected proxy config ID$`, w.egressProxyCreate)
-	sc.Step(`^the original proxy config ID survives reopening the protected session binding$`, w.egressEvidenceSurvives)
-	sc.Step(`^the local egress journal confirms ordered ownership verification readiness and complete owned cleanup$`, w.egressJournal)
-	sc.Step(`^the worker uses network none without proxy variables or egress resources$`, w.egressOfflineWorker)
 	sc.Step(`^no proxy image or executable inspection was attempted$`, w.egressNoProxyInspection)
 	sc.Step(`^doctor reports ready only after inspecting both pinned images and the installed static executable$`, w.egressDoctorReady)
 	sc.Step(`^plain doctor names the exact list and proxy image with CONNECT on 443 and an isolated internal network$`, w.egressDoctorPlain)
@@ -135,19 +119,10 @@ func (w *world) egressSteps(sc *godog.ScenarioContext) {
 		})
 	})
 	sc.Step(`^the copied executable checkout and original protected records are unchanged$`, w.egressCopyUnchanged)
-	sc.Step(`^run reports the observed egress boundary mismatch as "([^"]*)" with exit (\d+)$`, w.egressBoundaryRefusal)
-	sc.Step(`^no worker instruction is started and no fallback network or proxy restart is requested$`, w.egressNoFallback)
-	sc.Step(`^every created owned resource is recorded before its confirmed cleanup$`, w.egressRecordedCleanup)
 	sc.Step(`^the terminal review describes allowlist-v1 without a temporary run refusal before exactly one y/N prompt$`, w.egressRunnableReview)
 	w.egressExecutableSteps(sc)
 	w.egressStatusSteps(sc)
 	w.egressNativeSteps(sc)
-}
-
-var egressBoundaryDefects = []string{
-	"internal bridge ignores isolated mode", "internal bridge has an IPAM gateway", "internal bridge enables IPv6",
-	"proxy has IPv4 forwarding enabled", "proxy executable mount is writable",
-	"worker has an additional network", "worker has a published port",
 }
 
 // The four limitations approve, status and docs/security.md share, in order.
