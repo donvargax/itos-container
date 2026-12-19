@@ -1523,7 +1523,7 @@ Feature: An approved persistent home for one checkout's harness
   # the run goes on, so it fails at the exit code. In ID-HOME-46 the install calls a fetch that does
   # not exist and "up" fails, so it fails at the printed version.
 
-  @wip @slice-118 @ID-HOME-45 @local-engine-fixture @linux
+  @slice-118 @ID-HOME-45 @local-engine-fixture @linux
   Scenario: A regular file a lifecycle hook left at agy's data directory is kept and ends the run
     Given a credential approval checkout with private synthetic sources
     And the account home holds a synthetic Antigravity data directory with a login file, a conversation and a settings.json
@@ -1537,7 +1537,7 @@ Feature: An approved persistent home for one checkout's harness
     And the run's home still holds that regular file with the same bytes
     And the devcontainer CLI was never given the command
 
-  @wip @slice-118 @ID-HOME-46 @engine @linux
+  @slice-118 @ID-HOME-46 @engine @linux
   Scenario: With the real CLI and engine the install fetches agy on an image with no fetch and no curl
     Given an engine approval checkout on a Node image with no global fetch and no curl requesting offline at policy version "3" with an agy-login grant and a private account home
     When the product is asked to approve and then runs "agy --version" through the devcontainer CLI

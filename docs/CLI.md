@@ -617,8 +617,9 @@ and checks the archive's SHA-256,
 CA certificates when the image has none. The install needs an apt-based image when it has to add
 them. Approval records the version and the SHA-256, so a release of the product with another pin
 asks again. The install is a local feature of the product's own in a kept copy of the
-configuration; nothing is written to the checkout. If a lifecycle hook leaves files in the run
-home's `~/.gemini/antigravity-cli`, the run fails its check and deletes nothing. The person's smoke
+configuration; nothing is written to the checkout. If a lifecycle hook leaves a file, or a
+directory that holds anything, at the run home's `~/.gemini/antigravity-cli`, the run fails its check
+and does not delete it. The person's smoke
 record is [slice-118-agy-smoke.md](proof/slice-118-agy-smoke.md).
 
 The `agy` download is the Linux x64 archive and supports Linux amd64 only. ARM support is out of

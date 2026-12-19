@@ -9,7 +9,7 @@ fi
 tarball=$(mktemp)
 if command -v curl >/dev/null; then
   curl -fsSL -o "$tarball" "$url"
-elif command -v node >/dev/null; then
+elif command -v node >/dev/null && node -e 'process.exit(typeof fetch === "function" ? 0 : 1)'; then
   node -e 'fetch(process.argv[1]).then(async r => { if (!r.ok) throw new Error("HTTP " + r.status); require("fs").writeFileSync(process.argv[2], Buffer.from(await r.arrayBuffer())) })' "$url" "$tarball"
 else
   apt-get update && apt-get install -y --no-install-recommends curl && curl -fsSL -o "$tarball" "$url"
