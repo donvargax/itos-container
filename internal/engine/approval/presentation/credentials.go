@@ -28,6 +28,9 @@ func CredentialLines(grants []port.CredentialGrant, network, cli bool) []string 
 		if granted(grants, port.AntigravityKind) {
 			exposure = append(exposure, port.AntigravityExposure, port.AntigravityRefresh)
 		}
+		if granted(grants, "codex-login") {
+			exposure = append(exposure, port.CodexLoginShared)
+		}
 		if refused := refusedKinds(grants); len(refused) > 0 {
 			exposure = []string{"This profile grants credentials that run refuses (" + strings.Join(refused, ", ") + "): a run with this approval does not start, so no credential value reaches a worker."}
 		}
@@ -46,21 +49,28 @@ func granted(grants []port.CredentialGrant, kind string) bool {
 // delivered is how the profile line says a run on the CLI path delivers the grants.
 func delivered(grants []port.CredentialGrant) string {
 	var how []string
-	if granted(grants, "claude-token") {
+	agy, codex := granted(grants, port.AntigravityKind), granted(grants, "codex-login")
+	switch {
+	case granted(grants, "claude-token") && codex:
+		how = append(how, "the claude-token as an environment variable of the devcontainer exec calls")
+	case granted(grants, "claude-token"):
 		how = append(how, "each approved credential as an environment variable of the devcontainer exec calls")
 	}
-	if granted(grants, port.AntigravityKind) {
+	if agy {
 		how = append(how, "the Antigravity data directory read-write at /run/itos-container/credentials/"+port.AntigravityKind)
+	}
+	if codex {
+		how = append(how, "the Codex login directory read-write at /run/itos-container/credentials/codex-login")
 	}
 	return strings.Join(how, " and ")
 }
 
 // refusedKinds are the kinds of the grants a run on the CLI path refuses: every kind but the
-// claude-token and the Antigravity login.
+// claude-token and the two logins, which it delivers.
 func refusedKinds(grants []port.CredentialGrant) []string {
 	var kinds []string
 	for _, g := range grants {
-		if g.Kind != "claude-token" && g.Kind != port.AntigravityKind && !slices.Contains(kinds, g.Kind) {
+		if g.Kind != "claude-token" && g.Kind != port.AntigravityKind && g.Kind != "codex-login" && !slices.Contains(kinds, g.Kind) {
 			kinds = append(kinds, g.Kind)
 		}
 	}
@@ -76,15 +86,15 @@ func grantLines(grants []port.CredentialGrant) []string {
 }
 
 // environmentGrantLines are grantLines for the CLI path: env="NAME" in place of target= for a
-// claude-token, whose value is the environment variable named TokenVariable, the mounted directory
-// of an Antigravity login, and no target for a grant the run refuses.
+// claude-token, whose value is the environment variable named TokenVariable; the mounted directory
+// beside the source for a login; and no target for a grant the run refuses.
 func environmentGrantLines(grants []port.CredentialGrant) []string {
 	lines := grantLines(grants)
 	for i, g := range grants {
 		switch g.Kind {
 		case "claude-token":
 			lines[i] = fmt.Sprintf("credentials: %s source=%s env=%s", g.Kind, jsonText(g.Source), jsonText("CLAUDE_CODE_OAUTH_TOKEN"))
-		case port.AntigravityKind:
+		case port.AntigravityKind, "codex-login":
 			lines[i] = fmt.Sprintf("credentials: %s source=%s directory=%s target=%s", g.Kind, jsonText(g.Source), jsonText(path.Dir(g.Source)), jsonText(g.Target))
 		default:
 			lines[i] = fmt.Sprintf("credentials: %s source=%s refused by run, not delivered", g.Kind, jsonText(g.Source))
@@ -172,10 +182,16 @@ func (u UI) credentialDisclosure(effective any) {
 		}
 		_, _ = fmt.Fprintln(u.Out, gate)
 	}
-	installs, _ := s["installs"].([]any)
-	for _, raw := range installs {
-		if i, _ := raw.(map[string]any); i["name"] == "agy" {
-			_, _ = fmt.Fprintf(u.Out, "Run adds Antigravity CLI %v (release archive SHA-256 %v) as agy.\n", i["version"], i["sha256"])
+	installed, _ := s["installs"].([]any)
+	for _, raw := range installed {
+		add, _ := raw.(map[string]any)
+		version, _ := add["version"].(string)
+		sum, _ := add["sha256"].(string)
+		switch add["name"] {
+		case "agy":
+			_, _ = fmt.Fprintf(u.Out, "Run adds Antigravity CLI %s (release archive SHA-256 %s) as agy.\n", terminalText(version), terminalText(sum))
+		case "codex":
+			_, _ = fmt.Fprintf(u.Out, "Run adds Codex %s (release package SHA-256 %s), with its own update check, analytics, plugins and sandbox off; the container is the sandbox.\n", terminalText(version), terminalText(sum))
 		}
 	}
 }

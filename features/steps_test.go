@@ -78,6 +78,7 @@ type world struct {
 	slice111World       *slice111World // the whole approved configuration (slice-111)
 	slice106World       *slice106World // open network on the CLI path (slice-106)
 	slice100World       *slice100World // the Claude token and harness feature (slice-100)
+	slice109World       *slice109World // the codex-login grant and the Codex install (slice-109)
 	slice102World       *slice102World // a clone approved through the project its caller names (slice-102)
 	slice108World       *slice108World // the caller's mounts and environment names (slice-108)
 	slice118World       *slice118World // the shared Antigravity login (slice-118)
@@ -272,7 +273,7 @@ func initializeScenario(sc *godog.ScenarioContext, root, bin string) *world {
 	w.slice106Steps(sc)
 	w.slice100Steps(sc)
 	w.slice108Steps(sc)
-	w.slice118Steps(sc)
+	w.loginSteps(sc)
 	return w
 }
 

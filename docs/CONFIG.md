@@ -612,10 +612,17 @@ do not establish sandbox argv or credential rules.
 ## Policy version 3: credential requests
 
 [Version 3's schema](schemas/itos-container-v3.schema.json) extends version 2 with
-optional `credentials`. Omission means no grants. A present list is nonempty and each
-entry has exactly `kind` and `source`, except `agy-login`, which has `kind` alone. The
-case-sensitive kinds are `claude-token`, `agy-login` and `github-token`, each at most once. There
-is no Codex kind, inline value, target override, command or environment key. Versions 1 and 2 continue to reject `credentials`.
+optional `credentials`. Omission means no grants. A present list is nonempty. The
+case-sensitive kinds are `claude-token`, `agy-login`, `codex-login` and `github-token`, each at
+most once. An `agy-login` or `codex-login` entry has `kind` alone. Every other entry has exactly
+`kind` and `source`. There is no inline value, target override, command or environment key.
+Versions 1 and 2 continue to reject `credentials`.
+
+A `codex-login` grant's source is always `~/.codex-login/auth.json` under the account
+home, so no policy chooses which directory is mounted; a `source` key on it is
+`policy.unknown_key`. From there it is an ordinary `~/` source: the same source checks
+apply, and the approval binds its expanded path, not its bytes. A run mounts its directory
+read-write; see [Headless Codex](CLI.md#headless-codex).
 
 ```yaml
 version: 3
@@ -802,6 +809,10 @@ contact, because GitHub credentials stay on the host. A grant added, removed or 
 since approval refuses with `run.approval-changed` naming `/credentials` (and `/profile`
 when the first grant is added or the last removed), exit 1, before any engine contact. See
 [CLI](CLI.md#headless-claude-code).
+
+With a `codex-login` grant the run mounts the login's directory read-write at
+`/run/itos-container/credentials/codex-login` and sets `CODEX_HOME` to `.codex` in the
+run's own home; see [Headless Codex](CLI.md#headless-codex).
 
 ## Remaining specification work
 

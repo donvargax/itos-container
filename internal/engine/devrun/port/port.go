@@ -29,6 +29,9 @@ var ErrToken = errors.New("the claude-token source cannot give a token")
 // ErrSocket is a Unix socket found in the checkout.
 var ErrSocket = errors.New("the checkout holds a Unix socket")
 
+// CodexLoginTarget is where the codex-login grant's directory is mounted.
+const CodexLoginTarget = "/run/itos-container/credentials/codex-login" // #nosec G101 -- a path, never a credential value.
+
 // Install is one of the product's own local features, added to the image at up: it is written to
 // the folder Name beside the kept copy's configuration, which --additional-features names as
 // "./Name". Files are its files by name, devcontainer-feature.json and install.sh.
@@ -73,6 +76,8 @@ type Plan struct {
 	Installs []Install
 	// AntigravityData is the host directory of the approved agy-login grant, "" without one.
 	AntigravityData string
+	// CodexLogin is the host directory of the approved codex-login grant, "" without one.
+	CodexLogin string
 	// MountSources are the approved bind sources whose links lead elsewhere than where they are
 	// written: each Source below the root is mounted at the approved place, Resolved, which is
 	// relative to the root or a whole path.

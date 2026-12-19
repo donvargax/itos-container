@@ -42,7 +42,7 @@ func (w *world) slice100Real() *slice100Engine {
 
 func (w *world) slice100EngineSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^an engine approval checkout on a Node image requesting open at policy version "([^"]*)" with a claude-token grant$`, w.slice100Checkout)
-	sc.Step(`^the product runs the probe that prints the SHA-256 of "([^"]*)" through the devcontainer CLI$`, func(name string) error {
+	sc.Step(`^the product runs the probe that prints the SHA-256 of "([A-Z][A-Z0-9_]*)" through the devcontainer CLI$`, func(name string) error {
 		return w.slice100Run(`while [ ! -e go ]; do sleep 0.1; done` + "\n" + `echo "token:$(printf %s "$` + name + `" | sha256sum | cut -d' ' -f1)"`)
 	})
 	sc.Step(`^the product runs the Claude Code version check through the devcontainer CLI$`, func() error {
@@ -121,8 +121,16 @@ func (w *world) slice100Checkout(version string) error {
 }
 
 // slice100Pull pulls the Node image through the engine and waits for its end.
-func (w *world) slice100Pull() error {
-	response, err := w.doctor.real.client.Post("http://engine/images/create?fromImage=node&tag=22-bookworm-slim", "application/json", nil)
+func (w *world) slice100Pull() error { return w.slice100PullImage(slice100Image) }
+
+// slice100PullImage pulls a public image named as repository:tag or repository:tag@digest.
+func (w *world) slice100PullImage(image string) error {
+	name, digest, pinned := strings.Cut(image, "@")
+	repository, tag, _ := strings.Cut(name, ":")
+	if pinned {
+		tag = digest
+	}
+	response, err := w.doctor.real.client.Post("http://engine/images/create?fromImage="+repository+"&tag="+tag, "application/json", nil)
 	if err != nil {
 		return err
 	}
@@ -131,7 +139,7 @@ func (w *world) slice100Pull() error {
 		return err
 	}
 	if response.StatusCode != 200 {
-		return fmt.Errorf("pulling %s: HTTP %d", slice100Image, response.StatusCode)
+		return fmt.Errorf("pulling %s: HTTP %d", image, response.StatusCode)
 	}
 	return nil
 }

@@ -110,7 +110,7 @@ func (f Files) intact(dir string, plan port.Plan, config []byte) bool {
 			return false
 		}
 	}
-	return true
+	return installed(filepath.Join(devcontainer, plan.ConfigDir), plan.Installs)
 }
 
 // build makes the copy in a folder of its own: the approved configuration and lock file, and each
@@ -169,7 +169,7 @@ func (f Files) build(dir string, plan port.Plan, config []byte) error {
 			return port.ErrChanged
 		}
 	}
-	return nil
+	return install(folder, plan.Installs)
 }
 
 // withPins is the approved lock file, or an empty one, with an entry for each pin: the feature

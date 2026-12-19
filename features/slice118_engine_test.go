@@ -9,7 +9,6 @@ package features
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -99,40 +98,18 @@ exec node -e "$1" "$2"`
 // slice118Engine is a real-engine row's state.
 type slice118Engine struct{ approved int }
 
-// slice118OldImage is Node 16 on bookworm-slim, pinned by digest: it has no global fetch, no curl and
-// no wget, and it has apt.
-const slice118OldImage = "node:16-bookworm-slim@sha256:89061680359f5d9103d24f0066e2c96a8018c24d5c4fe8eb8d59d16dd4ab64ba"
-
-// slice118OldCheckout is slice118Checkout on slice118OldImage.
-func (w *world) slice118OldCheckout(version string) error {
-	if err := w.slice118Checkout(version); err != nil {
-		return err
-	}
-	d := w.doctor
-	_, digest, _ := strings.Cut(slice118OldImage, "@")
-	response, err := d.real.client.Post("http://engine/images/create?fromImage=node&tag="+digest, "application/json", nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = response.Body.Close() }()
-	if _, err := io.Copy(io.Discard, response.Body); err != nil {
-		return err
-	}
-	if response.StatusCode != 200 {
-		return fmt.Errorf("pulling %s: HTTP %d", slice118OldImage, response.StatusCode)
-	}
-	d.cleanup = append(d.cleanup, func() { w.slice98RemoveContainers(slice118OldImage, d.imageID) })
-	d.image = slice118OldImage
-	d.manifest["image"] = slice118OldImage
-	return w.approvalManifest()
+func (w *world) slice118Checkout(version string) error {
+	return w.slice118CheckoutOn(version, slice100Image)
 }
 
-func (w *world) slice118Checkout(version string) error {
+// slice118CheckoutOn is the engine checkout on a Node image of the caller's choice, with the
+// agy-login policy and the synthetic data directory in the private account home.
+func (w *world) slice118CheckoutOn(version, image string) error {
 	if err := w.devcontainerEngineCheckout(); err != nil {
 		return err
 	}
 	d := w.doctor
-	if err := w.slice100Pull(); err != nil {
+	if err := w.slice100PullImage(image); err != nil {
 		return err
 	}
 	if err := w.slice118Directory(); err != nil {
@@ -142,9 +119,9 @@ func (w *world) slice118Checkout(version string) error {
 	if err := os.WriteFile(filepath.Join(d.checkout, "itos-container.yaml"), []byte(policy), 0o600); err != nil {
 		return err
 	}
-	d.cleanup = append(d.cleanup, func() { w.slice98RemoveContainers(slice100Image, d.imageID) })
-	d.image = slice100Image
-	d.manifest["image"] = slice100Image
+	d.cleanup = append(d.cleanup, func() { w.slice98RemoveContainers(image, d.imageID) })
+	d.image = image
+	d.manifest["image"] = image
 	return w.approvalManifest()
 }
 
@@ -172,14 +149,6 @@ func (w *world) slice118Run(command ...string) error {
 	return nil
 }
 
-// slice118Printed is whether the command printed the whole line.
-func (w *world) slice118Printed(line string) error {
-	if !slice98Lines(w.stdout)[line] {
-		return fmt.Errorf("the command did not print the line %q\n%s", line, w.report())
-	}
-	return nil
-}
-
 type slice118ACP struct {
 	Session string
 	Prompts []struct {
@@ -201,26 +170,21 @@ func (w *world) slice118ACP() (slice118ACP, error) {
 
 func (w *world) slice118EngineSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^an engine approval checkout on a Node image requesting offline at policy version "([^"]*)" with an agy-login grant and a private account home$`, w.slice118Checkout)
-	sc.Step(`^the product is asked to approve and then runs "agy --version" and "agy -p" against the stand-in endpoint through the devcontainer CLI$`, func() error {
-		return w.slice118Run("sh", "-c", slice118Script, "sh", slice118StandIn, "print")
-	})
 	sc.Step(`^the product is asked to approve and then runs an ACP client that sends "initialize", "session/new" and two prompts to "agy acp" against the stand-in endpoint through the devcontainer CLI$`, func() error {
 		return w.slice118Run("sh", "-c", slice118Script, "sh", slice118StandIn, "acp")
 	})
-	sc.Step(`^an engine approval checkout on a Node image with no global fetch and no curl requesting offline at policy version "([^"]*)" with an agy-login grant and a private account home$`, w.slice118OldCheckout)
+	sc.Step(`^an engine approval checkout on a Node image with no global fetch and no curl requesting offline at policy version "([^"]*)" with an agy-login grant and a private account home$`, func(version string) error {
+		return w.slice118CheckoutOn(version, slice109OldNodeImage)
+	})
 	sc.Step(`^the product is asked to approve and then runs "agy --version" through the devcontainer CLI$`, func() error {
 		return w.slice118Run("agy", "--version")
 	})
-	sc.Step(`^the command printed the line "([^"]*)"$`, w.slice118Printed)
-	sc.Step(`^the command printed the stand-in's reply$`, func() error { return w.slice118Printed("stand-in reply to one") })
-	sc.Step(`^the stand-in endpoint received the synthetic login's access token$`, func() error {
-		return w.slice118Printed("token:" + slice100SHA(w.slice118().access))
-	})
+	sc.Step(`^the command printed the stand-in's reply$`, func() error { return w.loginPrinted("stand-in reply to one") })
 	sc.Step(`^"~/\.gemini/antigravity-cli" in the container led to the mounted directory, and the image had CA certificates$`, func() error {
-		if err := w.slice118Printed("data:" + slice118Target); err != nil {
+		if err := w.loginPrinted("data:" + slice118Target); err != nil {
 			return err
 		}
-		return w.slice118Printed("ca:present")
+		return w.loginPrinted("ca:present")
 	})
 	sc.Step(`^the account home's data directory holds the run's new conversation beside the earlier one and the same login$`, func() error {
 		data := w.slice118Data()

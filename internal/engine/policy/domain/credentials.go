@@ -31,9 +31,17 @@ func inspectCredentials(value port.Value) ([]port.Credential, []port.Issue) {
 			continue
 		}
 		kind, exists := entry.Fields["kind"]
-		fixed := exists && kind.Kind == port.String && kind.Text == agyLogin
+		fixed := ""
+		if exists && kind.Kind == port.String {
+			switch kind.Text {
+			case agyLogin:
+				fixed = agyLoginSource
+			case port.CodexLoginKind:
+				fixed = port.CodexLoginSource
+			}
+		}
 		keys := []string{"kind", "source"}
-		if fixed {
+		if fixed != "" {
 			keys = keys[:1]
 		}
 		issues = append(issues, unknown(entry, []string{"credentials", index}, 3, keys...)...)
@@ -42,15 +50,15 @@ func inspectCredentials(value port.Value) ([]port.Credential, []port.Issue) {
 			issues = append(issues, issue(port.Required, index, "kind"))
 		case kind.Kind != port.String:
 			issues = append(issues, issue(port.Type, index, "kind"))
-		case kind.Text != "claude-token" && kind.Text != "github-token" && !fixed:
+		case kind.Text != "claude-token" && kind.Text != "github-token" && fixed == "":
 			issues = append(issues, issue(port.CredentialKind, index, "kind"))
 		case seen[kind.Text]:
 			issues = append(issues, issue(port.CredentialDuplicate, index, "kind"))
 		default:
 			seen[kind.Text] = true
 		}
-		if fixed {
-			grants = append(grants, port.Credential{Kind: agyLogin, Source: agyLoginSource})
+		if fixed != "" {
+			grants = append(grants, port.Credential{Kind: kind.Text, Source: fixed})
 			continue
 		}
 		source, exists := entry.Fields["source"]

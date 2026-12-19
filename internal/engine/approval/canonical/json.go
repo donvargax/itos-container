@@ -14,6 +14,7 @@ import (
 	"github.com/donvargax/itos-container/internal/engine/approval/port"
 	manifestport "github.com/donvargax/itos-container/internal/engine/manifest/port"
 	policydomain "github.com/donvargax/itos-container/internal/engine/policy/domain"
+	policyport "github.com/donvargax/itos-container/internal/engine/policy/port"
 	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 )
 
@@ -88,17 +89,59 @@ type settings struct {
 	Manifest    manifest               `json:"manifest"`
 	Image       image                  `json:"image"`
 	Credentials []port.CredentialGrant `json:"credentials,omitempty"`
-	// Installs are the programs the product adds to the image for the grants, each pinned.
-	Installs []install `json:"installs,omitempty"`
 	// Devcontainer binds the merged configuration, feature sources and lock file the
 	// CLI read (slice-97). A record written before it has none and compares as changed.
 	Devcontainer *devcontainer `json:"devcontainer,omitempty"`
+	// Installs are the programs the product adds to the image for a run's harness, each from its own
+	// pinned release, so a product with another pin asks for approval again (slice-109).
+	Installs []install `json:"installs,omitempty"`
 }
+
 type install struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
 	SHA256  string `json:"sha256"`
 }
+
+// installs are what the product adds beyond the project's own features: the pinned agy for an
+// agy-login grant, and the pinned Codex for a codex-login grant whose project lists no codex feature.
+func installs(grants []port.CredentialGrant, configuration manifestport.Value) []install {
+	granted := func(kind string) bool {
+		return slices.ContainsFunc(grants, func(g port.CredentialGrant) bool { return g.Kind == kind })
+	}
+	var out []install
+	if granted(port.AntigravityKind) {
+		out = append(out, install{"agy", readiness.AntigravityVersion, readiness.AntigravitySHA256})
+	}
+	if !granted(policyport.CodexLoginKind) {
+		return out
+	}
+	for key := range configuration.Fields["features"].Fields {
+		if readiness.NamesCodex(key) {
+			return out
+		}
+	}
+	return append(out, install{"codex", readiness.CodexVersion, readiness.CodexSHA256})
+}
+
+// validInstalls accepts each install once and only beside the grant that asks for it, and requires
+// agy's beside its grant.
+func validInstalls(list []install, grants []port.CredentialGrant) bool {
+	granted := func(kind string) bool {
+		return slices.ContainsFunc(grants, func(g port.CredentialGrant) bool { return g.Kind == kind })
+	}
+	kinds := map[string]string{"agy": port.AntigravityKind, "codex": policyport.CodexLoginKind}
+	seen := map[string]bool{}
+	for _, i := range list {
+		kind, known := kinds[i.Name]
+		if !known || seen[i.Name] || !granted(kind) || i.Version == "" || !sha("sha256:"+i.SHA256) {
+			return false
+		}
+		seen[i.Name] = true
+	}
+	return seen["agy"] || !granted(port.AntigravityKind)
+}
+
 type home struct {
 	Storage   string        `json:"storage"`
 	Target    string        `json:"target"`
@@ -196,14 +239,12 @@ func (JSON) Candidate(r readiness.Result, uid, gid string) port.Candidate {
 	}
 	for _, grant := range r.Policy.Policy.Credentials {
 		s.Credentials = append(s.Credentials, port.CredentialGrant{Kind: grant.Kind, Source: grant.Source, Target: "/run/itos-container/credentials/" + grant.Kind})
-		if grant.Kind == port.AntigravityKind {
-			s.Installs = append(s.Installs, install{"agy", readiness.AntigravityVersion, readiness.AntigravitySHA256})
-		}
 	}
 	if len(s.Credentials) > 0 {
 		slices.SortFunc(s.Credentials, func(a, b port.CredentialGrant) int { return strings.Compare(a.Kind, b.Kind) })
 		s.Profile = strings.TrimSuffix(s.Profile, "-v1") + "-credentials-v1"
 	}
+	s.Installs = installs(s.Credentials, m.Configuration)
 	if r.Policy.Policy.Home != nil {
 		h := volumeHome()
 		if r.Policy.Policy.Home.Harness == "codex" {
@@ -324,20 +365,7 @@ func validCheckout(s settings) bool {
 	return false
 }
 
-// validInstalls is a pinned agy exactly when the settings grant an Antigravity login.
-func validInstalls(s settings) bool {
-	granted := slices.ContainsFunc(s.Credentials, func(g port.CredentialGrant) bool { return g.Kind == port.AntigravityKind })
-	i := slices.IndexFunc(s.Installs, func(i install) bool { return i.Name == "agy" })
-	if i < 0 {
-		return !granted
-	}
-	return granted && s.Installs[i].Version != "" && len(s.Installs[i].SHA256) == 64
-}
-
 func validProfile(s settings) bool {
-	if !validInstalls(s) {
-		return false
-	}
 	n := s.Policy.Network
 	profile := s.Profile
 	if s.Home != nil {
@@ -345,6 +373,9 @@ func validProfile(s settings) bool {
 			return false
 		}
 		profile = strings.TrimSuffix(profile, "-home-v1") + "-v1"
+	}
+	if !validInstalls(s.Installs, s.Credentials) {
+		return false
 	}
 	if len(s.Credentials) > 0 {
 		if s.Policy.Version != 3 || !validGrants(s.Credentials) {
@@ -393,7 +424,7 @@ func validProxy(p *proxy) bool {
 func validGrants(grants []port.CredentialGrant) bool {
 	targets := map[string]bool{}
 	for i, g := range grants {
-		if (g.Kind != "claude-token" && g.Kind != "github-token" && g.Kind != port.AntigravityKind) || (i > 0 && grants[i-1].Kind >= g.Kind) || !policydomain.ValidCredentialPath(g.Source) || !policydomain.ValidCredentialPath(g.Target) {
+		if (g.Kind != "claude-token" && g.Kind != port.AntigravityKind && g.Kind != policyport.CodexLoginKind && g.Kind != "github-token") || (i > 0 && grants[i-1].Kind >= g.Kind) || !policydomain.ValidCredentialPath(g.Source) || !policydomain.ValidCredentialPath(g.Target) {
 			return false
 		}
 		name, ok := strings.CutPrefix(g.Target, "/run/itos-container/credentials/")

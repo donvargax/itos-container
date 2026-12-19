@@ -120,6 +120,15 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 	}
 	config := Compose(project, dir.Environment(), plan.UID+":"+plan.GID, plan.Root, plan.Workspace, route, plan.Token != "", r.Turn)
 	ready := antigravity(plan, config)
+	if plan.CodexLogin != "" {
+		config = WithCodexLogin(config, plan.CodexLogin)
+		// The check also makes CODEX_HOME, in the run's own home, before the command starts.
+		script := codexHome
+		if plan.AntigravityData != "" {
+			script = antigravityLink + " && " + codexHome
+		}
+		ready = []string{"--", "sh", "-c", script}
+	}
 	override, err := dir.Write(config)
 	if err != nil {
 		result.Outcome = session.IntentWrite
