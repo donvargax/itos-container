@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/csv"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -241,6 +242,35 @@ func slice117Install(c slice98Call) string {
 	return text
 }
 
+// slice117Calls is the devcontainer calls of one verb, of which there must be at least one.
+func (w *world) slice117Calls(verb string) ([]slice98Call, error) {
+	calls, err := w.slice98Calls()
+	if err != nil {
+		return nil, err
+	}
+	calls = slices.DeleteFunc(slices.Clone(calls), func(c slice98Call) bool { return c.Verb != verb })
+	if len(calls) == 0 {
+		return nil, fmt.Errorf("the devcontainer CLI was never called as %s", verb)
+	}
+	return calls, nil
+}
+
+// slice117LocalFeature is whether a call's --additional-features names a feature by a path.
+func slice117LocalFeature(c slice98Call) bool {
+	for i := 0; i+1 < len(c.Argv); i++ {
+		var features map[string]any
+		if c.Argv[i] != "--additional-features" || json.Unmarshal([]byte(c.Argv[i+1]), &features) != nil {
+			continue
+		}
+		for key := range features {
+			if strings.HasPrefix(key, ".") || filepath.IsAbs(key) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (w *world) slice117Steps(sc *godog.ScenarioContext) {
 	w.slice117EngineSteps(sc)
 	sc.Step(`^a synthetic pi agent folder of mode 0755 holding a synthetic login beside settings and a session$`, func() error {
@@ -402,33 +432,46 @@ func (w *world) slice117Steps(sc *godog.ScenarioContext) {
 		}
 		return w.approvalManifest()
 	})
-	sc.Step(`^the read-configuration call and the "up" call were each (given|not given) the product's install of pi "([^"]*)" with that package's integrity$`, func(given, version string) error {
-		calls, err := w.slice98Calls()
+	sc.Step(`^the read-configuration call was made and was given no product install of pi$`, func() error {
+		calls, err := w.slice117Calls("read-configuration")
 		if err != nil {
 			return err
 		}
-		reads, ups := 0, 0
 		for _, c := range calls {
-			switch c.Verb {
-			case "read-configuration":
-				reads++
-			case "up":
-				ups++
-			default:
-				continue
-			}
-			text := slice117Install(c)
-			// Before approval the read may not yet hold a digest, but it names the same install.
-			has := strings.Contains(text, slice117Package) && strings.Contains(text, version) && strings.Contains(text, slice117Integrity)
-			if given == "given" && !has {
-				return fmt.Errorf("the %s call was not given pi %s with its integrity: %q", c.Verb, version, c.Argv)
-			}
-			if given == "not given" && strings.Contains(text, "pi-coding-agent") {
-				return fmt.Errorf("the %s call was given a pi install: %q", c.Verb, c.Argv)
+			if strings.Contains(slice117Install(c), "pi-coding-agent") || slice117LocalFeature(c) {
+				return fmt.Errorf("the read-configuration call was given a product install: %q", c.Argv)
 			}
 		}
-		if reads == 0 || ups == 0 {
-			return fmt.Errorf("%d read-configuration and %d up calls, want both", reads, ups)
+		return nil
+	})
+	sc.Step(`^the "up" call was (given|not given) the product's install of pi "([^"]*)" with that package's integrity$`, func(given, version string) error {
+		calls, err := w.slice117Calls("up")
+		if err != nil {
+			return err
+		}
+		for _, c := range calls {
+			text := slice117Install(c)
+			has := slice117LocalFeature(c) && strings.Contains(text, slice117Package) && strings.Contains(text, version) && strings.Contains(text, slice117Integrity)
+			if given == "given" && !has {
+				return fmt.Errorf("the up call was not given pi %s with its integrity: %q", version, c.Argv)
+			}
+			if given == "not given" && (strings.Contains(text, "pi-coding-agent") || slice117LocalFeature(c)) {
+				return fmt.Errorf("the up call was given a pi install: %q", c.Argv)
+			}
+		}
+		return nil
+	})
+	sc.Step(`^the stored approval (binds|does not bind) the product's pi "([^"]*)" with that package's integrity$`, func(binds, version string) error {
+		record, err := os.ReadFile(w.approval.record)
+		if err != nil {
+			return fmt.Errorf("no stored approval: %w", err)
+		}
+		text := string(record)
+		if binds == "binds" && (!strings.Contains(text, slice117Package) || !strings.Contains(text, version) || !strings.Contains(text, slice117Integrity)) {
+			return fmt.Errorf("the stored approval does not hold pi %s with its integrity", version)
+		}
+		if binds != "binds" && strings.Contains(text, slice117Integrity) {
+			return fmt.Errorf("the stored approval holds the pi install")
 		}
 		return nil
 	})

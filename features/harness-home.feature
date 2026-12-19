@@ -1508,14 +1508,18 @@ Feature: An approved persistent home for one checkout's harness
   #   sha512-Z41LpZ3yYHSC/UUps6Mr39UMFPwH8elhJBG9DY1P7kuzsE5qSK/6eMj2EHzO5evJRQWLbKSqUMw+4nCNtIyiQg==
   # with pi on the PATH. pi's package has no shrinkwrap, so its dependencies are not pinned. The
   # image must have Node 22.19 or later and npm; without them up fails as any feature's install does.
-  # The install is part of the approved features and of the fingerprint, as the claude-code feature
-  # is (ID-HOME-35), so a product with another pin asks for approval again. It is added when the
-  # grant is held and no key of the configuration's own "features" has "pi" as its last path element,
+  # The approval binds the version and the integrity, which are part of the fingerprint, so a product
+  # with another pin asks for approval again. read-configuration is not given the install: tried with
+  # devcontainer CLI 0.86.0, a local feature outside the checkout is refused there, as an absolute
+  # path ("An Absolute path to a local feature is not allowed.") and as a relative one ("Resolved
+  # path must be a child of the .devcontainer/ folder."), and the checkout holds no file of the
+  # install. up alone gets the pinned install, from the run's own copy outside the checkout, and only
+  # when it is needed: the grant is held and no key of the configuration's own "features" has "pi" as its last path element,
   # any publisher, tag or digest. A pi installed by the image or a Dockerfile is not detected and the
   # pinned one is added too.
   #
   # Where each row fails today: pi-login is an unknown kind, so approve and run exit 2 with
-  # policy.credential_kind. The "given" and "not given" steps require that both calls were made.
+  # policy.credential_kind. The steps about each call require that the call was made.
 
   @wip @slice-117 @ID-PI-02 @local-engine-fixture @linux
   Scenario Outline: A pi-login run adds the pinned pi install only when the project lists no pi feature
@@ -1526,15 +1530,17 @@ Feature: An approved persistent home for one checkout's harness
     When itos-container approves at a terminal and answers yes
     And a local Engine API fixture that lists and removes containers by label
     And itos-container runs with "run -- git status"
-    Then the read-configuration call and the "up" call were each <given> the product's install of pi "1.4.0" with that package's integrity
+    Then the read-configuration call was made and was given no product install of pi
+    And the "up" call was <given> the product's install of pi "1.4.0" with that package's integrity
+    And the stored approval <binds> the product's pi "1.4.0" with that package's integrity
     And the approve output <says> the whole line "Run adds pi 1.4.0 (npm package integrity sha512-Z41LpZ3yYHSC/UUps6Mr39UMFPwH8elhJBG9DY1P7kuzsE5qSK/6eMj2EHzO5evJRQWLbKSqUMw+4nCNtIyiQg==); its dependencies are not pinned."
     And the checkout holds no file of the install
     And it exits with code 0
 
     Examples:
-      | listed                        | given     | says          |
-      |                               | given     | has           |
-      | ghcr.io/example/features/pi:1 | not given | does not have |
+      | listed                        | given     | binds         | says          |
+      |                               | given     | binds         | has           |
+      | ghcr.io/example/features/pi:1 | not given | does not bind | does not have |
 
   @wip @slice-117 @ID-PI-05 @engine @linux
   Scenario: With the real CLI and engine a pi-login run finds the pinned pi on its PATH
