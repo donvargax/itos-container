@@ -96,3 +96,25 @@ func TestAnInstallIsKeptInACopyThatIsTheWorkspaceAndMadeAgainWhenItDiffers(t *te
 		t.Fatalf("after a change: %+v, %v", again, err)
 	}
 }
+
+func TestAdditionalFeaturesThatAreNotAnObjectAreAnError(t *testing.T) {
+	if got, err := additionalFeatures("not JSON", []port.Install{{Name: "x"}}); err == nil {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestAnInstallThatCannotBeWrittenIsAnError(t *testing.T) {
+	installs := []port.Install{{Name: "x", Files: map[string]string{"install.sh": "a"}}}
+	for name, block := range map[string]func(folder string) error{
+		"a file for the folder": func(folder string) error { return os.WriteFile(filepath.Join(folder, "x"), nil, 0o600) },
+		"a folder for the file": func(folder string) error { return os.MkdirAll(filepath.Join(folder, "x", "install.sh"), 0o700) },
+	} {
+		folder := t.TempDir()
+		if err := block(folder); err != nil {
+			t.Fatal(err)
+		}
+		if err := install(folder, installs); err == nil {
+			t.Errorf("%s: installed", name)
+		}
+	}
+}
