@@ -595,6 +595,42 @@ func TestCredentialStateMountIdentityCannotChangeAtSameCoordinate(t *testing.T) 
 	}
 }
 
+// tableClock notes how often the clock had been read when each mount table was.
+type tableClock struct {
+	*porttest.CredentialFiles
+	readsAtTable []int
+}
+
+func (c *tableClock) Mounts() ([]port.CredentialMount, bool) {
+	c.readsAtTable = append(c.readsAtTable, c.ClockReads)
+	return c.CredentialFiles.Mounts()
+}
+
+// The last read before the second table is the one that completes a source's first observation.
+// Only that read is late, so the second observation completes and matches the first, and the
+// incomplete first one alone must refuse the source.
+func TestCredentialSourceWhoseFirstObservationRanPastTheDeadlineIsUnavailable(t *testing.T) {
+	inspect := func(ticks []time.Duration) (*tableClock, port.CredentialResult) {
+		f, c, grants := credentialDomainFixture()
+		f.ClockTicks = ticks
+		clock := &tableClock{CredentialFiles: f}
+		c.FS = clock
+		return clock, c.Inspect(grants)
+	}
+	onTime, got := inspect([]time.Duration{0})
+	if len(got.Issues) != 0 || len(onTime.readsAtTable) != 2 {
+		t.Fatalf("on time: %v, tables at %v", got.Issues, onTime.readsAtTable)
+	}
+	last := onTime.readsAtTable[1] - 1
+	ticks := make([]time.Duration, last+2)
+	ticks[last] = 10 * time.Second
+	_, got = inspect(ticks)
+	want := []port.CredentialIssue{{Rule: "credential.unavailable", Index: 0}}
+	if !reflect.DeepEqual(got.Issues, want) {
+		t.Fatalf("late first observation: %#v, want %#v", got.Issues, want)
+	}
+}
+
 func TestCredentialDeadlineCannotProduceSuccessAfterExpiry(t *testing.T) {
 	expired, complete := false, false
 	for beforeExpiry := 1; beforeExpiry <= 160; beforeExpiry++ {
