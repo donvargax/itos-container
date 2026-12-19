@@ -978,6 +978,29 @@ Feature: Deliver the approved Claude token to one owned run
       | removed                            | credential.missing | 3    |
       | replaced by a link to another file | credential.symlink | 1    |
 
+  # A workload that can write auth.json can leave an entry there that pi runs as a command, so the
+  # next pi on the host would run it as the user. The person accepts that for trusted repositories
+  # and workloads; the run says so on standard error before anything in the container starts. It asks
+  # nothing and refuses nothing, and standard output stays the command's own. Today no run warns:
+  # each row fails at its first Then.
+  @slice-117 @ID-PI-08 @local-engine-fixture @linux @wip
+  Scenario Outline: A pi-login run warns on standard error before anything in the container runs
+    Given a credential approval checkout with private synthetic sources
+    And a synthetic pi agent folder of mode 0755 holding a synthetic login beside settings and a session
+    And a local Engine API fixture that lists and removes containers by label
+    And the credential approval request is "pi" on "offline"
+    And a seeded matching approval at generation "1"
+    And the "<call>" call writes "<printed>" to standard output and "itos-synthetic-later-line" to standard error and exits <code>
+    When itos-container runs with "run -- git status"
+    Then its error output has, before "itos-synthetic-later-line", the whole line "warning: this run shares pi's login file, auth.json, read-write with the workload, which can change it so that a later pi run on your host runs a command as you; use it only with repositories and workloads you trust."
+    And its standard output is exactly "<printed>"
+    And it exits with code <code>
+
+    Examples:
+      | call | printed                   | code |
+      | exec | itos-synthetic-pi-printed | 0    |
+      | up   |                           | 1    |
+
   # The real CLI and engine, on a Node image whose configuration installs no pi. The probe writes a
   # models.json in its own agent folder that points a provider at a fake model it starts on loopback,
   # then runs pi -p. The second row's probe rewrites "$PI_CODING_AGENT_DIR/auth.json" in place, as pi
