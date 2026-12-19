@@ -22,6 +22,16 @@ func (w *world) preflightLimitSteps(sc *godog.ScenarioContext) {
 		return w.runReachedDeadline(signal, &deadline)
 	})
 	sc.Step(`^run exits (\d+) with "([^"]*)" and starts no observation, snapshot or launch$`, deadline.refused)
+	var pin stalledCheckoutPin
+	sc.Step(`^the run assembly's checkout pin does not return within its call limit$`, func() error {
+		return w.runStalledPin("", &pin)
+	})
+	sc.Step(`^the run assembly's checkout pin returns as its deadline passes, before any timer reports it$`, func() error {
+		return w.runStalledPin("late", &pin)
+	})
+	sc.Step(`^run exits (\d+) with "([^"]*)" and launches nothing from that late pin$`, pin.discarded)
+	sc.Step(`^run exits (\d+) naming the "([^"]*)" that ran out of time and launches nothing$`, pin.timedOut)
+	sc.Step(`^the checkout is released once that pin returns$`, pin.releasedLate)
 	sc.Step(`^the checkout's devcontainer\.json lists its own claude-code feature$`, w.projectListsClaudeFeature)
 	sc.Step(`^no call to the devcontainer CLI added a feature$`, w.noFeatureAdded)
 	sc.Step(`^the engine behind those sessions now speaks only an unusable API$`, w.engineAPIUnusable)
@@ -37,7 +47,6 @@ func (w *world) preflightLimitSteps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^run reports the call timeout of the "([^"]*)" after its last engine read, of "([^"]*)"$`, w.engineReadTimedOut)
 	sc.Step(`^run is held at image inspection while "([^"]*)"$`, w.runHeldAtImage)
-	sc.Step(`^its JSON output has a problem "([^"]*)"$`, w.jsonProblem)
 }
 
 // runHeldAtImage starts run, changes the host state once run has read its
@@ -101,21 +110,6 @@ func (w *world) engineReadTimedOut(operation, read string) error {
 		return fmt.Errorf("the last engine read was %s, not %s", last, read)
 	}
 	return nil
-}
-
-// jsonProblem requires one problem of this rule among the report's.
-func (w *world) jsonProblem(rule string) error {
-	report, err := w.json()
-	if err != nil {
-		return err
-	}
-	problems, _ := report["problems"].([]any)
-	for _, problem := range problems {
-		if object(problem)["rule"] == rule {
-			return nil
-		}
-	}
-	return fmt.Errorf("no problem %s\n%s", rule, w.stdout)
 }
 
 // projectListsClaudeFeature has the checkout choose its own Claude Code feature.
@@ -208,6 +202,62 @@ func (w *world) runReachedDeadline(signal string, observed *startupDeadline) err
 func (o *startupDeadline) refused(exit int, rule string) error {
 	if o.Exit != exit || !strings.Contains(o.Stderr, rule) || o.Stdout != "" || o.Observations != 0 || o.Snapshots != 0 || o.Launched {
 		return fmt.Errorf("want exit %d and %s with no effect: %+v", exit, rule, *o)
+	}
+	return nil
+}
+
+// stalledCheckoutPin is what the command assembly reported.
+type stalledCheckoutPin struct {
+	Exit               int
+	Stdout, Stderr     string
+	Released, Launched bool
+}
+
+// runStalledPin runs run's assembly over this checkout with a pin that returns
+// only after run has given up on it, or in "late" mode just as time runs out.
+func (w *world) runStalledPin(mode string, observed *stalledCheckoutPin) error {
+	bin, err := w.sessionProbeBinary()
+	if err != nil {
+		return err
+	}
+	output := filepath.Join(w.dir, "t121-pin.json")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	args := []string{"-test.run=^TestStalledCheckoutPinContractProbe$", "-test.count=1"}
+	if cover := w.coverageDir(); cover != "" {
+		args = append(args, "-test.gocoverdir="+cover)
+	}
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Dir = w.doctor.cwd
+	cmd.Env = append(w.coverageEnv(w.env()), "T121_PIN_OUTPUT="+output, "T121_PIN_MODE="+mode)
+	if transcript, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("stalled pin contract: %w\n%s", err, transcript)
+	}
+	data, err := os.ReadFile(output)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, observed)
+}
+
+func (o *stalledCheckoutPin) timedOut(exit int, operation string) error {
+	want := `run.call-timeout "": owned run could not be completed; operation ` + operation + "\n"
+	if o.Exit != exit || !strings.HasSuffix(o.Stderr, want) || o.Stdout != "" || o.Launched {
+		return fmt.Errorf("want exit %d and %q with no launch: %+v", exit, want, *o)
+	}
+	return nil
+}
+
+func (o *stalledCheckoutPin) discarded(exit int, rule string) error {
+	if o.Exit != exit || !strings.Contains(o.Stderr, rule) || o.Stdout != "" || o.Launched {
+		return fmt.Errorf("want exit %d and %s with no launch: %+v", exit, rule, *o)
+	}
+	return nil
+}
+
+func (o *stalledCheckoutPin) releasedLate() error {
+	if !o.Released {
+		return fmt.Errorf("the late pin was never released: %+v", *o)
 	}
 	return nil
 }

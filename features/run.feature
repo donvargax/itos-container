@@ -1641,3 +1641,17 @@ Feature: Run invocation refusals
       | interrupt | exit | diagnostic          |
       |           | 75   | run.startup-timeout |
       | SIGTERM   | 143  | run.cancelled       |
+
+  @T-121 @ID-RUN-66 @local-engine-fixture @linux
+  Scenario: run gives up on a checkout pin that does not return, and releases it late
+    Given an approval checkout and isolated host state
+    When the run assembly's checkout pin does not return within its call limit
+    Then run exits 75 naming the "checkout pin" that ran out of time and launches nothing
+    And the checkout is released once that pin returns
+
+  @T-121 @ID-RUN-67 @local-engine-fixture @linux
+  Scenario: run does not use a checkout pin that returns once its time has passed
+    Given an approval checkout and isolated host state
+    When the run assembly's checkout pin returns as its deadline passes, before any timer reports it
+    Then run exits 75 with "run.startup-timeout" and launches nothing from that late pin
+    And the checkout is released once that pin returns

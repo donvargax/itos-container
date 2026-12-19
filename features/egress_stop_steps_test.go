@@ -106,8 +106,13 @@ var egressAlterations = map[string]func(record map[string]any){
 		egressAlter("proxy", "id", "")(record)
 	},
 	"the record is not named as this product names sessions": func(record map[string]any) { record["name"] = "other-" + strings.Repeat("c", 64) },
-	"the home reference is half written":                     func(record map[string]any) { record["home"] = map[string]any{"name": "itos-container-home"} },
-	"the anchor source is not a descriptor":                  func(record map[string]any) { object(record["anchor"])["source"] = "/tmp/checkout" },
+	"a staged credential names no file identity": func(record map[string]any) {
+		record["schema"] = 4
+		record["credentials"] = map[string]any{"directory": "/dev/shm/itos-container-" + strings.Repeat("a", 32), "device": "1", "inode": "1",
+			"stage": "owned", "kinds": map[string]any{"Claude": true, "GitHub": false}, "files": []string{"1", ""}}
+	},
+	"the home reference is half written":    func(record map[string]any) { record["home"] = map[string]any{"name": "itos-container-home"} },
+	"the anchor source is not a descriptor": func(record map[string]any) { object(record["anchor"])["source"] = "/tmp/checkout" },
 }
 
 func egressAlter(role, field, value string) func(map[string]any) {

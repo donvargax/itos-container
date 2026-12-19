@@ -855,3 +855,11 @@ Feature: Run through the approved egress proxy
     And the engine behind those sessions now speaks only an unusable API
     When status is inspected and stop is invoked for the egress session
     Then status and stop refuse that engine and change nothing
+
+  @T-121 @ID-EGRESS-46 @local-engine-fixture @linux
+  Scenario: A record with a credential staging it could not have made is refused
+    Given original protected egress and offline sessions with phase "running with controller absent"
+    And the current policy and approval no longer describe either original session
+    And the egress session's protected record was altered so that "a staged credential names no file identity"
+    When status is inspected and stop is invoked for the egress session
+    Then status and stop refuse the altered session as invalid and change nothing
