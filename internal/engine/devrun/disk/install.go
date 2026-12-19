@@ -64,7 +64,8 @@ npm install --global --cache "$work/cache" "./$tarball"
 `
 
 // installsOf makes each approved install's local feature. The approved version and digest, and for pi
-// the package, are written into the script. Each takes a folder of its own below configDir, apart
+// the package, are written into the script, and agy's version also wherever its script says
+// @version@. Each takes a folder of its own below configDir, apart
 // from every local feature of the project.
 func installsOf(approved []approvedInstall, locals []port.Local, configDir string) ([]port.Install, error) {
 	var installs []port.Install
@@ -74,6 +75,9 @@ func installsOf(approved []approvedInstall, locals []port.Local, configDir strin
 		var known bool
 		var script string
 		switch a.Name {
+		case "agy":
+			known = plain(a.Version, "") && plain(a.SHA256, "")
+			script = "version=" + a.Version + "\nsum=" + a.SHA256 + "\n" + strings.ReplaceAll(agyScript, "@version@", a.Version)
 		case "codex":
 			known = plain(a.Version, "") && plain(a.SHA256, "")
 			script = "version=" + a.Version + "\nsum=" + a.SHA256 + "\n" + codexScript

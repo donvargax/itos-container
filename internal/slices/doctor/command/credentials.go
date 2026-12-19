@@ -84,12 +84,16 @@ func presentCredentials(ui *cli.UI, requests []policy.Credential, result readine
 }
 
 // delivery is what a run does with a grant of the kind: the claude-token is the environment variable
-// of the exec calls on the devcontainer CLI path, which every run takes, the codex-login's directory
-// is mounted, the pi-login is the login file mounted read-write, and any other kind is refused.
+// of the exec calls on the devcontainer CLI path, which every run takes, an agy-login's or a
+// codex-login's directory is mounted, the pi-login is the login file mounted read-write, and any other
+// kind is refused.
 // The JSON listing keeps the grant's canonical target, which the approval binds.
 func delivery(kind string) string {
-	if kind == "claude-token" {
+	switch kind {
+	case "claude-token":
 		return " env: CLAUDE_CODE_OAUTH_TOKEN"
+	case "agy-login":
+		return " directory: /run/itos-container/credentials/agy-login"
 	}
 	if kind == policy.CodexLoginKind {
 		return " directory mounted read-write at /run/itos-container/credentials/codex-login"

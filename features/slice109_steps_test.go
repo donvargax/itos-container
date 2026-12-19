@@ -41,7 +41,6 @@ type slice109World struct {
 	locals  []string // ID-HOME-47: the listed local features, below .devcontainer
 	login   slice109Login
 	before  map[string]map[string]string // the account home's Codex folders as the Given left them
-	policy  []slice109Result             // ID-CREDRUN-42: the two inspections
 	doctor  []slice109Result             // ID-CREDRUN-37: the two runs of the command
 	warning string
 	command string // ID-CREDRUN-37: the command both runs ran
@@ -233,7 +232,6 @@ func (w *world) slice109Kept(what, text string) error {
 func (w *world) slice109Steps(sc *godog.ScenarioContext) {
 	w.slice109EngineSteps(sc)
 	w.slice109RepairEngineSteps(sc)
-	w.slice109PolicySteps(sc)
 	w.slice109RunSteps(sc)
 	w.slice109DoctorSteps(sc)
 	w.slice109RepairSteps(sc)
@@ -251,14 +249,6 @@ func (w *world) slice109Steps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^itos-container is asked to approve at a terminal and is answered yes$`, w.slice109Ask)
-	sc.Step(`^the approve output has the whole line '(.*)'$`, func(want string) error {
-		want = strings.ReplaceAll(want, "<account home>", w.slice109AccountHome())
-		if !slice109HasLine(w.slice100().approved, want) {
-			return fmt.Errorf("the approve output has no line equal to %q\n%s", want, w.slice100().approved)
-		}
-		return nil
-	})
 	sc.Step(`^the approve output (has|does not have) the whole line that names the added Codex install$`, func(says string) error {
 		if got := slice109HasLine(w.slice100().approved, slice109Line); got != (says == "has") {
 			return fmt.Errorf("the approve output holding the Codex install's line is %v, want the output that %s it\n%s", got, says, w.slice100().approved)
@@ -267,96 +257,7 @@ func (w *world) slice109Steps(sc *godog.ScenarioContext) {
 	})
 }
 
-func (w *world) slice109PolicySteps(sc *godog.ScenarioContext) {
-	sc.Step(`^file-only doctor inspects that policy, then the same policy with a source on its codex-login entry$`, func() error {
-		path := filepath.Join(w.dir, "itos-container.yaml")
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		sourced := strings.Replace(string(data), "{kind: codex-login}", "{kind: codex-login, source: /synthetic-sources/codex}", 1)
-		if sourced == string(data) {
-			return fmt.Errorf("the policy has no codex-login entry to give a source")
-		}
-		for _, policy := range []string{string(data), sourced} {
-			if err := os.WriteFile(path, []byte(policy), 0o600); err != nil {
-				return err
-			}
-			if err := w.runWith(w.env(), "doctor --policy-only --json"); err != nil {
-				return err
-			}
-			w.slice109().policy = append(w.slice109().policy, slice109Result{w.stdout, w.stderr, w.exit})
-		}
-		return nil
-	})
-	inspected := func(i, exit int) (map[string]any, error) {
-		results := w.slice109().policy
-		if len(results) != 2 {
-			return nil, fmt.Errorf("the policy was inspected %d times, want 2", len(results))
-		}
-		w.stdout, w.stderr, w.exit = results[i].stdout, results[i].stderr, results[i].exit
-		if err := w.exitsWith(exit); err != nil {
-			return nil, err
-		}
-		return w.json()
-	}
-	sc.Step(`^the first reports the codex-login entry with source "([^"]*)" and exit (\d+)$`, func(source string, exit int) error {
-		report, err := inspected(0, exit)
-		if err != nil {
-			return err
-		}
-		want := []any{map[string]any{"kind": "codex-login", "source": source}}
-		if got := object(report["policy"])["credentials"]; !reflect.DeepEqual(got, want) {
-			return fmt.Errorf("the policy reports the credentials %v, want %v", got, want)
-		}
-		return nil
-	})
-	sc.Step(`^the second reports exactly (\S+) at "([^"]*)" with exit (\d+)$`, func(rule, path string, exit int) error {
-		report, err := inspected(1, exit)
-		if err != nil {
-			return err
-		}
-		problems := slice98List(report["problems"])
-		if len(problems) != 1 || object(problems[0])["rule"] != rule || object(problems[0])["path"] != path {
-			return fmt.Errorf("the problems are %v, want exactly %s at %s", problems, rule, path)
-		}
-		return nil
-	})
-}
-
 func (w *world) slice109RunSteps(sc *godog.ScenarioContext) {
-	sc.Step(`^the generated configuration bound the account home's "([^"]*)" read-write at "([^"]*)"$`, func(dir, target string) error {
-		mounts, _, err := w.slice109Mounts()
-		if err != nil {
-			return err
-		}
-		source := filepath.Join(w.slice109AccountHome(), dir)
-		for _, m := range mounts {
-			if m.source == source && m.target == target && !m.readOnly {
-				return nil
-			}
-		}
-		return fmt.Errorf("no read-write bind of %s at %s: %v", source, target, mounts)
-	})
-	sc.Step(`^the only host paths it bound were the checkout, the run's environment file and that directory$`, func() error {
-		mounts, call, err := w.slice109Mounts()
-		if err != nil {
-			return err
-		}
-		want := map[string]bool{
-			w.slice108Root(): true,
-			filepath.Join(filepath.Dir(call.OverridePath), "environment"): true,
-			filepath.Join(w.slice109AccountHome(), ".codex-login"):        true,
-		}
-		got := map[string]bool{}
-		for _, m := range mounts {
-			got[m.source] = true
-		}
-		if !reflect.DeepEqual(got, want) {
-			return fmt.Errorf("the configuration binds %v, want exactly %v", got, want)
-		}
-		return nil
-	})
 	sc.Step(`^the account home's "([^"]*)" and "([^"]*)" are unchanged$`, func(first, second string) error {
 		for _, dir := range []string{first, second} {
 			tree, err := doctorTree(filepath.Join(w.slice109AccountHome(), dir))
@@ -391,12 +292,6 @@ func (w *world) slice109RunSteps(sc *godog.ScenarioContext) {
 			return os.Symlink(codex, private)
 		}
 		return fmt.Errorf("unknown login state %q", state)
-	})
-	sc.Step(`^its error output names "([^"]*)" and no byte of the login$`, func(pointer string) error {
-		if !strings.Contains(w.stderr, pointer) {
-			return fmt.Errorf("the error output does not name %s\n%s", pointer, w.report())
-		}
-		return w.slice109Kept("the run's output", w.stdout+"\n"+w.stderr)
 	})
 	sc.Step(`^run's own environment holds "([^"]*)" as the path of a caller directory holding its own synthetic "([^"]*)"$`, func(name, file string) error {
 		s := w.slice109()
@@ -544,45 +439,6 @@ func (w *world) sharedRemoteEnv(name, suffix string) error {
 	return nil
 }
 
-func (w *world) slice109NoLoginBytes() error {
-	calls, err := w.slice98After()
-	if err != nil || len(calls) == 0 {
-		return fmt.Errorf("the devcontainer CLI was never called after its read (%v)", err)
-	}
-	login := w.slice109().login
-	values := map[string]bool{slice100SHA(string(login.data)): true}
-	for _, secret := range login.secrets {
-		values[slice100SHA(secret)] = true
-	}
-	all, err := w.slice98Calls()
-	if err != nil {
-		return err
-	}
-	for _, c := range all {
-		for name, sum := range c.EnvSHA {
-			if values[sum] {
-				return fmt.Errorf("the %s call's %s held the login", c.Verb, name)
-			}
-		}
-		texts := []string{strings.Join(c.Argv, "\x00"), c.Dir, c.Override}
-		for _, content := range c.RunDir {
-			texts = append(texts, content)
-		}
-		if err := w.slice109Kept("the "+c.Verb+" call", strings.Join(texts, "\x00")); err != nil {
-			return err
-		}
-	}
-	if err := w.slice109Kept("the run's or the approval's output", w.stdout+"\n"+w.stderr+"\n"+w.slice100().approved); err != nil {
-		return err
-	}
-	for _, root := range []string{w.slice98StateRoot(), w.doctor.checkout} {
-		if err := slice100Scan(root, login.secrets...); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func (w *world) slice109ListsFeatures(listed string) error {
 	if listed != "" {
 		w.doctor.manifest["features"] = map[string]any{listed: map[string]any{}}
@@ -592,20 +448,4 @@ func (w *world) slice109ListsFeatures(listed string) error {
 		return err
 	}
 	return w.devcontainerWrite()
-}
-
-func (w *world) slice109NoInstallFile() error {
-	return filepath.WalkDir(w.doctor.checkout, func(path string, entry os.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || !entry.Type().IsRegular() {
-			return err
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if entry.Name() == "devcontainer-feature.json" || strings.Contains(string(data), slice109SHA) {
-			return fmt.Errorf("the checkout holds %s", path)
-		}
-		return nil
-	})
 }

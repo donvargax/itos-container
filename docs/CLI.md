@@ -15,7 +15,9 @@ requiring passing runtime evidence before any support claim. A policy can reques
 exact host-name egress allowlist and named credential grants. Doctor and approve inspect
 their prerequisites; run uses the matching approved list through an owned CONNECT proxy
 on port 443. Named credential requests, metadata inspection and approval are implemented;
-run delivers an approved `claude-token` as the `CLAUDE_CODE_OAUTH_TOKEN` environment variable of the devcontainer `exec` calls, never as a file, mounts an approved `codex-login` directory read-write, and refuses `github-token`. GitHub token
+run delivers an approved `claude-token` as the `CLAUDE_CODE_OAUTH_TOKEN` environment variable of the devcontainer `exec` calls, never as a file, mounts an approved `codex-login` directory read-write, mounts the Antigravity data directory for an
+`agy-login` grant ([Headless Antigravity](#headless-antigravity)), mounts pi's login file read-write for a
+`pi-login` grant ([Headless pi](#headless-pi)), and refuses `github-token`. GitHub token
 delivery, network Git, LAN ingress, Compose and other
 platforms are deferred. Describing later pilot commands here does not authorize their
 implementation or settle an open security decision. Real-engine scenarios run only in CI;
@@ -308,6 +310,11 @@ Offline mode applies to the running workload. Approved image builds have network
 when they install harness features automatically. Trust the approved configuration, images and build
 tools before you run them. Build isolation is deferred.
 
+Adding a local feature makes the CLI use a kept copy of the configuration as its workspace folder.
+This includes an automatic harness installation. An `initializeCommand` that names a checkout
+script by a relative path can fail there, even when the project has no local features of its own.
+slice-112 tracks this.
+
 ## Implemented approval
 
 Ordinary `doctor` prints the canonical SHA-256 fingerprint and complete effective
@@ -531,9 +538,10 @@ prompt or record rewrite. An unsandboxed host agent can fake a terminal: approva
 what was approved, not who.
 
 Review lists sorted kinds and JSON-escaped literal source paths, with the variable name for a
-`claude-token`, the mounted directory for a `codex-login`, and a refusal for any other kind. For
-a `codex-login` it says the login is shared, not copied, and names the Codex install the product
-adds with its version and SHA-256. It explains that the workload will be able to
+`claude-token`, the shared directory and its mount target for an `agy-login`, the mounted directory
+for a `codex-login`, the mount target for a `pi-login`, and a refusal for any other kind. For a `codex-login` it says the login is
+shared, not copied, and names the Codex install the product adds with its version and SHA-256. It
+explains that the workload will be able to
 read the token's value as that environment variable, that approval does not limit token
 provider permissions, and that each run reads the current source bytes when it starts and gives
 them only to the environment of the devcontainer `exec` calls, so lifecycle hooks that run
@@ -558,9 +566,10 @@ session <id> warning credential.filesystem "<path>" on "<filesystem>": credentia
 session <id> warning credential.filesystem: <n> more filesystem warnings omitted
 ```
 
-Run delivers an approved `claude-token`, `codex-login` and `pi-login`, and refuses
+Run delivers an approved `claude-token`, `agy-login`, `codex-login` and `pi-login`, and refuses
 `github-token`; see [Headless Claude Code](#headless-claude-code),
-[Headless Codex](#headless-codex) and [Headless pi](#headless-pi). File-only scopes accept its requests
+[Headless Antigravity](#headless-antigravity), [Headless Codex](#headless-codex) and
+[Headless pi](#headless-pi). File-only scopes accept its requests
 without inspecting the named host files.
 
 ### Headless Claude Code
@@ -699,6 +708,58 @@ entry whose key is a command or an environment reference is resolved inside the 
 pi 1.4.0 has no native ACP mode (`--mode` takes `text`, `json` or `rpc`), and no adapter is provided.
 
 The person's smoke record is [slice-117-pi-smoke.md](proof/slice-117-pi-smoke.md).
+
+### Headless Antigravity
+
+Run the unmodified Antigravity CLI (`agy`) headless or over ACP on the login your host's `agy`
+keeps, from a checkout whose version-3 policy lists an `agy-login` grant. The entry takes no
+`source`: it always names `~/.gemini/antigravity-cli/antigravity-oauth-token` under your account
+home, and the file must exist and pass the source checks. For your own repositories on open
+egress, which reaches any host on port 443, your own network included:
+
+```yaml
+version: 3
+manifest: .devcontainer/devcontainer.json
+network:
+  mode: open
+credentials:
+  - kind: agy-login
+```
+
+```sh
+itos container approve
+itos container run -- agy -p "<prompt>"
+itos container run -- agy acp
+```
+
+**Use this only for your own repositories, never for untrusted code, until a narrower mount
+exists.** The run binds the whole `~/.gemini/antigravity-cli` directory read-write at
+`/run/itos-container/credentials/agy-login`, and `~/.gemini/antigravity-cli` in the run's home is
+a link to it. The workload can read or change your past conversations, logs, login and the
+settings your host's `agy` reads later.
+
+A login refreshed in the container is saved to the login file only. A host `agy` that uses the
+system keyring keeps reading the keyring's copy, and whether Google rotates the refresh token, which
+would leave that copy unusable, is not known. No keyring reaches the container.
+
+The run adds `agy` 1.5.27 to the image from
+`https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.27/agy_cli_linux_x64.tar.gz`
+and checks the archive's SHA-256,
+`7265b9b1ce68fce4e5b29e12bcfbb2c67a04c675d5b1f7698ed6d693e93422d2`, before installing it, adding
+CA certificates when the image has none. The install needs an apt-based image when it has to add
+them. Approval records the version and the SHA-256, so a release of the product with another pin
+asks again. The install is a local feature of the product's own in a kept copy of the
+configuration; nothing is written to the checkout. If a lifecycle hook leaves a file, or a
+directory that holds anything, at the run home's `~/.gemini/antigravity-cli`, the run fails its check
+and does not delete it. The person's smoke
+record is [slice-118-agy-smoke.md](proof/slice-118-agy-smoke.md).
+
+The `agy` download is the Linux x64 archive and supports Linux amd64 only. ARM support is out of
+scope.
+
+The `agy` install downloads with network access while the image is built, even in offline mode.
+Offline mode applies to the running workload, so `agy` cannot reach Google there. See
+[Network during image builds](#network-during-image-builds) for what you need to trust.
 
 ## Names, help and arguments
 

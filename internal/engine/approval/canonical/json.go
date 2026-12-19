@@ -108,8 +108,8 @@ type install struct {
 }
 
 // installs are what the product adds beyond the project's own features, in name order: the pinned
-// Codex, for a codex-login grant whose project lists no codex feature, and the pinned pi, for a
-// pi-login grant whose project lists no pi feature.
+// agy for an agy-login grant, the pinned Codex for a codex-login grant whose project lists no codex
+// feature, and the pinned pi, for a pi-login grant whose project lists no pi feature.
 func installs(grants []port.CredentialGrant, configuration manifestport.Value) []install {
 	lists := func(names func(string) bool) bool {
 		for key := range configuration.Fields["features"].Fields {
@@ -120,6 +120,9 @@ func installs(grants []port.CredentialGrant, configuration manifestport.Value) [
 		return false
 	}
 	var out []install
+	if slices.ContainsFunc(grants, isAgyLogin) {
+		out = append(out, install{Name: "agy", Version: readiness.AntigravityVersion, SHA256: readiness.AntigravitySHA256})
+	}
 	if slices.ContainsFunc(grants, isCodexLogin) && !lists(readiness.NamesCodex) {
 		out = append(out, install{Name: "codex", Version: readiness.CodexVersion, SHA256: readiness.CodexSHA256})
 	}
@@ -129,19 +132,22 @@ func installs(grants []port.CredentialGrant, configuration manifestport.Value) [
 	return out
 }
 
-// validInstalls accepts each of the product's installs once, only beside the grant that asks for it.
+// validInstalls accepts each of the product's installs once, only beside the grant that asks for it,
+// and requires agy's beside its grant.
 func validInstalls(list []install, grants []port.CredentialGrant) bool {
-	previous := ""
+	previous, agy := "", false
 	for _, in := range list {
 		if in.Version == "" || in.Name <= previous {
 			return false
 		}
 		previous = in.Name
 		switch {
-		case in.Name == "codex" && slices.ContainsFunc(grants, isCodexLogin):
+		case in.Name == "agy" && slices.ContainsFunc(grants, isAgyLogin),
+			in.Name == "codex" && slices.ContainsFunc(grants, isCodexLogin):
 			if in.Package != "" || in.Integrity != "" || !sha("sha256:"+in.SHA256) {
 				return false
 			}
+			agy = agy || in.Name == "agy"
 		case in.Name == "pi" && slices.ContainsFunc(grants, isPiLogin):
 			if in.Package == "" || !strings.HasPrefix(in.Integrity, "sha512-") || in.SHA256 != "" {
 				return false
@@ -150,8 +156,10 @@ func validInstalls(list []install, grants []port.CredentialGrant) bool {
 			return false
 		}
 	}
-	return true
+	return agy || !slices.ContainsFunc(grants, isAgyLogin)
 }
+
+func isAgyLogin(g port.CredentialGrant) bool { return g.Kind == port.AntigravityKind }
 
 func isCodexLogin(g port.CredentialGrant) bool { return g.Kind == policyport.CodexLoginKind }
 
@@ -439,7 +447,7 @@ func validProxy(p *proxy) bool {
 func validGrants(grants []port.CredentialGrant) bool {
 	targets := map[string]bool{}
 	for i, g := range grants {
-		if (g.Kind != "claude-token" && g.Kind != policyport.CodexLoginKind && g.Kind != "github-token" && g.Kind != "pi-login") || (i > 0 && grants[i-1].Kind >= g.Kind) || !policydomain.ValidCredentialPath(g.Source) || !policydomain.ValidCredentialPath(g.Target) {
+		if (g.Kind != "claude-token" && g.Kind != port.AntigravityKind && g.Kind != policyport.CodexLoginKind && g.Kind != "github-token" && g.Kind != "pi-login") || (i > 0 && grants[i-1].Kind >= g.Kind) || !policydomain.ValidCredentialPath(g.Source) || !policydomain.ValidCredentialPath(g.Target) {
 			return false
 		}
 		name, ok := strings.CutPrefix(g.Target, "/run/itos-container/credentials/")

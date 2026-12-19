@@ -104,6 +104,8 @@ func (w *world) credentialApprovalRequestWritten(request, network string) error 
 	add := func(kind, name string) { grants = append(grants, credentialGrant{Kind: kind, Source: c.paths[name]}) }
 	switch request {
 	case "none":
+	case "agy":
+		grants = append(grants, credentialGrant{Kind: "agy-login"})
 	case "claude":
 		add("claude-token", "claude-a")
 	case "github":

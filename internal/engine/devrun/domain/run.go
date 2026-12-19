@@ -119,11 +119,22 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 		route = &started
 	}
 	config := Compose(project, dir.Environment(), plan.UID+":"+plan.GID, plan.Root, plan.Workspace, route, plan.Token != "", r.Turn)
+	ready := antigravity(plan, config)
+	// The check also makes each harness's folder, in the run's own home, before the command starts.
+	var setup []string
+	if plan.AntigravityData != "" {
+		setup = append(setup, antigravityLink)
+	}
 	if plan.CodexLogin != "" {
 		config = WithCodexLogin(config, plan.CodexLogin)
+		setup = append(setup, codexHome)
 	}
 	if plan.PiLogin != "" {
 		config = withPiLogin(config, plan.PiLogin)
+		setup = append(setup, linkPiLogin)
+	}
+	if plan.CodexLogin != "" || plan.PiLogin != "" {
+		ready = []string{"--", "sh", "-c", strings.Join(setup, " && ")}
 	}
 	override, err := dir.Write(config)
 	if err != nil {
@@ -173,19 +184,7 @@ func (r Runner) Run(ctx context.Context, durable approval.Durable, argv []string
 	}
 	checkCtx, end := context.WithTimeout(ctx, check)
 	shown = tail{}
-	checking := []string{"true"}
-	// The check also makes each harness's folder, in the run's own home, before the command starts.
-	var setup []string
-	if plan.CodexLogin != "" {
-		setup = append(setup, codexHome)
-	}
-	if plan.PiLogin != "" {
-		setup = append(setup, linkPiLogin)
-	}
-	if len(setup) > 0 {
-		checking = []string{"--", "sh", "-c", strings.Join(setup, " && ")}
-	}
-	checked := call(checkCtx, "exec", checking, nil, nil, &shown)
+	checked := call(checkCtx, "exec", ready, nil, nil, &shown)
 	timedOut = checkCtx.Err() != nil
 	end()
 	if stopped, done := r.stopped(ctx, timedOut, "devcontainer exec check", result); done {
