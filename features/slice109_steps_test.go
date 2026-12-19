@@ -38,6 +38,7 @@ type slice109Login struct {
 }
 
 type slice109World struct {
+	locals  []string // ID-HOME-47: the listed local features, below .devcontainer
 	login   slice109Login
 	before  map[string]map[string]string // the account home's Codex folders as the Given left them
 	policy  []slice109Result             // ID-CREDRUN-42: the two inspections
@@ -231,9 +232,11 @@ func (w *world) slice109Kept(what, text string) error {
 
 func (w *world) slice109Steps(sc *godog.ScenarioContext) {
 	w.slice109EngineSteps(sc)
+	w.slice109RepairEngineSteps(sc)
 	w.slice109PolicySteps(sc)
 	w.slice109RunSteps(sc)
 	w.slice109DoctorSteps(sc)
+	w.slice109RepairSteps(sc)
 	sc.Step(`^the account home holds a synthetic Codex login in "([^"]*)", linked from "([^"]*)" beside a config\.toml and an AGENTS\.md$`, func(private, codex string) error {
 		if err := w.slice109Host(private, codex); err != nil {
 			return err

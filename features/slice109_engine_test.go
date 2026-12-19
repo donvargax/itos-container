@@ -113,11 +113,16 @@ func (w *world) slice109EngineSteps(sc *godog.ScenarioContext) {
 // slice109Checkout writes the engine checkout with a Node image, the codex-login policy and the
 // prepared host in the private account home.
 func (w *world) slice109Checkout(version string) error {
+	return w.slice109CheckoutOn(version, slice100Image)
+}
+
+// slice109CheckoutOn is that checkout on a Node image of the caller's choice.
+func (w *world) slice109CheckoutOn(version, image string) error {
 	if err := w.devcontainerEngineCheckout(); err != nil {
 		return err
 	}
 	d := w.doctor
-	if err := w.slice100Pull(); err != nil {
+	if err := w.slice100PullImage(image); err != nil {
 		return err
 	}
 	if err := w.slice109Host(".codex-login", ".codex"); err != nil {
@@ -127,9 +132,9 @@ func (w *world) slice109Checkout(version string) error {
 	if err := os.WriteFile(filepath.Join(d.checkout, "itos-container.yaml"), []byte(policy), 0o600); err != nil {
 		return err
 	}
-	d.cleanup = append(d.cleanup, func() { w.slice98RemoveContainers(slice100Image, d.imageID) })
-	d.image = slice100Image
-	d.manifest["image"] = slice100Image
+	d.cleanup = append(d.cleanup, func() { w.slice98RemoveContainers(image, d.imageID) })
+	d.image = image
+	d.manifest["image"] = image
 	return w.approvalManifest()
 }
 

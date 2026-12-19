@@ -121,8 +121,12 @@ func (w *world) slice100Checkout(version string) error {
 }
 
 // slice100Pull pulls the Node image through the engine and waits for its end.
-func (w *world) slice100Pull() error {
-	response, err := w.doctor.real.client.Post("http://engine/images/create?fromImage=node&tag=22-bookworm-slim", "application/json", nil)
+func (w *world) slice100Pull() error { return w.slice100PullImage(slice100Image) }
+
+// slice100PullImage pulls a public image named as repository:tag.
+func (w *world) slice100PullImage(image string) error {
+	repository, tag, _ := strings.Cut(image, ":")
+	response, err := w.doctor.real.client.Post("http://engine/images/create?fromImage="+repository+"&tag="+tag, "application/json", nil)
 	if err != nil {
 		return err
 	}
@@ -131,7 +135,7 @@ func (w *world) slice100Pull() error {
 		return err
 	}
 	if response.StatusCode != 200 {
-		return fmt.Errorf("pulling %s: HTTP %d", slice100Image, response.StatusCode)
+		return fmt.Errorf("pulling %s: HTTP %d", image, response.StatusCode)
 	}
 	return nil
 }
