@@ -16,11 +16,7 @@ import (
 const installPrefix = "itos-container-"
 
 // approvedInstall is an install of the approved settings.
-type approvedInstall struct{ Name, Version, SHA256 string }
-
-// scripts are the install.sh of each program the product can add, given its approved version and the
-// SHA-256 of its release package as the variables version and sum.
-var scripts = map[string]string{"agy": agyScript, "codex": codexScript}
+type approvedInstall struct{ Name, Package, Version, Integrity, SHA256 string }
 
 // codexScript installs the release package whole under /usr/local/lib, since codex runs the helpers
 // beside it, such as codex-code-mode-host. The package's SHA-256 is checked before it is opened.
@@ -41,21 +37,63 @@ rm "$tarball"
 ln -sf "$dir/bin/codex" /usr/local/bin/codex
 `
 
-// installsOf makes each approved install's local feature. The version and the SHA-256 are the
-// approved ones, written into the script: the version also wherever it says @version@. Each takes a folder of its own below configDir, apart
+// piScript installs the npm package after checking its tarball against the approved integrity. The
+// image must hold Node 22.19 or later and npm, as pi needs. The package has no shrinkwrap, so its
+// dependencies are what the registry serves.
+const piScript = `if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
+  echo "pi $version needs Node 22.19 or later and npm in the image" >&2
+  exit 1
+fi
+if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 19) ? 0 : 1)'; then
+  echo "pi $version needs Node 22.19 or later, and the image has $(node --version)" >&2
+  exit 1
+fi
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+tarball=$(npm pack --silent --cache "$work/cache" "$package@$version")
+node -e '
+const [file, want] = process.argv.slice(1);
+const got = "sha512-" + require("crypto").createHash("sha512").update(require("fs").readFileSync(file)).digest("base64");
+if (got !== want) {
+  console.error("the package " + file + " has integrity " + got + ", not the approved " + want);
+  process.exit(1);
+}
+' "$tarball" "$sum"
+npm install --global --cache "$work/cache" "./$tarball"
+`
+
+// installsOf makes each approved install's local feature. The approved version and digest, and for pi
+// the package, are written into the script, and agy's version also wherever its script says
+// @version@. Each takes a folder of its own below configDir, apart
 // from every local feature of the project.
 func installsOf(approved []approvedInstall, locals []port.Local, configDir string) ([]port.Install, error) {
 	var installs []port.Install
 	for _, a := range approved {
-		script, known := scripts[a.Name]
-		if !known || !plain(a.Version) || !plain(a.SHA256) {
+		name := freeName(installPrefix+a.Name, locals, configDir)
+		manifest := map[string]any{"id": name, "version": a.Version, "name": a.Name + " " + a.Version}
+		var known bool
+		var script string
+		switch a.Name {
+		case "agy":
+			known = plain(a.Version, "") && plain(a.SHA256, "")
+			script = "version=" + a.Version + "\nsum=" + a.SHA256 + "\n" + strings.ReplaceAll(agyScript, "@version@", a.Version)
+		case "codex":
+			known = plain(a.Version, "") && plain(a.SHA256, "")
+			script = "version=" + a.Version + "\nsum=" + a.SHA256 + "\n" + codexScript
+		case "pi":
+			known = plain(a.Package, "@/") && plain(a.Version, "") && plain(a.Integrity, "+/=")
+			script = "package=" + a.Package + "\nversion=" + a.Version + "\nsum=" + a.Integrity + "\n" + piScript
+			// a Node the project's own features install must be there first
+			manifest["installsAfter"] = []string{"ghcr.io/devcontainers/features/node"}
+		}
+		if !known {
 			return nil, errors.New("approved settings hold an install the product cannot make")
 		}
-		name := freeName(installPrefix+a.Name, locals, configDir)
-		feature, _ := json.Marshal(map[string]any{"id": name, "version": a.Version, "name": a.Name + " " + a.Version}) // texts only: it never fails
+		feature, _ := json.Marshal(manifest) // texts only: it never fails
 		installs = append(installs, port.Install{Name: name, Files: map[string]string{
 			"devcontainer-feature.json": string(feature),
-			"install.sh":                "#!/bin/sh\nset -eu\nversion=" + a.Version + "\nsum=" + a.SHA256 + "\n" + strings.ReplaceAll(script, "@version@", a.Version),
+			"install.sh":                "#!/bin/sh\nset -eu\n" + script,
 		}})
 	}
 	return installs, nil
@@ -77,10 +115,11 @@ func freeName(name string, locals []port.Local, configDir string) string {
 	}
 }
 
-// plain is a non-empty text of letters, digits, dots and dashes: one word to a shell.
-func plain(value string) bool {
+// plain is a non-empty text of letters, digits, dots, dashes and the characters of also: one word
+// to a shell.
+func plain(value, also string) bool {
 	for _, c := range value {
-		if (c < '0' || c > '9') && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && c != '.' && c != '-' {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && c != '.' && c != '-' && !strings.ContainsRune(also, c) {
 			return false
 		}
 	}

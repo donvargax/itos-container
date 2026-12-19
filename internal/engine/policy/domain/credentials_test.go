@@ -41,7 +41,7 @@ func TestCredentialPolicyClosedShape(t *testing.T) {
 			t.Fatalf("%#v: %#v", tc, got)
 		}
 	}
-	for _, kind := range []string{"claude-token", "github-token"} {
+	for _, kind := range []string{"claude-token", "github-token", "pi-login"} {
 		value := port.Value{Kind: port.Array, Items: []port.Value{entry(text(kind), text("/vault/a")), entry(text(kind), text("/vault/b"))}}
 		if got := credentialPolicy(value); !reflect.DeepEqual(got.Issues, []port.Issue{{Kind: port.CredentialDuplicate, Path: []string{"credentials", "1", "kind"}, Version: 3}}) {
 			t.Fatal(got)

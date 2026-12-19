@@ -68,6 +68,8 @@ type slice98Call struct {
 		Dir   string            `json:"dir"`
 		Files map[string]string `json:"files"`
 	} `json:"local_features"`
+	// slice-117: the content of the files beside --config.
+	ConfigText map[string]string `json:"config_text"`
 }
 
 // label is the value after --id-label, "" when the call has none.

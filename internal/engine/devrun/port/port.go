@@ -31,6 +31,8 @@ var ErrSocket = errors.New("the checkout holds a Unix socket")
 
 // CodexLoginTarget is where the codex-login grant's directory is mounted.
 const CodexLoginTarget = "/run/itos-container/credentials/codex-login" // #nosec G101 -- a path, never a credential value.
+// LoginTarget is where the pi-login grant's file is mounted.
+const LoginTarget = "/run/itos-container/credentials/pi-login" // #nosec G101 -- a path, never a credential value.
 
 // Install is one of the product's own local features, added to the image at up: it is written to
 // the folder Name beside the kept copy's configuration, which --additional-features names as
@@ -72,12 +74,14 @@ type Plan struct {
 	// Additional is the --additional-features value of a run that adds features: the claude-code
 	// feature, named by its approved digest, and each of Installs. "" adds none.
 	Additional string
-	// Installs are the approved installs of the product's own, such as the pinned Codex.
+	// Installs are the approved installs of the product's own, such as the pinned Codex or pi.
 	Installs []Install
 	// AntigravityData is the host directory of the approved agy-login grant, "" without one.
 	AntigravityData string
 	// CodexLogin is the host directory of the approved codex-login grant, "" without one.
 	CodexLogin string
+	// PiLogin is the file of the approved pi-login grant, "" without one.
+	PiLogin string
 	// MountSources are the approved bind sources whose links lead elsewhere than where they are
 	// written: each Source below the root is mounted at the approved place, Resolved, which is
 	// relative to the root or a whole path.

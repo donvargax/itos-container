@@ -157,69 +157,11 @@ func (w *world) sharedLoginSteps(sc *godog.ScenarioContext) {
 		return nil
 	})
 
-	sc.Step(`^no devcontainer argument or environment, generated file, run output, control state or checkout file held a byte of the synthetic login$`, func() error {
-		calls, err := w.slice98After()
-		if err != nil || len(calls) == 0 {
-			return fmt.Errorf("the devcontainer CLI was never called after its read (%v)", err)
-		}
-		login, secrets, err := w.loginSecrets()
-		if err != nil {
-			return err
-		}
-		values := map[string]bool{slice100SHA(string(login)): true}
-		for _, secret := range secrets {
-			values[slice100SHA(secret)] = true
-		}
-		all, err := w.slice98Calls()
-		if err != nil {
-			return err
-		}
-		for _, c := range all {
-			// The fake records only each variable's hash.
-			for name, sum := range c.EnvSHA {
-				if values[sum] {
-					return fmt.Errorf("the %s call's %s held the login", c.Verb, name)
-				}
-			}
-			texts := []string{strings.Join(c.Argv, "\x00"), c.Dir, c.Override}
-			for _, content := range c.RunDir {
-				texts = append(texts, content)
-			}
-			if err := w.loginKept("the "+c.Verb+" call", strings.Join(texts, "\x00")); err != nil {
-				return err
-			}
-		}
-		if err := w.loginKept("the run's or the approval's output", w.stdout+"\n"+w.stderr+"\n"+w.slice100().approved); err != nil {
-			return err
-		}
-		for _, root := range []string{w.slice98StateRoot(), w.doctor.checkout} {
-			if err := slice100Scan(root, secrets...); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
 	sc.Step(`^its error output names "([^"]*)" and no byte of the login$`, func(pointer string) error {
 		if !strings.Contains(w.stderr, pointer) {
 			return fmt.Errorf("the error output does not name %s\n%s", pointer, w.report())
 		}
 		return w.loginKept("the run's output", w.stdout+"\n"+w.stderr)
-	})
-
-	sc.Step(`^the checkout holds no file of the install$`, func() error {
-		return filepath.WalkDir(w.doctor.checkout, func(path string, entry os.DirEntry, err error) error {
-			if err != nil || !entry.Type().IsRegular() {
-				return err
-			}
-			data, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			if entry.Name() == "devcontainer-feature.json" || entry.Name() == "install.sh" || strings.Contains(string(data), slice109SHA) || strings.Contains(string(data), slice118ArchiveSHA) {
-				return fmt.Errorf("the checkout holds %s", path)
-			}
-			return nil
-		})
 	})
 
 	sc.Step(`^the command printed the line "([^"]*)"$`, w.loginPrinted)
@@ -228,5 +170,66 @@ func (w *world) sharedLoginSteps(sc *godog.ScenarioContext) {
 			return w.loginPrinted("standin-auth:" + slice100SHA("Bearer "+w.slice109().login.access))
 		}
 		return w.loginPrinted("token:" + slice100SHA(w.slice118().access))
+	})
+}
+
+// loginNoBytes is that nothing the run made or said holds the synthetic Codex or Antigravity login.
+func (w *world) loginNoBytes() error {
+	calls, err := w.slice98After()
+	if err != nil || len(calls) == 0 {
+		return fmt.Errorf("the devcontainer CLI was never called after its read (%v)", err)
+	}
+	login, secrets, err := w.loginSecrets()
+	if err != nil {
+		return err
+	}
+	values := map[string]bool{slice100SHA(string(login)): true}
+	for _, secret := range secrets {
+		values[slice100SHA(secret)] = true
+	}
+	all, err := w.slice98Calls()
+	if err != nil {
+		return err
+	}
+	for _, c := range all {
+		// The fake records only each variable's hash.
+		for name, sum := range c.EnvSHA {
+			if values[sum] {
+				return fmt.Errorf("the %s call's %s held the login", c.Verb, name)
+			}
+		}
+		texts := []string{strings.Join(c.Argv, "\x00"), c.Dir, c.Override}
+		for _, content := range c.RunDir {
+			texts = append(texts, content)
+		}
+		if err := w.loginKept("the "+c.Verb+" call", strings.Join(texts, "\x00")); err != nil {
+			return err
+		}
+	}
+	if err := w.loginKept("the run's or the approval's output", w.stdout+"\n"+w.stderr+"\n"+w.slice100().approved); err != nil {
+		return err
+	}
+	for _, root := range []string{w.slice98StateRoot(), w.doctor.checkout} {
+		if err := slice100Scan(root, secrets...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// loginNoInstallFile is that the checkout holds no file of the Codex or Antigravity install.
+func (w *world) loginNoInstallFile() error {
+	return filepath.WalkDir(w.doctor.checkout, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if entry.Name() == "devcontainer-feature.json" || entry.Name() == "install.sh" || strings.Contains(string(data), slice109SHA) || strings.Contains(string(data), slice118ArchiveSHA) {
+			return fmt.Errorf("the checkout holds %s", path)
+		}
+		return nil
 	})
 }

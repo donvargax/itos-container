@@ -44,6 +44,23 @@ func NamesCodex(key string) bool {
 	return name == "codex"
 }
 
+// The pi a pi-login run installs: the npm package, its version and the integrity its tarball is
+// checked against before anything is installed. The approval records all three.
+const (
+	PiPackage   = "@earendil-works/pi-coding-agent"
+	PiVersion   = "1.4.0"
+	PiIntegrity = "sha512-Z41LpZ3yYHSC/UUps6Mr39UMFPwH8elhJBG9DY1P7kuzsE5qSK/6eMj2EHzO5evJRQWLbKSqUMw+4nCNtIyiQg=="
+)
+
+// NamesPi is whether a feature key's last path element is "pi", from any publisher and with any tag
+// or digest: such a project installs pi itself.
+func NamesPi(key string) bool {
+	name, _, _ := strings.Cut(key, "@")
+	name = name[strings.LastIndex(name, "/")+1:]
+	name, _, _ = strings.Cut(name, ":")
+	return name == "pi"
+}
+
 // Feature is one feature set the CLI resolved. Digest is the content the entry
 // binds, or nil when the CLI reports none; Path and Resolved are a local
 // feature folder as the CLI named it and with its links resolved, nil otherwise.

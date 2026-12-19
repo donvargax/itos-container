@@ -11,7 +11,7 @@ import (
 	policyport "github.com/donvargax/itos-container/internal/engine/policy/port"
 )
 
-var codexPin = install{"codex", "0.177.3", "385ad23ba6e5c83fecd3dba8e01f03b1aa3f86d183e0828a0e7af8699f0db850"}
+var codexPin = install{Name: "codex", Version: "0.177.3", SHA256: "385ad23ba6e5c83fecd3dba8e01f03b1aa3f86d183e0828a0e7af8699f0db850"}
 
 func codexCandidate(t *testing.T, kind string, features ...string) (port.Candidate, settings) {
 	t.Helper()

@@ -613,9 +613,10 @@ do not establish sandbox argv or credential rules.
 
 [Version 3's schema](schemas/itos-container-v3.schema.json) extends version 2 with
 optional `credentials`. Omission means no grants. A present list is nonempty. The
-case-sensitive kinds are `claude-token`, `agy-login`, `codex-login` and `github-token`, each at
-most once. An `agy-login` or `codex-login` entry has `kind` alone. Every other entry has exactly
-`kind` and `source`. There is no inline value, target override, command or environment key.
+case-sensitive kinds are `claude-token`, `agy-login`, `codex-login`, `github-token` and
+`pi-login`, each at most once. An `agy-login` or `codex-login` entry has `kind` alone; every other
+entry has exactly `kind` and `source`. `pi-login`'s source is pi's own login file,
+`~/.pi/agent/auth.json`. There is no inline value, target override, command or environment key.
 Versions 1 and 2 continue to reject `credentials`.
 
 A `codex-login` grant's source is always `~/.codex-login/auth.json` under the account
@@ -771,8 +772,11 @@ state selections without grants retain the existing store/control refusal order.
 
 Schema 1 gains an optional top-level `credentials` array of closed `{kind,source,target}`
 objects, sorted by kind. Its targets are exactly
-`/run/itos-container/credentials/claude-token` and
-`/run/itos-container/credentials/github-token`. A nonempty set selects
+`/run/itos-container/credentials/agy-login`,
+`/run/itos-container/credentials/claude-token`,
+`/run/itos-container/credentials/codex-login`,
+`/run/itos-container/credentials/github-token` and
+`/run/itos-container/credentials/pi-login`. A nonempty set selects
 `offline-credentials-v1` or `allowlist-credentials-v1`, with policy version 3. Canonical
 settings bind paths and kinds, never source bytes, hashes, inode, size, permissions or
 timestamps. Reordering grants or rotating a still-valid source at the same path leaves
@@ -813,6 +817,10 @@ when the first grant is added or the last removed), exit 1, before any engine co
 With a `codex-login` grant the run mounts the login's directory read-write at
 `/run/itos-container/credentials/codex-login` and sets `CODEX_HOME` to `.codex` in the
 run's own home; see [Headless Codex](CLI.md#headless-codex).
+
+With a `pi-login` grant the run mounts the source file itself read-write and, unless the project
+lists a pi feature, adds the pinned pi. The approval then also holds an `installs` entry with the
+package, version and integrity. See [CLI](CLI.md#headless-pi).
 
 ## Remaining specification work
 
