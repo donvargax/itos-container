@@ -67,9 +67,6 @@ func (w *world) devcontainerSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the review before its prompt names the requested image tag and the inspected image ID on one Image line$`, func() error {
 		return w.devcontainerImageLine(w.approval.beforeReview)
 	})
-	sc.Step(`^its standard output names the requested image tag and the inspected image ID on one Image line$`, func() error {
-		return w.devcontainerImageLine(w.stdout)
-	})
 	sc.Step(`^its standard output says the feature "([^"]*)" is not pinned$`, func(id string) error {
 		for _, line := range strings.Split(w.stdout, "\n") {
 			if strings.HasPrefix(line, "Feature: "+id+" (") && strings.Contains(line, "not pinned") {
@@ -498,14 +495,6 @@ func (w *world) devcontainerRunTerminal(arguments, answer string) error {
 	}
 	d := w.doctor
 	env, bin, args := w.env(), w.bin, fields
-	local := d.engine.offline != nil
-	if local {
-		if bin, err = w.sessionProbeBinary(); err != nil {
-			return err
-		}
-		args = append([]string{"-test.run=^TestLocalRunCommand$", "-test.count=1", "--"}, fields...)
-		env = append(env, "SLICE_17_LOCAL_RUN=1", "SLICE_17_LOCAL_MOUNT_ROOT="+d.checkout)
-	}
 	bin = w.egressController(bin)
 	// What this scenario just wrote must not be what the product's first fsync waits on,
 	// inside a call budget of ten seconds.
@@ -527,17 +516,6 @@ func (w *world) devcontainerRunTerminal(arguments, answer string) error {
 		return err
 	}
 	_ = slave.Close()
-	if local {
-		for i, arg := range fields {
-			if arg == "--" {
-				a := d.engine.offline
-				a.mu.Lock()
-				a.expected[cmd.Process.Pid] = append([]string{}, fields[i+1:]...)
-				a.mu.Unlock()
-				break
-			}
-		}
-	}
 	drained := make(chan struct{})
 	go func() { _, _ = io.Copy(process, master); close(drained) }()
 	go func() {

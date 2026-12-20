@@ -131,9 +131,12 @@ func (w *world) egressSeedSession(s *egressSeeded) error {
 			return err
 		}
 	}
+	claim := map[string]any{"schema": 1, "root": d.checkout, "id": s.id, "intent": public["intent"], "complete": !running}
+	if err := writeManifestFixture(w.admissionPath(s.id), approvalJSON(claim), 0600); err != nil {
+		return err
+	}
 	if !running {
-		claim := map[string]any{"schema": 1, "root": d.checkout, "id": s.id, "intent": public["intent"], "complete": true}
-		return writeManifestFixture(w.admissionPath(s.id), approvalJSON(claim), 0600)
+		return nil
 	}
 	// The engine still holds what the absent controller owned.
 	api.mu.Lock()

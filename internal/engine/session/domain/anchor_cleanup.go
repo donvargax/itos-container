@@ -6,7 +6,7 @@ import (
 	"github.com/donvargax/itos-container/internal/engine/session/port"
 )
 
-func stopAnchoredSession(ctx context.Context, s port.Session, c port.RunConnection, signal string, exit *int, remove, immediate, live bool) port.Outcome {
+func stopAnchoredSession(ctx context.Context, s port.Session, c port.RunConnection, live bool) port.Outcome {
 	if _, failure := inspectRecoveryAnchor(ctx, s.Intent(), c); failure != "" {
 		return failure
 	}
@@ -29,28 +29,7 @@ func stopAnchoredSession(ctx context.Context, s port.Session, c port.RunConnecti
 		}
 		return cancelUncreated(s)
 	}
-	if !immediate {
-		return stopSession(ctx, s, c, signal, exit, remove, live)
-	}
-	// A failed detector or a start raced by terminal loss requires immediate
-	// removal. Kill only a freshly verified live worker and retain any known exit.
-	if exit != nil {
-		if failure := recordExit(s, *exit); failure != "" {
-			return failure
-		}
-	}
-	r := s.Record()
-	r.State = "stopping"
-	if failure := s.Save(r); failure != "" {
-		return failure
-	}
-	if failure := recoverySignal(ctx, s, c, "SIGKILL"); failure != "" {
-		return failure
-	}
-	if failure := cleanupRun(ctx, s.Intent(), c); failure != port.Complete {
-		return failure
-	}
-	return finishSession(s)
+	return stopSession(ctx, s, c, live)
 }
 
 func completeRun(ctx context.Context, i port.Intent, c port.RunConnection, r port.Record, id string) port.Outcome {

@@ -8,6 +8,7 @@ import (
 	budget "github.com/donvargax/itos-container/internal/engine/budget/domain"
 	readiness "github.com/donvargax/itos-container/internal/engine/readiness/port"
 	session "github.com/donvargax/itos-container/internal/engine/session/port"
+	"github.com/donvargax/itos-container/internal/slices/run/port"
 	"github.com/donvargax/itos-container/internal/slices/run/port/porttest"
 	"testing"
 	"testing/synctest"
@@ -263,4 +264,13 @@ func TestPreflightPresentsAnUnusableCredentialSourceAsAPrerequisite(t *testing.T
 	if _, err := Preflight(a, &af.Snapshots{}); !errors.As(err, new(Prerequisite)) {
 		t.Fatalf("an unusable credential source gave %v, want the prerequisite diagnostic", err)
 	}
+}
+
+// Preflight and PreflightContext select approval with no inspection observer.
+func Preflight(a port.Approval, snapshots approval.Snapshots) (approval.Durable, error) {
+	return PreflightContext(context.Background(), a, snapshots)
+}
+
+func PreflightContext(ctx context.Context, a port.Approval, snapshots approval.Snapshots) (approval.Durable, error) {
+	return PreflightObserved(ctx, a, snapshots, nil)
 }

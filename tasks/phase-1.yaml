@@ -10708,6 +10708,102 @@
     Workflow. The implementer may commit the new tests red first in a test commit, then the
     change in a build commit with Task T-120. The implementer may commit freely in its workspace,
     and the host makes the landing commits and handles itos, submission, publication and review.
+- id: T-121
+  type: refactor
+  title: The engine code and scenarios the devcontainer CLI replaces are deleted, with no feature flag
+  why: >
+    Step 4 of moving onto the devcontainer CLI (docs/charter.md, "The devcontainer CLI spike
+    reported; steps 3 and 4 approved, 2026-12-04"). run goes through engine/devrun, but the old
+    launcher is still in the tree and test assemblies in cmd/itos-container still drive it, so
+    live scenarios pass against code no product command reaches.
+
+    Only code no product command reaches is removed, with no feature flag. That is the
+    session/domain launcher (Runner, Service create and cleanup, registration, anchor
+    preparation, terminal attachment, drain, credential staging, egress start and watch, home
+    allocation), the docker, disk, codec, port and porttest parts only it calls, main's assembly
+    of it, run's unreachable old preflight and terminal branches, the tests and step definitions
+    that exist only to drive it, and mutation exceptions for removed functions. Recovery still
+    uses parts of the launch files, so no file goes by name alone.
+
+    Stays because a product command reaches it. status and stop, with the home forms and the
+    recovery, registry, catalog and record code behind them, the manifest engine, readiness's
+    engine and image inspection, policy, approval, egress, checkoutsockets, budget, the
+    egressproxy slice and the count example. No new guard, replacement design or command is part
+    of this item.
+
+    The terminal engine goes with run's terminal branch. run refuses --tty since slice-98, before
+    it asks any provider for a terminal, and no other product command calls the engine; bringing
+    a terminal back is p1-run-tty-on-cli-path. The --tty refusal stays, as does every terminal
+    consent of run, approve and stop.
+
+    Accounting. docs/proof/T-121-scenarios.md has one row for each scenario ID that stops being
+    live, "| ID | what it asserted | disposition |". The disposition is "replaced by ID-..."
+    naming live scenarios that assert the same behaviour on the product path, "retired: ..."
+    naming the authority for behaviour only the old launcher had, or "unmatched: ..." naming a
+    guarantee run does not give today. A still required behaviour that run gives and no live
+    scenario covers is ported, not deleted, the approval, doctor, egress and run --result rows on
+    the old local engine fixture included. An unmatched guarantee is never listed as replaced.
+
+    Known unmatched guarantees are already recorded as separate work and are not built here. The
+    checkout anchor and overlap refusal are in p1-overlapping-nested-runs (slice-98 removed
+    their engine rows, b4bbf1e, and restored the two refusals run may still enforce, facf060),
+    finding and stopping a killed run's container in p1-run-cleanup-after-killed-product, and
+    --tty in p1-run-tty-on-cli-path. status and stop by ID see only old session records, run
+    does not mount a retained home, and docs/CLI.md says the run path does not apply the
+    allowlist yet.
+
+    No floor is lowered for a package that survives. Where removal drops a figure, a scenario on
+    the product path lifts it, and a deleted package loses its floor line. session.feature is the
+    lifecycle engine shard's only file, so if it empties, the shard leaves ci.yml and the
+    workflow tests in the same change. Done when the checks below pass and main CI is green at
+    the landed head, engine shards, coverage floors and code proof included.
+  done_when:
+    # The old launcher is built nowhere. -w keeps devrundomain.Runner, which is live, out.
+    - run: >-
+        ! git grep -nwE '(sessiondomain|domain)\.Runner' -- cmd internal/engine/session
+    # Its entry points are gone.
+    - run: >-
+        ! git grep -nE '^func (\([a-z]+ (Runner|Service)\) )?(Run|Create|launch|registeredRun|registeredLaunch|createRegistered|waitForeground|watchLaunchTerminal|startDrain|prepareAnchor|detectAnchor|prepareCredentials|prepareEgress|verifyEgressStart|waitEgress)\('
+        -- internal/engine/session/domain
+    # Every scenario that was live at d2440ac and is not now has a row.
+    - run: |
+        set -e
+        table=docs/proof/T-121-scenarios.md
+        test -f "$table" || { echo "missing $table"; exit 1; }
+        base=$(itos tests list scenario --tsv --at d2440ac) || { echo "bad base listing"; exit 1; }
+        now=$(itos tests list scenario --tsv) || { echo "bad current listing"; exit 1; }
+        test -n "$base" && test -n "$now" || { echo "empty listing"; exit 1; }
+        { printf '%s\n' "$base" | sed 's/^/base\t/'
+          printf '%s\n' "$now" | sed 's/^/now\t/'
+          cat "$table"; } | awk '
+          /^base\t/ { split($0, f, "\t"); was[f[2]] = 1; next }
+          /^now\t/ { split($0, f, "\t"); live[f[2]] = 1; next }
+          /^\| *ID-/ {
+            n = split($0, c, "|"); id = c[2]; d = c[n-1]
+            gsub(/^ +| +$/, "", id); gsub(/^ +| +$/, "", d)
+            row[id] = d
+          }
+          END {
+            for (id in was) if (!(id in live) && !(id in row)) { print "no row for " id; bad = 1 }
+            for (id in row) {
+              d = row[id]
+              if (d ~ /^(retired|unmatched): ./) continue
+              if (d !~ /^replaced by ID-[A-Z]+-[0-9]+(, ID-[A-Z]+-[0-9]+)*$/) { print "bad row " id; bad = 1; continue }
+              sub(/^replaced by /, "", d); k = split(d, r, ", ")
+              for (i = 1; i <= k; i++) if (!(r[i] in live)) { print id " names " r[i] ", not live"; bad = 1 }
+            }
+            exit bad
+          }'
+    - run: |
+        git show d2440ac:itos-cc.yaml |
+          sed -nE 's/.*paths: \["([^"]+)"\], floor: ([0-9.]+).*/\1 \2/p' |
+          { while read -r p floor; do
+              test -d "$p" || continue
+              now=$(sed -nE "s#.*paths: \[\"$p\"\], floor: ([0-9.]+).*#\1#p" itos-cc.yaml)
+              awk -v a="$now" -v b="$floor" 'BEGIN { exit !(a != "" && a+0 >= b+0) }' ||
+                { echo "floor lowered or gone: $p"; exit 1; }
+            done; }
+    - run: go build ./... && go vet ./... && tools/bin/architecture-check --siblings --outside --linked --toplevel
 - id: T-125
   type: docs
   title: AGENTS.md names the order of the sandbox path and the two caller calls of 2026-12-08

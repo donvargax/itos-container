@@ -34,10 +34,6 @@ type terminalEngine struct {
 	tailOnce            sync.Once
 }
 
-func newTerminalEngine() *terminalEngine {
-	return &terminalEngine{release: make(chan struct{}), ready: make(chan struct{})}
-}
-
 func (f *terminalEngine) finish() { f.finished.Do(func() { close(f.release) }) }
 
 // Called with the recorder lock held, just like its ordinary request handlers.

@@ -5,7 +5,6 @@ import (
 	"github.com/cucumber/godog"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 )
 
@@ -36,10 +35,6 @@ func (w *world) approvalSteps(sc *godog.ScenarioContext) {
 		for _, key := range []string{"USER", "LOGNAME", "UID", "GID", "SUDO_UID", "SUDO_GID"} {
 			w.doctor.env[key] = "999999"
 		}
-	})
-	sc.Step(`^"([^"]*)" requests a positive UID different from the process effective UID$`, func(field string) error {
-		w.doctor.manifest[field] = strconv.Itoa(os.Geteuid() + 1)
-		return w.approvalManifest()
 	})
 	sc.Step(`^approval state is "([^"]*)"$`, w.approvalState)
 	sc.Step(`^a seeded matching approval with record defect "([^"]*)"$`, w.approvalDefect)
@@ -164,7 +159,6 @@ func (w *world) approvalSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the transcript shows complete settings and sorted old-to-new differences before exactly one y/N prompt$`, func() error { return w.approvalReview(true) })
 	sc.Step(`^it reports terminal approval refusal "([^"]*)" with exit (\d+)(?: after showing the review)?$`, w.approvalTerminalRefusal)
 	sc.Step(`^it reports matching approval without prompting and exits with code 0$`, w.approvalSuccess)
-	sc.Step(`^it reports matching approval for that fingerprint without a prompt and exits with code 0$`, w.approvalSuccess)
 	sc.Step(`^the sole active approval is the exact candidate at generation "([^"]*)" in protected host state$`, w.approvalStored)
 	sc.Step(`^the active approval bytes and generation are unchanged$`, w.approvalRecordUnchanged)
 	sc.Step(`^the approval checkout and host state are unchanged$`, w.approvalSameTree)
@@ -178,7 +172,6 @@ func (w *world) approvalSteps(sc *godog.ScenarioContext) {
 		return w.approvalRecordUnchanged()
 	})
 	sc.Step(`^no approval record or frozen input is produced$`, w.approvalNoRecord)
-	sc.Step(`^its approval output follows the requested plain or JSON mode$`, w.approvalOutputMode)
 	sc.Step(`^the replacement target is unchanged$`, func() error {
 		if w.doctor.replacement == "" {
 			return w.approvalNoRecord()

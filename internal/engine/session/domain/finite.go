@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 
-	approval "github.com/donvargax/itos-container/internal/engine/approval/port"
 	budget "github.com/donvargax/itos-container/internal/engine/budget/domain"
 	"github.com/donvargax/itos-container/internal/engine/session/port"
 )
@@ -13,12 +12,6 @@ import (
 // controllers. Returned storage/connection handles retain the phase lifetime.
 type finiteRegistry struct{ port.Registry }
 
-func (r finiteRegistry) ForRun(d approval.Durable) port.Registry {
-	if bound, ok := r.Registry.(port.RunRegistry); ok {
-		return finiteRegistry{bound.ForRun(d)}
-	}
-	return r
-}
 func (r finiteRegistry) List(ctx context.Context) ([]string, port.Outcome) {
 	ids, f, err := budget.Call2(ctx, "session discovery", func(call context.Context) ([]string, port.Outcome) { return r.Registry.List(call) })
 	if err != nil {
@@ -109,9 +102,6 @@ func sessionCall(ctx context.Context, gate chan struct{}, name string, fn func()
 func (s *finiteSession) Validate() port.Outcome {
 	return sessionCall(s.ctx, s.gate, "session validation", s.Session.Validate)
 }
-func (s *finiteSession) ValidateLaunch() port.Outcome {
-	return sessionCall(s.ctx, s.gate, "launch validation", s.Session.ValidateLaunch)
-}
 func (s *finiteSession) Sync() port.Outcome {
 	return sessionCall(s.ctx, s.gate, "completion publication", s.Session.Sync)
 }
@@ -196,39 +186,6 @@ func (e finiteEngine) OpenRun(ctx context.Context, b port.Binding) (port.RunConn
 type finiteConnection struct {
 	port.RunConnection
 	gate chan struct{}
-}
-
-type finiteWorkspace struct {
-	port.Workspace
-	ctx  context.Context
-	gate chan struct{}
-}
-
-func (w finiteWorkspace) Pin(b port.Binding) port.Outcome {
-	f := sessionCall(w.ctx, w.gate, "workspace pin", func() port.Outcome { return w.Workspace.Pin(b) })
-	if w.ctx.Err() != nil {
-		w.Close()
-	}
-	return f
-}
-func (w finiteWorkspace) Validate() port.Outcome {
-	f, err := held(w.ctx, w.gate, "workspace revalidation", w.Workspace.Validate)
-	if err != nil {
-		if state, ok := w.ctx.Value(startupKey{}).(*startupState); ok {
-			state.operation = "workspace revalidation"
-		}
-		return port.Incomplete
-	}
-	return f
-}
-func (w finiteWorkspace) Close() {
-	select {
-	case <-w.gate:
-		w.Workspace.Close()
-		w.gate <- struct{}{}
-	default:
-		go func() { <-w.gate; w.Workspace.Close(); w.gate <- struct{}{} }()
-	}
 }
 
 func (c finiteConnection) Check(ctx context.Context) port.Outcome {

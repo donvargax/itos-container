@@ -275,42 +275,6 @@ Feature: Run through the approved egress proxy
       | replace api.example.com with xn--pi-6kc.example.com | /policy/network/allow                                         |
       | version 2 offline                                   | /policy/network/allow, /policy/network/mode, /profile, /proxy |
 
-  @slice-27 @ID-EGRESS-02 @local-engine-fixture @linux
-  Scenario Outline: A remembered grant supplies the exact proxy list without new consent
-    Given an approval checkout and isolated host state
-    And an egress-capable local Engine API fixture
-    And the checkout requests the allowlist "api.example.com xn--bcher-kva.example"
-    And a seeded matching approval at generation "7"
-    And the egress request has equivalent spelling "<spelling>"
-    When itos-container runs with "run -- fixture-workload '' 'two words' --json"
-    Then the local egress run completes the owned worker with the exact literal argv and exit zero
-    And the proxy create uses exactly the frozen canonical list and independently inspected proxy config ID
-    And the protected run snapshot is exactly the independently calculated approval at generation "7"
-    And the original proxy config ID survives reopening the protected session binding
-    And the active approval bytes and generation are unchanged
-    And it never prompts or records approval
-    And the local egress journal confirms ordered ownership verification readiness and complete owned cleanup
-
-    Examples:
-      | spelling                                               |
-      | unchanged from the approval written before run support |
-      | reversed list order and comments                       |
-      | API.Example.COM. and BÜCHER.example                    |
-
-  @slice-27 @ID-EGRESS-03 @local-engine-fixture @linux
-  Scenario: Version two offline runs without any egress prerequisite
-    Given an approval checkout and isolated host state
-    And a local owned foreground Engine API fixture
-    And the checkout requests offline at policy version "2"
-    And a seeded matching approval at generation "1"
-    And the egress-only prerequisites are unavailable while offline readiness is supported
-    When itos-container runs with "run -- fixture-workload"
-    Then run completes the inspected owned foreground worker with exit zero
-    And the worker uses network none without proxy variables or egress resources
-    And no proxy image or executable inspection was attempted
-    And the local foreground journal contains only inspections and owned worker operations
-    And the active approval bytes and generation are unchanged
-
   # Read-only readiness and delivery. All fault cases have 02/04 as controls.
   @slice-27 @ID-EGRESS-04 @local-engine-fixture @linux
   Scenario: Doctor describes the executable allowlist profile without granting it
@@ -512,28 +476,6 @@ Feature: Run through the approved egress proxy
       | phase                          |
       | running with controller absent |
       | stopped with cleanup complete  |
-
-  @slice-27 @ID-EGRESS-10 @local-engine-fixture @linux
-  Scenario Outline: A daemon reporting weaker network controls never starts the worker
-    Given an approval checkout and isolated host state
-    And an egress-capable local Engine API fixture
-    And the checkout requests the allowlist "api.example.com"
-    And a seeded matching approval at generation "1"
-    And the egress fixture returns boundary defect "<defect>"
-    When itos-container runs with "run -- fixture-workload"
-    Then run reports the observed egress boundary mismatch as "run.isolation-unverified" with exit 1
-    And no worker instruction is started and no fallback network or proxy restart is requested
-    And every created owned resource is recorded before its confirmed cleanup
-
-    Examples:
-      | defect                                |
-      | internal bridge ignores isolated mode |
-      | internal bridge has an IPAM gateway   |
-      | internal bridge enables IPv6          |
-      | proxy has IPv4 forwarding enabled     |
-      | proxy executable mount is writable    |
-      | worker has an additional network      |
-      | worker has a published port           |
 
   # q-52's refusal scenarios stay in approval.feature; this holds the presentation
   # change that becomes truthful only when slice-27 implements the runnable grant.
@@ -785,3 +727,139 @@ Feature: Run through the approved egress proxy
       | v6literal  | CONNECT [::1]:443 HTTP/1.1          | 502    |
     Then the proxy answers each head as its row says and the server saw no connection
     And the product returns zero and no container, no network carries the run's label
+
+  # T-121, ADR-0048: what the devcontainer CLI path gives an allowlist or version-2 approval today.
+  # It does not apply the allowlist (docs/CLI.md): the worker gets no network and the product makes
+  # no network and no proxy.
+  @T-121 @ID-EGRESS-37 @local-engine-fixture @linux
+  Scenario Outline: A remembered allowlist grant runs the exact command with no network and no new consent
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that creates and removes networks and containers by label, and lists containers by label
+    And the checkout requests the allowlist "api.example.com xn--bcher-kva.example"
+    And a seeded matching approval at generation "7"
+    And the egress request has equivalent spelling "<spelling>"
+    When itos-container runs with "run -- fixture-workload '' 'two words' --json"
+    Then it exits with code 0
+    And the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "fixture-workload '' 'two words' --json" after "--", each with the project's file as --config and the generated file as --override-config
+    And the protected run snapshot is exactly the independently calculated approval at generation "7"
+    And the generated configuration the devcontainer CLI was given had runArgs with "--network=none" and no other "--network" argument
+    And its remoteEnv held no "HTTPS_PROXY" or "https_proxy" the project did not write
+    And the whole Engine API journal holds no request to create, start or connect anything
+    And the active approval bytes and generation are unchanged
+    And it never prompts or records approval
+
+    Examples:
+      | spelling                                               |
+      | unchanged from the approval written before run support |
+      | reversed list order and comments                       |
+      | API.Example.COM. and BÜCHER.example                    |
+
+  @T-121 @ID-EGRESS-38 @local-engine-fixture @linux
+  Scenario: A version two offline run needs no egress prerequisite on the devcontainer CLI path
+    Given an approval checkout and isolated host state
+    And a local Engine API fixture that creates and removes networks and containers by label, and lists containers by label
+    And the checkout requests offline at policy version "2"
+    And a seeded matching approval at generation "1"
+    And the egress-only prerequisites are unavailable while offline readiness is supported
+    When itos-container runs with "run -- fixture-workload"
+    Then it exits with code 0
+    And the devcontainer CLI was called after its read as "up", the check "exec true", then "exec" of "fixture-workload" after "--", each with the project's file as --config and the generated file as --override-config
+    And the generated configuration the devcontainer CLI was given had runArgs with "--network=none" and no other "--network" argument
+    And its remoteEnv held no "HTTPS_PROXY" or "https_proxy" the project did not write
+    And the whole Engine API journal holds no request to create, start or connect anything
+    And no proxy image or executable inspection was attempted
+    And the active approval bytes and generation are unchanged
+
+  # Stop releases a recorded allowlist session through the engine and the
+  # protected records alone: no controller and no launch is involved.
+  @T-121 @ID-EGRESS-39 @local-engine-fixture @linux
+  Scenario: Stop releases an allowlist session's proxy and networks
+    Given original protected egress and offline sessions with phase "running with controller absent"
+    And the current policy and approval no longer describe either original session
+    And the absent controller had recorded every egress resource as its own
+    When stop is invoked twice for the egress session and status follows
+    Then both stops succeed and the second changes no engine resource
+    And the proxy was killed, its stopped log read and only then removed before both networks and the anchor
+    And status reports the egress session stopped with cleanup complete and the offline session untouched
+
+  @T-121 @ID-EGRESS-40 @local-engine-fixture @linux
+  Scenario: A failed proxy removal stays retryable
+    Given original protected egress and offline sessions with phase "running with controller absent"
+    And the current policy and approval no longer describe either original session
+    And the absent controller had recorded every egress resource as its own
+    And the engine refuses to remove the proxy once
+    When stop is invoked twice for the egress session and status follows
+    Then the first stop fails, the second completes the release and status says so
+    And the proxy was killed, its stopped log read and only then removed before both networks and the anchor
+
+  @T-121 @ID-EGRESS-41 @local-engine-fixture @linux
+  Scenario: Stop removes no egress resource it cannot prove it owns
+    Given original protected egress and offline sessions with phase "running with controller absent"
+    And the current policy and approval no longer describe either original session
+    And the absent controller had recorded every egress resource as its own
+    And the proxy was replaced by another owner's container
+    When stop is invoked twice for the egress session and status follows
+    Then both stops fail, status leaves the cleanup unknown and no egress resource is removed
+
+  @T-121 @ID-EGRESS-42 @local-engine-fixture @linux
+  Scenario Outline: Stop finds by name a resource its controller never recorded
+    Given original protected egress and offline sessions with phase "running with controller absent"
+    And the current policy and approval no longer describe either original session
+    And the controller died with the <last> created but only intended, before any worker
+    When stop is invoked twice for the egress session and status follows
+    Then both stops succeed and the second changes no engine resource
+    And the never-started resources are adopted and removed: "<removed>"
+    And status reports the egress session stopped with cleanup complete and the offline session untouched
+
+    Examples:
+      | last           | removed                         |
+      | egress network | egress, internal, anchor        |
+      | proxy          | proxy, egress, internal, anchor |
+
+  @T-121 @ID-EGRESS-43 @local-engine-fixture @linux
+  Scenario Outline: An altered egress record is refused before its names are used
+    Given original protected egress and offline sessions with phase "running with controller absent"
+    And the current policy and approval no longer describe either original session
+    And the egress session's protected record was altered so that "<alteration>"
+    When status is inspected and stop is invoked for the egress session
+    Then status and stop refuse the altered session as invalid and change nothing
+
+    Examples:
+      | alteration                                             |
+      | the proxy is named for another session                 |
+      | an intended proxy already has an ID                    |
+      | an owned network has no ID                             |
+      | the proxy has an unknown stage                         |
+      | the internal network is absent before the rest         |
+      | a later resource outruns an intended one               |
+      | a worker exists before its proxy                       |
+      | the anchor source is not a descriptor                  |
+      | the record is not named as this product names sessions |
+      | the home reference is half written                     |
+
+  @T-121 @ID-EGRESS-44 @local-engine-fixture @linux
+  Scenario: A proxy image the engine cannot inspect is an unusable egress image
+    Given an approval checkout and isolated host state
+    And an egress-capable local Engine API fixture
+    And the checkout requests the allowlist "api.example.com"
+    And a seeded matching approval at generation "1"
+    And the proxy image inspection fails in the engine
+    When doctor approve and run inspect that egress request
+    Then each reports "doctor.egress-image" with exit 3 and the pinned proxy reference as subject
+    And no engine mutation or image acquisition was attempted
+
+  @T-121 @ID-EGRESS-45 @local-engine-fixture @linux
+  Scenario: Recovery refuses an engine whose API it can no longer use
+    Given original protected egress and offline sessions with phase "running with controller absent"
+    And the current policy and approval no longer describe either original session
+    And the engine behind those sessions now speaks only an unusable API
+    When status is inspected and stop is invoked for the egress session
+    Then status and stop refuse that engine and change nothing
+
+  @T-121 @ID-EGRESS-46 @local-engine-fixture @linux
+  Scenario: A record with a credential staging it could not have made is refused
+    Given original protected egress and offline sessions with phase "running with controller absent"
+    And the current policy and approval no longer describe either original session
+    And the egress session's protected record was altered so that "a staged credential names no file identity"
+    When status is inspected and stop is invoked for the egress session
+    Then status and stop refuse the altered session as invalid and change nothing

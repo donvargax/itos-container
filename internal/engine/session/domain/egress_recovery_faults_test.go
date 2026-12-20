@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"context"
 	"github.com/donvargax/itos-container/internal/engine/session/port"
 	f "github.com/donvargax/itos-container/internal/engine/session/port/porttest"
 	"slices"
@@ -155,29 +154,5 @@ func TestEgressStopAcceptsProxyAlreadyRemovedAfterWait(t *testing.T) {
 	result := (Recovery{Registry: registry, Engine: engine, Refusals: runner.Refusals}).Stop(t.Context(), id)
 	if len(result.Failures) != 0 || result.Entries[0].Cleanup != "complete" {
 		t.Errorf("confirmed absence refused: %#v", result)
-	}
-}
-func TestEgressWatchRequiresConnectionAndSupportsOfflineCaller(t *testing.T) {
-	runner, registry, engine, _, r := seedEgressSession(t, 8)
-	b := registry.Store.Codec.(*f.Codec).Value
-	c, failure := engine.OpenRun(t.Context(), b)
-	if failure != "" {
-		t.Fatal(failure)
-	}
-	defer c.Close()
-	a, failure := c.Attach(t.Context(), r.ContainerID, port.Streams{})
-	if failure != "" {
-		t.Fatal(failure)
-	}
-	defer a.Close()
-	engine.OpenNil = true
-	if exit, exited, failure := runner.waitEgress(t.Context(), c, a, b, r); failure != port.Internal || exited || exit != 0 {
-		t.Error("nil watch connection invented a worker exit or lost its failure", exit, exited, failure)
-	}
-	engine.OpenNil = false
-	b.Egress = port.EgressGrant{}
-	engine.Exit = 9
-	if exit, exited, failure := runner.waitEgress(context.Background(), c, a, b, r); failure != "" || !exited || exit != 9 {
-		t.Error("offline wait changed", exit, exited, failure)
 	}
 }

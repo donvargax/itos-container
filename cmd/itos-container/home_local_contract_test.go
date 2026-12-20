@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -17,29 +16,24 @@ import (
 	"github.com/donvargax/itos-container/internal/cli"
 	canonical "github.com/donvargax/itos-container/internal/engine/approval/canonical"
 	ap "github.com/donvargax/itos-container/internal/engine/approval/port"
-	af "github.com/donvargax/itos-container/internal/engine/approval/port/porttest"
 	"github.com/donvargax/itos-container/internal/engine/session/domain"
 	sp "github.com/donvargax/itos-container/internal/engine/session/port"
 	sf "github.com/donvargax/itos-container/internal/engine/session/port/porttest"
 	"github.com/donvargax/itos-container/internal/engine/session/presentation"
-	runcommand "github.com/donvargax/itos-container/internal/slices/run/command"
-	runfake "github.com/donvargax/itos-container/internal/slices/run/port/porttest"
 )
 
 type homeLocalFixture struct {
-	lastRule       string
-	disk           *homeDiskFixture
-	sdk            *homeSDKFixture
-	m              publicMemory
-	homes          *sf.Homes
-	homeStore      sp.HomeStore
-	engine         *sf.HomeEngine
-	next           uint64
-	consent        sp.HomeConsent
-	ctx            context.Context
-	approvalStatus string
-	boundary       string
-	beforeRun      func(ap.Durable)
+	lastRule  string
+	disk      *homeDiskFixture
+	sdk       *homeSDKFixture
+	m         publicMemory
+	homes     *sf.Homes
+	homeStore sp.HomeStore
+	engine    *sf.HomeEngine
+	next      uint64
+	consent   sp.HomeConsent
+	ctx       context.Context
+	boundary  string
 }
 type homeLocalEntropy struct{ f *homeLocalFixture }
 
@@ -101,8 +95,6 @@ func newHomeLocalFixture(t *testing.T, uid, gid string) *homeLocalFixture {
 	f := &homeLocalFixture{m: m, homes: &sf.Homes{Codec: homeFixtureCodec{}}, engine: &sf.HomeEngine{RunEngine: m.e}}
 	f.engine.WaitFailure = ""
 	f.engine.Homes = map[string]sp.HomeObservation{}
-	f.engine.Roots = map[string]sf.HomeRoot{}
-	f.engine.Workers = map[string]string{}
 	if os.Getenv("SLICE_34_HOME_BACKEND") == "disk" {
 		f.sdk = homeSDK(t, f)
 		var settings map[string]any
@@ -116,10 +108,6 @@ func newHomeLocalFixture(t *testing.T, uid, gid string) *homeLocalFixture {
 	return f
 }
 
-func (f *homeLocalFixture) runner() domain.Runner {
-	homes := f.service()
-	return domain.Runner{Homes: &homes, Store: f.m.registry.Store, Registry: f.m.registry, Engine: f.runEngine(), Entropy: homeLocalEntropy{f}, Workspace: sf.MountWorkspace(f.m.b)}
-}
 func (f *homeLocalFixture) command(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
 	if f.disk != nil {
@@ -138,24 +126,6 @@ func (f *homeLocalFixture) command(t *testing.T, args ...string) (int, string, s
 		return code, out.String(), diagnostic.String()
 	}
 	switch name, _, _ := strings.Cut(ctx.Command(), " "); name {
-	case "run":
-		c.Run.Context = f.ctx
-		if c.Run.Context == nil {
-			c.Run.Context = context.Background()
-		}
-		inspected := af.Ready()
-		inspected.Checkout = &f.m.b.Checkout
-		c.Run.Approval = &runfake.Approval{View: ap.View{Inspection: inspected, Candidate: f.m.c, Record: ap.Record{Candidate: f.m.c, Generation: f.m.b.Frozen.Generation}, Status: f.status()}}
-		c.Run.Snapshots = &af.Snapshots{}
-		runner := f.runner()
-		c.Run.Runner = offlineContractRunner{run: func(ctx context.Context, d ap.Durable, argv []string, streams sp.Streams) sp.RunResult {
-			if f.beforeRun != nil {
-				f.beforeRun(d)
-			}
-			return runner.Run(ctx, d, argv, streams)
-		}}
-		code := c.Run.Run(&cli.UI{Stdout: &out, Stderr: &diagnostic, Classify: runcommand.Classify})
-		return code, out.String(), diagnostic.String()
 	case "status":
 		service := f.service()
 		c.Status.Context = f.ctx
@@ -179,40 +149,6 @@ func (f *homeLocalFixture) command(t *testing.T, args ...string) (int, string, s
 		t.Fatal("unknown command", name)
 	}
 	return 70, "", ""
-}
-
-func homeReuseContract(t *testing.T, uid, gid string) {
-	f := newHomeLocalFixture(t, uid, gid)
-	if code, _, diagnostic := f.command(t, "run", "--", "probe"); code != 0 {
-		t.Fatalf("approved home launch must reach its runtime boundary: exit %d; %s", code, diagnostic)
-	}
-	scope := f.scope()
-	if len(scope.Generations) != 1 {
-		t.Fatal("one protected home generation must survive cleanup", scope)
-	}
-	g := scope.Generations[0]
-	if g.Stage != "retained" || !g.Initialized || g.Created == "" || len(g.Claims) != 0 || len(f.engine.Homes) != 1 || len(f.engine.Resources) != 0 {
-		t.Fatal("home lifetime/ownership differs", g, f.engine.HomeEvents)
-	}
-	root := f.engine.Roots[g.Name]
-	if root.UID != uid || root.GID != gid || root.Mode != 0700 || !root.Directory {
-		t.Fatal("wrong initialized owner/mode", root)
-	}
-	root.Marker = "retained worker data"
-	f.engine.Roots[g.Name] = root
-	if code, _, d := f.command(t, "run", "--", "probe"); code != 0 {
-		t.Fatal("fresh reuse", code, d)
-	}
-	if f.engine.Roots[g.Name].Marker != root.Marker || len(f.engine.Homes) != 1 {
-		t.Fatal("reuse lost marker or allocated another home")
-	}
-	counts := map[string]int{}
-	for _, event := range f.engine.HomeEvents {
-		counts[event]++
-	}
-	if counts["allocate"] != 1 || counts["initialize"] != 1 || counts["remove"] != 0 {
-		t.Fatal("reuse or cleanup altered home", counts)
-	}
 }
 
 func (f *homeLocalFixture) service() domain.Homes {
@@ -250,7 +186,6 @@ func (f *homeLocalFixture) seedHome(t *testing.T) sp.HomeGeneration {
 	g := sp.HomeGeneration{ID: id, Name: "itos-container-home-" + id, Created: "2026-11-16T00:00:00Z", Stage: "retained", Initialized: true, Claims: []sp.HomeClaim{}}
 	f.homes.Scopes = map[string]sp.HomeScope{key: {Schema: 1, Scope: key, Project: f.m.c.Project, UID: f.m.b.UID, GID: f.m.b.GID, Engine: sp.HomeEngineIdentity{Endpoint: f.m.b.Endpoint, ID: f.m.b.EngineID}, Current: id, Generations: []sp.HomeGeneration{g}}}
 	f.engine.Homes = map[string]sp.HomeObservation{g.Name: {Name: g.Name, Created: g.Created, Driver: "local", Scope: "local", Token: id, Key: key, ExactLabels: true, EmptyOptions: true}}
-	f.engine.Roots = map[string]sf.HomeRoot{g.Name: {UID: f.m.b.UID, GID: f.m.b.GID, Mode: 0700, Directory: true, Marker: "original"}}
 	if f.disk != nil {
 		f.disk.seed()
 	}
@@ -307,27 +242,21 @@ func TestHomeRetirementCommands(t *testing.T) {
 					t.Fatal("completed retry mutated storage")
 				}
 			}
-			if action == "delete" {
-				if code, _, d := f.command(t, "run", "--", "probe"); code != 1 || !strings.Contains(d, "run.home-refused") {
-					t.Fatal("deleted scope relaunched", code, d)
+			if action == "reset" {
+				if e.Successor == nil {
+					t.Fatal("reset named no successor", e)
 				}
-				f.consent = homeLocalConsent{yes: true}
-				e = f.retire(t, g.ID, "reset", 0)
-			}
-			if code, _, d := f.command(t, "run", "--", "probe"); code != 0 {
-				t.Fatal("successor launch", code, d)
-			}
-			if e.Successor == nil || f.engine.Roots["itos-container-home-"+*e.Successor].Marker != "" {
-				t.Fatal("successor did not start empty", e)
+				if _, allocated := f.engine.Homes["itos-container-home-"+*e.Successor]; allocated {
+					t.Fatal("successor was allocated by the reset", e)
+				}
 			}
 		})
 	}
 }
 func TestHomeStatusRetainsInspectionFailure(t *testing.T) {
 	f := newHomeLocalFixture(t, "1000", "1000")
-	if code, _, d := f.command(t, "run", "--", "probe"); code != 0 {
-		t.Fatal(code, d)
-	}
+	_, worker, _ := f.seedHomeSession(t, "unstarted")
+	delete(f.engine.Resources, worker)
 	f.engine.HomeFault = "inspect"
 	if code, out, d := f.command(t, "status", "--json"); code != 75 || !strings.Contains(out, `"state":"unknown"`) || !strings.Contains(d, "recovery.temporary") {
 		t.Fatal("home failure hidden by absent worker", code, out, d)
@@ -366,12 +295,6 @@ func TestHomeManagementChecksOwnershipAfterReview(t *testing.T) {
 	}
 }
 
-func (f *homeLocalFixture) status() string {
-	if f.approvalStatus != "" {
-		return f.approvalStatus
-	}
-	return "matching"
-}
 func TestHomeLocalContract(t *testing.T) {
 	id := os.Getenv("SLICE_34_HOME_CASE")
 	given := os.Getenv("SLICE_34_HOME_GIVEN")
@@ -395,54 +318,26 @@ func runHomeLocalCase(t *testing.T, id, given string) {
 	}
 
 	switch id {
-	case "HOME-03":
-		homeApprovalChanges(t)
-	case "HOME-04":
-		homeFrozenSelection(t)
-	case "HOME-05":
-		uid, gid := "1000", "1000"
-		if match := regexp.MustCompile("UID ([0-9]+) GID ([0-9]+)").FindStringSubmatch(given); len(match) > 2 {
-			uid, gid = match[1], match[2]
-		}
-		homeReuseContract(t, uid, gid)
-	case "HOME-06":
-		homeStartupFault(t, parameter)
-	case "HOME-07":
-		homeReuseDefect(t, parameter)
-	case "HOME-08":
-		homeBoundaryDefect(t, parameter)
 	case "HOME-09":
 		homeSessionRecovery(t, parameter)
 	case "HOME-10":
 		homeLateAllocation(t)
-	case "HOME-11":
-		homeOperationBudget(t, parameter)
-	case "HOME-12":
-		homeSharedScope(t)
+	case "HOME-50":
+		recordedHomeBudget(t, parameter)
+	case "HOME-51":
+		recordedHomeReset(t, parameter)
+	case "HOME-52":
+		recordedHomeDeletion(t, parameter)
 	case "HOME-16":
 		homeCatalogDiscovery(t)
 	case "HOME-17":
 		homeConsentContract(t, parameter)
-	case "HOME-18":
-		homeResetContract(t, parameter)
-	case "HOME-19":
-		homeObsoleteDeletion(t, parameter)
 	case "HOME-20":
 		homeRetirementSubstitution(t, parameter)
-	case "HOME-21":
-		homeClaimFence(t, parameter)
-	case "HOME-22":
-		homeRetirementFault(t, parameter)
-	case "HOME-32":
-		homeDriftRepair(t, parameter)
-	case "HOME-33":
-		homeDriftRefusal(t, parameter)
-	case "HOME-28":
-		openCodeLaunch(t)
-	case "HOME-29":
-		// The defect text may hold quotes of its own, so it is the whole span between
-		// the row's fixed words, not up to its first closing quote.
-		openCodeBoundary(t, strings.TrimSuffix(strings.TrimPrefix(given, "an OpenCode launch fixture whose worker inspection has \""), "\" and an independent correct OpenCode control"))
+	case "HOME-53":
+		recordedHomeClaimFence(t, parameter)
+	case "HOME-54":
+		recordedHomeRetirementFault(t, parameter)
 	case "HOME-24":
 		homeInvalidAction(t, parameter)
 	default:

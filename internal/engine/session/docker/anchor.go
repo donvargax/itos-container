@@ -8,25 +8,6 @@ import (
 	"github.com/moby/moby/client"
 )
 
-func (c *runConnection) AllocateAnchor(ctx context.Context, r port.Record) port.Outcome {
-	if !c.pin.Unchanged() || !r.ValidAnchor(c.binding) || r.Anchor.Stage != "intent" {
-		return port.MountRefused
-	}
-	call, cancel := c.call(ctx)
-	defer cancel()
-	_, err := c.api.VolumeCreate(call, client.VolumeCreateOptions{
-		Name: r.Anchor.Name, Driver: "local",
-		DriverOpts: map[string]string{"type": "none", "o": "bind", "device": r.Anchor.Source},
-		Labels: map[string]string{"io.itos-container.intent": r.NameToken(), "io.itos-container.project": r.Project,
-			"io.itos-container.fingerprint": r.Fingerprint, "io.itos-container.session": r.Anchor.Session,
-			"io.itos-container.device": r.Anchor.Device, "io.itos-container.inode": r.Anchor.Inode, "io.itos-container.kind": "checkout-anchor"},
-	})
-	if err != nil || !c.pin.Unchanged() {
-		return port.MountUncertain
-	}
-	return ""
-}
-
 func (c *runConnection) InspectAnchor(ctx context.Context, name string) (port.AnchorObservation, port.Inspection) {
 	if !c.pin.Unchanged() {
 		return port.AnchorObservation{}, port.Changed

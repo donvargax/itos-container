@@ -65,7 +65,6 @@ import (
 	sessionentropy "github.com/donvargax/itos-container/internal/engine/session/entropy"
 	sessionport "github.com/donvargax/itos-container/internal/engine/session/port"
 	sessionpresentation "github.com/donvargax/itos-container/internal/engine/session/presentation"
-	terminalnative "github.com/donvargax/itos-container/internal/engine/terminal/native"
 	approve "github.com/donvargax/itos-container/internal/slices/approve/command"
 	"github.com/donvargax/itos-container/internal/slices/count/command"
 	countdisk "github.com/donvargax/itos-container/internal/slices/count/disk"
@@ -190,9 +189,6 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 		c.Approve.Presentation = presentation
 		return c.Approve.Run(ui)
 	case "run":
-		input, _ := in.(*os.File)
-		output, _ := stdout.(*os.File)
-		c.Run.Terminal = terminalnative.NewPair(input, output, runtime.GOOS)
 		named, err := projectIdentity(c.Run.Project)
 		if err != nil {
 			return ui.Usage(commandName(args), err, wantsJSON(args))
@@ -212,7 +208,7 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 		return c.Run.Run(ui)
 	case "status":
 		service, _ := approvalServices(command, in, stdout, stderr)
-		_, c.Status.Service = sessionServices(service)
+		c.Status.Service = sessionServices(service)
 		c.Status.HomeService = homeServices(service)
 		c.Status.HomePresentation = sessionpresentation.UI{Out: stdout, Err: stderr}
 		c.Status.Presentation = sessionpresentation.UI{Out: stdout, Err: stderr, Credentials: approvalpresentation.CredentialLines}
@@ -220,7 +216,7 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 		return c.Status.Run()
 	case "stop":
 		service, _ := approvalServices(command, in, stdout, stderr)
-		_, c.Stop.Service = sessionServices(service)
+		c.Stop.Service = sessionServices(service)
 		c.Stop.Homes = homeServices(service)
 		c.Stop.HomePresentation = sessionpresentation.UI{Out: stdout, Err: stderr}
 		c.Stop.Consent = stopterminal.Consent{In: in, Err: stderr}
@@ -238,7 +234,7 @@ func run(args []string, in io.Reader, stdout, stderr io.Writer, options ...kong.
 	return ui.Fail(fmt.Errorf("no case runs the command %q", ctx.Command()), wantsJSON(args))
 }
 
-func sessionServices(service approvaldomain.Service) (sessiondomain.Runner, sessiondomain.Recovery) {
+func sessionServices(service approvaldomain.Service) sessiondomain.Recovery {
 	source := service.Readiness.(inspection.Readiness)
 	codec := sessioncodec.JSON{Approval: approvalcanonical.JSON{}, Parser: jsonc.Parser{}}
 	protected := service.Store.(approvaldisk.Store)
@@ -248,9 +244,7 @@ func sessionServices(service approvaldomain.Service) (sessiondomain.Runner, sess
 	refusals := sessiondisk.RefusalLog{Store: store, Storage: approvaldisk.Registry{Store: protected}}
 	homes := homeServices(service)
 	stager := sessiondisk.Credentials{OS: runtime.GOOS}
-	runner := sessiondomain.Runner{Homes: &homes, Refusals: refusals, Store: store, Registry: registry, Engine: engine, Entropy: sessionentropy.Random{}, Workspace: &sessiondisk.Workspace{},
-		Credentials: stager, StagingEntropy: sessionentropy.Random{}}
-	return runner, sessiondomain.Recovery{Homes: &homes, Refusals: refusals, Registry: registry, Engine: engine, Credentials: stager}
+	return sessiondomain.Recovery{Homes: &homes, Refusals: refusals, Registry: registry, Engine: engine, Credentials: stager}
 }
 
 // controlState is the product's own directory in the protected state, outside any checkout.

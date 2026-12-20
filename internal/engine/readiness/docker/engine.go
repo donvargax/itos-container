@@ -96,10 +96,6 @@ func openContext(call, ctx context.Context, cancel context.CancelFunc, selection
 	return s, port.None
 }
 
-func socketPath(selection, checkout string) (string, port.Failure) {
-	return selectedSocketPath(selection, checkout, false)
-}
-
 func selectedSocketPath(selection, checkout string, catalog bool) (string, port.Failure) {
 	if selection == "" {
 		selection = "unix:///var/run/docker.sock"

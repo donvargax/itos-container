@@ -43,31 +43,26 @@ type sessionRecord struct {
 }
 
 type sessionWorld struct {
-	api                                                     *sessionAPI
-	token, reference, fault                                 string
-	journal, umask, backend                                 string
-	create, cleanup                                         sessionResult
-	owned, final                                            sessionRecord
-	before, after                                           map[string]string
-	resourcesBefore, resourcesAfter                         map[string]string
-	transcript                                              string
-	fixtureError                                            error
-	cleanupStart                                            int
-	cases                                                   []*world
-	mode, condition, inspection, removal, following, change string
-	seedID                                                  string
-	initial, firstRecord                                    sessionRecord
-	firstResult                                             sessionResult
-	firstRequests                                           []sessionRequest
-	firstResources                                          map[string]map[string]any
-	second                                                  *sessionWorld
-	selectedReads                                           []string
-	offline                                                 bool
-	boundary                                                string
-	offlineControl                                          *world
-	launch                                                  *offlineLaunchWorld
-	anchorFault                                             string
-	anchorFixture                                           bool
+	api                     *sessionAPI
+	token, reference, fault string
+	journal, umask, backend string
+
+	cases []*world
+
+	seedID string
+
+	offline         bool
+	boundary        string
+	offlineControl  *world
+	launch          *offlineLaunchWorld
+	anchorFault     string
+	removal         string
+	condition       string
+	mode            string
+	resourcesBefore map[string]string
+	create          sessionResult
+	following       string
+	inspection      string
 }
 
 func (w *world) sessionFixture(real bool, umask string) error {
@@ -149,67 +144,6 @@ func sessionReadRecord(path string) (sessionRecord, error) {
 	}
 	stat := reflect.Indirect(reflect.ValueOf(info.Sys()))
 	return sessionRecord{Bytes: string(data), Mode: uint32(info.Mode().Perm()), UID: fmt.Sprint(stat.FieldByName("Uid")), Inode: fmt.Sprintf("%v:%v", stat.FieldByName("Dev"), stat.FieldByName("Ino")), Mtime: info.ModTime().UnixNano()}, nil
-}
-
-func (w *world) sessionProtected() (map[string]string, error) {
-	all := map[string]string{}
-	for _, root := range []string{w.doctor.checkout, w.doctor.host} {
-		entries, err := doctorTree(root)
-		if err != nil {
-			return nil, err
-		}
-		intentRoot := filepath.Join(w.doctor.env["XDG_STATE_HOME"], "itos-container", "intents")
-		for path, value := range entries {
-			if path == w.sessionRecordPath() || path == filepath.Dir(w.sessionRecordPath()) || path == intentRoot {
-				continue
-			}
-			info, err := os.Lstat(path)
-			if err != nil {
-				return nil, err
-			}
-			if info.Mode().IsRegular() {
-				stat := reflect.Indirect(reflect.ValueOf(info.Sys()))
-				value += fmt.Sprintf(":%v:%v:%v:%d", stat.FieldByName("Dev"), stat.FieldByName("Ino"), stat.FieldByName("Nlink"), info.ModTime().UnixNano())
-			}
-			all[path] = value
-		}
-	}
-	return all, nil
-}
-
-func (w *world) sessionRun(recovering bool) error {
-	s := w.session
-	result, err := w.sessionProbe("create", "", func() error {
-		var err error
-		s.before, err = w.sessionProtected()
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	s.create = result
-	s.owned, err = sessionReadRecord(w.sessionRecordPath())
-	if err != nil {
-		return err
-	}
-	if recovering {
-		// The named write fault remains active for creation, including any
-		// immediate cleanup. Explicit recovery is a fresh subprocess.
-		s.fault = ""
-	}
-	s.cleanupStart = len(s.api.requests)
-	s.cleanup, err = w.sessionProbe("cleanup", result.Reference, nil)
-	if err != nil {
-		return err
-	}
-	s.final, err = sessionReadRecord(w.sessionRecordPath())
-	if err == nil {
-		s.after, err = w.sessionProtected()
-	}
-	if err == nil && w.doctor.real != nil {
-		s.resourcesAfter, err = w.doctor.real.snapshotResources()
-	}
-	return err
 }
 
 func (w *world) closeSession() error {

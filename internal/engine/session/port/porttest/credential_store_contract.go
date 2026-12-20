@@ -25,7 +25,7 @@ func CredentialRecoveryStoreContract(t Reporter, create func(port.Binding, port.
 	r.Credentials.Stage = "absent"
 	steps = append(steps, r)
 	for _, next := range steps {
-		i, fail := store.OpenCleanup(ctx, ref)
+		i, fail := store.Open(ctx, ref)
 		if fail != "" {
 			t.Errorf("credential recovery reopen refused: %s", fail)
 			return
@@ -36,7 +36,7 @@ func CredentialRecoveryStoreContract(t Reporter, create func(port.Binding, port.
 			t.Errorf("credential recovery publication refused: %s", fail)
 			return
 		}
-		i, fail = store.OpenCleanup(ctx, ref)
+		i, fail = store.Open(ctx, ref)
 		if fail != "" {
 			t.Errorf("credential recovery reconstruction refused: %s", fail)
 			return

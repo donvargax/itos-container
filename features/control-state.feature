@@ -311,18 +311,6 @@ Feature: Doctor and approve keep control state outside another worker's checkout
       | enrolled | doctor  |
       | enrolled | approve |
 
-  @slice-21 @ID-CONTROL-20 @local-engine-fixture
-  Scenario Outline: Retained control state blocks a checkout nested inside it at admission
-    Given a control-state fixture with P approval "absent" and managed location "above W root" relative to W on "distinct daemons"
-    When P publishes approval before W admission using the "<schedule>" schedule
-    Then P approval succeeds and W reports "<rule>" with exit 1 before registration or engine mutation
-    And W preserves the enrolled catalog approvals and both projects without creating launch authority
-
-    Examples:
-      | schedule        | rule                 |
-      | fresh run       | approval.state.path  |
-      | after preflight | run.ownership-unsafe |
-
   # PRRT_kwDOVkB0ws61F-IT: ordinary state entries inside sessions or admission
   # poison subsequent reservation scans. Each first Then must fail on the old
   # implementation's successful doctor inspection or approval publication.
@@ -386,23 +374,6 @@ Feature: Doctor and approve keep control state outside another worker's checkout
       | initialized | catalog child | doctor  |
       | initialized | catalog child | approve |
 
-  # PRRT_kwDOVkB0ws61FpuQ: publication can precede an exposing worker. The second
-  # schedule holds W after preflight so admission must rediscover P's binding.
-  # Both schedules currently grant worker authority instead of the refusal Then.
-  @slice-21 @ID-CONTROL-16 @local-engine-fixture
-  Scenario Outline: Retained control state blocks a later exposing checkout
-    Given a control-state fixture with P approval "absent" and managed location "<location>" relative to W on "distinct daemons"
-    When P publishes approval before W admission using the "<schedule>" schedule
-    Then P approval succeeds and W reports "<rule>" with exit 1 before registration or engine mutation
-    And W preserves the enrolled catalog approvals and both projects without creating launch authority
-
-    Examples:
-      | location        | schedule        | rule                  |
-      | equal to W root | fresh run       | approval.state.path   |
-      | below W root    | fresh run       | approval.state.path   |
-      | equal to W root | after preflight | run.ownership-unsafe  |
-      | below W root    | after preflight | run.ownership-unsafe  |
-
   # The production host observation is tested read-only, without the fixture's
   # substituted account port. Child-only syscall faults hide account evidence;
   # no host account file or real control-state folder is changed.
@@ -419,14 +390,15 @@ Feature: Doctor and approve keep control state outside another worker's checkout
 
   # Read-only location inspection. Today doctor reports missing/matching and
   # exit 0 because it compares the managed path only with P's disjoint checkout.
-  @slice-21 @ID-CONTROL-01 @local-engine-fixture
-  Scenario Outline: Doctor refuses prospective and existing state inside another worker checkout
+  @slice-21 @ID-CONTROL-28 @local-engine-fixture
+  Scenario Outline: Doctor refuses state exposed to a recorded unfinished session
     Given a control-state fixture with P approval "<approval>" and managed location "<location>" relative to W on "<engines>"
-    When W starts and a fresh P doctor inspects that location in "<format>"
-    Then W has an outstanding owned worker and P reports approval.state.exposed with exit 1 instead of usable approval
+    And an earlier version of the launcher recorded a session of W that never completed
+    When a fresh P doctor inspects that location in "<format>"
+    Then P reports approval.state.exposed with exit 1 instead of usable approval
     And the doctor invocation leaves all checkout control-state and outside-target entries unchanged
-    When a fresh P doctor selects a missing safe textual-prefix state root while W remains active
-    Then doctor reports missing approval with exit 0 without enrolling or creating that safe location
+    When a fresh P doctor selects a missing safe textual-prefix state root while that session stays recorded
+    Then doctor reports missing approval with exit 0 and leaves that safe location uncreated
     And neither doctor invocation mutates an engine or executes checkout code
 
     Examples:
@@ -435,16 +407,21 @@ Feature: Doctor and approve keep control state outside another worker's checkout
       | absent   | below W root    | distinct daemons | JSON   |
       | matching | below W root    | shared daemon    | plain  |
       | matching | equal to W root | distinct daemons | JSON   |
+      | absent   | above W root    | shared daemon    | plain  |
+      | absent   | above W root    | distinct daemons | JSON   |
+      | matching | above W root    | shared daemon    | JSON   |
 
   # Publication and the matching fast path both need inspection. Today approve
   # either writes into W's checkout or returns matching without checking W.
-  @slice-21 @ID-CONTROL-02 @local-engine-fixture
-  Scenario Outline: Consent cannot publish or reuse worker-exposed approval
+  @slice-21 @ID-CONTROL-29 @local-engine-fixture
+  Scenario Outline: Consent cannot publish into state exposed to a recorded session until it is completed
     Given a control-state fixture with P approval "<approval>" and managed location "<location>" relative to W on "<engines>"
-    When W starts and P approve receives its independently calculated exact fingerprint in "<format>"
-    Then W has an outstanding owned worker and P reports approval.state.exposed with exit 1 instead of usable approval
+    And an earlier version of the launcher recorded a session of W that never completed
+    When P approve receives its independently calculated exact fingerprint in "<format>"
+    Then P reports approval.state.exposed with exit 1 instead of usable approval
     And P creates no managed directory location claim lock file or approval temp file and preserves any prior approval exactly
-    And W retains its full ID activity and original protected ownership without an approve-triggered engine mutation
+    When the recorded session is completed and the person approves P at a terminal
+    Then P publishes the approval
 
     Examples:
       | approval | location        | engines          | format |
@@ -453,106 +430,9 @@ Feature: Doctor and approve keep control state outside another worker's checkout
       | changed  | below W root    | distinct daemons | JSON   |
       | matching | below W root    | shared daemon    | JSON   |
       | matching | equal to W root | distinct daemons | plain  |
-
-  # PRRT_kwDOVkB0ws61Iu4r: a worker admitted before the selection compared the
-  # selected tree with its root one way, so state whose approvals collection IS
-  # the worker checkout passed. Enrolling it then writes every project's approvals
-  # into that read/write workspace. Each first Then fails on the old successful
-  # inspection or publication; W is active and P's selection is above W's root.
-  @slice-21 @ID-CONTROL-21 @local-engine-fixture
-  Scenario Outline: Doctor refuses state above an active worker checkout
-    Given a control-state fixture with P approval "<approval>" and managed location "above W root" relative to W on "<engines>"
-    When W starts and a fresh P doctor inspects that location in "<format>"
-    Then W has an outstanding owned worker and P reports approval.state.exposed with exit 1 instead of usable approval
-    And the doctor invocation leaves all checkout control-state and outside-target entries unchanged
-    When a fresh P doctor selects a missing safe textual-prefix state root while W remains active
-    Then doctor reports missing approval with exit 0 without enrolling or creating that safe location
-    And neither doctor invocation mutates an engine or executes checkout code
-
-    Examples:
-      | approval | engines          | format |
-      | absent   | shared daemon    | plain  |
-      | absent   | distinct daemons | JSON   |
-      | matching | shared daemon    | JSON   |
-
-  @slice-21 @ID-CONTROL-22 @local-engine-fixture
-  Scenario Outline: Consent cannot publish into state above an active worker checkout
-    Given a control-state fixture with P approval "<approval>" and managed location "above W root" relative to W on "<engines>"
-    When W starts and P approve receives its independently calculated exact fingerprint in "<format>"
-    Then W has an outstanding owned worker and P reports approval.state.exposed with exit 1 instead of usable approval
-    And P creates no managed directory location claim lock file or approval temp file and preserves any prior approval exactly
-    And W retains its full ID activity and original protected ownership without an approve-triggered engine mutation
-
-    Examples:
-      | approval | engines          | format |
-      | absent   | shared daemon    | JSON   |
-      | absent   | distinct daemons | plain  |
-      | changed  | distinct daemons | JSON   |
-      | matching | shared daemon    | plain  |
-
-  # Reuse slice-16's completion semantics, including retained controller-loss
-  # evidence. Today none of these reservations is consulted by doctor/approve.
-  # The post-recovery success is a control, not a second red requirement.
-  @slice-21 @ID-CONTROL-03 @local-engine-fixture
-  Scenario Outline: Separation remains unproven until every exposing reservation is completed
-    Given a control-state fixture whose W reservation will be "<condition>" and whose P managed location is below W
-    When W reaches that condition and P invokes "<command>" with valid approval inputs from a different state root
-    Then the exposing reservation is evidenced and P reports approval.state.exposed with exit 1 without trusting or publishing approval
-    And P leaves W ownership evidence and all existing approval bytes unchanged
-    When the fixture clears its fault and product recovery completes every W reservation before fresh P approval
-    Then P publishes matching approval only after durable completion and retains W approvals snapshots and completed recovery records
-
-    Examples:
-      | condition                                               | command |
-      | preparing after registration before create              | doctor  |
-      | preparing after registration before create              | approve |
-      | controller absent with worker running                   | doctor  |
-      | controller absent with resource observation unavailable | approve |
-      | DELETE acknowledged but full worker ID still present    | doctor  |
-      | resource absent but completion publication failed       | approve |
-      | one of two same-root sessions completed                 | approve |
-
-  # No catalog lock may span the terminal wait. Today W can start while the
-  # review is open and the resumed approval still writes into its checkout.
-  @slice-21 @ID-CONTROL-04 @local-engine-fixture
-  Scenario: A worker admitted during terminal review invalidates the proposed state location
-    Given a control-state review fixture with an absent P approval and a prospective location below W
-    When P shows its terminal review and W starts from another state root before the fixture answers yes
-    Then W is independently active before consent and P reports approval.state.exposed with exit 1 after consent
-    And the unanswered review created no coordination or approval state
-    And the refused approval adds no state beneath W and neither changes nor stops W
-
-  # Pause AFTER final input reinspection, BEFORE entering the shared publication
-  # transaction. This defeats a check added only to Service.Inspect. Today
-  # Store.Commit publishes without consulting W even after W has registered.
-  @slice-21 @ID-CONTROL-05 @local-engine-fixture
-  Scenario Outline: Publication rechecks separation after another process wins worker admission
-    Given a control-state fixture configured to pause P publication after final reinspection with "<engines>"
-    When P pauses at that barrier and W becomes durably admitted from another state root before P resumes
-    Then the admitted W reservation is evidenced and resumed P reports approval.state.exposed with exit 1 before any selected-state write
-    And the race leaves no P approval or location enrollment beneath W and preserves W original ownership
-
-    Examples:
-      | engines          |
-      | shared daemon    |
-      | distinct daemons |
-
-  # Pause immediately before the first selected-tree mutation, AFTER P has
-  # acquired its publication transaction. The red baseline's beforePublish seam
-  # is usable with a precreated empty project directory. W must reach its
-  # admission attempt, not be blocked by a readiness fault. Complete W preflight
-  # before P acquires publication exclusion, holding W just before admission.
-  # Observe the actual cross-process lock attempt; cancel W while P is still
-  # held, then release P.
-  # Today W registers/creates while P is paused under only its project lock.
-  @slice-21 @ID-CONTROL-06 @local-engine-fixture
-  Scenario: A publishing approval excludes concurrent worker registration across state roots
-    Given a control-state fixture configured to pause P inside publication before its first selected-tree mutation
-    When an independent W run finishes preflight before P holds publication and then attempts admission from another state root
-    Then W reaches admission but obtains no registration or create authority while P holds publication exclusion
-    When the waiting W invocation is cancelled before the fixture releases P publication
-    Then P publishes one complete matching approval after a durable protected location claim and W has no worker or launch continuation
-    And P publication changes only its recorded location and approval while unrelated state remains intact
+      | absent   | above W root    | shared daemon    | JSON   |
+      | changed  | above W root    | distinct daemons | JSON   |
+      | matching | above W root    | shared daemon    | plain  |
 
   # Defects affect shared discovery, not P's current approval record or normal
   # input/engine prerequisites. Other-root defects use a cataloged OTHER root;
@@ -764,13 +644,13 @@ Feature: Doctor and approve keep control state outside another worker's checkout
   # successful approval (which already works). Today no shared location record
   # is published. Child HOME is deliberately distinct from the fixture's fixed
   # account home, and both roots must remain discoverable after process exit.
-  @slice-21 @ID-CONTROL-09 @local-engine-fixture
-  Scenario Outline: Safe independent state roots stay tracked across environment selections
+  @slice-21 @ID-CONTROL-31 @local-engine-fixture
+  Scenario Outline: Safe independent state roots stay tracked beside a recorded session
     Given safe independent control-state projects with "<layout>" and one preexisting matching approval
-    When an unrelated W worker stays active while fresh approval processes use distinct XDG state homes and different child HOME values
+    And an earlier version of the launcher recorded a session of W that never completed
+    When fresh approval processes use distinct XDG state homes and different child HOME values beside that recorded session
     Then both selected locations have durable bindings in the same effective-user catalog before successful approval results
     And both approvals match their independent candidates while the preexisting approval keeps its generation bytes inode and mtime
-    And W retains its original full ID activity and ownership through both publications
     When all approval processes exit and a fresh doctor selects an empty third state root using the HOME fallback
     Then doctor reports missing approval with exit 0 and writes nothing while both earlier location bindings and approvals remain intact
     And selecting a state root changes neither the independently calculated candidate fingerprint nor the authority of approvals in other roots
@@ -835,11 +715,12 @@ Feature: Doctor and approve keep control state outside another worker's checkout
   # says reapproval alone cannot resolve it. P's approval matches and W is active, so
   # nothing but the exposure can refuse P. The first Then fails on the old
   # run.approval-invalid rule and its approve guidance.
-  @slice-21 @ID-CONTROL-24 @local-engine-fixture
-  Scenario Outline: Run reports state exposed to an active worker without requesting reapproval
+  @slice-21 @ID-CONTROL-30 @local-engine-fixture
+  Scenario Outline: Run reports state exposed to a recorded session without requesting reapproval
     Given a control-state fixture with P approval "matching" and managed location "<location>" relative to W on "distinct daemons"
-    When W starts and a fresh P run inspects that location
-    Then W has an outstanding owned worker and P run reports approval.state.exposed with exit 1 without requesting reapproval
+    And an earlier version of the launcher recorded a session of W that never completed
+    When a fresh P run inspects that location
+    Then P run reports approval.state.exposed with exit 1 without requesting reapproval
     And P run created no engine resource and changed no control-state entry
 
     Examples:

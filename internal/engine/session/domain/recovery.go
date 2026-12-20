@@ -16,7 +16,6 @@ type Recovery struct {
 	Refusals    port.RefusalLog
 	Registry    port.Registry
 	Engine      port.RunEngine
-	immediate   bool
 }
 
 func recoveryResult() port.RecoveryResult {
@@ -232,9 +231,9 @@ func (s Recovery) Stop(ctx context.Context, id string) port.RecoveryResult {
 	s.Engine = finiteEngine{s.Engine}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	return s.stop(ctx, id, "SIGTERM", nil, true)
+	return s.stop(ctx, id)
 }
-func (s Recovery) stop(ctx context.Context, id, signal string, exit *int, remove bool) port.RecoveryResult {
+func (s Recovery) stop(ctx context.Context, id string) port.RecoveryResult {
 	ctx = context.WithValue(ctx, credentialRecoveryKey{}, credentialRecoveryState{s.Credentials})
 	report := port.RefusalReport{}
 	ctx = context.WithValue(ctx, egressRecoveryKey{}, egressRecoveryState{log: s.Refusals, report: &report})
@@ -262,17 +261,17 @@ func (s Recovery) stop(ctx context.Context, id, signal string, exit *int, remove
 		if failure == "" {
 			defer connection.Close()
 			if entry.Intent().Record().Schema >= 2 {
-				failure = stopAnchoredSession(ctx, entry, connection, signal, exit, remove, s.immediate, live)
+				failure = stopAnchoredSession(ctx, entry, connection, live)
 			} else if uncreated(entry) {
 				failure = cancelUncreated(entry)
 			} else {
-				failure = stopSession(ctx, entry, connection, signal, exit, remove, live)
+				failure = stopSession(ctx, entry, connection, live)
 			}
 			if h := entry.Intent().Record().Home; h != (port.HomeReference{}) {
 				if s.Homes == nil {
 					failure = port.Incomplete
 				} else {
-					state, f := s.Homes.reconcile(ctx, entry, connection, remove)
+					state, f := s.Homes.reconcile(ctx, entry, connection, true)
 					e.Home.State = state
 					if f != "" {
 						failure = f
@@ -283,9 +282,6 @@ func (s Recovery) stop(ctx context.Context, id, signal string, exit *int, remove
 	}
 	if failure == "" {
 		e.State, e.Resource, e.Cleanup = "stopped", "absent", "complete"
-		if !remove && entry.Record().State != "stopped" {
-			e.State, e.Resource, e.Cleanup = entry.Record().State, "unknown", "pending"
-		}
 	} else {
 		e.State, e.Cleanup = "failed", "unknown"
 		if e.Anchor == "" {
@@ -341,7 +337,7 @@ func cancelUncreated(s port.Session) port.Outcome {
 	return s.Save(r)
 }
 
-func stopSession(ctx context.Context, s port.Session, c port.RunConnection, signal string, exit *int, remove, live bool) port.Outcome {
+func stopSession(ctx context.Context, s port.Session, c port.RunConnection, live bool) port.Outcome {
 	r := s.Record()
 	o, resource, failure := inspectSession(ctx, s, c)
 	if failure != "" && !retryableRecovery(failure) {
@@ -352,14 +348,6 @@ func stopSession(ctx context.Context, s port.Session, c port.RunConnection, sign
 	// storage authority, or begin another progress write beyond the budget.
 	if budget.Cause(ctx) != nil {
 		return port.Incomplete
-	}
-	// A verified explicit workload result can fill an unknown result even when
-	// another controller completed cleanup. Lifecycle and authority stay fixed.
-	if r.WorkloadExit == nil && exit != nil {
-		r.WorkloadExit = exit
-		if f := s.Save(r); f != "" {
-			return f
-		}
 	}
 	if r.State != "stopped" {
 		r.State, r.LastProblem = "stopping", nil
@@ -382,22 +370,10 @@ func stopSession(ctx context.Context, s port.Session, c port.RunConnection, sign
 	if failure = s.Intent().Save(i); failure != "" {
 		return failure
 	}
-	if resource == "exited" && ctx.Value(runGraceKey{}) != nil && s.Record().WorkloadExit == nil {
-		if exit, f := c.Wait(ctx, i.ContainerID); f == "" {
-			if f = recordExit(s, exit); f != "" {
-				return f
-			}
-		}
-	}
 	if resource == "running" {
-		if failure = terminateSession(ctx, s, c, signal, live); failure != "" {
+		if failure = terminateSession(ctx, s, c, live); failure != "" {
 			return failure
 		}
-	}
-	// Foreground teardown can release the operation lock to drain output, then
-	// reacquire fresh authority for removal within the same teardown budget.
-	if !remove {
-		return ""
 	}
 	// Fresh ownership follows signals, grace and every storage update.
 	_, resource, failure = inspectSession(ctx, s, c)
@@ -435,49 +411,29 @@ func retryableRecovery(f port.Outcome) bool {
 		return false
 	}
 }
-func terminateSession(ctx context.Context, s port.Session, c port.RunConnection, signal string, live bool) port.Outcome {
-	deadline, foreground := ctx.Value(runGraceKey{}).(time.Time)
-	// Explicit stop retains slice-11's contract. Foreground run supplies the
-	// cancellation deadline so delivery time cannot restart its grace.
-	failure := recoverySignal(ctx, s, c, signal)
-	if failure != "" && (!foreground || !retryableSignal(failure)) {
+func terminateSession(ctx context.Context, s port.Session, c port.RunConnection, live bool) port.Outcome {
+	if failure := recoverySignal(ctx, s, c, "SIGTERM"); failure != "" {
 		return failure
 	}
 	grace, end := context.WithTimeout(ctx, budget.GraceDuration)
-	if foreground {
-		end()
-		grace, end = context.WithDeadline(ctx, deadline)
-	}
 	defer end()
 	exit, failure := c.Wait(grace, s.Intent().Record().ContainerID)
 	if failure == "" {
-		return stopObservedExit(s, exit, foreground, live)
+		return stopObservedExit(s, exit, live)
 	}
 	_, resource, failure := inspectSession(ctx, s, c)
 	if failure != "" {
 		return failure
 	}
 	if resource != "running" {
-		if foreground && resource == "exited" {
-			if exit, f := c.Wait(ctx, s.Intent().Record().ContainerID); f == "" {
-				return recordExit(s, exit)
-			}
-		}
 		return ""
-	}
-	if foreground {
-		// An early transport error cannot shorten the primary's promised grace.
-		<-grace.Done()
-		if budget.Cause(ctx) != nil {
-			return port.Incomplete
-		}
 	}
 	if failure = recoverySignal(ctx, s, c, "SIGKILL"); failure != "" {
 		return failure
 	}
 	exit, failure = c.Wait(ctx, s.Intent().Record().ContainerID)
 	if failure == "" {
-		return stopObservedExit(s, exit, foreground, live)
+		return stopObservedExit(s, exit, live)
 	}
 	_, resource, failure = inspectSession(ctx, s, c)
 	if failure != "" {
@@ -517,17 +473,14 @@ func recordExit(s port.Session, exit int) port.Outcome {
 	return s.Save(r)
 }
 
-// stopObservedExit publishes a termination's observed exit only where a
-// controller that reports the workload's result can carry it: the foreground
-// teardown, whose own reporting needs the exit it causes, or a live controller
-// present at the stop, which adopts the shared observation (run_exit's
-// positive controls, ID-RECOVERY-32). Without one, the exit was caused by
-// this stop itself and nobody is left to report it; publishing it would
-// invent workload knowledge, so an unknown result stays unknown
-// (ID-RECOVERY-07, ID-HOME-15). A malformed observation still refuses
-// completed cleanup.
-func stopObservedExit(s port.Session, exit int, foreground, live bool) port.Outcome {
-	if foreground || live {
+// stopObservedExit publishes a termination's observed exit only where a live
+// controller present at the stop can carry it, which adopts the shared
+// observation (ID-RECOVERY-32). Without one, the exit was caused by this stop
+// itself and nobody is left to report it; publishing it would invent workload
+// knowledge, so an unknown result stays unknown (ID-RECOVERY-07, ID-HOME-15).
+// A malformed observation still refuses completed cleanup.
+func stopObservedExit(s port.Session, exit int, live bool) port.Outcome {
+	if live {
 		return recordExit(s, exit)
 	}
 	if exit < 0 || exit > 255 {
@@ -555,10 +508,7 @@ func finishSession(s port.Session) port.Outcome {
 	return s.Save(r)
 }
 
-// A lost acknowledgement does not authorize retrying the original signal. Fresh
-// inspection and the original grace deadline decide whether escalation is safe.
-func retryableSignal(f port.Outcome) bool {
-	return retryableRecovery(f) || f == port.ExecutionFailed || f == port.EngineLost
+func owns(record port.Record, observed port.Observation) bool {
+	return record.OwnsCredentialMounts(observed) && port.HexID(observed.ID) && observed.Name == record.Name && observed.ImageID == record.ImageID &&
+		observed.Token == record.NameToken() && observed.Project == record.Project && observed.Fingerprint == record.Fingerprint
 }
-
-type runGraceKey struct{}

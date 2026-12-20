@@ -36,8 +36,6 @@ var (
 	offlineReadyOut = []byte("slice-10:stdout-ready\x00\xff\n")
 	offlineReadyErr = []byte("slice-10:stderr-ready\x00\xfe\n")
 	offlineInput    = []byte("slice-10:input\x00\xfd\n")
-	offlineTailOut  = []byte("slice-10:stdout-tail\x00\xfc\n")
-	offlineTailErr  = []byte("slice-10:stderr-tail\x00\xfb\n")
 )
 
 func (w *world) offlineFixture(mode string) error {

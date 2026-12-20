@@ -9,27 +9,25 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
-	"strings"
 )
 
 // Each project has its own selected state and child HOME. Only the synthetic
 // effective account home is common. No Given starts a product command.
 type controlFixture struct {
-	parent, home              string
-	p                         *world
-	workers                   *overlapFixture
-	before                    map[string]string
-	results                   []doctorResult
-	err                       error
-	condition                 string
-	reviewBefore, reviewAfter map[string]string
-	traces                    []*recoveryProcess
-	surviving                 map[string]sessionRecord
-	bootstrapBefore           map[string]string
-	publisher                 *recoveryProcess
-	admissionEvents           int
-	watched                   []string
-	moved                     *controlPathMove
+	parent, home string
+	p            *world
+	workers      *overlapFixture
+	before       map[string]string
+	results      []doctorResult
+	err          error
+	condition    string
+
+	traces          []*recoveryProcess
+	surviving       map[string]sessionRecord
+	bootstrapBefore map[string]string
+	publisher       *recoveryProcess
+	watched         []string
+	moved           *controlPathMove
 }
 
 func (w *world) controlSetup(approval, location, engines string) error {
@@ -129,12 +127,6 @@ func (w *world) controlSetup(approval, location, engines string) error {
 	return nil
 }
 
-func (f *controlFixture) startWorker() {
-	f.workers.first = f.workers.start("W", "", "")
-	f.workers.observe(f.workers.first, false)
-	f.workers.checkpoint(f.workers.first)
-}
-
 func (f *controlFixture) inspect(command, format string) {
 	var err error
 	f.before, err = f.inventory()
@@ -148,16 +140,6 @@ func (f *controlFixture) inspect(command, format string) {
 	}
 	f.err = errors.Join(f.err, f.p.runDoctor(f.p.env(), args...))
 	f.results = append(f.results, doctorResult{exit: f.p.exit, stdout: f.p.stdout, stderr: f.p.stderr})
-}
-
-func (f *controlFixture) exposed() error {
-	if err := errors.Join(f.err, f.workers.live(f.workers.first)); err != nil {
-		return err
-	}
-	if err := f.p.approvalProblem("approval.state.exposed", 1, ""); err != nil {
-		return err
-	}
-	return f.p.approvalCandidate()
 }
 
 // watch adds trees that a command selects but the fixture's own folders do not
@@ -247,16 +229,4 @@ func (f *controlFixture) safeDoctor() {
 	f.p.doctor.env["XDG_STATE_HOME"] = w.doctor.checkout + "-more"
 	f.err = errors.Join(f.err, f.p.approvalOracle())
 	f.inspect("doctor", "JSON")
-}
-
-func (f *controlFixture) missing() error {
-	if err := errors.Join(f.err, f.p.exitsWith(0), f.p.approvalStatus("missing"), f.unchanged()); err != nil {
-		return err
-	}
-	for path := range f.before {
-		if strings.HasPrefix(path, filepath.Join(f.p.doctor.env["XDG_STATE_HOME"], "itos-container")+string(filepath.Separator)) {
-			return errors.New("safe control was not a missing selected tree")
-		}
-	}
-	return f.workers.live(f.workers.first)
 }

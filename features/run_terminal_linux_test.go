@@ -50,8 +50,6 @@ type terminalAttempt struct {
 
 func (w *world) runTerminalSteps(sc *godog.ScenarioContext) {
 	var fixture *terminalInvocation
-	w.terminalLocalSteps(sc, &fixture)
-	w.terminalNativeSteps(sc, &fixture)
 	w.terminalContractSteps(sc, func(contract *terminalContract) { fixture = &terminalInvocation{w: w, contract: contract} })
 	sc.Step(`^a local terminal-run fixture with (terminal|pipe) stdin and (terminal|pipe) stdout$`, func(input, output string) error {
 		var err error
@@ -60,15 +58,6 @@ func (w *world) runTerminalSteps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^the terminal fixture invokes "([^"]*)"$`, func(args string) error { return fixture.invoke(args, "0") })
 	sc.Step(`^the terminal fixture invokes "([^"]*)" with inherited ITOS_JSON "([^"]*)"$`, func(args, inherited string) error { return fixture.invoke(args, inherited) })
-	sc.Step(`^terminal run reports "([^"]*)" with exit (\d+) and terminal-or-omit-tty guidance$`, func(rule string, exit int) error {
-		if err := fixture.refusal(rule, exit); err != nil {
-			return err
-		}
-		if !strings.Contains(w.stderr, "terminal") || !strings.Contains(w.stderr, "--tty") || !strings.Contains(strings.ToLower(w.stderr), "omit") {
-			return fmt.Errorf("missing terminal-or-omit-tty guidance: %s", w.report())
-		}
-		return nil
-	})
 	sc.Step(`^terminal run reports "([^"]*)" with exit (\d+) and explicit-command guidance$`, func(rule string, exit int) error {
 		if err := fixture.refusal(rule, exit); err != nil {
 			return err
@@ -330,13 +319,6 @@ func (f *terminalInvocation) restored() error {
 		}
 	}
 	return nil
-}
-
-func terminalResize(cmd *exec.Cmd, file *os.File, columns, rows uint16) error {
-	if err := pty.Setsize(file, &pty.Winsize{Cols: columns, Rows: rows}); err != nil {
-		return err
-	}
-	return cmd.Process.Signal(syscall.SIGWINCH)
 }
 
 func (f *terminalInvocation) refusal(rule string, exit int) error {

@@ -4,20 +4,9 @@ import (
 	"context"
 	"net/http/httptest"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 )
-
-func TestAnchorRecoveryGuard(t *testing.T) {
-	t.Setenv("ITOS_CONTAINER_ENGINE_TESTS", "0")
-	for _, mode := range []string{"loss", "retry", "create", "start", "foreign", "pair"} {
-		w := &world{}
-		if err := w.anchorsFixture(mode); err == nil || w.doctor != nil || w.anchors != nil {
-			t.Fatalf("%s fixture initialized outside CI engine tier", mode)
-		}
-	}
-}
 
 func TestAnchorRecoveryProbeCompilesWithoutExecution(t *testing.T) {
 	root, err := moduleRoot()
@@ -109,41 +98,5 @@ func TestAnchorRecoveryReleasedBarrierIsNotLost(t *testing.T) {
 	close(s.release)
 	if a.anchorsBefore(httptest.NewRecorder(), r, q, 0) || s.parkLost {
 		t.Fatal("a released park was dropped or recorded as lost")
-	}
-}
-
-func TestAnchorRecoveryOraclesRejectMissingAndSubstitutedEvidence(t *testing.T) {
-	w := &world{anchor: &anchorWorld{originalID: "1:2", nonce: "original", records: map[string]sessionRecord{"/protected/anchor": {}}}, recovery: &recoveryNative{}, anchors: &anchorRecoveryWorld{}}
-	if _, err := w.anchorsOwned(); err == nil {
-		t.Fatal("missing native anchor passed")
-	}
-	p := anchorRecoveryProbe{Sequence: 2, Identity: "1:2", Nonce: "original", Denied: map[string]bool{"/workspace/slice-17-replacement": true, "/workspace/slice-17-nested/marker": true, "/protected/anchor": true}, Controls: map[string]bool{"before": true, "after": true}}
-	if err := w.anchorsProbeCheck(p); err != nil {
-		t.Fatal(err)
-	}
-	for _, identity := range []string{"", "1:3", "2:2"} {
-		p.Identity = identity
-		if w.anchorsProbeCheck(p) == nil {
-			t.Fatal("copied bytes with wrong inode passed")
-		}
-	}
-	p.Identity = "1:2"
-	delete(p.Denied, "/protected/anchor")
-	if w.anchorsProbeCheck(p) == nil {
-		t.Fatal("missing protected-record attempt passed")
-	}
-	if anchorsProblem(nil, "recovery.not-owned", 1) == nil {
-		t.Fatal("unexecuted refusal passed")
-	}
-}
-
-func TestAnchorRecoveryStatusRequiresAnchorField(t *testing.T) {
-	id := strings.Repeat("a", 64)
-	w := &world{recovery: &recoveryNative{id: id}, approval: &approvalWorld{project: "project", fingerprint: "fingerprint"}}
-	p := &recoveryProcess{done: make(chan struct{})}
-	close(p.done)
-	_, _ = p.out.Write([]byte(`{"schema":1,"ok":true,"problems":[],"sessions":[{"id":"` + id + `","project":"project","fingerprint":"fingerprint","state":"running","resource":"running","controller":"absent","cleanup":"pending","workload_exit":null,"stop_candidate":true,"retry":["itos","container","stop","` + id + `"]}]}`))
-	if _, err := w.anchorsEntry(p, 0); err == nil || !strings.Contains(err.Error(), "account for the original anchor") {
-		t.Fatalf("worker-only result did not fail the anchor assertion: %v", err)
 	}
 }

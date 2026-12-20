@@ -11,18 +11,6 @@ import (
 	"time"
 )
 
-func TestEgressSilentReadinessIsBounded(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		runner, d, _, engine, _ := freshEgressRunner()
-		engine.EgressFault = "proxy silent"
-		before := time.Now()
-		result := runner.Run(t.Context(), d, []string{"probe"}, port.Streams{})
-		if result.Outcome != port.CallTimeout || result.Operation != "proxy readiness" || result.Started || time.Since(before) != budget.CallDuration || result.Cleanup != port.Complete {
-			t.Errorf("silent proxy exceeded call or started worker: %#v duration %s", result, time.Since(before))
-		}
-	})
-}
-
 func TestEgressProxyStopWaitIsBounded(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		runner, registry, engine, id, r := seedEgressSession(t, 9)
@@ -40,35 +28,6 @@ func TestEgressProxyStopWaitIsBounded(t *testing.T) {
 	})
 }
 
-func TestEgressCleanupSharesThirtySecondDeadline(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		runner, store, engine, ref, before := cleanupFixture(t, 3, "reserved")
-		engine.After = func(event string) {
-			switch event {
-			case "open", "proxy SIGKILL", "proxy copy", "egress-network remove":
-				time.Sleep(9 * time.Second)
-			}
-		}
-		start := time.Now()
-		result := runner.Cleanup(t.Context(), ref)
-		elapsed := time.Since(start)
-		// Finish the timed-out remove before inspecting the shared fake state.
-		time.Sleep(10 * time.Second)
-		synctest.Wait()
-		if result.Outcome != port.Incomplete || elapsed != 30*time.Second || store.Locked {
-			t.Fatalf("cleanup = %#v after %s, want incomplete at 30s with released lock", result, elapsed)
-		}
-		saved, failure := store.Codec.Decode(store.Records[ref])
-		before.Egress.Proxy.Stage = "absent"
-		if failure != "" || saved != before || len(engine.Resources) != 0 || len(engine.Networks) != 2 || len(engine.Anchors) != 1 {
-			t.Fatal("expired cleanup released recovery authority", saved, engine.Events)
-		}
-		engine.After = nil
-		if retry := runner.Cleanup(t.Context(), ref); retry.Outcome != port.Complete {
-			t.Fatal("fresh cleanup did not finish retained resources", retry)
-		}
-	})
-}
 func TestEgressCopyTimeoutRetainsProxy(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		runner, registry, engine, id, r := seedEgressSession(t, 9)
@@ -100,22 +59,10 @@ func TestFiniteEgressCallsRefuseExpiredBudget(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	r := f.EgressRecords(b)[1]
-	if _, failure := c.CreateNetwork(ctx, r, port.InternalNetwork); failure != port.Uncertain {
-		t.Error(failure)
-	}
 	if _, status := c.InspectNetwork(ctx, r.Egress.Internal.Name); status != port.Unavailable {
 		t.Error(status)
 	}
 	c.RemoveNetwork(ctx, r.Egress.Internal.ID)
-	if _, failure := c.CreateProxy(ctx, r); failure != port.Uncertain {
-		t.Error(failure)
-	}
-	if failure := c.VerifyProxy(ctx, r.Egress.Proxy.ID); failure != port.IsolationInspection {
-		t.Error(failure)
-	}
-	if failure := c.ProxyReady(ctx, r.Egress.Proxy.ID); failure != port.ProxyFailed {
-		t.Error(failure)
-	}
 	if failure := c.CopyProxyLog(ctx, r.Egress.Proxy.ID, nil); failure != port.Incomplete {
 		t.Error(failure)
 	}

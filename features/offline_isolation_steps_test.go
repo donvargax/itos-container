@@ -13,14 +13,6 @@ func (w *world) offlineIsolationSteps(sc lifecycleStepRegistrar) {
 	} {
 		sc.Step("^"+step.phrase+"$", func() error { return w.isolationFixture(step.mode) })
 	}
-	sc.Step(`^a CI offline checkout with the cached image and a primary probe exiting (\d+) with a surviving child$`, func(status int) error {
-		if err := w.isolationFixture("primary"); err != nil {
-			return err
-		}
-		w.offline.isolation.config.Status = status
-		return nil
-	})
-	sc.Step(`^misleading host identity environment and an unrelated supplementary group are recorded as fixture inputs$`, w.isolationIdentityInputs)
 	for _, phrase := range []string{
 		`the product runs the offline identity probe as its first executable`,
 		`the product runs the offline filesystem probe twice with distinct session nonces`,
@@ -31,9 +23,6 @@ func (w *world) offlineIsolationSteps(sc lifecycleStepRegistrar) {
 	} {
 		sc.Step("^"+phrase+"$", w.isolationAction)
 	}
-	sc.Step(`^the product runs an offline probe that writes a checkout edit and exits (\d+)$`, func(status int) error { w.offline.isolation.config.Status = status; return w.isolationAction() })
-	sc.Step(`^the product returns exactly (\d+) after the observed primary exit and confirmed durable owned cleanup$`, func(status int) error { return w.isolationResult(status, status) })
-	sc.Step(`^the actual workload exit is (\d+) and the product returns (\d+) with a separate temporary cleanup failure$`, w.isolationResult)
 	for _, step := range []struct{ phrase, check string }{
 		{`the process and its child have exactly the effective host UID and GID without host supplementary groups`, "identity"},
 		{`the runtime has no effective permitted inheritable ambient or bounding capabilities and NoNewPrivs is one`, "capabilities"},
@@ -68,16 +57,4 @@ func (w *world) offlineIsolationSteps(sc lifecycleStepRegistrar) {
 	}
 	// This phrase is shared with lifecycle loss. Register it once and retain
 	// each fixture's independent preservation observations.
-	sc.Step(`^checkout edits approvals snapshots and unrelated resources remain intact$`, func() error {
-		if w.lifecycle != nil {
-			return w.lifecyclePreserved()
-		}
-		return w.isolationCheck("preserved")
-	})
-	sc.Step(`^every first-instruction and running worker attempt is denied with no matching listener receipt$`, func() error {
-		if err := w.isolationCheck("route-denials"); err != nil {
-			return err
-		}
-		return w.isolationCheck("receipts")
-	})
 }

@@ -4,14 +4,14 @@ package docker
 import (
 	"context"
 	"errors"
-	budget "github.com/donvargax/itos-container/internal/engine/budget/domain"
 	"net"
 	"net/http"
 	"strings"
 	"time"
 
+	budget "github.com/donvargax/itos-container/internal/engine/budget/domain"
+
 	"github.com/containerd/errdefs"
-	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 
 	readiness "github.com/donvargax/itos-container/internal/engine/readiness/domain"
@@ -130,34 +130,6 @@ func (c *connection) Check(ctx context.Context) port.Outcome {
 		return port.Refused
 	}
 	return ""
-}
-func (c *connection) Create(ctx context.Context, r port.Record) (string, port.Outcome) {
-	if !c.pin.Unchanged() {
-		return "", port.Refused
-	}
-	call, cancel := c.call(ctx)
-	defer cancel()
-	// Docker inherits image VOLUME declarations even when the create request
-	// has no volumes. Inspect and create the same immutable config identity.
-	image, err := c.api.ImageInspect(call, r.ImageID)
-	if !c.pin.Unchanged() {
-		return "", port.Refused
-	}
-	if err != nil || image.Config == nil {
-		return "", port.Uncertain
-	}
-	if image.ID != r.ImageID || len(image.Config.Volumes) != 0 {
-		return "", port.Refused
-	}
-	pids := int64(4096)
-	result, err := c.api.ContainerCreate(call, client.ContainerCreateOptions{Name: r.Name,
-		Config:     &container.Config{Image: r.ImageID, User: r.UID + ":" + r.GID, Cmd: []string{"/bin/true"}, Entrypoint: []string{}, Labels: map[string]string{"io.itos-container.intent": r.NameToken(), "io.itos-container.project": r.Project, "io.itos-container.fingerprint": r.Fingerprint}},
-		HostConfig: &container.HostConfig{NetworkMode: "none", ReadonlyRootfs: true, CapDrop: []string{"ALL"}, SecurityOpt: []string{"no-new-privileges"}, Resources: container.Resources{PidsLimit: &pids}, RestartPolicy: container.RestartPolicy{Name: "no"}},
-	})
-	if err != nil || !c.pin.Unchanged() || !port.HexID(result.ID) {
-		return "", port.Uncertain
-	}
-	return result.ID, ""
 }
 func (c *connection) Inspect(ctx context.Context, id string) (port.Observation, port.Inspection) {
 	if !c.pin.Unchanged() {

@@ -79,12 +79,8 @@ type NetworkObservation struct {
 	ContainerID                                 string
 }
 type EgressConnection interface {
-	CreateNetwork(context.Context, Record, NetworkKind) (string, Outcome)
 	InspectNetwork(context.Context, string) (NetworkObservation, Inspection)
 	RemoveNetwork(context.Context, string)
-	CreateProxy(context.Context, Record) (string, Outcome)
-	VerifyProxy(context.Context, string) Outcome
-	ProxyReady(context.Context, string) Outcome
 	CopyProxyLog(context.Context, string, Writer) Outcome
 }
 

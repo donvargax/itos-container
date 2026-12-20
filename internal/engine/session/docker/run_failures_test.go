@@ -2,101 +2,13 @@ package docker
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/moby/moby/api/types/container"
-
 	sp "github.com/donvargax/itos-container/internal/engine/session/port"
-	st "github.com/donvargax/itos-container/internal/engine/session/port/porttest"
 )
-
-func TestRunCreateOverridesImageDefaultsWithoutChangingLiteralArgv(t *testing.T) {
-	requests := make(chan container.Config, 1)
-	engine, binding, _ := sdkHandlerFixture(t, func(w http.ResponseWriter, r *http.Request, b sp.Binding) {
-		switch strings.TrimPrefix(r.URL.Path, "/v1.56") {
-		case "/images/" + b.ImageID + "/json":
-			_ = json.NewEncoder(w).Encode(map[string]any{"Id": b.ImageID, "Config": container.Config{
-				User: "0:0", WorkingDir: "/image", Entrypoint: []string{"image-wrapper"}, Cmd: []string{"image-command"},
-				Env: []string{"PATH=/image/bin", "HOME=/root", "TMPDIR=/image/tmp", "APP=image", "IMAGE_DEFAULT=retained"},
-			}})
-		case "/containers/create":
-			var config container.Config
-			if err := json.NewDecoder(r.Body).Decode(&config); err != nil {
-				t.Error(err)
-				w.WriteHeader(400)
-				return
-			}
-			requests <- config
-			w.WriteHeader(201)
-			_ = json.NewEncoder(w).Encode(map[string]string{"Id": strings.Repeat("c", 64)})
-		default:
-			t.Error("unexpected request", r.Method, r.URL.Path)
-			w.WriteHeader(400)
-		}
-	})
-	binding.Workspace = "/workspace/subdir"
-	binding.Environment = `{"APP":"$(touch marker);$HOST_ONLY"}`
-	ctx := context.Background()
-	connection, failure := engine.OpenRun(ctx, binding)
-	if failure != "" {
-		t.Fatal(failure)
-	}
-	defer connection.Close()
-	argv := []string{"probe", "", "two words", "\t\n雪", "$HOME", "--json", "--"}
-	id, failure := connection.CreateRun(ctx, st.RunIntent(binding), argv)
-	if failure != "" || id != strings.Repeat("c", 64) {
-		t.Fatal(id, failure)
-	}
-	config := <-requests
-	// Moby distinguishes an explicit empty entrypoint from nil (image default):
-	// https://github.com/moby/moby/blob/v28.5.2/daemon/commit.go#L68-L75
-	if config.Entrypoint == nil || len(config.Entrypoint) != 0 || !slices.Equal(config.Cmd, argv) {
-		t.Fatal("image command can precede or replace literal argv", config.Entrypoint, config.Cmd)
-	}
-	if config.Image != binding.ImageID || config.User != binding.UID+":"+binding.GID || config.WorkingDir != binding.Workspace {
-		t.Fatal("create inherited image identity or workspace", config)
-	}
-	wantEnv := []string{"APP=$(touch marker);$HOST_ONLY", "HOME=/tmp", "IMAGE_DEFAULT=retained", "PATH=/image/bin", "TMPDIR=/tmp"}
-	if !slices.Equal(config.Env, wantEnv) || config.Tty || !config.OpenStdin || !config.StdinOnce || !config.AttachStdin || !config.AttachStdout || !config.AttachStderr {
-		t.Fatal("create changed literal environment or stream configuration", config)
-	}
-	if config.Healthcheck == nil || !slices.Equal(config.Healthcheck.Test, []string{"NONE"}) {
-		t.Fatal("image healthcheck may run alongside the workload")
-	}
-}
-
-func TestRunCreateRefusesUnverifiedImage(t *testing.T) {
-	for _, tc := range []struct {
-		condition string
-		want      sp.Outcome
-	}{
-		{"declared volume", sp.Refused},
-		{"different image config ID", sp.Refused},
-		{"missing Config", sp.Uncertain},
-		{"unavailable", sp.Uncertain},
-		{"malformed response", sp.Uncertain},
-	} {
-		t.Run(tc.condition, func(t *testing.T) {
-			// This fixture rejects any create request after an unsafe image read.
-			e, b, _ := sdkFixture(t, tc.condition)
-			c, failure := e.OpenRun(context.Background(), b)
-			if failure != "" {
-				t.Fatal(failure)
-			}
-			defer c.Close()
-			id, failure := c.CreateRun(context.Background(), st.RunIntent(b), []string{"probe"})
-			if id != "" || failure != tc.want {
-				t.Fatal(id, failure)
-			}
-		})
-	}
-}
 
 func TestRunOperationsRefuseReplacedEngineSocket(t *testing.T) {
 	e, b, pin := sdkHandlerFixture(t, func(_ http.ResponseWriter, r *http.Request, _ sp.Binding) {
@@ -110,18 +22,6 @@ func TestRunOperationsRefuseReplacedEngineSocket(t *testing.T) {
 	defer c.Close()
 	pin.Current = false
 	id := strings.Repeat("c", 64)
-	if created, failure := c.CreateRun(ctx, st.RunIntent(b), []string{"probe"}); created != "" || failure != sp.Refused {
-		t.Fatal(created, failure)
-	}
-	if failure := c.VerifyRun(ctx, id, []string{"probe"}); failure != sp.Refused {
-		t.Fatal(failure)
-	}
-	if attached, failure := c.Attach(ctx, id, sp.Streams{}); attached != nil || failure != sp.ExecutionFailed {
-		t.Fatal(attached, failure)
-	}
-	if failure := c.Start(ctx, id); failure != sp.Refused {
-		t.Fatal(failure)
-	}
 	if failure := c.Signal(ctx, id, "SIGTERM"); failure != sp.Refused {
 		t.Fatal(failure)
 	}
@@ -199,35 +99,5 @@ func TestRunWaitOutlivesStartupContext(t *testing.T) {
 	}()
 	if exit, failure := c.Wait(ctx, strings.Repeat("c", 64)); exit != 7 || failure != "" {
 		t.Fatal("workload wait inherited the canceled startup context", exit, failure)
-	}
-}
-
-type failedOutput struct{}
-
-func (failedOutput) Write([]byte) (int, error) { return 0, errors.New("synthetic output failure") }
-
-func TestRunDrainReportsOutputFailure(t *testing.T) {
-	e, b, _ := runSDKFixture(t)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	c, failure := e.OpenRun(ctx, b)
-	if failure != "" {
-		t.Fatal(failure)
-	}
-	defer c.Close()
-	id, failure := c.CreateRun(ctx, st.RunIntent(b), []string{"probe"})
-	if failure != "" {
-		t.Fatal(failure)
-	}
-	a, failure := c.Attach(ctx, id, sp.Streams{Out: failedOutput{}})
-	if failure != "" {
-		t.Fatal(failure)
-	}
-	defer a.Close()
-	if failure := c.Start(ctx, id); failure != "" {
-		t.Fatal(failure)
-	}
-	if failure := a.Drain(ctx); failure != sp.ExecutionFailed {
-		t.Fatal("lost stdout was reported as a complete drain", failure)
 	}
 }

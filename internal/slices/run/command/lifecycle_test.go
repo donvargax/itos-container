@@ -128,3 +128,7 @@ func TestUnreadDiagnosticUsesRemainingTeardown(t *testing.T) {
 		})
 	}
 }
+
+func reportRun(ui *cli.UI, result session.RunResult) int {
+	return reportRunError(ui, nil, result, nil)
+}

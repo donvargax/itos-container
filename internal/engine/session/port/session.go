@@ -122,9 +122,6 @@ type Store interface {
 	// intent under the public session operation lock. It may instead be cancelled.
 	Prepare(context.Context, approval.Durable, string) (Intent, Outcome)
 	Open(context.Context, string) (Intent, Outcome)
-	// OpenCleanup validates protected evidence and host identity independently
-	// of mutable checkout identity. It grants no new launch authority.
-	OpenCleanup(context.Context, string) (Intent, Outcome)
 }
 
 // ValidTransition preserves authority, including recorded filesystem warnings,
@@ -194,9 +191,6 @@ type Engine interface {
 }
 type Connection interface {
 	Check(context.Context) Outcome
-	// Create inspects the frozen image ID and excludes image-declared volumes
-	// before mutation. Refused means no create was sent; Uncertain is not absence.
-	Create(context.Context, Record) (string, Outcome)
 	Inspect(context.Context, string) (Observation, Inspection)
 	Remove(context.Context, string)
 	Close()

@@ -1,11 +1,5 @@
 package features
 
-func (w *world) buildLifecycleProbe() error {
-	return w.installNativeProbe("slice-12-probe", func(path string) error {
-		return recoveryBuildHelper(w.root, path, lifecycleProbeSource)
-	})
-}
-
 // Compiled on the host, executed ONLY as the explicitly supplied native worker
 // argv in guarded CI. Receipt and progress files are not product recovery data.
 // The signal handler never waits for the deliberately blocked output writer.

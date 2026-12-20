@@ -69,9 +69,6 @@ func (c finiteConnection) homeCall(ctx context.Context, name string, fn func(con
 	}
 	return f
 }
-func (c finiteConnection) AllocateHome(ctx context.Context, h port.HomeReference) port.Outcome {
-	return c.homeCall(ctx, "home allocation", func(call context.Context, hc port.HomeConnection) port.Outcome { return hc.AllocateHome(call, h) })
-}
 func (c finiteConnection) InspectHome(ctx context.Context, name string) (port.HomeObservation, port.Inspection) {
 	h, ok := c.RunConnection.(port.HomeConnection)
 	if !ok {
@@ -86,16 +83,6 @@ func (c finiteConnection) InspectHome(ctx context.Context, name string) (port.Ho
 		return port.HomeObservation{}, port.Unavailable
 	}
 	return r.o, r.status
-}
-func (c finiteConnection) InitializeHome(ctx context.Context, id, uid, gid string) port.Outcome {
-	return c.homeCall(ctx, "home initialization", func(call context.Context, h port.HomeConnection) port.Outcome {
-		return h.InitializeHome(call, id, uid, gid)
-	})
-}
-func (c finiteConnection) VerifyHomeRoot(ctx context.Context, id, uid, gid string) port.Outcome {
-	return c.homeCall(ctx, "home root inspection", func(call context.Context, h port.HomeConnection) port.Outcome {
-		return h.VerifyHomeRoot(call, id, uid, gid)
-	})
 }
 func (c finiteConnection) RemoveHome(ctx context.Context, name string) port.Outcome {
 	return c.homeCall(ctx, "home removal", func(call context.Context, h port.HomeConnection) port.Outcome { return h.RemoveHome(call, name) })

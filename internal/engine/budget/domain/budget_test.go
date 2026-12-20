@@ -103,17 +103,5 @@ func TestCallerCancellationAndHandleLifetime(t *testing.T) {
 		if Lifetime(context.Background()) != context.Background() {
 			t.Fatal("unscoped lifetime changed")
 		}
-		attached := WithStartup(parent, phase)
-		selected, finish := Startup(attached)
-		finish()
-		if selected != phase {
-			t.Fatal("startup restarted")
-		}
-		fresh, stop := Startup(context.Background())
-		defer stop()
-		d, _ := fresh.Deadline()
-		if time.Until(d) != 120*time.Second {
-			t.Fatal("default startup", time.Until(d))
-		}
 	})
 }

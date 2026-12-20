@@ -1,7 +1,6 @@
 package features
 
 import (
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -9,44 +8,6 @@ import (
 
 	"github.com/cucumber/godog"
 )
-
-func TestHomeNativeFixtureGuard(t *testing.T) {
-	if os.Getenv("ITOS_CONTAINER_ENGINE_TESTS") == "1" {
-		t.Skip("guard refusal is checked in the ordinary non-engine tier")
-	}
-	w := &world{dir: t.TempDir()}
-	if err := w.homeNativeFixture(); err == nil || w.doctor != nil || w.home != nil {
-		t.Fatal("native home setup escaped its CI-only guard")
-	}
-	entries, err := os.ReadDir(w.dir)
-	if err != nil || len(entries) != 0 {
-		t.Fatal("refused native home setup allocated fixture state", err)
-	}
-}
-
-func TestHomeNativeEndpointResolvesSocketAlias(t *testing.T) {
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	path, alias := filepath.Join(root, "engine.sock"), filepath.Join(root, "alias.sock")
-	if err := os.WriteFile(path, nil, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(path, alias); err != nil {
-		t.Skip("socket alias fixture needs symlink support")
-	}
-	w := &world{doctor: &doctorWorld{env: map[string]string{"DOCKER_HOST": "old fixture endpoint"}}}
-	if err := w.homeNativeSelectEngine(alias); err != nil {
-		t.Fatal(err)
-	}
-	if got := w.doctor.env["DOCKER_HOST"]; got != "unix://"+path {
-		t.Fatal("approval would bind an unresolved endpoint", got)
-	}
-	if err := w.homeNativeSelectEngine(path + "-missing"); err == nil {
-		t.Fatal("missing endpoint accepted")
-	}
-}
 
 func TestHomeNativeProbeCompiles(t *testing.T) {
 	root, err := moduleRoot()
@@ -56,47 +17,6 @@ func TestHomeNativeProbeCompiles(t *testing.T) {
 	// Compilation only. Native probes are never executed on this host.
 	if err := recoveryBuildHelper(root, filepath.Join(t.TempDir(), "probe"), homeNativeProbeSource); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestHomeNativePersistenceOracle(t *testing.T) {
-	fixture := func() *world {
-		report := homeNativeReport{UID: 1001, GID: 1002, RootUID: 1001, RootGID: 1002, Home: "/home/itos", Tmp: "/tmp", Mode: "drwx------", Writable: true}
-		second := report
-		second.HomeBefore = true
-		return &world{approval: &approvalWorld{uid: "1001", gid: "1002"}, home: &homeWorld{native: &homeNative{runs: []homeNativeRun{{report: report}, {report: second}}}}}
-	}
-	if err := fixture().homeNativePersistence(); err != nil {
-		t.Fatal(err)
-	}
-	for _, defect := range []string{"refused", "tmpfs-home", "wrong-owner", "unsafe-mode", "not-writable", "fresh-second-home", "initial-copy", "probe-error", "missing-run"} {
-		t.Run(defect, func(t *testing.T) {
-			w := fixture()
-			run := &w.home.native.runs[0]
-			switch defect {
-			case "refused":
-				run.exit = 1
-			case "tmpfs-home":
-				run.report.Home = "/tmp"
-			case "wrong-owner":
-				run.report.RootUID = 0
-			case "unsafe-mode":
-				run.report.Mode = "drwxrwxrwx"
-			case "not-writable":
-				run.report.Writable = false
-			case "fresh-second-home":
-				w.home.native.runs[1].report.HomeBefore = false
-			case "initial-copy":
-				run.report.Initial = []string{"image-home-file"}
-			case "probe-error":
-				run.report.Errors = []string{"synthetic probe failure"}
-			case "missing-run":
-				w.home.native.runs = w.home.native.runs[:1]
-			}
-			if w.homeNativePersistence() == nil {
-				t.Fatal("native home oracle accepted", defect)
-			}
-		})
 	}
 }
 

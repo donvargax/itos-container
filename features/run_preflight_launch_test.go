@@ -27,15 +27,6 @@ type runProcess struct {
 func (w *world) startRun(env []string, args ...string) (*runProcess, error) {
 	originalArgs := append([]string{}, args...)
 	bin := w.bin
-	if w.doctor.engine.offline != nil && len(args) > 0 && args[0] == "run" {
-		var err error
-		bin, err = w.sessionProbeBinary()
-		if err != nil {
-			return nil, err
-		}
-		args = append([]string{"-test.run=^TestLocalRunCommand$", "-test.count=1", "--"}, args...)
-		env = append(env, "SLICE_17_LOCAL_RUN=1", "SLICE_17_LOCAL_MOUNT_ROOT="+w.doctor.checkout)
-	}
 	// The limit bounds the run, not a cold build of the assembly it runs.
 	ctx, cancel := context.WithTimeout(context.Background(), w.runLimit())
 	r := w.runFixture()

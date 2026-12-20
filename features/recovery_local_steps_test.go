@@ -33,7 +33,6 @@ type recoveryLocal struct {
 	lease, unrelated                     *recoveryProbe
 	unavailableIDs                       map[string]bool
 	runFixture                           bool
-	probes                               []*recoveryProbe
 	barrierReached                       bool
 	registrations                        []recoveryRegistration
 	markers                              []string
@@ -52,7 +51,6 @@ func (w *world) recoveryLocalSteps(sc *godog.ScenarioContext) {
 	w.recoveryStateSteps(sc)
 	w.recoveryFaultSteps(sc)
 	w.recoveryDiscoverySteps(sc)
-	w.recoveryRunSteps(sc)
 	w.recoveryRaceSteps(sc)
 	w.recoverySurvivorSteps(sc)
 	w.recoveryJSONSteps(sc)

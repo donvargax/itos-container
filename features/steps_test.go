@@ -62,7 +62,6 @@ type world struct {
 	recoveryLocal       *recoveryLocal
 	recoveryPerson      bool // the next recovery process is an approval at a terminal
 	lifecycle           *lifecycleNative
-	loss                *lifecycleLoss
 	overlap             *overlapFixture
 	hardlinks           *hardlinkWorld
 	control             *controlFixture
@@ -251,22 +250,18 @@ func initializeScenario(sc *godog.ScenarioContext, root, bin string) *world {
 	w.doctorSteps(sc)
 	w.runSteps(sc)
 	w.approvalSteps(sc)
+	w.lifecycleRecoverySteps(sc)
+	w.foregroundInterruptSteps(sc)
 	w.credentialApprovalSteps(sc)
-	w.sessionSteps(sc)
 	w.offlineRuntimeSteps(sc)
-	w.recoveryNativeSteps(sc)
 	w.recoveryLocalSteps(sc)
 	w.offlineIsolationSteps(sc)
-	w.anchorSteps(sc)
 	w.anchorRecoverySteps(sc)
 	w.socketSteps(sc)
 	w.lifecycleNativeSteps(sc)
 	w.lifecycleLossSteps(sc)
-	w.lifecycleLocalSteps(sc)
-	w.overlapSteps(sc)
 	w.hardlinkSteps(sc)
 	w.controlStateSteps(sc)
-	w.runExitSteps(sc)
 	w.egressSteps(sc)
 	w.credentialRunSteps(sc)
 	w.slice98Steps(sc)

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	ap "github.com/donvargax/itos-container/internal/engine/approval/port"
 	"github.com/donvargax/itos-container/internal/engine/session/domain"
 	"github.com/donvargax/itos-container/internal/engine/session/port"
 	f "github.com/donvargax/itos-container/internal/engine/session/port/porttest"
@@ -188,35 +187,5 @@ func TestPublicStopReportsFailedUncertaintyPublicationAndCanRetry(t *testing.T) 
 	result = s.Stop(t.Context(), id)
 	if len(result.Failures) != 0 || len(result.Entries) != 1 || result.Entries[0].Cleanup != "complete" || result.Entries[0].WorkloadExit == nil || *result.Entries[0].WorkloadExit != 7 || len(engine.Resources) != 0 {
 		t.Fatal("failed publication prevented owned retry or changed its result", result)
-	}
-}
-
-func TestRegisteredRunRetainsObservedExitWhenPublicationFails(t *testing.T) {
-	b, store, engine := f.Fixture()
-	registry := &f.Registry{Store: store, Project: b.Frozen.Project}
-	runEngine := &f.RunEngine{Engine: engine, Exit: 7}
-	runEngine.After = func(event string) {
-		if event == "wait" {
-			registry.SaveFailure = port.IntentWrite
-		}
-	}
-	runner := domain.Runner{Store: store, Registry: registry, Engine: runEngine, Entropy: f.Entropy{Value: strings.Repeat("1", 64)}, Workspace: f.MountWorkspace(b)}
-	result := runner.Run(t.Context(), ap.Durable{Frozen: b.Frozen}, []string{"probe"}, port.Streams{})
-	if result.SessionID == "" || !result.Exited || result.Exit != 7 || result.Outcome != "" || result.Cleanup != port.IntentWrite {
-		t.Fatal("failed exit publication erased the observed result or claimed cleanup", result)
-	}
-	r := registry.Records[result.SessionID]
-	if r.State != "running" || r.WorkloadExit != nil || r.LastProblem != nil || registry.Leases[result.SessionID] || registry.Locks[result.SessionID] || len(engine.Resources) != 1 {
-		t.Fatal("failed exit publication advanced cleanup or retained a lock", r)
-	}
-	for _, event := range engine.Events {
-		if event.Method == "REMOVE" {
-			t.Fatal("cleanup removed the worker before exit publication")
-		}
-	}
-	registry.SaveFailure = ""
-	retried := (domain.Recovery{Registry: registry, Engine: runEngine}).Stop(t.Context(), result.SessionID)
-	if len(retried.Failures) != 0 || len(retried.Entries) != 1 || retried.Entries[0].Cleanup != "complete" || retried.Entries[0].WorkloadExit != nil || len(engine.Resources) != 0 {
-		t.Fatal("retry lost ownership or invented the unpublished exit", retried)
 	}
 }

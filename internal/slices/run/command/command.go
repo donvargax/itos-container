@@ -9,7 +9,6 @@ import (
 	approvalport "github.com/donvargax/itos-container/internal/engine/approval/port"
 	budget "github.com/donvargax/itos-container/internal/engine/budget/domain"
 	session "github.com/donvargax/itos-container/internal/engine/session/port"
-	terminal "github.com/donvargax/itos-container/internal/engine/terminal/port"
 	"github.com/donvargax/itos-container/internal/slices/run/port"
 	"strconv"
 	"strings"
@@ -34,7 +33,6 @@ type CLI struct {
 	TTY           bool                   `name:"tty" help:"Attach terminal stdin and stdout to the workload."`
 	Mount         []string               `name:"mount" placeholder:"DIR" sep:"none" help:"Bind this absolute host directory read-write at the same path in the container; repeatable."`
 	Env           []string               `name:"env" placeholder:"NAME" sep:"none" help:"Pass NAME from run's own environment to the command; repeatable."`
-	Terminal      terminal.Provider      `kong:"-"`
 	Context       context.Context        `kong:"-"`
 	Snapshots     approvalport.Snapshots `kong:"-"`
 	Approval      port.Approval          `kong:"-"`
@@ -135,36 +133,13 @@ func (c CLI) execute(ctx context.Context, ui *cli.UI, rec *record) int {
 	return c.foreground(ctx, ui, rec, args)
 }
 
-// foreground owns startup and terminal restoration after invocation checks.
-// The devcontainer CLI currently rejects --tty before reaching this point.
+// foreground owns startup after invocation checks.
 func (c CLI) foreground(ctx context.Context, ui *cli.UI, rec *record, args []string) int {
 	startup, end := budget.Start(ctx, budget.StartupDuration, "startup")
 	defer end()
-	var lease terminal.Lease
-	if c.TTY {
-		var err error
-		lease, err = acquireTerminal(startup, c.Terminal)
-		if err != nil {
-			if interrupted, ok := context.Cause(ctx).(session.Interrupt); ok {
-				// A host signal that landed during acquisition keeps the
-				// run.cancelled result every later startup phase reports.
-				result := session.RunResult{Signal: interrupted.Signal, Deadline: time.Now().Add(30 * time.Second)}
-				if terminalRollbackFailed(err) {
-					result.Restore = session.TerminalRestore
-				}
-				return reportRunError(ui, rec, result, nil)
-			}
-			return reportRunError(ui, rec, session.RunResult{}, err)
-		}
-	}
-	result, err := c.run(ctx, startup, ui, args, session.Streams{In: ui.In, Out: ui.Stdout, Err: ui.Stderr, Terminal: lease})
+	result, err := c.run(ctx, startup, ui, args, session.Streams{In: ui.In, Out: ui.Stdout, Err: ui.Stderr})
 	if result.Deadline.IsZero() {
 		result.Deadline = time.Now().Add(30 * time.Second)
-	}
-	// The runner restores after its bounded drain. The command also owns the
-	// lease on preflight returns; Close retains the same restoration result.
-	if lease != nil && lease.Close().RestoreErr != nil {
-		result.Restore = session.TerminalRestore
 	}
 	c.showReview(ui, err)
 	return reportRunError(ui, rec, result, err)
@@ -176,7 +151,7 @@ func (c CLI) run(ctx, startup context.Context, ui *cli.UI, args []string, stream
 	var refusal domain.ApprovalRefusal
 	if errors.As(err, &refusal) && refusal.View != nil && c.Consent != nil {
 		var end func()
-		startup, frozen, end, err = c.consent(ctx, ui, refusal)
+		frozen, end, err = c.consent(ctx, ui, refusal)
 		defer end()
 	}
 	if err != nil {
@@ -196,7 +171,7 @@ func (c CLI) run(ctx, startup context.Context, ui *cli.UI, args []string, stream
 	if interrupted, ok := context.Cause(ctx).(session.Interrupt); ok {
 		return session.RunResult{Signal: interrupted.Signal}, nil
 	}
-	return c.Runner.Run(budget.WithStartup(ctx, startup), frozen, args, streams), nil
+	return c.Runner.Run(ctx, frozen, args, streams), nil
 }
 
 // preflight selects the approval, printing the scan-cap warning as soon as the
@@ -207,10 +182,6 @@ func (c CLI) preflight(startup context.Context, ui *cli.UI) (approvalport.Durabl
 			ui.Line(line)
 		}
 	})
-}
-
-func reportRun(ui *cli.UI, result session.RunResult) int {
-	return reportRunError(ui, nil, result, nil)
 }
 
 func reportRunError(ui *cli.UI, rec *record, result session.RunResult, err error) int {
@@ -340,21 +311,6 @@ func (runFailure) Error() string { return "owned run could not be completed" }
 
 // Classify supplies run's stable rules and human guidance to the generic UI.
 func Classify(err error) (int, []cli.Problem) {
-	var terminalFailure *terminal.Failure
-	if errors.As(err, &terminalFailure) {
-		code, rule := 3, "run.terminal-unavailable"
-		fix := "Repair the host terminal and retry."
-		if terminalFailure.Kind == terminal.InvalidTerminal {
-			code, rule = 2, "run.terminal-required"
-			fix = "Use terminal stdin and stdout, or omit --tty."
-		}
-		problems := []cli.Problem{{Rule: rule, Exit: code, Message: rule + ": " + fix, Fix: fix}}
-		if terminalFailure.RestoreErr != nil {
-			code = 75
-			problems = append(problems, cli.Problem{Rule: "run.terminal-restore", Exit: 75, Message: "run.terminal-restore: terminal rollback failed", Fix: fix})
-		}
-		return code, problems
-	}
 	var timed budget.Failure
 	if errors.As(err, &timed) {
 		rule := "run.call-timeout"
@@ -540,10 +496,10 @@ func (c CLI) complete(startup context.Context, err error) error {
 // exact candidate as approve does; it then goes on as if the approval had matched,
 // under a startup budget of its own, since the person's reading time is not run's.
 // Otherwise it stops with exit 77 and Run prints the review without a prompt.
-func (c CLI) consent(ctx context.Context, ui *cli.UI, refusal domain.ApprovalRefusal) (context.Context, approvalport.Durable, func(), error) {
+func (c CLI) consent(ctx context.Context, ui *cli.UI, refusal domain.ApprovalRefusal) (approvalport.Durable, func(), error) {
 	none := func() {}
 	if c.TTY || !c.Consent.Terminal() {
-		return ctx, approvalport.Durable{}, none, domain.NeedsApproval{ApprovalRefusal: refusal}
+		return approvalport.Durable{}, none, domain.NeedsApproval{ApprovalRefusal: refusal}
 	}
 	// run captures SIGINT and SIGTERM, so a signal does not end the blocked read:
 	// the wait for the answer ends with the invocation instead.
@@ -551,10 +507,10 @@ func (c CLI) consent(ctx context.Context, ui *cli.UI, refusal domain.ApprovalRef
 	go func() { answer <- c.Consent.Review(*refusal.View) }()
 	select {
 	case <-ctx.Done():
-		return ctx, approvalport.Durable{}, none, context.Cause(ctx)
+		return approvalport.Durable{}, none, context.Cause(ctx)
 	case yes := <-answer:
 		if !yes {
-			return ctx, approvalport.Durable{}, none, domain.ApprovalDeclined{}
+			return approvalport.Durable{}, none, domain.ApprovalDeclined{}
 		}
 	}
 	startup, end := budget.Start(ctx, budget.StartupDuration, "startup")
@@ -563,10 +519,10 @@ func (c CLI) consent(ctx context.Context, ui *cli.UI, refusal domain.ApprovalRef
 		err = domain.Prerequisite{View: published}
 	}
 	if err != nil {
-		return startup, approvalport.Durable{}, end, err
+		return approvalport.Durable{}, end, err
 	}
 	frozen, err := c.preflight(startup, ui)
-	return startup, frozen, end, err
+	return frozen, end, err
 }
 
 // await ends run's wait for inspect with startup: run captures SIGINT and SIGTERM,

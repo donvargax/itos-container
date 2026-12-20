@@ -6,19 +6,12 @@ import (
 	"os"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	"github.com/donvargax/itos-container/internal/cli"
 	ap "github.com/donvargax/itos-container/internal/engine/approval/port"
-	af "github.com/donvargax/itos-container/internal/engine/approval/port/porttest"
-	"github.com/donvargax/itos-container/internal/engine/session/domain"
 	sp "github.com/donvargax/itos-container/internal/engine/session/port"
-	sf "github.com/donvargax/itos-container/internal/engine/session/port/porttest"
-	runcommand "github.com/donvargax/itos-container/internal/slices/run/command"
-	runfake "github.com/donvargax/itos-container/internal/slices/run/port/porttest"
 )
 
 // The black-box scenario subprocess selects individual regression cases. Its
@@ -36,14 +29,6 @@ func TestPublicRecoveryReviewContract(t *testing.T) {
 		publicRecoveryTerminationDeadline(t, true)
 	case "controller probe unavailable":
 		publicRecoveryUnknownController(t)
-	case "completed stop during stdin closure":
-		publicRecoveryStoppedWait(t)
-	case "pending stop during stdin closure":
-		publicRecoveryPendingStop(t)
-	case "root replacement before create", "Git replacement before create":
-		publicRegisteredCheckout(t, os.Getenv("SLICE_11_REVIEW_CASE"), "open")
-	case "root replacement before start", "Git replacement before start":
-		publicRegisteredCheckout(t, os.Getenv("SLICE_11_REVIEW_CASE"), "attach")
 	default:
 		t.Fatal("unknown recovery review fixture")
 	}
@@ -52,7 +37,6 @@ func TestPublicRecoveryReviewContract(t *testing.T) {
 func TestPublicRecoveryInterruptionRegressions(t *testing.T) {
 	t.Run("deadline", publicRecoveryInspectionDeadline)
 	t.Run("controller", publicRecoveryUnknownController)
-	t.Run("completed-wait", publicRecoveryStoppedWait)
 }
 
 func publicRecoveryInspectionDeadline(t *testing.T) {
@@ -153,68 +137,4 @@ func publicRecoveryUnknownController(t *testing.T) {
 			}
 		})
 	}
-}
-
-func publicRecoveryStoppedWait(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		m := publicMemoryFixture(t)
-		m.e.StdinClosed, m.e.WaitUntilCancel = true, true
-		stdin := make(chan sp.Outcome, 1)
-		m.e.StdinFailures = stdin
-		id := ""
-		var completed []byte
-		mutations := 0
-		m.e.After = func(event string) {
-			if event != "wait" || id != "" {
-				return
-			}
-			for _, files := range m.files.Sessions {
-				r, f := m.registry.Codec.DecodePublic(files.Data)
-				if f != "" {
-					t.Fatal(f)
-				}
-				id = r.ID
-			}
-			stopped := publicMemoryCommand(t, m.service(), "stop", id, 0)
-			if len(stopped.Sessions) != 1 || stopped.Sessions[0].Cleanup != "complete" || stopped.Sessions[0].WorkloadExit != nil {
-				t.Fatal("concurrent stop did not complete with an unknown exit", stopped)
-			}
-			completed = bytes.Clone(m.files.Sessions[m.index().Project+"/"+id].Data)
-			mutations = recoveryReviewMutations(m.e)
-			// The scenario closes stdin after stop completes. Queue that event
-			// only after capturing completion, so an independently cancellable
-			// wait cannot race ahead of the fixture's stop or its audit snapshot.
-			stdin <- sp.StdinClosed
-			synctest.Wait()
-		}
-		runner := domain.Runner{Store: m.registry.Store, Registry: m.registry, Engine: m.e, Workspace: sf.MountWorkspace(m.b), Entropy: &publicMemoryEntropy{}}
-		approval := &runfake.Approval{View: ap.View{Inspection: af.Ready(), Candidate: m.c, Record: ap.Record{Candidate: m.c, Generation: "1"}, Status: "matching"}}
-		var out, errout bytes.Buffer
-		code := (runcommand.CLI{Approval: approval, Snapshots: &af.Snapshots{}, Runner: runner, Args: []string{"--", "probe"}}).Run(&cli.UI{Stdout: &out, Stderr: &errout, Classify: runcommand.Classify})
-		if code != 75 || !strings.Contains(errout.String(), "run.workload-exit-unknown") || strings.Contains(errout.String(), "run.execution-unavailable") || strings.Contains(errout.String(), "itos container stop") {
-			t.Fatalf("run lost the unknown workload result after completed cleanup: exit %d, %s", code, errout.String())
-		}
-		status := publicMemoryCommand(t, m.service(), "status", "", 0)
-		if id == "" || len(status.Sessions) != 1 || status.Sessions[0].State != "stopped" || status.Sessions[0].Cleanup != "complete" || status.Sessions[0].WorkloadExit != nil || status.Sessions[0].Retry != nil || len(m.e.Resources) != 0 {
-			t.Fatal("run invented a workload result or lost completed cleanup", status)
-		}
-		if !bytes.Equal(completed, m.files.Sessions[m.index().Project+"/"+id].Data) || mutations != recoveryReviewMutations(m.e) {
-			t.Fatal("resumed run repeated mutation or rewrote completion")
-		}
-	})
-}
-
-func recoveryReviewMutations(e *sf.RunEngine) int {
-	n := 0
-	for _, event := range e.Engine.Events {
-		if event.Method == "CREATE" || event.Method == "REMOVE" {
-			n++
-		}
-	}
-	for _, event := range e.Events {
-		if event == "start" || event == "SIGTERM" || event == "SIGKILL" {
-			n++
-		}
-	}
-	return n
 }

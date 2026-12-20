@@ -33,7 +33,6 @@ import (
 	doctor "github.com/donvargax/itos-container/internal/slices/doctor/command"
 	"github.com/donvargax/itos-container/internal/slices/doctor/inspection"
 	runcommand "github.com/donvargax/itos-container/internal/slices/run/command"
-	rundomain "github.com/donvargax/itos-container/internal/slices/run/domain"
 )
 
 type credentialAdmissionRequest struct {
@@ -137,7 +136,7 @@ func credentialAdmissionCommand(t *testing.T, request credentialAdmissionRequest
 		approved := credentialIndependentCandidate(request.Approved, keyedCheckout(request.Pin))
 		store.Records = map[string]ap.Record{approved.Project: {Candidate: approved, Generation: "4"}}
 		snapshots := &af.Snapshots{}
-		durable, err := rundomain.Preflight(ad.Preflight{Service: service, Local: readiness, Canonical: codec}, snapshots)
+		durable, err := selectApproval(ad.Preflight{Service: service, Local: readiness, Canonical: codec}, snapshots)
 		exit, problems := runcommand.Classify(err)
 		extra := map[string]any{"problems": problems, "engines": engine.Opens, "writes": store.Writes, "snapshots": len(snapshots.Values)}
 		if err == nil && request.PublishIntent {

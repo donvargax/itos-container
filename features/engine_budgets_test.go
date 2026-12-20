@@ -25,7 +25,6 @@ const (
 	// the instant they could fire (escalationWindow says when a cut hold lets one
 	// through). A timer the first repeat restarted passes: a known gap, held by
 	// p2-grace-origin-fake-clock-row.
-	engineEscalationTolerance = 2 * time.Second
 	// How long the native recorder keeps the engine side of a create it forwarded,
 	// counted from forwarding, once nothing on the controller side can end it: the
 	// production call limit, so the engine gets as long as a production controller

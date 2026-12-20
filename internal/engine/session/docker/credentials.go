@@ -1,10 +1,11 @@
 package docker
 
 import (
+	"strings"
+
 	"github.com/donvargax/itos-container/internal/engine/session/port"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/mount"
-	"strings"
 )
 
 func safeCredentialMount(m mount.Mount, expected port.CredentialMount) bool {

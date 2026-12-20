@@ -159,26 +159,6 @@ func (s *isolationWorld) rootWriteControl() (bool, error) {
 	return true, nil
 }
 
-func (w *world) isolationIdentityInputs() error {
-	s := w.offline.isolation
-	groups, err := os.Getgroups()
-	if err != nil {
-		return err
-	}
-	s.groups = groups
-	found := false
-	for _, g := range groups {
-		found = found || g != os.Getegid()
-	}
-	if !found {
-		return errors.New("required distinct host supplementary group is unavailable")
-	}
-	for _, k := range []string{"UID", "GID", "USER", "LOGNAME", "SUDO_UID", "SUDO_GID"} {
-		w.doctor.env[k] = "31414"
-	}
-	return nil
-}
-
 func (s *isolationWorld) nestedControl() bool {
 	target := filepath.Join(s.w.doctor.checkout, "slice-14-nested")
 	b, err := os.ReadFile(filepath.Join(target, "marker"))

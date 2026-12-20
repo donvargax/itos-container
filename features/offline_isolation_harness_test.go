@@ -206,19 +206,3 @@ func TestOfflineIsolationRemovalFaultRequiresRealWaitForSameID(t *testing.T) {
 		t.Fatal("fault affected the fault-free control")
 	}
 }
-
-func TestOfflineIsolationRecorderRetainsOriginalIdentityAcrossRuns(t *testing.T) {
-	w := newSessionHarnessWorld(t)
-	id := strings.Repeat("a", 64)
-	name, labels := "/itos-container-"+w.session.token, w.sessionLabels()
-	a := &offlineAPI{w: w, identities: map[string]map[string]any{id: {"Name": name, "Labels": labels}}}
-	w.session.token = strings.Repeat("b", 64)
-	observed := map[string]any{"Id": id, "Name": name, "Image": w.doctor.imageID, "Config": map[string]any{"Labels": labels}}
-	if err := a.identity(observed, id); err != nil {
-		t.Fatal(err)
-	}
-	object(observed["Config"])["Labels"] = w.sessionLabels()
-	if a.identity(observed, id) == nil {
-		t.Fatal("a later run authorized mutation of the earlier identity")
-	}
-}

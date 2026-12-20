@@ -403,27 +403,6 @@ func (w *world) approvalOnlyState() error {
 	}
 	return nil
 }
-func (w *world) approvalOutputMode() error {
-	jsonMode := w.approval.mode == "--json" || w.approval.mode == "inherited ITOS_JSON=1"
-	if jsonMode {
-		obj, err := w.json()
-		if err != nil {
-			return err
-		}
-		if obj["schema"] != float64(1) || obj["ok"] != true {
-			return fmt.Errorf("wrong success envelope")
-		}
-		problems, ok := obj["problems"].([]any)
-		if !ok || len(problems) != 0 {
-			return fmt.Errorf("success problems")
-		}
-		return w.approvalCandidate()
-	}
-	if strings.HasPrefix(w.stdout, "{") {
-		return fmt.Errorf("plain output is JSON")
-	}
-	return nil
-}
 func (w *world) approvalLocation(outcome, path string, code int) error {
 	if err := w.exitsWith(code); err != nil {
 		return err

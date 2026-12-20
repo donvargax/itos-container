@@ -13,7 +13,6 @@ import (
 type Failure = port.Failure
 
 type scopeKey struct{}
-type startupKey struct{}
 type scope struct {
 	phase string
 	abort context.CancelCauseFunc
@@ -44,16 +43,6 @@ func expired(ctx context.Context) bool { d, ok := ctx.Deadline(); return ok && !
 // Lifetime is the phase context retained by an acquired handle. Its establishment
 // call's shorter deadline must not poison subsequent independently bounded calls.
 func Lifetime(ctx context.Context) context.Context { return port.Lifetime(ctx) }
-
-func WithStartup(ctx, startup context.Context) context.Context {
-	return context.WithValue(ctx, startupKey{}, startup)
-}
-func Startup(ctx context.Context) (context.Context, context.CancelFunc) {
-	if startup, ok := ctx.Value(startupKey{}).(context.Context); ok {
-		return startup, func() {}
-	}
-	return Start(ctx, StartupDuration, "startup")
-}
 
 type pair[A, B any] struct {
 	a A

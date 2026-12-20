@@ -19,11 +19,11 @@ type hardlinkWorld struct {
 	journals                       [][]doctorRequest
 	connections                    []int64
 	reached                        bool
-	ownedErr                       error
-	native                         []hardlinkNativeResult
-	resources                      map[string]string
-	pairs                          []hardlinkPair
-	longScans                      bool
+
+	native    []hardlinkNativeResult
+	resources map[string]string
+	pairs     []hardlinkPair
+	longScans bool
 }
 
 type hardlinkEntry struct {

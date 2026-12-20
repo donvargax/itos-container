@@ -192,7 +192,16 @@ func (a *doctorAPI) serveEngine(response http.ResponseWriter, r *http.Request) {
 	a.mu.Unlock()
 	out := response
 	// An allowlist fixture owns its networks, proxy and both image responses.
-	if egress != nil && egress.serve(out, r) {
+	// But the CLI path's cleanup list and removal are the CLI fixture's: this one would read the list as
+	// the ID "json", and it holds none of the containers the CLI made. It removes those it does hold.
+	asked := doctorRequestPath(r.URL.Path)
+	cleanup := cli != nil && (asked == "/containers/json" ||
+		r.Method == http.MethodDelete && strings.HasPrefix(asked, "/containers/") && !egress.holds(strings.TrimPrefix(asked, "/containers/")))
+	if egress != nil && !cleanup && egress.serve(out, r) {
+		return
+	}
+	// The CLI path's list and removal come before the older fixture, which would read "json" as an ID.
+	if cli != nil && offline != nil && cli.serve(out, r) {
 		return
 	}
 	if offline != nil && offline.serve(out, r) {
@@ -235,7 +244,7 @@ func (a *doctorAPI) serveEngine(response http.ResponseWriter, r *http.Request) {
 		http.Error(out, "fixture encoding failed", 500)
 		return
 	}
-	if (path == "/_ping" && failure == "never completes ping") || (path == "/info" && failure == "never completes info") || (strings.HasPrefix(path, "/images/") && failure == "never completes the image response") || (path == "/info" && holdInfo) {
+	if (path == "/_ping" && failure == "never completes ping") || (path == "/info" && failure == "never completes info") || (strings.HasSuffix(path, "/version") && failure == "never completes version") || (strings.HasPrefix(path, "/images/") && failure == "never completes the image response") || (path == "/info" && holdInfo) {
 		select {
 		case <-r.Context().Done():
 		case <-a.release:
