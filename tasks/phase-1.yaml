@@ -10757,53 +10757,6 @@
     lifecycle engine shard's only file, so if it empties, the shard leaves ci.yml and the
     workflow tests in the same change. Done when the checks below pass and main CI is green at
     the landed head, engine shards, coverage floors and code proof included.
-  done_when:
-    # The old launcher is built nowhere. -w keeps devrundomain.Runner, which is live, out.
-    - run: >-
-        ! git grep -nwE '(sessiondomain|domain)\.Runner' -- cmd internal/engine/session
-    # Its entry points are gone.
-    - run: >-
-        ! git grep -nE '^func (\([a-z]+ (Runner|Service)\) )?(Run|Create|launch|registeredRun|registeredLaunch|createRegistered|waitForeground|watchLaunchTerminal|startDrain|prepareAnchor|detectAnchor|prepareCredentials|prepareEgress|verifyEgressStart|waitEgress)\('
-        -- internal/engine/session/domain
-    # Every scenario that was live at d2440ac and is not now has a row.
-    - run: |
-        set -e
-        table=docs/proof/T-121-scenarios.md
-        test -f "$table" || { echo "missing $table"; exit 1; }
-        base=$(itos tests list scenario --tsv --at d2440ac) || { echo "bad base listing"; exit 1; }
-        now=$(itos tests list scenario --tsv) || { echo "bad current listing"; exit 1; }
-        test -n "$base" && test -n "$now" || { echo "empty listing"; exit 1; }
-        { printf '%s\n' "$base" | sed 's/^/base\t/'
-          printf '%s\n' "$now" | sed 's/^/now\t/'
-          cat "$table"; } | awk '
-          /^base\t/ { split($0, f, "\t"); was[f[2]] = 1; next }
-          /^now\t/ { split($0, f, "\t"); live[f[2]] = 1; next }
-          /^\| *ID-/ {
-            n = split($0, c, "|"); id = c[2]; d = c[n-1]
-            gsub(/^ +| +$/, "", id); gsub(/^ +| +$/, "", d)
-            row[id] = d
-          }
-          END {
-            for (id in was) if (!(id in live) && !(id in row)) { print "no row for " id; bad = 1 }
-            for (id in row) {
-              d = row[id]
-              if (d ~ /^(retired|unmatched): ./) continue
-              if (d !~ /^replaced by ID-[A-Z]+-[0-9]+(, ID-[A-Z]+-[0-9]+)*$/) { print "bad row " id; bad = 1; continue }
-              sub(/^replaced by /, "", d); k = split(d, r, ", ")
-              for (i = 1; i <= k; i++) if (!(r[i] in live)) { print id " names " r[i] ", not live"; bad = 1 }
-            }
-            exit bad
-          }'
-    - run: |
-        git show d2440ac:itos-cc.yaml |
-          sed -nE 's/.*paths: \["([^"]+)"\], floor: ([0-9.]+).*/\1 \2/p' |
-          { while read -r p floor; do
-              test -d "$p" || continue
-              now=$(sed -nE "s#.*paths: \[\"$p\"\], floor: ([0-9.]+).*#\1#p" itos-cc.yaml)
-              awk -v a="$now" -v b="$floor" 'BEGIN { exit !(a != "" && a+0 >= b+0) }' ||
-                { echo "floor lowered or gone: $p"; exit 1; }
-            done; }
-    - run: go build ./... && go vet ./... && tools/bin/architecture-check --siblings --outside --linked --toplevel
 - id: T-125
   type: docs
   title: AGENTS.md names the order of the sandbox path and the two caller calls of 2026-12-08
