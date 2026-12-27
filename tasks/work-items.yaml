@@ -4147,3 +4147,43 @@ items:
     depends_on: []
     kind: bug
     refs: [features/run.feature]
+  - id: p1-test-strategy
+    title: Bring itos-container tests and coverage reports in line with the documented test strategy
+    phase: 1
+    owner: null
+    status: todo
+    depends_on: []
+    kind: idea
+    why: >
+      On 2026-12-27 at 4bf29191, itos-cc tests strategy v0.78.0 classified all 2,416 live rows as
+      supported both ways. It counted 27 in-process drivers, including TestEngineShards, which
+      checks the shard inventory. TestFeatures runs the binary. There is no second pass through the
+      application with fakes. Distinguish actual scenario runs from harness checks in itos-cc. The
+      report found 0 of 16 domain packages with stateful properties (2 plain only, 14 neither),
+      contracts on both sides for 45 of 109 ports (18 real only, 1 fake only, 45 neither) and 1,226
+      examples without a written reason. CI builds per run or shard and combines only scenario
+      counters. A sample of ID-COUNT-01 through 04 and
+      TestCountCountsLogicalLinesAndUnicodeWhitespaceWords covered 77 of 16,628 statements (0.5%)
+      both for scenarios alone and overall. All 91 package comparisons were partial, so this sample
+      justifies no deletions. Apply the strategy to new and changed code now. Most tests should be
+      end-to-end Gherkin scenarios selected by ID. Run every scenario from the same features and
+      steps both in process with fakes and against the built CLI with real dependencies. Tag a
+      genuinely one-way case once and never copy it. Keep the real Docker tier in CI. Beyond
+      scenarios allow only stateful domain properties and plain properties for pure calculations,
+      one shared contract suite per port on the fake and each real adapter (the only integration
+      tests), example unit tests with a written reason naming what no scenario or property can
+      reach, fixed regressions found by properties, and architecture checks. Assert on state with
+      working fakes. Use stubs only for a one-off answer or error and spies only for outgoing
+      commands within the architecture rule. No mocks. Run all scenarios against one covered build.
+      Report coverage per package and overall for scenarios alone and for all tests combined. Only
+      scenarios count toward floors, including domain and ports. Keep T-131's 80% target and raise
+      floors from measured values without lowering any. Replace existing unit tests package by
+      package with scenarios or properties. Delete one only when the complete itos-cc comparison for
+      its package shows no line covered solely by example tests. Existing nightly mutation runs
+      report later losses. Preserve rigor and avoid unnecessary repeat builds or runs. Missing
+      measurements belong in itos-cc commands. Add no repository tools or scripts, guard, refusal or
+      exact-match check. Done when a full itos-cc tests strategy report shows no gaps and
+      docs/engineering.md carries the templates' eight-point Tests section linked from AGENTS.md.
+      Read the findings even on exit 0. The report only warns. Do not turn warnings into a build
+      failure.
+    refs: [features/README.md, features/features_test.go, features/engine_shards_test.go, itos-cc.yaml, .github/workflows/ci.yml, AGENTS.md]
